@@ -254,22 +254,20 @@ float CascadeShadowCalculation(vec3 fragPosWorldSpace)
     {
         return 0.0;
     }
-    // calculate bias (based on depth map resolution and slope)
-    vec3 normal = normalize(fs_in.Normal);
-    float bias = max(0.05 * (1.0 - dot(normal, lightDir)), 0.005);
-    const float biasModifier = 0.5f;
-    if (layer == cascadeCount)
-    {
-        bias *= 1 / (farPlane * biasModifier);
-    }
-    else
-    {
-        bias *= 1 / (cascadePlaneDistances[layer] * biasModifier);
-    }
+    // The orthographic matrix rows convert world distances to clip distances.
+    // Convert one diagonal shadow texel to depth-buffer units. The two factors
+    // of two from the texture and depth mappings cancel.
+    vec2 texelSize = 1.0 / vec2(textureSize(shadowMap, 0).xy);
+    mat3 axes = transpose(mat3(lightSpaceMatrices[layer]));
+    vec2 worldScale = vec2(length(axes[0]), length(axes[1]));
+    float texelDepth = length(axes[2]) * length(texelSize / worldScale);
+    float cosine = clamp(dot(normalize(fs_in.Normal), lightDir), 0.0, 1.0);
+    float slope = sqrt(max(0.0, 1.0 - cosine * cosine)) / max(cosine, 0.1);
+    // A nearest-filtered 3x3 tap can land 1.5 texels from the receiver.
+    float bias = max(4.0 * 1.1920929e-7, texelDepth * (0.25 + 1.5 * slope));
 
     // PCF
     float shadow = 0.0;
-    vec2 texelSize = 1.0 / vec2(textureSize(shadowMap, 0));
     for(int x = -1; x <= 1; ++x)
     {
         for(int y = -1; y <= 1; ++y)

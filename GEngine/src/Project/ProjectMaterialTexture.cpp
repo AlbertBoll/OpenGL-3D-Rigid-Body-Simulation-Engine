@@ -9,7 +9,7 @@ namespace GEngine::Project
 {
     namespace fs = std::filesystem;
     static Result<MaterialTextureValue> ResolveTextureBinding(const Descriptor&,std::uint64_t,std::string_view,
-        SceneRenderResources&,MaterialCache&,ModelRecord*);
+        SceneRenderResources&,MaterialCache&,ModelRecord*,const std::optional<Asset::SamplerDesc>& = {});
     namespace
     {
         using Wire::Fields;
@@ -55,7 +55,7 @@ namespace GEngine::Project
             if (t.role>=TextureRole::Normal && t.colorSpace!=Asset::TextureColorSpace::Linear) f.fail("normal, scalar and packed ORM roles require linear data");
             f.choice("orientation", t.orientation, {"TopLeft","BottomLeft"});
             f.choice("mips", t.mips, {"None","Generate"});
-            f.object("sampler", [&](Fields& s){ SamplerFields(s,t.sampler); }, false);
+            f.optional("sampler",t.sampler,SamplerFields);
         }
 
         void AssetFields(Fields& f, const Descriptor& p, MaterialRecord& m)
@@ -215,13 +215,8 @@ namespace GEngine::Project
             for (size_t i=0;i<record.bindings.size();++i) {
                 if (!record.bindings[i]) continue;
                 const auto& ref=*record.bindings[i];
-                auto value=ResolveTextureBinding(p,ref.asset.id,ref.asset.uri,r,c,prepared);
+                auto value=ResolveTextureBinding(p,ref.asset.id,ref.asset.uri,r,c,prepared,ref.sampler);
                 if (!value) return std::unexpected(value.error());
-                if (ref.sampler) {
-                    auto sam=GetSampler(c.textures.at(ref.asset.uri).record,*ref.sampler);
-                    if (!sam) return std::unexpected(sam.error());
-                    value->sampler=*sam;
-                }
                 if (i>=2 && i<=4) {
                     if (ref.channel<ModelTextureChannel::R || ref.channel>ModelTextureChannel::A) return Failure({}, "Invalid scalar channel.");
                     d.scalarChannels[i-2]=static_cast<std::uint8_t>(int(ref.channel)-int(ModelTextureChannel::R));
@@ -256,8 +251,13 @@ namespace GEngine::Project
         {
             auto current=ReadTexture(p,uri); if (!current) return std::unexpected(current.error());
             if (current->id!=record.id) return Failure({}, "Texture identity changed.");
+            auto sampler=GetSampler(record,record.Sampling()); if (!sampler) return std::unexpected(sampler.error());
+            if(!reload && !c.textures.contains(std::string(uri))){
+                // A sampler-only edit on a nonresident texture has no live image or bindings to update.
+                current->sampler=record.sampler;
+                if(*current==record)return WriteTexture(p,uri,record);
+            }
             ImageTransaction staging{r,c};
-            auto sampler=GetSampler(record,record.sampler); if (!sampler) return std::unexpected(sampler.error());
             auto image=StageImage(p,record,r,staging.next,reload); if (!image) return std::unexpected(image.error());
             staging.next.textures.insert_or_assign(std::string(uri),std::move(*image));
             struct Change { MaterialHandle handle; MaterialAuthoringDesc before,after; };
@@ -428,22 +428,24 @@ namespace GEngine::Project
         return ResolveTextureBinding(p,id,uri,r,c,nullptr);
     }
     static Result<MaterialTextureValue> ResolveTextureBinding(const Descriptor& p,std::uint64_t id,std::string_view uri,
-        SceneRenderResources& r,MaterialCache& c,ModelRecord* prepared)
+        SceneRenderResources& r,MaterialCache& c,ModelRecord* prepared,const std::optional<Asset::SamplerDesc>& bindingSampler)
     {
         const std::string key(uri);
-        auto found=c.textures.find(key);
-        if (found==c.textures.end()) {
-            auto t=ReadTexture(p,uri); if (!t) return std::unexpected(t.error());
-            if (t->id!=id) return Failure({},"Texture reference ID mismatch.");
-            auto sampler=GetSampler(*t,t->sampler); if (!sampler) return std::unexpected(sampler.error());
-            auto im=StageImage(p,*t,r,c,false,prepared); if (!im) return std::unexpected(im.error());
-            found=c.textures.emplace(key,std::move(*im)).first;
-            return MaterialTextureValue{found->second.handle,*sampler};
+        const auto bind=[&](const TextureRecord& record,Asset::TextureHandle image)->Result<MaterialTextureValue>{
+            if(record.id!=id)return Failure({},"Texture reference ID mismatch.");
+            auto sampler=GetSampler(record,bindingSampler ? *bindingSampler : record.Sampling());
+            if(!sampler)return std::unexpected(sampler.error());
+            return MaterialTextureValue{image,*sampler,!bindingSampler && record.UsesWorldSampler()};
+        };
+        if(auto found=c.textures.find(key);found!=c.textures.end()){
+            return bind(found->second.record,found->second.handle);
         }
-        if (found->second.record.id!=id) return Failure({},"Texture reference ID mismatch.");
-        auto sampler=GetSampler(found->second.record,found->second.record.sampler);
-        if (!sampler) return std::unexpected(sampler.error());
-        return MaterialTextureValue{found->second.handle,*sampler};
+        auto record=ReadTexture(p,uri);if(!record)return std::unexpected(record.error());
+        auto value=bind(*record,{});if(!value)return value;
+        auto image=StageImage(p,*record,r,c,false,prepared);if(!image)return std::unexpected(image.error());
+        value->texture=image->handle;
+        c.textures.emplace(key,std::move(*image));
+        return value;
     }
     Result<MaterialHandle> ResolveMaterial(const Descriptor& p,std::uint64_t id,std::string_view uri,SceneRenderResources& r,MaterialCache& c)
     {

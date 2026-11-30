@@ -6,6 +6,7 @@
 #include <numbers>
 #include <utility>
 #include "RenderCpuBacking.h"
+#include "LightAssignment.h"
 
 namespace GEngine
 {
@@ -93,6 +94,7 @@ namespace GEngine
         swap(m_Debug, other.m_Debug); swap(m_Resources, other.m_Resources);
         swap(m_Directional, other.m_Directional); swap(m_Point, other.m_Point); swap(m_Spot, other.m_Spot);
         swap(m_LightRevision, other.m_LightRevision);
+        swap(m_ViewLights, other.m_ViewLights);
         swap(m_Size, other.m_Size); swap(m_Capacity, other.m_Capacity);
     }
     RenderFrame::RenderFrame(RenderFrame&& other) noexcept { Swap(other); }
@@ -308,6 +310,11 @@ namespace GEngine
     {
         if (m_Finalized) return Error(Code::Finalized, Section::Frame);
         m_Finalized = true;
+        if (m_Frame.Cameras().size()==1 && m_Frame.Cameras().front().rangeLimitedLights) {
+            auto lights=RenderBackend::PrepareViewLights(m_Frame);
+            if(!lights)return std::unexpected(lights.error());
+            m_Frame.m_ViewLights=std::move(*lights);
+        }
         if(m_Frame.m_Draws&&m_Frame.m_Draws->pending) {
             auto& storage=*m_Frame.m_Draws;
             storage.rows=RenderCpu::CpuOwner<const RenderCpu::DrawSnapshot>(storage.pending);

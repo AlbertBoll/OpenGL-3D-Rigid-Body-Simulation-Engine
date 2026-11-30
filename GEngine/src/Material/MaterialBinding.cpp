@@ -17,7 +17,8 @@ namespace GEngine
             auto texture = resources.textures.Acquire(access, value->texture);
             if (!texture) return Failure(MaterialBindingCode::InvalidTexture, name, "Texture handle is stale, null or foreign", texture.error());
             if (!**texture) return Failure(MaterialBindingCode::InvalidTexture, name, "Texture resource is empty");
-            auto sampler = resources.samplers.Acquire(access, value->sampler);
+            const auto handle = value->inheritWorldSampler && resources.worldSampler ? resources.worldSampler : value->sampler;
+            auto sampler = resources.samplers.Acquire(access, handle);
             if (!sampler) return Failure(MaterialBindingCode::InvalidSampler, name, "Sampler handle is stale, null or foreign", sampler.error());
             if (!**sampler) return Failure(MaterialBindingCode::InvalidSampler, name, "Sampler resource is empty");
             return ResolvedMaterialTexture{std::move(*texture), std::move(*sampler)};

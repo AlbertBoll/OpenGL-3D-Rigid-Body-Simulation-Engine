@@ -11,6 +11,34 @@ namespace GEngine::RenderBackend
 {
     using MatrixWords = std::array<float,16>;
     using FloatLane = std::array<float,4>;
+    struct alignas(16) PackedLight
+    {
+        FloatLane positionRange{}, directionOuterCos{}, radianceInnerCos{};
+        // type + shadow intent + falloff modes, visibility layers, fade-start bits,
+        // reserved shadow-table index (no independently owned maps in this ABI yet).
+        std::array<std::uint32_t,4> meta{};
+    };
+    static_assert(std::is_standard_layout_v<PackedLight> && alignof(PackedLight)==16 && sizeof(PackedLight)==64);
+    static_assert(offsetof(PackedLight,directionOuterCos)==16 && offsetof(PackedLight,radianceInnerCos)==32 && offsetof(PackedLight,meta)==48);
+    inline constexpr unsigned LightRecordBinding=2, LightTileBinding=3;
+    inline constexpr const char* ViewLightBlock=R"(
+struct GEngineLight { vec4 positionRange; vec4 directionOuterCos; vec4 radianceInnerCos; uvec4 meta; };
+layout(std430,binding=2) readonly buffer GEngineViewLights { GEngineLight geLightRecords[]; };
+layout(std430,binding=3) readonly buffer GEngineLightAssignment {
+    uvec4 geLightViewport; // physical origin and extent, bottom-left
+    uvec4 geLightCounts;   // directional prefix, local count, tile columns, words per tile (zero = short list)
+    uint geTileMasks[];
+};
+bool geLocalAssigned(uvec2 pixel,uint localIndex) {
+    if(localIndex>=geLightCounts.y || any(lessThan(pixel,geLightViewport.xy)))return false;
+    uvec2 relative=pixel-geLightViewport.xy;
+    if(any(greaterThanEqual(relative,geLightViewport.zw)))return false;
+    if(geLightCounts.w==0u)return true;
+    uvec2 tile=relative/16u;
+    uint address=(tile.y*geLightCounts.z+tile.x)*geLightCounts.w+localIndex/32u;
+    return (geTileMasks[address] & (1u<<(localIndex%32u)))!=0u;
+}
+)";
     struct alignas(16) PackedInstance
     {
         MatrixWords model{};
@@ -146,7 +174,9 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
             {"frameSpot","(geSpotPosition.w > 0.0)"},{"spotPosition","geSpotPosition.xyz"},
             {"spotRange","geSpotPosition.w"},{"spotDirection","geSpotDirection.xyz"},
             {"spotInnerCos","geSpotDirection.w"},{"spotColor","geSpotColor.xyz"},{"spotOuterCos","geSpotColor.w"},
-            {"reverse_normals","false"},{"cascadeCount","5"},{"shadowMatrices","gePointMatrices"},
+            // Four interior boundaries select five rendered layers. The last layer
+            // also covers a fragment whose depth rounds to the camera's far plane.
+            {"reverse_normals","false"},{"cascadeCount","4"},{"shadowMatrices","gePointMatrices"},
             {"frameAlphaMode",nullptr},{"frameAlphaCutoff",nullptr},{"frameOpacity",nullptr},
             {"framePremultiplied",nullptr},{"frameMasked",nullptr},{"frameTiling",nullptr}};
         for(const auto& [name,value]:frameNames) {
@@ -208,6 +238,7 @@ mat4 geModelTransform() { return geInstanced ? geInstances[geInstanceBase+uint(g
             source.insert(source.find('\n')+1,InstanceBlock);
         }
         source.insert(source.find('\n')+1,std::string(FrameBlock)+MaterialBlock+
+            (stage==Asset::ShaderStage::Fragment ? ViewLightBlock : "")+
             (stage==Asset::ShaderStage::Fragment ? MappingFunctions : ""));
         return source;
     }

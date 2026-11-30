@@ -31,7 +31,8 @@ void ThumbnailService::RenderModel(const AssetItem& item,const ModelStudioView& 
 {
     auto& s=*state;auto& stage=s.modelStage;
     const bool newSession=stage.session!=view.session;
-    if(!newSession && stage.asset==item.ref && stage.revision==view.revision && stage.camera==view.camera)return;
+    if(!newSession && stage.asset==item.ref && stage.revision==view.revision && stage.camera==view.camera &&
+        stage.anisotropy==s.doc.EffectiveAnisotropy())return;
     auto* model=Model(item.ref);
     if(!model){RequestModel(item);stage.status=*Error(item)?Error(item):"Preparing model geometry...";return;}
     const bool live=s.doc.ModelAssets().models.contains(item.ref.uri);
@@ -62,6 +63,7 @@ void ThumbnailService::RenderModel(const AssetItem& item,const ModelStudioView& 
     Card result;s.Render(item,result,s.doc.Resources(),mats,live?s.doc.ModelAssets():s.models,picking,point,sun,&view.camera,&view);
     stage.submitMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     stage.status=std::move(result.error);if(s.preparingEnvironment)return;stage.revision=view.revision;stage.camera=view.camera;
+    stage.anisotropy=s.doc.EffectiveAnisotropy();
     if(stage.status.empty())++stage.frames;
 }
 

@@ -249,6 +249,8 @@ namespace GEngine::Project
                     if(!Math::IsFinite(color)||glm::any(glm::lessThan(color,Vec3f(0)))||glm::any(glm::greaterThan(color,Vec3f(1))))w.fail("Invalid background color");
                 w.num("msaaSamples",view.samples);
                 if(!SceneViewSettings::ValidSamples(view.samples))w.fail("MSAA samples must be 1, 2, 4, 8 or 16");
+                w.num("textureAnisotropy",view.anisotropy);
+                if(!SceneViewSettings::ValidAnisotropy(view.anisotropy))w.fail("Texture anisotropy must be 1, 2, 4, 8 or 16");
                 w.num("visibleLayers",view.visibleLayers);w.vector("cascadeSplits",view.cascadeSplits,5);
                 w.choice("shadowQuality",shadow.quality,{"Low","Medium","High","Custom"});
                 w.num("customShadowResolution",shadow.customResolution);
@@ -568,8 +570,6 @@ namespace GEngine::Project
                 TextureRecord settings;settings.role=image.role;
                 settings.colorSpace=image.role>=TextureRole::Normal?Asset::TextureColorSpace::Linear:Asset::TextureColorSpace::SRGB;
                 settings.orientation=Asset::TextureDesc{}.orientation;
-                settings.sampler.mipFilter=Asset::SamplerMipFilter::Linear;
-                settings.sampler.anisotropy=Asset::SamplerAnisotropy::ClampToLimit;settings.sampler.maxAnisotropy=16;
                 auto fresh=ImportTexture(project,PathFromUtf8(*installed),std::move(settings));
                 if(!fresh)return std::unexpected(fresh.error());
                 if(!replacements.emplace(image.id,*fresh).second)f.fail("duplicate seed image ID");

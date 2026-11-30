@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "33",
+  "decision": "ACCEPT_EXACT_FINALPERF_PREDECESSOR",
+  "authority_sha256": "ead6de872890fedd12466413c05cd9475e13582d48a14f864d977c461d837d55",
+  "patch_sha256": "7b4d5dce87e8e3988a6340737f4f60b881ba5d6a2a41993f9847dd6b7703fb3f"
+}

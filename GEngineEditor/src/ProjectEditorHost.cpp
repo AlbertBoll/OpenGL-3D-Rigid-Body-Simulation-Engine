@@ -659,6 +659,8 @@ namespace GEngine::Editor
         std::array<bool,SceneViewSettings::SampleLevels.size()> admittedSamples{};
         unsigned shadowMapLimit{};
         std::array<unsigned,3> sampledShadowSizes{};
+        FrameSubmissionStats::Lighting viewLighting{};
+        std::string lightCapacityMessage;
         int cascadeBoundary{},draggedBoundary=-1;
         std::uint64_t worldRevision{};
         Vec3f gravityDraft{};
@@ -1230,10 +1232,10 @@ namespace GEngine::Editor
             auto& s=*session;
             if(auto replay=std::exchange(s.replay,{})) {
                 auto previous=s.SelectedIds();
-                bool changedAsset{};
-                if(Accepted(s.document->Replay(*replay,changedAsset),s.message)){
+                bool changedAsset{};std::string changedTextureUri;
+                if(Accepted(s.document->Replay(*replay,changedAsset,&changedTextureUri),s.message)){
                     if(previous.size()>1)s.RestoreGroup(previous);
-                    if(changedAsset)s.content.RefreshAfterHistory();
+                    if(changedAsset)s.content.RefreshAfterHistory(changedTextureUri);
                     s.worldRevision=s.propertyRevision=0;
                 }
             }
@@ -1398,8 +1400,11 @@ namespace GEngine::Editor
                 return {};
             };
             for(const auto& e:next.document->Entities()){
-                if(e.light && e.lightEnabled && e.light->intensity>0 && e.light->kind==Component::RenderLightKind::Spot && e.light->castShadows)
-                    if(auto ready=prepareSpot(e.light->spotShadow);!ready){fail(ready.error().detail);return;}
+                if(e.light && e.lightEnabled && e.light->intensity>0 && e.light->kind==Component::RenderLightKind::Spot){
+                    if(e.light->castShadows)
+                        if(auto ready=prepareSpot(e.light->spotShadow);!ready){fail(ready.error().detail);return;}
+                    break; // The current forward pass owns one Spot shadow target.
+                }
             }
             next.document->BindSpotShadowTarget(prepareSpot);
             auto prepareLight=[this](Component::RenderLightKind kind)->Result<void>{
@@ -1482,7 +1487,8 @@ namespace GEngine::Editor
         auto snapshot = CameraSnapshot::Create(desc);
         if (!snapshot) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Camera",{},"Editor viewport",{},"Invalid viewport pose or dimensions"}); return; }
         s.snapshot = *snapshot;
-        const auto camera = FrameCamera::FromSnapshot(s.view,*snapshot);
+        auto camera = FrameCamera::FromSnapshot(s.view,*snapshot);
+        s.submission.PrepareProjectLightView(camera);
         const auto authored=s.document->ViewSettings().cascadeSplits;
         const auto splits=E::CameraCascadeSplits(authored,.1,1000,desc.nearPlane,desc.farPlane).value_or(authored);
         FrameSubmissionDesc targets{*m_RenderTarget,*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
@@ -1567,8 +1573,22 @@ namespace GEngine::Editor
         }
         input.targets.measureSubmission=detailed && m_Window->Timings().Enabled();
         const auto result=FrameScheduler::Render(context,&input);
+        if(!result){
+            const auto* extraction=std::get_if<RenderExtractionError>(&result.error().cause);
+            const auto* cause=extraction?std::get_if<FrameError>(&extraction->cause):nullptr;
+            if(cause && cause->section==FrameSection::Lights &&
+                (cause->code==FrameErrorCode::LightLimitExceeded || cause->code==FrameErrorCode::CapacityExceeded)){
+                s.lightCapacityMessage=cause->code==FrameErrorCode::LightLimitExceeded?
+                    std::format("{} lights affect this view (limit {}). First excess entity {} generation {}, scene {}. Disable a light or change the view.",
+                        cause->element,MaxFrameLights,extraction->entity.index,extraction->entity.generation,extraction->entity.registry):
+                    "The view exceeds the tile storage budget. Reduce the viewport size or number of local lights.";
+                RenderContext ui{*m_Window,*GetWindowManager(),nullptr,false};ui.editorUI=context.editorUI;
+                check(FrameScheduler::Render(ui));return;
+            }
+        }
         check(result);
         if(result){
+            s.viewLighting=result->submission.lighting;s.lightCapacityMessage.clear();
             const auto& passes=result->submission.decisions;
             s.sampledShadowSizes={passes[0].requested?m_CascadeShadowFrameBuffer->Buffer().Description().Width:0u,
                 passes[1].requested?m_PointShadowFrameBuffer->Buffer().Description().Width:0u,
@@ -2471,11 +2491,12 @@ namespace GEngine::Editor
             if(s.feedbackRevision!=doc.Revision() && s.message==s.displayedMessage)s.message.clear();
             s.feedbackRevision=doc.Revision();
             if(s.displayedMessage!=s.message)s.displayedMessage=s.message;
-            if(doc.Dirty() || s.content.HasUnsavedAssets()){ImGui::TextDisabled("Unsaved changes");if(!s.message.empty())ImGui::SameLine();}
-            if(!s.message.empty() && !(doc.Dirty() && s.message=="Scene saved.")){
+            const auto& status=s.lightCapacityMessage.empty()?s.message:s.lightCapacityMessage;
+            if(doc.Dirty() || s.content.HasUnsavedAssets()){ImGui::TextDisabled("Unsaved changes");if(!status.empty())ImGui::SameLine();}
+            if(!status.empty() && !(doc.Dirty() && status=="Scene saved.")){
                 const auto a=ImGui::GetCursorScreenPos();
-                D::TextClipped(*ImGui::GetWindowDrawList(),a,{a.x+ImGui::GetContentRegionAvail().x,a.y+ImGui::GetTextLineHeight()},s.message.c_str(),D::Font(),D::Ink);
-                ImGui::Dummy({ImGui::GetContentRegionAvail().x,ImGui::GetTextLineHeight()});E::Tooltip(s.message.c_str());
+                D::TextClipped(*ImGui::GetWindowDrawList(),a,{a.x+ImGui::GetContentRegionAvail().x,a.y+ImGui::GetTextLineHeight()},status.c_str(),D::Font(),D::Ink);
+                ImGui::Dummy({ImGui::GetContentRegionAvail().x,ImGui::GetTextLineHeight()});E::Tooltip(status.c_str());
             }
             else if(!doc.Dirty() && !s.content.HasUnsavedAssets())ImGui::TextDisabled("All changes saved");
         }
@@ -2982,15 +3003,21 @@ namespace GEngine::Editor
                 s.viewDraft=doc.ViewSettings();s.worldRevision=doc.Revision();
             }
             D::Header("Scene settings",doc.Project().name.c_str(),D::Icon::Settings);
-            auto requestQuality=[&](ShadowQualityDesc choice){
-                auto next=doc.ViewSettings();next.shadows=choice;
-                if(auto r=RequestShadowQuality(choice);r)s.pendingView=next;
+            auto requestQuality=[&](const SceneViewSettings& next){
+                if(next.shadows==doc.ViewSettings().shadows){Accepted(doc.SetViewSettings(next),s.message);return;}
+                if(auto r=RequestShadowQuality(next.shadows);r)s.pendingView=next;
                 else {s.message=r.error().message;s.viewDraft.shadows=doc.ViewSettings().shadows;}
             };
-            auto qualityCombo=[&](){
-                int quality=int(doc.ViewSettings().shadows.quality);
+            auto qualityCombo=[&](bool world){
+                constexpr std::array<unsigned,3> presetAnisotropy{2,8,16};
+                auto next=doc.ViewSettings();
+                int quality=int(next.shadows.quality);
+                if(world && next.shadows.quality!=ShadowQuality::Custom && next.anisotropy!=presetAnisotropy[quality])
+                    quality=int(ShadowQuality::Custom);
                 if(ImGui::Combo("##quality",&quality,"Low\0Medium\0High\0Custom\0")){
-                    auto choice=doc.ViewSettings().shadows;choice.quality=ShadowQuality(quality);requestQuality(choice);
+                    next.shadows.quality=ShadowQuality(quality);
+                    if(world && next.shadows.quality!=ShadowQuality::Custom)next.anisotropy=presetAnisotropy[quality];
+                    requestQuality(next);
                 }
             };
             if(D::Section("Environment",D::Icon::Environments,true)){
@@ -3015,7 +3042,7 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
             }
             if (D::Section("Rendering",D::Icon::Materials,true)) {
-                const float labelWidth=ImGui::CalcTextSize("Anti-Aliasing").x+E::Px(7);
+                const float labelWidth=std::max(ImGui::CalcTextSize("Texture Quality").x,ImGui::CalcTextSize("Anti-Aliasing").x)+E::Px(7);
                 const float valueWidth=ImGui::CalcTextSize("MSAA 16x").x+ImGui::GetFrameHeight()+3*ImGui::GetStyle().FramePadding.x;
                 const bool columns=ImGui::GetContentRegionAvail().x>labelWidth+valueWidth+4*ImGui::GetStyle().CellPadding.x &&
                     ImGui::BeginTable("Viewport quality",2,ImGuiTableFlags_SizingStretchProp);
@@ -3031,7 +3058,7 @@ namespace GEngine::Editor
                 };
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value() || s.sampleEdit.has_value());
                 label("Quality Profile");
-                qualityCombo();
+                qualityCombo(true);
                 label("Anti-Aliasing");
                 constexpr std::array labels{"Disabled","MSAA 2x","MSAA 4x","MSAA 8x","MSAA 16x"};
                 const auto requested=doc.ViewSettings().samples;
@@ -3041,12 +3068,27 @@ namespace GEngine::Editor
                         s.sampleEdit=SceneViewSettings::SampleLevels[i];
                     ImGui::EndCombo();
                 }
+                label("Texture Quality");
+                constexpr std::array textureLabels{"Off (1x)","2x","4x","8x","16x"};
+                auto settings=doc.ViewSettings();
+                const auto level=std::ranges::find(SceneViewSettings::AnisotropyLevels,settings.anisotropy)-SceneViewSettings::AnisotropyLevels.begin();
+                if(ImGui::BeginCombo("##anisotropy",textureLabels[level])){
+                    for(size_t i=0;i<textureLabels.size();++i){
+                        const auto value=SceneViewSettings::AnisotropyLevels[i];
+                        if(ImGui::Selectable(textureLabels[i],settings.anisotropy==value)){
+                            settings.anisotropy=value;Accepted(doc.SetViewSettings(settings),s.message);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
                 ImGui::EndDisabled();
                 if(columns)ImGui::EndTable();
                 const auto wanted=s.sampleEdit.value_or(requested);
                 if(m_RenderTarget && bool(*m_RenderTarget))
                     ImGui::TextWrapped("Requested %ux   /   Effective %ux",wanted,m_RenderTarget->GetSamples());
                 else ImGui::TextWrapped("Requested %ux   /   Effective unavailable",wanted);
+                ImGui::TextWrapped("Anisotropy  Requested %ux  /  Effective %gx  /  Device max %gx",
+                    doc.ViewSettings().anisotropy,doc.EffectiveAnisotropy(),doc.MaximumAnisotropy());
                 if(!s.sampleError.empty())ImGui::TextWrapped("%s",s.sampleError.c_str());
                 ImGui::Spacing();ImGui::TextUnformatted("Visibility");
                 ImGui::TextWrapped("Choose the object categories visible in this scene view.");
@@ -3055,12 +3097,19 @@ namespace GEngine::Editor
                     auto value=doc.ViewSettings();value.visibleLayers=s.viewDraft.visibleLayers;Accepted(doc.SetViewSettings(value),s.message);
                 }
                 ImGui::EndDisabled();
-                if(ImGui::TreeNode("Runtime information##Rendering")){E::ReadOnly("Lighting path","Forward");ImGui::TextDisabled("View filter  0x%08X",doc.ViewSettings().visibleLayers);ImGui::TreePop();}
+                if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
+                if(ImGui::TreeNode("Runtime information##Rendering")){
+                    E::ReadOnly("Lighting path","Forward");ImGui::TextDisabled("View filter  0x%08X",doc.ViewSettings().visibleLayers);
+                    ImGui::Text("View lights  %zu directional, %zu local / %zu",s.viewLighting.directional,s.viewLighting.local,MaxFrameLights);
+                    ImGui::Text("Local assignment  %s",s.viewLighting.tiled?"16 x 16 tiles":"Short list");
+                    ImGui::TextDisabled("Current shading uses the first relevant light of each kind.");
+                    ImGui::TreePop();
+                }
             }
             if (D::Section("Shadows",D::Icon::Lights,false)) {
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value());
                 const auto& applied=doc.ViewSettings();
-                {E::PropertyRow row("Quality","Shared profile for directional and point shadows.");qualityCombo();}
+                {E::PropertyRow row("Quality","Shared profile for directional and point shadows.");qualityCombo(false);}
                 if(applied.shadows.quality==ShadowQuality::Custom){
                     E::PropertyRow row("Resolution","Depth image edge per directional layer and cubemap face. Allocation is validated before replacement.");
                     const auto current=applied.shadows.customResolution;
@@ -3074,7 +3123,9 @@ namespace GEngine::Editor
                             if(!admitted && !existing)return;
                             ImGui::BeginDisabled(!admitted);
                             auto title=std::format("{} × {} px{}",edge,edge,admitted?"":" (unavailable)");
-                            if(ImGui::Selectable(title.c_str(),edge==current) && edge!=current)requestQuality(choice);
+                            if(ImGui::Selectable(title.c_str(),edge==current) && edge!=current){
+                                auto next=applied;next.shadows=choice;requestQuality(next);
+                            }
                             ImGui::EndDisabled();
                         };
                         if(std::ranges::find(edges,current)==edges.end())option(current,true);
@@ -3177,6 +3228,7 @@ namespace GEngine::Editor
         }
         s.diagnosticsVisible=ImGui::Begin("Diagnostics");
         if(s.diagnosticsVisible){
+            if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
             if(!s.message.empty())ImGui::TextWrapped("%s",s.message.c_str());
             E::DrawPerformanceDiagnostics(s.performance);
         }

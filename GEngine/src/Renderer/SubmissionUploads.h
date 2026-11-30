@@ -4,11 +4,14 @@
 // queued commands; no unsynchronized mapping or CPU overwrite of in-flight bytes.
 #include "SubmissionGpuLayout.h"
 #include "Renderer/FrameSubmission.h"
+#include <glad/glad.h>
 #include <bit>
 #include <cstring>
 #include <format>
 #include <limits>
+#include <map>
 #include <new>
+#include <tuple>
 
 namespace GEngine::RenderBackend
 {
@@ -17,6 +20,15 @@ namespace GEngine::RenderBackend
 
     struct MaterialBatch
     {
+        struct Key {
+            Asset::MaterialInstanceHandle handle;
+            std::uint64_t publication{},revision{};
+            std::uint32_t coverage{},opacity{};
+            bool typed{};
+            auto operator<=>(const Key&) const = default;
+        };
+        std::unique_ptr<Key[]> keys;
+        std::size_t rows{};
         static bool MeshTangentBasis(const FrameResources& resource)
         {
             const auto& slots=resource.Material().Textures();
@@ -31,37 +43,65 @@ namespace GEngine::RenderBackend
         }
         std::unique_ptr<std::uint32_t[]> words, offsets;
         std::size_t wordCount{};
+        static std::optional<Key> Identify(const FrameResources& resource,std::span<const ScenePipeline> roles)
+        {
+            const auto& m=resource.Material();
+            const auto& decl=*m.Source()->Declaration();
+            const auto role=std::ranges::find(roles,decl.Pipeline(),&ScenePipeline::pipeline);
+            if(role==roles.end())return {};
+            std::uint32_t mask=MeshTangentBasis(resource)?64u:0u;
+            constexpr std::string_view names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
+            const auto slots=decl.Textures();
+            for(std::size_t j=0;j<slots.size();++j)if(m.Textures()[j].texture){
+                const auto found=std::ranges::find(names,slots[j].declaration.name);
+                if(found!=std::end(names))mask|=1u<<unsigned(found-std::begin(names));
+            }
+            return Key{m.Instance(),m.PublicationRevision(),m.Revision(),mask,std::bit_cast<std::uint32_t>(role->opacity),role->typedMaterial};
+        }
+        bool Matches(const RenderFrame& frame,std::span<const ScenePipeline> roles) const
+        {
+            const auto resources=frame.Resources();
+            if(resources.size()!=rows)return false;
+            for(std::size_t i=0;i<rows;++i)if(Identify(resources[i],roles)!=keys[i])return false;
+            return true;
+        }
         static std::expected<MaterialBatch,SubmissionError> Pack(const RenderFrame& frame,
             std::span<const ScenePipeline> roles,std::size_t limit)
         {
             if(limit<MaterialHeaderWords*sizeof(std::uint32_t)) return UploadError("material batch minimum storage",SubmissionCode::InvalidDraw);
             MaterialBatch result;
             const auto resources=frame.Resources();
+            result.rows=resources.size();
+            result.keys.reset(new(std::nothrow) Key[result.rows]);
             result.offsets.reset(new(std::nothrow) std::uint32_t[resources.size()]);
-            if(!resources.empty() && !result.offsets) return UploadError("material offsets",SubmissionCode::Allocation);
+            if(!resources.empty() && (!result.offsets || !result.keys)) return UploadError("material offsets",SubmissionCode::Allocation);
+            std::map<Key,std::uint32_t> unique;
             // Count with full-width arithmetic before any allocation or narrowing.
+            try {
             for(std::size_t i=0;i<resources.size();++i) {
                 const auto& material=resources[i].Material();
-                std::size_t shared=i;
-                for(std::size_t j=0;j<i;++j) if(resources[j].Material().Instance()==material.Instance()
-                    && resources[j].Material().PublicationRevision()==material.PublicationRevision()
-                    && resources[j].Material().Revision()==material.Revision()
-                    && (resources[j].Mesh().Identity()==resources[i].Mesh().Identity()
-                        || MeshTangentBasis(resources[j])==MeshTangentBasis(resources[i]))) { shared=j;break; }
-                if(shared<i) {result.offsets[i]=result.offsets[shared];continue;}
+                const auto key=Identify(resources[i],roles);
+                if(!key)return UploadError("material batch pipeline",SubmissionCode::UnsupportedPipeline);
+                result.keys[i]=*key;
+                if(const auto shared=unique.find(*key);shared!=unique.end()){result.offsets[i]=shared->second;continue;}
                 const auto words=material.PackedWords().size();
                 const auto maximum=(std::min)(limit/sizeof(std::uint32_t),std::size_t((std::numeric_limits<std::uint32_t>::max)()));
                 if(words%4 || words>maximum || maximum-words<MaterialHeaderWords || result.wordCount>maximum-words-MaterialHeaderWords)
                     return UploadError("material batch byte limit",SubmissionCode::InvalidDraw);
                 result.offsets[i]=static_cast<std::uint32_t>(result.wordCount/4);
+                unique.emplace(*key,result.offsets[i]);
                 result.wordCount+=MaterialHeaderWords+words;
             }
+            }catch(const std::bad_alloc&){return UploadError("material index",SubmissionCode::Allocation);}
             // A nonempty backing store is required even for an empty frame.
             if(!result.wordCount) result.wordCount=MaterialHeaderWords;
             result.words.reset(new(std::nothrow) std::uint32_t[result.wordCount]{});
             if(!result.words) return UploadError("material batch allocation",SubmissionCode::Allocation);
+            std::size_t filledWords{};
             for(std::size_t i=0;i<resources.size();++i) {
+                if(std::size_t(result.offsets[i])*4<filledWords)continue;
                 const auto& material=resources[i].Material();
+                filledWords+=MaterialHeaderWords+material.PackedWords().size();
                 const ScenePipeline* role=nullptr;
                 for(const auto& entry:roles) if(entry.pipeline==material.Source()->Declaration()->Pipeline()) {role=&entry;break;}
                 if(!role) return UploadError("material batch pipeline",SubmissionCode::UnsupportedPipeline);
@@ -73,7 +113,7 @@ namespace GEngine::RenderBackend
                 destination[3]=pipeline.transparentBlend==TransparentBlend::PremultipliedAlpha;
                 destination[4]=destination[5]=std::bit_cast<std::uint32_t>(1.f);
                 destination[6]=role->typedMaterial;
-                destination[7]=MeshTangentBasis(resources[i]) ? 64u : 0u;
+                destination[7]=result.keys[i].coverage;
                 destination[8]=0;
                 destination[9]=std::bit_cast<std::uint32_t>(1.f);
                 destination[10]=std::bit_cast<std::uint32_t>(4.f);
@@ -85,13 +125,6 @@ namespace GEngine::RenderBackend
                     const auto at=material.Parameters()[j].wordOffset;
                     destination[4]=material.PackedWords()[at];destination[5]=material.PackedWords()[at+1];
                 }
-                const auto slots=material.Source()->Declaration()->Textures();
-                constexpr const char* names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
-                for(std::size_t j=0;j<slots.size();++j)
-                    if(material.Textures()[j].texture)
-                        for(unsigned k=0;k<std::size(names);++k) if(slots[j].declaration.name==names[k]) {
-                            destination[7]|=1u<<k; break;
-                        }
                 if(role->typedMaterial) {
                     const auto copy=[&](std::string_view name,MaterialParameterType type,unsigned to,unsigned component=0) {
                         for(std::size_t j=0;j<parameters.size();++j) if(parameters[j].declaration.name==name) {
@@ -118,32 +151,57 @@ namespace GEngine::RenderBackend
 
     class UploadBuffer final
     {
-        GLuint name{};
+        GLuint name{},spare{};
         std::unique_ptr<std::byte[]> previous;
         std::size_t size{};
     public:
         UploadBuffer()=default;
         UploadBuffer(const UploadBuffer&)=delete;
         UploadBuffer& operator=(const UploadBuffer&)=delete;
-        ~UploadBuffer() { if(name) glDeleteBuffers(1,&name); }
+        ~UploadBuffer() { if(name) glDeleteBuffers(1,&name);if(spare)glDeleteBuffers(1,&spare); }
         GLuint Name() const { return name; }
-        std::expected<void,SubmissionError> Update(std::span<const std::byte> bytes,GLenum usage)
+        std::expected<void,SubmissionError> Update(std::span<const std::byte> bytes,GLenum usage,
+            std::size_t* transferred=nullptr,std::size_t stride=0)
         {
+            if(transferred)*transferred=0;
             if(previous && size==bytes.size() && std::memcmp(previous.get(),bytes.data(),size)==0) return {};
             if(bytes.empty() || bytes.size()>std::size_t((std::numeric_limits<GLsizeiptr>::max)()))
                 return UploadError("upload byte count",SubmissionCode::InvalidDraw);
-            std::unique_ptr<std::byte[]> candidate(new(std::nothrow) std::byte[bytes.size()]);
-            if(!candidate) return UploadError("upload comparison snapshot",SubmissionCode::Allocation);
-            std::memcpy(candidate.get(),bytes.data(),bytes.size());
+            std::unique_ptr<std::byte[]> candidate;
+            if(!previous || size!=bytes.size()){
+                candidate.reset(new(std::nothrow) std::byte[bytes.size()]);
+                if(!candidate)return UploadError("upload comparison snapshot",SubmissionCode::Allocation);
+            }
             if(!name) glCreateBuffers(1,&name);
             if(!name) return UploadError("upload buffer allocation",SubmissionCode::Allocation);
-            glNamedBufferData(name,static_cast<GLsizeiptr>(bytes.size()),bytes.data(),usage);
+            std::size_t first=0,end=bytes.size();
+            if(stride && previous && size==bytes.size() && size%stride==0){
+                const auto group=(std::max)(stride,256/stride*stride);
+                while(end-first>=group && !std::memcmp(previous.get()+first,bytes.data()+first,group))first+=group;
+                while(end-first>=group && !std::memcmp(previous.get()+end-group,bytes.data()+end-group,group))end-=group;
+                while(first<end && !std::memcmp(previous.get()+first,bytes.data()+first,stride))first+=stride;
+                while(first<end && !std::memcmp(previous.get()+end-stride,bytes.data()+end-stride,stride))end-=stride;
+            }
+            // Large patches paid both a full GPU copy and a host transfer on the
+            // measured dense view. Reserve the two-store path for narrow edits.
+            const bool partial=end-first<=16u*1024 && end-first<bytes.size()/4;
+            if(partial){
+                // Patch a fresh store. Earlier queued draws keep their original source.
+                if(!spare)glCreateBuffers(1,&spare);
+                if(!spare)return UploadError("light upload back buffer",SubmissionCode::Allocation);
+                glNamedBufferData(spare,static_cast<GLsizeiptr>(size),nullptr,usage);
+                glCopyNamedBufferSubData(name,spare,0,0,static_cast<GLsizeiptr>(size));
+                glNamedBufferSubData(spare,static_cast<GLintptr>(first),static_cast<GLsizeiptr>(end-first),bytes.data()+first);
+            }else glNamedBufferData(name,static_cast<GLsizeiptr>(bytes.size()),bytes.data(),usage);
             // A failed replacement never makes its CPU comparison snapshot valid.
             if(const auto error=glGetError();error!=GL_NO_ERROR) {
                 previous.reset();size=0;
                 return std::unexpected(SubmissionError{std::format("packed upload: driver diagnostic 0x{:x}",error),SubmissionCode::Driver});
             }
-            previous=std::move(candidate);size=bytes.size();return {};
+            if(partial)std::swap(name,spare);
+            if(transferred)*transferred=partial?end-first:bytes.size();
+            if(candidate)previous=std::move(candidate);
+            size=bytes.size();std::memcpy(previous.get(),bytes.data(),size);return {};
         }
     };
     // Preserve exact indexed ranges as well as generic binding state. This scope

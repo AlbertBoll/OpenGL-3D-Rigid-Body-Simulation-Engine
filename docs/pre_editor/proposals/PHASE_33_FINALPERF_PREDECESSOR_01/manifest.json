@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "33",
+  "scope": "Exact predecessor amendment and numbered handoff",
+  "files": {
+    "docs/pre_editor/proposals/PHASE_33_FINALPERF_PREDECESSOR_01/authority.json": "ead6de872890fedd12466413c05cd9475e13582d48a14f864d977c461d837d55",
+    "docs/pre_editor/proposals/PHASE_33_FINALPERF_PREDECESSOR_01/publisher.patch": "7b4d5dce87e8e3988a6340737f4f60b881ba5d6a2a41993f9847dd6b7703fb3f",
+    "docs/pre_editor/proposals/PHASE_33_FINALPERF_PREDECESSOR_01/PROPOSAL.md": "66701e309275b158c43eddecb7eff7d347afd479b4b4da6536cb161f79286198",
+    "docs/pre_editor/PHASE_33_PUBLICATION_REVIEW_01.md": "02d6a22964efd47bcc763c5f300fb8abb0832c9cf79b0dea459848c6c2e55178",
+    "docs/pre_editor/evidence/phase-33-handoff-01.json": "6b211b60e506ccdd1f9bbd010b417986697ef912c162cd539877cc7347b1beef"
+  },
+  "livePublisherSha256": "fb9bb0295cd4efc4cb559afac853b95b5aec24dbf96a91988d865dd48c09e062",
+  "proposedPublisherSha256": "275f10ba68917f3aa729b196c4963dd783e465220eba37cd54dfa1e19fbc706e",
+  "activation": {
+    "path": "docs/pre_editor/evidence/phase-33-finalperf-activation-01.json",
+    "previewSha256": "83b7e435fc4ba8f49dce11e747687274f1e4fba41fa1b66fb9834afd34454b9d",
+    "decisionRequired": "Separate Owner adoption of the exact predecessor amendment."
+  },
+  "isolatedChecks": {
+    "count": 17,
+    "evidence": "logs/pre_editor/phase-33/approval-01/guard-validation.json",
+    "sha256": "443c73a414f65888fcc842da20bb886f90f481f0d6d660f882f0591337acb669"
+  }
+}

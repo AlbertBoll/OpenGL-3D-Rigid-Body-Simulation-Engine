@@ -6,7 +6,9 @@
 #include <cmath>
 #include <limits>
 #include <new>
+#include <numbers>
 #include "RenderCpuBacking.h"
+#include "Renderer/RenderVisibility.h"
 
 namespace GEngine
 {
@@ -48,9 +50,10 @@ namespace GEngine
             const glm::vec3 color{light.color[0], light.color[1], light.color[2]};
             const glm::vec3 position{entry.world[3]};
             const LightShadowSettings shadows{light.castShadows,light.spotShadow};
+            const auto layers=entry.cpu.visibilityIntent ? entry.cpu.visibilityIntent->layers : ~0u;
             if (light.kind == Component::RenderLightKind::Point)
                 return PointLightData{entry.entity, entry.revisions.light, position,
-                    color, light.intensity, light.range, shadows, light.attenuation};
+                    color, light.intensity, light.range, shadows, light.attenuation,layers};
             const glm::dvec3 axis = -glm::dvec3(entry.world[2]);
             const double length = std::hypot(axis.x, axis.y, axis.z);
             if (!std::isfinite(length) || length == 0)
@@ -59,10 +62,46 @@ namespace GEngine
             const glm::vec3 direction{axis / length};
             if (light.kind == Component::RenderLightKind::Directional)
                 return DirectionalLightData{entry.entity, entry.revisions.light, direction,
-                    color, light.intensity, shadows};
+                    color, light.intensity, shadows,layers};
             return SpotLightData{entry.entity, entry.revisions.light, position, direction,
-                color, light.intensity, light.range, light.innerConeRadians, light.outerConeRadians, shadows, light.attenuation};
+                color, light.intensity, light.range, light.innerConeRadians, light.outerConeRadians, shadows, light.attenuation,layers};
         }
+        struct LightFilter {
+            const FrameCamera* view{};
+            CameraFrustum frustum;
+            explicit LightFilter(std::span<const FrameCamera> cameras) {
+                if(cameras.size()==1 && cameras[0].rangeLimitedLights){
+                    view=&cameras[0];frustum=CameraFrustum::FromCamera(*view);
+                }
+            }
+            std::expected<bool,FrameError> Includes(const EntityRenderState& entry) const {
+                const auto& light=*entry.light;
+                auto enabled=Contributes(light);
+                if(!enabled || !*enabled || !view)return enabled;
+                using Kind=Component::RenderLightKind;
+                if(light.kind!=Kind::Directional && (!std::isfinite(light.range) || !(light.range>0) || !light.attenuation.Valid()))
+                    return std::unexpected(FrameError{FrameErrorCode::InvalidLightRange,FrameSection::Lights});
+                if(light.kind==Kind::Spot && (!std::isfinite(light.innerConeRadians) || !std::isfinite(light.outerConeRadians) ||
+                    light.innerConeRadians<0 || light.outerConeRadians<light.innerConeRadians ||
+                    light.outerConeRadians>=std::numbers::pi_v<float> || ValidateSpotShadow(light.spotShadow)))
+                    return std::unexpected(FrameError{FrameErrorCode::InvalidLightCone,FrameSection::Lights});
+                for(float c:light.color)if(!std::isfinite(c*light.intensity))
+                    return std::unexpected(FrameError{FrameErrorCode::InvalidLight,FrameSection::Lights});
+                if(light.kind!=Kind::Point){
+                    const glm::dvec3 axis(entry.world[2]);
+                    if(glm::dot(axis,axis)==0)return std::unexpected(FrameError{FrameErrorCode::InvalidLightDirection,FrameSection::Lights});
+                }
+                if(light.color==std::array<float,3>{} ||
+                    (entry.cpu.visibilityIntent && !(entry.cpu.visibilityIntent->layers & view->visibleLayers)) || !view->visibleLayers)return false;
+                if(light.kind==Kind::Directional)return true;
+                WorldBounds bounds;bounds.status=BoundsStatus::Valid;
+                for(int axis=0;axis<3;++axis){
+                    const double center=entry.world[3][axis];
+                    bounds.minimum[axis]=center-light.range;bounds.maximum[axis]=center+light.range;
+                }
+                return frustum.Test(bounds)!=BoundsVisibility::Outside;
+            }
+        };
         std::expected<void, FrameError> EmitLight(RenderFrameBuilder& builder, const EntityRenderState& entry)
         {
             auto light = MakeLight(entry);
@@ -84,6 +123,7 @@ namespace GEngine
         };
         struct ExtractionLane
         {
+            const LightFilter* filter{};
             std::unique_ptr<ExtractedEntity[]> output;
             std::size_t first{}, count{};
         };
@@ -98,7 +138,7 @@ namespace GEngine
                 auto& output = lane.output[i];
                 if (entry.light)
                 {
-                    auto contributes = Contributes(*entry.light);
+                    auto contributes = lane.filter->Includes(entry);
                     if (!contributes) output.contributionError = contributes.error();
                     else if (*contributes) output.light.emplace(MakeLight(entry));
                 }
@@ -148,11 +188,13 @@ namespace GEngine
             { config.tasks.workers = 1; stats.thresholdFallback = true; }
             const auto count = task.LaneCount(config.tasks);
             std::array<ExtractionLane, RenderTaskFrame::MaxWorkers> lanes;
+            const LightFilter filter(cameras);
             std::array<RenderTaskScratch, RenderTaskFrame::MaxWorkers> scratch{};
             for (std::size_t lane = 0; lane < count; ++lane)
             {
                 const auto base = inputs.size() / count, extra = inputs.size() % count;
                 auto& output = lanes[lane];
+                output.filter=&filter;
                 output.first = lane * base + (std::min)(lane, extra);
                 output.count = base + (lane < extra);
                 if (output.count > static_cast<std::size_t>((std::numeric_limits<std::ptrdiff_t>::max)()) / sizeof(ExtractedEntity))
@@ -164,6 +206,8 @@ namespace GEngine
             if (!ran) return std::unexpected(WorkFailure(ran.error()));
             stats.tasks = *ran;
             FrameCapacity capacity{cameras.size(), 0, debugLines.size()};
+            EntityRenderId overflow;
+            bool authoredEnergy=false;
             // Preserve the serial two-pass failure order: all contribution/resource
             // checks precede camera/light/draw emission validation. No shared counters.
             for (std::size_t lane = 0; lane < count; ++lane)
@@ -173,15 +217,18 @@ namespace GEngine
                     const auto& output = lanes[lane].output[i];
                     if (input.state.light)
                     {
+                        authoredEnergy|=input.state.light->intensity>0;
                         ++stats.lightCandidates;
                         if (output.contributionError)
                             return std::unexpected(RenderExtractionError{input.state.entity, *output.contributionError});
                         if (!output.light) ++stats.nonContributingLights;
                         else
                         {
-                            if (capacity.directionalLights + capacity.pointLights + capacity.spotLights == MaxFrameLights)
-                                return std::unexpected(RenderExtractionError{input.state.entity,
+                            if (capacity.directionalLights + capacity.pointLights + capacity.spotLights == MaxFrameLights){
+                                if(!filter.view)return std::unexpected(RenderExtractionError{input.state.entity,
                                     FrameError{FrameErrorCode::LightLimitExceeded, FrameSection::Lights, MaxFrameLights}});
+                                overflow=input.state.entity;
+                            }
                             switch (input.state.light->kind)
                             {
                             case Component::RenderLightKind::Directional: ++capacity.directionalLights; break;
@@ -203,8 +250,10 @@ namespace GEngine
                     }
                     ++capacity.draws;
                 }
+            if(overflow)return std::unexpected(RenderExtractionError{overflow,FrameError{FrameErrorCode::LightLimitExceeded,
+                FrameSection::Lights,capacity.directionalLights+capacity.pointLights+capacity.spotLights}});
             capacity.resources = capacity.draws;
-            const bool inspection=ReserveInspection(capacity,config);
+            const bool inspection=!authoredEnergy && ReserveInspection(capacity,config);
             auto builder = RenderCpu::FrameAccess::Create(capacity,task.Revisions().light,task.CpuDomain(),task.Target(),task.FullTransformChange());
             if (!builder) return std::unexpected(RenderExtractionError{{}, builder.error()});
             if (inspection) if (auto added=builder->AddLight(*config.inspectionLight);!added)
@@ -248,6 +297,8 @@ namespace GEngine
         std::span<const FrameCamera> cameras, std::span<const FrameDebugLine> debugLines, RenderExtractionConfig config)
     {
         stats = {};
+        if(cameras.size()>1 && std::any_of(cameras.begin(),cameras.end(),[](const auto& c){return c.rangeLimitedLights;}))
+            return std::unexpected(RenderExtractionError{{},FrameError{FrameErrorCode::InvalidCamera,FrameSection::Cameras}});
         if (config.tasks.workers > RenderTaskFrame::MaxWorkers)
             return std::unexpected(RenderExtractionError{{}, RenderWorkError{RenderWorkCode::InvalidWorkers, config.tasks.workers}});
         if (config.tasks.workers) return ExtractTasks(scene, resources, stats, cameras, debugLines, config);
@@ -264,21 +315,30 @@ namespace GEngine
         stats.sceneEntities = state->entities.size();
         std::size_t count = 0;
         FrameCapacity capacity{cameras.size(), 0, debugLines.size()};
+        const LightFilter filter(cameras);
+        std::array<std::size_t,MaxFrameLights> admitted;
+        std::size_t admittedCount{};
+        std::size_t ordinal{};
+        EntityRenderId overflow;
+        bool authoredEnergy=false;
         // Count and validate before allocating or transferring any packet. Both passes
         // use this frozen scene and the same prepared hierarchy order, never hash order.
         for (const auto& entry : state->entities)
         {
             if (entry.light)
             {
+                authoredEnergy|=entry.light->intensity>0;
                 ++stats.lightCandidates;
-                auto contributes = Contributes(*entry.light);
+                auto contributes = filter.Includes(entry);
                 if (!contributes) return std::unexpected(RenderExtractionError{entry.entity, contributes.error()});
                 if (!*contributes) ++stats.nonContributingLights;
                 else
                 {
-                    if (capacity.directionalLights + capacity.pointLights + capacity.spotLights == MaxFrameLights)
-                        return std::unexpected(RenderExtractionError{entry.entity,
-                            FrameError{FrameErrorCode::LightLimitExceeded, FrameSection::Lights, MaxFrameLights}});
+                    if(admittedCount<MaxFrameLights)admitted[admittedCount]=ordinal;
+                    else if(!filter.view)return std::unexpected(RenderExtractionError{entry.entity,
+                        FrameError{FrameErrorCode::LightLimitExceeded,FrameSection::Lights,MaxFrameLights}});
+                    else if(!overflow)overflow=entry.entity;
+                    ++admittedCount;
                     switch (entry.light->kind)
                     {
                     case Component::RenderLightKind::Directional: ++capacity.directionalLights; break;
@@ -287,6 +347,7 @@ namespace GEngine
                     }
                 }
             }
+            ++ordinal;
             auto candidate = Read(entry);
             if (!candidate) return std::unexpected(RenderExtractionError{entry.entity, candidate.error()});
             if (!*candidate) continue;
@@ -303,8 +364,10 @@ namespace GEngine
                     FrameError{FrameErrorCode::InvalidSubmesh, FrameSection::Draws, submesh}});
             ++count;
         }
+        if(overflow)return std::unexpected(RenderExtractionError{overflow,
+            FrameError{FrameErrorCode::LightLimitExceeded,FrameSection::Lights,admittedCount}});
         capacity.draws = capacity.resources = count;
-        const bool inspection=ReserveInspection(capacity,config);
+        const bool inspection=!authoredEnergy && ReserveInspection(capacity,config);
         auto builder = RenderCpu::FrameAccess::Create(capacity,state->revisions.light,state->cpuDomain,state->target,state->fullTransformChange);
         if (!builder) return std::unexpected(RenderExtractionError{{}, builder.error()});
         if (inspection) if (auto added=builder->AddLight(*config.inspectionLight);!added)
@@ -312,11 +375,16 @@ namespace GEngine
         for (const auto& camera : cameras)
             if (auto added = builder->AddCamera(camera); !added)
                 return std::unexpected(RenderExtractionError{camera.entity, added.error()});
+        std::size_t nextLight{};
+        ordinal=0;
         for (auto entry : state->entities)
         {
-            if (entry.light && entry.light->intensity > 0)
+            if (nextLight<admittedCount && ordinal==admitted[nextLight]){
+                ++nextLight;
                 if (auto added = EmitLight(*builder, entry); !added)
                     return std::unexpected(RenderExtractionError{entry.entity, added.error()});
+            }
+            ++ordinal;
             auto candidate = Read(entry);
             if (!candidate) return std::unexpected(RenderExtractionError{entry.entity, candidate.error()});
             if (!*candidate || !(**candidate).visibility.enabled) continue;

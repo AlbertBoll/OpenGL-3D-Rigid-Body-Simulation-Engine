@@ -17,6 +17,7 @@
 namespace GEngine
 {
     namespace RenderCpu { struct DrawStorage; struct FrameAccess; }
+    namespace RenderBackend { struct ViewLightData; }
     // CPU frame limit across all three types, independent of any shader layout.
     inline constexpr std::size_t MaxFrameLights = 256;
     struct LightShadowSettings { bool castShadows = false;
@@ -32,6 +33,7 @@ namespace GEngine
         glm::vec3 direction{0,0,-1}, color{1.f};
         float intensity = 1.f;
         LightShadowSettings shadows;
+        std::uint32_t layers = ~0u;
     };
     struct PointLightData
     {
@@ -41,6 +43,7 @@ namespace GEngine
         float intensity = 1.f, range = 10.f;
         LightShadowSettings shadows;
         Component::LightAttenuation attenuation;
+        std::uint32_t layers = ~0u;
     };
     struct SpotLightData
     {
@@ -53,6 +56,7 @@ namespace GEngine
         float innerConeRadians = .4f, outerConeRadians = .6f;
         LightShadowSettings shadows;
         Component::LightAttenuation attenuation;
+        std::uint32_t layers = ~0u;
     };
     // Renderer compatibility values. Modern callers derive these from a validated
     // CameraSnapshot; any subsequent disagreement is rejected before frame publication.
@@ -76,6 +80,10 @@ namespace GEngine
         glm::vec3 worldPosition{};
         std::uint32_t viewportX{}, viewportY{}, viewportWidth{}, viewportHeight{};
         std::uint32_t visibleLayers = ~std::uint32_t{0};
+        // Project views use the authored finite cutoff. Legacy hosts retain their
+        // original light model. An optional immutable seed may accelerate preparation.
+        bool rangeLimitedLights{};
+        std::weak_ptr<const RenderBackend::ViewLightData> previousLights;
 
     private:
         std::optional<CameraSnapshot> m_Snapshot;
@@ -216,6 +224,7 @@ namespace GEngine
         std::span<const SpotLightData> SpotLights() const & noexcept { return {m_Spot.get(), m_Size.spotLights}; }
         // Aggregate scene revision also detects filtered/removed lights and empty frames.
         std::uint64_t LightRevision() const noexcept { return m_LightRevision; }
+        const std::shared_ptr<const RenderBackend::ViewLightData>& ViewLights() const & noexcept { return m_ViewLights; }
         std::span<const FrameCamera> Cameras() const && = delete;
         std::span<const DrawItem> Draws() const && = delete;
         std::span<const FrameDebugLine> DebugLines() const && = delete;
@@ -237,6 +246,7 @@ namespace GEngine
         std::unique_ptr<PointLightData[]> m_Point;
         std::unique_ptr<SpotLightData[]> m_Spot;
         std::uint64_t m_LightRevision{};
+        std::shared_ptr<const RenderBackend::ViewLightData> m_ViewLights;
         FrameCapacity m_Size, m_Capacity;
     };
 

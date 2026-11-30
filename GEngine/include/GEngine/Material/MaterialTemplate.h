@@ -32,6 +32,7 @@ namespace GEngine
     {
         Asset::TextureHandle texture;
         Asset::SamplerHandle sampler;
+        bool inheritWorldSampler = false;
         bool operator==(const MaterialTextureValue&) const = default;
     };
     struct MaterialTextureSlotDecl

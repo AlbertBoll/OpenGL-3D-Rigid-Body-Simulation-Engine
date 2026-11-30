@@ -178,6 +178,10 @@ namespace GEngine
     };
     struct FrameSubmissionStats
     {
+        struct Lighting {
+            std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
+            bool tiled{},recordsReused{},assignmentReused{},materialsReused{};
+        } lighting;
         std::size_t shadowDraws{}, pickDraws{}, colorDraws{}, helperDraws{}, skyDraws{};
         std::size_t opaqueDraws{}, maskedDraws{}, transparentDraws{};
         // Existing draw fields count logical items; these count actual API draws.
@@ -215,6 +219,7 @@ namespace GEngine
         FrameSubmission& operator=(const FrameSubmission&) = delete;
         std::expected<FrameSubmissionStats, SubmissionError> Submit(
             const RenderFrame&, const FrameSubmissionDesc&, EntityPickTable&);
+        void PrepareProjectLightView(FrameCamera&) const noexcept;
         static RenderPassDesc DescribePass(RenderPass, const FrameSubmissionDesc&);
         // Poll only returns completed queries; never waits for GPU work or reads pixels.
         std::expected<std::optional<RectangleSelectionResult>,SubmissionError> PollRectangleSelection();

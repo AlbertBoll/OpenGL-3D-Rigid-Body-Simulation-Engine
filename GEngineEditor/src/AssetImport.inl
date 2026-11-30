@@ -584,16 +584,7 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
             if(D::Section("Image and sampler",D::Icon::Settings,false)){
                 Choice("Image origin",r.texture.orientation,std::array{"Top left","Bottom left"});
                 Choice("Mipmaps",r.texture.mips,std::array{"None","Generate"});
-                constexpr std::array wraps{"Repeat","Mirror","Clamp to edge","Clamp to border"};
-                Choice("Wrap U",r.texture.sampler.wrapU,wraps);Choice("Wrap V",r.texture.sampler.wrapV,wraps);
-                Choice("Minification",r.texture.sampler.minFilter,std::array{"Nearest","Linear"});
-                Choice("Magnification",r.texture.sampler.magFilter,std::array{"Nearest","Linear"});
-                Choice("Mip filter",r.texture.sampler.mipFilter,std::array{"None","Nearest","Linear"});
-                if(anisotropyLimit>1.f){
-                    Choice("Anisotropy",r.texture.sampler.anisotropy,std::array{"Disabled","Clamp to device","Require exact"});
-                    if(r.texture.sampler.anisotropy!=Asset::SamplerAnisotropy::Disabled)
-                        E::Number("Maximum anisotropy",r.texture.sampler.maxAnisotropy,1.f,nullptr,E::Numeric::Closed(1.f,anisotropyLimit));
-                }
+                EditTextureSampler(r.texture,doc);
                 if(r.texture.role==TextureRole::Normal)ImGui::TextWrapped("Normal Y convention belongs to the material binding.");
             }
         }else if(!copy && !nativeSource && r.type==IntakeType::Material){

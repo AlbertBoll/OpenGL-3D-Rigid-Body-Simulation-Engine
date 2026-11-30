@@ -18,7 +18,10 @@ namespace GEngine::Asset
             {GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR_MIPMAP_LINEAR}};
         SamplerError RegistryFailure(RegistryError code)
         { return {SamplerErrorCode::Registry, "Sampler registry operation failed", code}; }
-        bool HasAnisotropy() { return GLAD_GL_EXT_texture_filter_anisotropic != 0; }
+        bool HasAnisotropy()
+        {
+            return GLAD_GL_VERSION_4_6 || GLAD_GL_ARB_texture_filter_anisotropic || GLAD_GL_EXT_texture_filter_anisotropic;
+        }
     }
     struct GpuSampler::Storage
     {
@@ -43,6 +46,14 @@ namespace GEngine::Asset
     }
     GpuSampler::operator bool() const noexcept { return m_Storage && m_Storage->name; }
 
+    float GpuSampler::MaximumAnisotropy()
+    {
+        GLContextThread::RequireCurrent("Sampler capability query");
+        float limit = 1;
+        if (HasAnisotropy()) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &limit);
+        return limit;
+    }
+
     std::expected<SamplerDesc, SamplerError> GpuSampler::Normalize(const SamplerDesc& requested)
     {
         auto d = requested;
@@ -53,9 +64,7 @@ namespace GEngine::Asset
             || !std::isfinite(d.maxAnisotropy) || d.maxAnisotropy < 1
             || !std::all_of(d.borderColor.begin(), d.borderColor.end(), [](float v) { return std::isfinite(v); }))
             return std::unexpected(SamplerError{SamplerErrorCode::InvalidDescription, "Invalid sampler description"});
-        GLContextThread::RequireCurrent("Sampler description validation");
-        float limit = 1;
-        if (HasAnisotropy()) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &limit);
+        const float limit = MaximumAnisotropy();
         if (d.anisotropy == SamplerAnisotropy::RequireExact && d.maxAnisotropy > limit)
             return std::unexpected(SamplerError{SamplerErrorCode::Unsupported, "Requested anisotropy exceeds backend support"});
         d.maxAnisotropy = d.anisotropy == SamplerAnisotropy::Disabled ? 1 : (std::min)(d.maxAnisotropy, limit);

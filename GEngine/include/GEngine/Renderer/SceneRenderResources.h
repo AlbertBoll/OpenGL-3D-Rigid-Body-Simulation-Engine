@@ -302,6 +302,8 @@ namespace GEngine
             return m_Publication;
         }
         RenderStateResources ForFrame(const Asset::AssetPublication::FrameAccess& access) const;
+        // New frame packets acquire this sampler. Already prepared packets retain their own leases.
+        void SetWorldTextureSampler(Asset::SamplerHandle sampler) { m_Bindings->worldSampler = sampler; }
         std::span<const ScenePipeline> Pipelines() const noexcept
         {
             return m_Roles;

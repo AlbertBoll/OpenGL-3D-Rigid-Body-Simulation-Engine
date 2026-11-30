@@ -139,7 +139,10 @@ namespace GEngine::Project
     {
         static constexpr std::array<unsigned,5> SampleLevels{1,2,4,8,16};
         static bool ValidSamples(unsigned value) { return std::ranges::find(SampleLevels,value)!=SampleLevels.end(); }
+        static constexpr std::array<unsigned,5> AnisotropyLevels{1,2,4,8,16};
+        static bool ValidAnisotropy(unsigned value) { return std::ranges::find(AnisotropyLevels,value)!=AnisotropyLevels.end(); }
         unsigned samples=16; // Historical default for scenes written before this field.
+        unsigned anisotropy=16;
         BackgroundType background=BackgroundType::None;
         float skyDegrees{},skyIntensity=1.f;
         Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
@@ -248,6 +251,8 @@ namespace GEngine::Project
         Result<void> SetWorld(Vec3f, PhysicsWorldSleepSettings);
         Result<void> SetSolverDefaults(const ProjectSolverDefaults&);
         const SceneViewSettings& ViewSettings() const { return contents_.view; }
+        float EffectiveAnisotropy() const { return effectiveAnisotropy_; }
+        float MaximumAnisotropy() const { return maximumAnisotropy_; }
         Result<void> SetViewSettings(const SceneViewSettings&);
         // The host applies viewport storage outside rendering, before an edit or history item is committed.
         void BindSpotShadowTarget(std::function<Result<void>(const SpotShadowSettings&)> prepare) { prepareSpot_=std::move(prepare); }
@@ -255,7 +260,7 @@ namespace GEngine::Project
         void BindViewportSamples(std::function<Result<void>(unsigned)> apply) { applySamples_=std::move(apply); }
         Result<void> Undo();
         Result<void> Redo();
-        Result<void> Replay(bool redo, bool& changedAsset);
+        Result<void> Replay(bool redo, bool& changedAsset, std::string* changedTextureUri=nullptr);
 
         Result<void> Start();
         void Pause();
@@ -268,6 +273,8 @@ namespace GEngine::Project
     private:
         struct Runtime;
         std::function<Result<void>(unsigned)> applySamples_;
+        float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
+        Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false);
         std::function<Result<void>(const SpotShadowSettings&)> prepareSpot_;
         std::function<Result<void>(Component::RenderLightKind)> prepareLight_;
         struct Providers;

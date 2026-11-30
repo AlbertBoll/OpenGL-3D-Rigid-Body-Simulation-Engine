@@ -13,6 +13,7 @@
 #include <cstring>
 #include <limits>
 #include "SubmissionGpuLayout.h"
+#include "../Assets/ShaderBackend.h"
 // Focused checks execute only under the RBS validation opt-in. Their native
 // observation/shader probes compile here so normal application includes stay semantic.
 #define GENGINE_MATERIAL_AUTHORING_BACKEND
@@ -1512,10 +1513,43 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (item.kind == ShaderResourceKind::UniformBlock &&
                 (item.name != "GEngineFrame" || item.blockBytes > sizeof(RenderBackend::PackedFrame)))
                 return failure(ShaderErrorCode::BindingType, item.name, "Packed frame block does not match the renderer ABI");
-            if (item.kind == ShaderResourceKind::StorageBlock && item.name != "GEngineMaterials" && item.name != "GEngineInstances")
-                return failure(ShaderErrorCode::Validation, item.name, "Unsupported packed storage block");
+            if (item.kind == ShaderResourceKind::StorageBlock)
+            {
+                if (item.name == "GEngineViewLights" || item.name == "GEngineLightAssignment")
+                {
+                    const auto program = ShaderBackendAccess::Program(*shader);
+                    const auto index = glGetProgramResourceIndex(program, GL_SHADER_STORAGE_BLOCK, item.name.c_str());
+                    constexpr GLenum property = GL_BUFFER_BINDING;
+                    GLint binding = -1;
+                    glGetProgramResourceiv(program, GL_SHADER_STORAGE_BLOCK, index, 1, &property, 1, nullptr, &binding);
+                    const unsigned expected = item.name == "GEngineViewLights" ? RenderBackend::LightRecordBinding : RenderBackend::LightTileBinding;
+                    if (binding != static_cast<GLint>(expected))
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed view light storage binding differs from renderer");
+                }
+                else if (item.name != "GEngineMaterials" && item.name != "GEngineInstances")
+                    return failure(ShaderErrorCode::Validation, item.name, "Unsupported packed storage block");
+            }
             if (item.kind == ShaderResourceKind::BlockMember)
             {
+                if (item.block == "GEngineViewLights" || item.block == "GEngineLightAssignment")
+                {
+                    using Record = RenderBackend::PackedLight;
+                    struct Field { std::string_view name; ShaderValueType type; unsigned offset, stride; };
+                    constexpr Field records[]{
+                        {"geLightRecords[0].positionRange", ShaderValueType::Float4, offsetof(Record,positionRange), sizeof(Record)},
+                        {"geLightRecords[0].directionOuterCos", ShaderValueType::Float4, offsetof(Record,directionOuterCos), sizeof(Record)},
+                        {"geLightRecords[0].radianceInnerCos", ShaderValueType::Float4, offsetof(Record,radianceInnerCos), sizeof(Record)},
+                        {"geLightRecords[0].meta", ShaderValueType::UInt4, offsetof(Record,meta), sizeof(Record)}};
+                    constexpr Field assignment[]{
+                        {"geLightViewport", ShaderValueType::UInt4, 0, 0}, {"geLightCounts", ShaderValueType::UInt4, 16, 0},
+                        {"geTileMasks", ShaderValueType::UnsignedInteger, 32, 4}};
+                    auto members = item.block == "GEngineViewLights" ? std::span<const Field>(records) : std::span<const Field>(assignment);
+                    std::string_view name = item.name;
+                    if (name.ends_with("[0]")) name.remove_suffix(3);
+                    const auto field = std::ranges::find_if(members,[&](const Field& f){return name.ends_with(f.name);});
+                    if (field == members.end() || field->type != item.type || field->offset != item.byteOffset || field->stride != item.arrayStride)
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed view light member differs from renderer ABI");
+                }
                 if (item.block == "GEngineMaterials" && (item.type != ShaderValueType::UInt4 || item.byteOffset != 0 || item.arrayStride != 16))
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed material word layout differs from shared material storage");
                 if (item.block == "GEngineInstances" && item.arrayStride != sizeof(RenderBackend::PackedInstance))

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "33",
+  "previous_phase": "32",
+  "branch": "pre-editor/refactor",
+  "remote": "origin",
+  "destination": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+  "approved_parent": "212a37f452fb254134c426b31fbd39952cf80217",
+  "previous_tag": "pre-editor-phase-32-approved",
+  "previous_tag_object": "15468f53a90fc76d8eda2a1afc777003e5de79d6",
+  "previous_receipt": {
+    "path": "pre-editor-checkpoints/phase-32.json",
+    "sha256": "5d4f4d0de87300241ecebe7308e779bab2f068ab71fc36b6d687566282a0cec4"
+  },
+  "previous_journal_sha256": "ac9444383fa4e412a6da7783521005bc24512107905dde2c0ed2ac6c98821368",
+  "baseline": "71120d0694dfce2ef65a36bd0c72c0e91a68ac19",
+  "tree": "22e0d8124584af5fcad0844cb99eec0c893402c7",
+  "checkpoint_ref": "refs/pre-editor-checkpoints/phase-33a/finalperf",
+  "accepted_checkpoint": {
+    "path": "logs/pre_editor/phase-33/performance-closure/accepted-checkpoint.json",
+    "sha256": "c273431189bcf017b9191579b660e38f471bcd08963a09e4ac94683d4c9c0138"
+  },
+  "accepted_handoff": {
+    "path": "docs/pre_editor/active/PHASE_33A_ACCEPTANCE_AND_HANDOFF.md",
+    "sha256": "4f2dfce5afa9e9acba5797aa2d8a62dcf7b0fc20a5f38ce13a74212c2cd80d08"
+  },
+  "accepted_editor_sha256": "6f172bc4668f0a6becdda7ad83860364ba47708bcaee9179bbf4cbc0fa9c793f",
+  "activation_path": "docs/pre_editor/evidence/phase-33-finalperf-activation-01.json"
+}

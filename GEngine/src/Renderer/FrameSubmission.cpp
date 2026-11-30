@@ -14,6 +14,7 @@
 #include "DrawOrdering.h"
 #include "ShadowCulling.h"
 #include "SubmissionUploads.h"
+#include "LightAssignment.h"
 #include <format>
 #include <new>
 #include <bit>
@@ -966,6 +967,12 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         std::vector<std::size_t> projectedDraws;
         std::array<SelectionVariant,8> selectionVariants;
         RenderBackend::UploadBuffer frameUpload, materialUpload, instanceUpload;
+        RenderBackend::UploadBuffer lightUpload,tileUpload;
+        std::shared_ptr<const RenderBackend::ViewLightData> residentLights;
+        std::array<std::shared_ptr<const RenderBackend::ViewLightData>,4> recentLightViews;
+        unsigned nextLightView{};
+        std::optional<RenderBackend::MaterialBatch> materials;
+        bool materialPending{},viewBlocksSupported{};
         RenderBackend::UploadBuffer debugUpload;
         GLuint debugVao{};
         std::size_t materialLimit{};
@@ -1030,6 +1037,15 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     FrameSubmission::FrameSubmission(FrameSubmission&&) noexcept = default;
     FrameSubmission& FrameSubmission::operator=(FrameSubmission&&) noexcept = default;
     FrameSubmission::~FrameSubmission() = default;
+    void FrameSubmission::PrepareProjectLightView(FrameCamera& camera) const noexcept
+    {
+        camera.rangeLimitedLights=true;
+        if(m_Storage){
+            for(const auto& data:m_Storage->recentLightViews)
+                if(data && data->view==camera.entity){camera.previousLights=data;return;}
+            camera.previousLights=m_Storage->residentLights;
+        }
+    }
     void FrameSubmission::CancelRectangleSelection() noexcept
     {
         if(m_Storage){GLContextThread::RequireOwner(m_Storage->owner,"cancel rectangle selection");m_Storage->rectangleSerial=0;}
@@ -1055,6 +1071,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if(!m_Storage)return;
         GLContextThread::RequireOwner(m_Storage->owner,"retire camera caches");
         m_Storage->cameraDepths.clear();m_Storage->activeCameraDepth={};m_Storage->inputs[0]={};
+        m_Storage->recentLightViews={};m_Storage->residentLights.reset();
     }
     void FrameSubmission::InvalidatePassContents() noexcept
     {
@@ -1145,6 +1162,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         GLint frameLimit{};GLint64 materialLimit{};
         glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE,&frameLimit);
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&materialLimit);
+        GLint bindings{},fragmentBlocks{};
+        glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
+        glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragmentBlocks);
+        storage.viewBlocksSupported=bindings>int(RenderBackend::LightTileBinding) && fragmentBlocks>=3 &&
+            materialLimit>=GLint64(MaxFrameLights*sizeof(RenderBackend::PackedLight));
         if(frameLimit<sizeof(RenderBackend::PackedFrame) || materialLimit<32)
             return Error("packed upload capacity",Code::UnsupportedPipeline);
         if(const auto error=glGetError();error!=GL_NO_ERROR)
@@ -1265,7 +1287,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if (frame.Cameras().size()!=1) return Error("submission camera count",Code::InvalidCamera);
         if (frame.DebugLines().size()>std::size_t((std::numeric_limits<GLsizei>::max)())/2)
             return Error("debug vertex capacity",Code::InvalidDraw);
-        if (frame.DirectionalLights().size()>1 || frame.PointLights().size()>1 || frame.SpotLights().size()>1)
+        const auto& lights=frame.ViewLights();
+        if(lights && (!m_Storage->viewBlocksSupported || !desc.smoothPunctualFalloff ||
+            lights->assignment->size()>m_Storage->materialLimit/sizeof(std::uint32_t)))
+            return Error("project light SSBO capacity or finite-range contract",Code::UnsupportedLights);
+        if (!lights && (frame.DirectionalLights().size()>1 || frame.PointLights().size()>1 || frame.SpotLights().size()>1))
             return Error("lighting capacity (one directional, one point, one spot)",Code::UnsupportedLights);
         const auto* spot=frame.SpotLights().empty()?nullptr:&frame.SpotLights()[0];
         const bool spotShadow=spot && spot->shadows.castShadows;
@@ -1519,8 +1545,13 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 ?shadowLists[light]->Union():std::span<const std::size_t>{},draws.get());
         const auto pickingGroups=instancePlan->Append(stats.decisions[2].executed
             ?pickCoverage:std::span<const std::size_t>{},draws.get());
-        auto materialBatch=RenderBackend::MaterialBatch::Pack(frame,desc.pipelines,m_Storage->materialLimit);
-        if(!materialBatch) return std::unexpected(materialBatch.error());
+        stats.lighting.materialsReused=m_Storage->materials && m_Storage->materials->Matches(frame,desc.pipelines);
+        if(!stats.lighting.materialsReused){
+            auto next=RenderBackend::MaterialBatch::Pack(frame,desc.pipelines,m_Storage->materialLimit);
+            if(!next)return std::unexpected(next.error());
+            m_Storage->materials=std::move(*next);m_Storage->materialPending=true;
+        }
+        auto& materialBatch=m_Storage->materials;
         RenderBackend::PackedFrame packedFrame;
         if(directionalShadow) packedFrame.cascades=m_Storage->lastFrame.cascades;
         if(pointShadow) packedFrame.pointMatrices=m_Storage->lastFrame.pointMatrices;
@@ -1531,6 +1562,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         packedFrame.viewPosition=lane(camera.worldPosition);packedFrame.lightDirection=lane(lightDirection);packedFrame.lightPosition=lane(position);
         packedFrame.directionalColor=lane(directional?directional->color*directional->intensity:glm::vec3(0));
         packedFrame.pointColor=lane(point?point->color*point->intensity:glm::vec3(0));
+        if(lights){
+            const auto& records=*lights->records;
+            if(directional)std::copy_n(records.packed.front().radianceInnerCos.begin(),3,packedFrame.directionalColor.begin());
+            if(point)std::copy_n(records.packed[records.directional].radianceInnerCos.begin(),3,packedFrame.pointColor.begin());
+        }
         // Reciprocal light ranges fit in the existing frame block. Zero keeps legacy shading.
         if (point && desc.smoothPunctualFalloff) {
             packedFrame.pointColor[3] = 1.f / point->range;
@@ -1553,6 +1589,10 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             packedFrame.spotPosition=lane(spot->position);packedFrame.spotPosition[3]=spot->range;
             packedFrame.spotDirection=lane(spot->direction);packedFrame.spotDirection[3]=std::cos(spot->innerConeRadians);
             packedFrame.spotColor=lane(spot->color*spot->intensity);packedFrame.spotColor[3]=std::cos(spot->outerConeRadians);
+            if(lights){
+                const auto& v=lights->records->packed[lights->records->directional+lights->records->point];
+                std::copy_n(v.radianceInnerCos.begin(),3,packedFrame.spotColor.begin());
+            }
         }
         previous = cameraNear;
         for(std::size_t i=0;i<desc.cascadeSplits.size();++i) {
@@ -1661,13 +1701,53 @@ void main(){ color=lineColor; }
         }
         if(auto uploaded=storage.frameUpload.Update(std::as_bytes(std::span(&packedFrame,1)),GL_STREAM_DRAW);!uploaded)
             return std::unexpected(uploaded.error());
-        if(auto uploaded=storage.materialUpload.Update(materialBatch->Bytes(),GL_DYNAMIC_DRAW);!uploaded)
-            return std::unexpected(uploaded.error());
+        if(storage.materialPending){
+            if(auto uploaded=storage.materialUpload.Update(materialBatch->Bytes(),GL_DYNAMIC_DRAW,&stats.lighting.materialUploadBytes,16);!uploaded)
+                return std::unexpected(uploaded.error());
+            storage.materialPending=false;
+        }
         if(auto uploaded=storage.instanceUpload.Update(instancePlan->Bytes(),GL_STREAM_DRAW);!uploaded)
             return std::unexpected(uploaded.error());
         glBindBufferBase(GL_UNIFORM_BUFFER,1,storage.frameUpload.Name());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,storage.materialUpload.Name());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,storage.instanceUpload.Name());
+        struct ViewBindings {
+            RenderBackend::UploadBindings::Binding binding[2];
+            ViewBindings(){
+                for(unsigned i=0;i<2;++i)binding[i]=RenderBackend::UploadBindings::Capture(GL_SHADER_STORAGE_BUFFER_BINDING,
+                    GL_SHADER_STORAGE_BUFFER_START,GL_SHADER_STORAGE_BUFFER_SIZE,RenderBackend::LightRecordBinding+i);
+            }
+            ~ViewBindings(){for(unsigned i=0;i<2;++i)RenderBackend::UploadBindings::Restore(GL_SHADER_STORAGE_BUFFER,
+                RenderBackend::LightRecordBinding+i,binding[i]);}
+        };
+        std::optional<ViewBindings> viewBindings;
+        if(lights){
+            viewBindings.emplace();
+            const auto& records=*lights->records;
+            const auto& list=*lights->assignment;
+            auto& metric=stats.lighting;
+            metric.directional=records.directional;metric.local=records.packed.size()-records.directional;
+            metric.tiled=list[7]!=0;metric.tileBytes=(list.size()-8)*sizeof(std::uint32_t);
+            metric.recordsReused=storage.residentLights && storage.residentLights->records==lights->records;
+            metric.assignmentReused=storage.residentLights && storage.residentLights->assignment==lights->assignment;
+            if(!metric.recordsReused){
+                static const RenderBackend::PackedLight empty{};
+                const auto data=records.packed.empty()?std::span(&empty,1):std::span(records.packed);
+                if(auto uploaded=storage.lightUpload.Update(std::as_bytes(data),GL_DYNAMIC_DRAW,
+                    &metric.recordUploadBytes,sizeof(empty));!uploaded){storage.residentLights.reset();return std::unexpected(uploaded.error());}
+            }
+            if(!metric.assignmentReused){
+                if(auto uploaded=storage.tileUpload.Update(std::as_bytes(std::span(list)),GL_DYNAMIC_DRAW,
+                    &metric.assignmentUploadBytes,sizeof(std::uint32_t));!uploaded){storage.residentLights.reset();return std::unexpected(uploaded.error());}
+            }
+            if(storage.residentLights!=lights){
+                auto it=std::ranges::find_if(storage.recentLightViews,[&](const auto& v){return v && v->view==lights->view;});
+                if(it==storage.recentLightViews.end())it=storage.recentLightViews.begin()+(storage.nextLightView++%storage.recentLightViews.size());
+                *it=lights;storage.residentLights=lights;
+            }
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,RenderBackend::LightRecordBinding,storage.lightUpload.Name());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,RenderBackend::LightTileBinding,storage.tileUpload.Name());
+        }
         auto begin=[&](RenderPass pass) {
             auto contract=DescribePass(pass,desc);
             if(pass==RenderPass::SpotShadow) {

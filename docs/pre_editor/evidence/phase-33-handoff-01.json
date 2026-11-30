@@ -1,0 +1,453 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "33",
+  "role": "Consolidated numbered handoff for separate predecessor-policy review",
+  "owner": {
+    "foundation": "Accepted FinalPerf implementation, performance baseline and documented limitations.",
+    "finalDelivery": "Owner visual and functional review: PASS.",
+    "application": "GEngineEditor",
+    "numberedInstructions": [
+      "APPROVE PRE_EDITOR PHASE 33",
+      "START PRE_EDITOR PHASE 34"
+    ],
+    "sequence": "Phase 34 follows verified Phase 33 publication."
+  },
+  "basis": {
+    "approvedPhase32": "212a37f452fb254134c426b31fbd39952cf80217",
+    "finalPerf": "71120d0694dfce2ef65a36bd0c72c0e91a68ac19",
+    "tree": "22e0d8124584af5fcad0844cb99eec0c893402c7",
+    "soleParent": "212a37f452fb254134c426b31fbd39952cf80217",
+    "acceptedDeltaPaths": 177,
+    "checkpointRef": "refs/pre-editor-checkpoints/phase-33a/finalperf"
+  },
+  "testedEditorSha256": {
+    "FinalPerf": "6f172bc4668f0a6becdda7ad83860364ba47708bcaee9179bbf4cbc0fa9c793f",
+    "initial33B": "1355b8b69bcf17375f6a2140e7e01ef12efabfdf29036f577df2155472de7846",
+    "visualRemediation": "0d35f0588d8d830085a50653b7b73b55518525b3bf75d1cbccf131e371a11916",
+    "ordinaryFinalRelease": "31a11c57817b84f38afe773ebe369d2815df407c5bcdc29d301882b3ee1f34a5"
+  },
+  "finalReleasePath": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "sources": {
+    "GEngine/include/GEngine/Assets/Samplers/Sampler.h": {
+      "rawSha256": "2576299b0f68ec60b9c1fe409195988753d2d601613d019d0d08981c2b175ba6",
+      "rawGitBlob": "5260cc2ba78c497a36c05a66fc40cee75c9e8c2d",
+      "filteredGitBlob": "060a2d8dd5877a202d943053c49d2c6f74a52368",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": {
+      "rawSha256": "3de74af131eb4f986ed2b1a14b0bc7a2e21081a0b1118a4f5a0d2541924a6337",
+      "rawGitBlob": "daf7455698cab1cb0c5b2ffa27c5f25dec24d651",
+      "filteredGitBlob": "daf7455698cab1cb0c5b2ffa27c5f25dec24d651",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-visual-01/delivery.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Material/MaterialBinding.h": {
+      "rawSha256": "92272c7d2a82195dad7b76bf7a8bd2fd8643cfcc593a3e196a5178cef81de53b",
+      "rawGitBlob": "857ab06d7c065256942d48a60a3cbcca4e8a9647",
+      "filteredGitBlob": "97049176524f32045335584d7c58865f764bbe4c",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Material/MaterialTemplate.h": {
+      "rawSha256": "e513722947f8b9d821e6b53b8043a4d43fd80ec91ccb8edddee7762ac4b3e418",
+      "rawGitBlob": "47398c268b87d9bf65ed59b52172027f29eea15f",
+      "filteredGitBlob": "b803d56c13fc2fc191c1d20db927791850183964",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Project/ProjectAsset.h": {
+      "rawSha256": "cfbf7c524ab696a8cfc6b70e70cc0885e2b7fdcb50c81808df0d29836b58e008",
+      "rawGitBlob": "c7801ec267e85453799f91c5c824bed4cf1f4c62",
+      "filteredGitBlob": "c7801ec267e85453799f91c5c824bed4cf1f4c62",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Project/SceneDocument.h": {
+      "rawSha256": "1ff234a3983bc23eb0e5b29bdfd7e6fbdeea34842efe25a4cea0df11a1179d75",
+      "rawGitBlob": "66b7639934bd6e222dadea487db8cf732562ebed",
+      "filteredGitBlob": "66b7639934bd6e222dadea487db8cf732562ebed",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": {
+      "rawSha256": "616b6f00d5f921cc7092e93974d8bbf18a36f14ec68e2304080bb135821e14bb",
+      "rawGitBlob": "8d964fb079847654d6a7dcb34ba265c65b5d5989",
+      "filteredGitBlob": "31b7e7691019dd66394d3e10b95681333cc1ca1f",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Renderer/RenderFrame.h": {
+      "rawSha256": "2b929607827fa556ac4b4750cc3ab55e760d90e7ea8182762f24f09728a9ce04",
+      "rawGitBlob": "cac88668b20405bf4409e743ccaff3e6fc02a89f",
+      "filteredGitBlob": "cac88668b20405bf4409e743ccaff3e6fc02a89f",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": {
+      "rawSha256": "7d34bba2de2df6f509d3dafc63f78bb18b2d2bfdce103a947f1172396f386e70",
+      "rawGitBlob": "faa3bde4bbb78795dfe52a8d91074aadfdbb5999",
+      "filteredGitBlob": "6c05bc993a4f7eb7676340aed11029353ad9d161",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Assets/Sampler.cpp": {
+      "rawSha256": "8e04d7d1394a55cab98f9d566a32b3d35a4a17219a116b3abec241a9d013167b",
+      "rawGitBlob": "7eeb080cd2222e7d70699adaf96ea49892d434b3",
+      "filteredGitBlob": "647e889b3a110dc57f1cd664bc7cef4f5087f73d",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Material/MaterialBinding.cpp": {
+      "rawSha256": "be0b70926a0a7e3edc506c0847f7000afa5cb8b8d862da281a10dffcaff8d91d",
+      "rawGitBlob": "34416ddcca9aef6c7362e50ed78270bb2f8176bf",
+      "filteredGitBlob": "eb9f9c4dfc27fb0a4000d19d97afed68bbd22f91",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/ProjectMaterialTexture.cpp": {
+      "rawSha256": "5ae95a22195ebde1b01b2303830050acc5e13e4b9a71a618be8e36c8209804ce",
+      "rawGitBlob": "c04d27ce0998ff8ad86b070305a3d45215055e95",
+      "filteredGitBlob": "c04d27ce0998ff8ad86b070305a3d45215055e95",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/SceneDocument.cpp": {
+      "rawSha256": "9b7b3045483ef756dbb7510d5698aaa7c889767c77f2aa1dcacf64a9f641370e",
+      "rawGitBlob": "009a12dc52c8b74111e5b68ec95b791fb116ec1f",
+      "filteredGitBlob": "009a12dc52c8b74111e5b68ec95b791fb116ec1f",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/SceneDocumentResources.cpp": {
+      "rawSha256": "d88afa497acaa7f3f05678d9e6accdf980e796708038796a9fb910d1704a99fe",
+      "rawGitBlob": "c04bd87b122bc1b7a1bc332323d372f4de3c141c",
+      "filteredGitBlob": "c04bd87b122bc1b7a1bc332323d372f4de3c141c",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/FrameSubmission.cpp": {
+      "rawSha256": "47a279a02112a62d204123657a32277bf1f6d2dcdbcae4a83dbf96247592b091",
+      "rawGitBlob": "b145938d4e6267398b2d4b59cc760c80d1022691",
+      "filteredGitBlob": "b07b9788eda454ccbafcaa2cbdf673274ac83bf6",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/LightAssignment.cpp": {
+      "rawSha256": "0eec28c99679acb64e203ac10fdc36d5fae36fe3337ad44b1cde0f832ce53f2c",
+      "rawGitBlob": "d09a3c64aa8f3e3acdb7ab82be1c291f393d71d3",
+      "filteredGitBlob": "d09a3c64aa8f3e3acdb7ab82be1c291f393d71d3",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/LightAssignment.h": {
+      "rawSha256": "2d50f3bbbae497b0aec147ec1575c5ee7f64d8ad4e170a62540e395671af78a0",
+      "rawGitBlob": "57e7c2d0561ddb595242f3585c1b5760622c4f64",
+      "filteredGitBlob": "57e7c2d0561ddb595242f3585c1b5760622c4f64",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/RenderExtraction.cpp": {
+      "rawSha256": "eadc30b405142936bd998cee0186143baf43492269e9a4711d361c8b26b15994",
+      "rawGitBlob": "c3792e472668743f3e925c4e64c80d72d9cd62c2",
+      "filteredGitBlob": "c3792e472668743f3e925c4e64c80d72d9cd62c2",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/RenderFrame.cpp": {
+      "rawSha256": "bf0ba5919350017601e961e28d9ef271198cf7bb230e3f3b63c93ed6190877bc",
+      "rawGitBlob": "d9fc36ea066855dd5ace5868d6305e13385817fb",
+      "filteredGitBlob": "d9fc36ea066855dd5ace5868d6305e13385817fb",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/SceneRenderResources.cpp": {
+      "rawSha256": "1b1b4956fc581a25219250f75c929f5bfa81d5219037e5f991c54d2ce02eb54e",
+      "rawGitBlob": "778582a72eb379bd1751284e6eb008f3ed42f03a",
+      "filteredGitBlob": "a187643e23fdc1247d23024e2e914129ede0066e",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+      "rawSha256": "4d17cb7bbee65d9b25987a96e609fd079b68c92a283747eaeb62abb6dd2eb66d",
+      "rawGitBlob": "e61319560b062407d5640cb26562ee79c4151d8d",
+      "filteredGitBlob": "e61319560b062407d5640cb26562ee79c4151d8d",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-visual-01/delivery.json",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/SubmissionUploads.h": {
+      "rawSha256": "ede6319576a0d04cb2e5e13dd0371d49135d085b768eba286f3fe7b020466222",
+      "rawGitBlob": "9d4f23a28ed24c379701330dbcf88d9ffa3e34d2",
+      "filteredGitBlob": "239e1bde20bf413603a3932183d35d6650d72672",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-01/verified.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/AssetImport.inl": {
+      "rawSha256": "96fa253b4f34197b8956148422e9cb040e8aff6f8371f9f641c34d6db5185821",
+      "rawGitBlob": "6999d69fed6c57fe336418b9cfe8003a9fe52be7",
+      "filteredGitBlob": "6999d69fed6c57fe336418b9cfe8003a9fe52be7",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ModelStudio.inl": {
+      "rawSha256": "353433c6d972cec56345bffe417ff0a88985c789f8d66b4e07d39ded66bd5fe7",
+      "rawGitBlob": "a4f39c6309157bdd51aed20ef0369f0aecec6f23",
+      "filteredGitBlob": "a4f39c6309157bdd51aed20ef0369f0aecec6f23",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": {
+      "rawSha256": "ec8cb06e99bbb7e45b463d9db14d4f2bc230ff8fd647ebc96d126a797d74e3d3",
+      "rawGitBlob": "0b0d03e346d64673f9f85e21a7291c532d618f39",
+      "filteredGitBlob": "0b0d03e346d64673f9f85e21a7291c532d618f39",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectEditorHost.cpp": {
+      "rawSha256": "08942867ad5ed6c244bf4367109c40ff696aa435f2ea2a0d23bea659d5807cc8",
+      "rawGitBlob": "8003dcc4ed9e51b84204f74af7c59b8fe3d109f4",
+      "filteredGitBlob": "505dd5512ed632c1e6ead0fd3a0e6b95929faab6",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectEditorHost.h": {
+      "rawSha256": "59975452e73bf649964cdd183b9a5c0e1b1118134b5eb7f4716cd29c1a28d15d",
+      "rawGitBlob": "7ac68cc04c13fe7e463ae1fb6667a8a6bdf7de12",
+      "filteredGitBlob": "7ac68cc04c13fe7e463ae1fb6667a8a6bdf7de12",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ThumbnailPreparation.h": {
+      "rawSha256": "d93800b9c32378a85fa68369d566df6937441e1925182d9d675bcf5b5c75b098",
+      "rawGitBlob": "d88cf6550a493c67488c670bc911dfba6fc6e97c",
+      "filteredGitBlob": "d88cf6550a493c67488c670bc911dfba6fc6e97c",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ThumbnailService.cpp": {
+      "rawSha256": "44a195c60385ebbf635d6e7588ad09901ad0b0b3abfdb8a6443ef4f153c0fd28",
+      "rawGitBlob": "f85a685a1f9998f8e91c0e10ad38bbcfec497e36",
+      "filteredGitBlob": "f85a685a1f9998f8e91c0e10ad38bbcfec497e36",
+      "latestReviewedSourceRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json",
+      "mode": "100644"
+    }
+  },
+  "initialHandoffInputs": 85,
+  "supersededInitialInputs": {
+    "GEngine/include/GEngine/Project/SceneDocument.h": {
+      "initial33BSha256": "ea43ee319476a9856ee77b28dfb5e0cfbf70590c71a284d16dbef2b2eb1d4e14",
+      "finalSha256": "1ff234a3983bc23eb0e5b29bdfd7e6fbdeea34842efe25a4cea0df11a1179d75",
+      "comparison": "Archived pre-edit source matched the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -141,0 +142,2 @@",
+        "@@ -142,0 +145 @@",
+        "@@ -250,0 +254,2 @@",
+        "@@ -258 +263 @@",
+        "@@ -270,0 +276,2 @@"
+      ],
+      "affectedCoverage": "Sampler edit and history declarations. The public SetLight declaration is identical.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json"
+    },
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": {
+      "initial33BSha256": "3f98f596d5a74fd88206caa59bfb9378fcd937999d6d87726180ef1e1a8ad6a6",
+      "finalSha256": "7d34bba2de2df6f509d3dafc63f78bb18b2d2bfdce103a947f1172396f386e70",
+      "comparison": "Archived pre-edit source matched the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -304,0 +305,2 @@"
+      ],
+      "affectedCoverage": "New world sampler handle and revision fields. The per-view light storage ABI remains intact.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json"
+    },
+    "GEngine/src/Material/MaterialBinding.cpp": {
+      "initial33BSha256": "90e173172d047c99451005cbd911c87d722ee8ad36a298ea2c3945c9edfaee3d",
+      "finalSha256": "be0b70926a0a7e3edc506c0847f7000afa5cb8b8d862da281a10dffcaff8d91d",
+      "comparison": "Archived pre-edit source matched the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -20 +20,2 @@"
+      ],
+      "affectedCoverage": "The inherited world sampler participates in binding resolution. The later GL observations checked precedence and material publications.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json"
+    },
+    "GEngine/src/Project/SceneDocumentResources.cpp": {
+      "initial33BSha256": "7ea589fad8d3146829502464dac31dd04030ccbde835d5e1fd2b34e6004f7fb5",
+      "finalSha256": "d88afa497acaa7f3f05678d9e6accdf980e796708038796a9fb910d1704a99fe",
+      "comparison": "Archived pre-edit source matched the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -427,0 +428,2 @@",
+        "@@ -1333,0 +1336,16 @@",
+        "@@ -1338,0 +1357 @@",
+        "@@ -1351,2 +1370 @@",
+        "@@ -1355 +1373 @@",
+        "@@ -1357,0 +1376 @@",
+        "@@ -1410,2 +1429 @@",
+        "@@ -1434,0 +1453,2 @@"
+      ],
+      "affectedCoverage": "Sampler state, view edits and asset history changed. The complete light edit provider, including SetLight, is identical.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json"
+    },
+    "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+      "initial33BSha256": "98c9fb48bd54f2fe4830218097f3184c72e07ebe226de91144bc563c43f8bfad",
+      "finalSha256": "4d17cb7bbee65d9b25987a96e609fd079b68c92a283747eaeb62abb6dd2eb66d",
+      "comparison": "Removing the two explanatory comments and restoring the previous interior-boundary constant reproduced the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -177 +177,3 @@"
+      ],
+      "affectedCoverage": "The compatibility adapter changed four interior cascade boundaries for five depth layers. The shared light declarations and tile lookup are identical.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-visual-01/delivery.json"
+    },
+    "GEngineEditor/src/ProjectEditorHost.cpp": {
+      "initial33BSha256": "ed5288d15a6a349f44310faa6e0f4e3eca52d6d123a3f8cddf59ff1281358372",
+      "finalSha256": "08942867ad5ed6c244bf4367109c40ff696aa435f2ea2a0d23bea659d5807cc8",
+      "comparison": "Archived pre-edit source matched the original raw SHA-256.",
+      "zeroContextDiffHunks": [
+        "@@ -1235,2 +1235,2 @@",
+        "@@ -1238 +1238 @@",
+        "@@ -3006,3 +3006,3 @@",
+        "@@ -3011,2 +3011,6 @@",
+        "@@ -3014 +3018,3 @@",
+        "@@ -3039 +3045 @@",
+        "@@ -3055 +3061 @@",
+        "@@ -3064,0 +3071,13 @@",
+        "@@ -3070,0 +3090,2 @@",
+        "@@ -3091 +3112 @@",
+        "@@ -3105 +3126,3 @@"
+      ],
+      "affectedCoverage": "World texture-quality controls and sampler revision propagation changed. Checkbox, light provider, overflow reporting and subsequent recovery retain the original code.",
+      "successorRecord": "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json"
+    }
+  },
+  "canonicalRbs": {
+    "rawSha256": "b016555355f737ebded8d135140cb38b2271e999cfcc54c92ef5b2ec8b1d433d",
+    "rawGitBlob": "305194783e0dba3062ef393eddcc0d47ac2546b7",
+    "filteredGitBlob": "125c6215c3e18f7babf7689e70937d873eaf1d37",
+    "mode": "100644",
+    "blob": "125c6215c3e18f7babf7689e70937d873eaf1d37"
+  },
+  "authoring": {
+    "foundation": {
+      "path": "docs/pre_editor/active/PHASE_33A_ACCEPTANCE_AND_HANDOFF.md",
+      "sha256": "4f2dfce5afa9e9acba5797aa2d8a62dcf7b0fc20a5f38ce13a74212c2cd80d08"
+    },
+    "lightEnabled": {
+      "testedBinary": "1355b8b69bcf17375f6a2140e7e01ef12efabfdf29036f577df2155472de7846",
+      "rows": [
+        "33B-project-light-enabled"
+      ],
+      "ordinaryEvidence": "logs/pre_editor/phase-33/33b-01/observation.json",
+      "scopedReuse": "Identical checkbox, SetLight body, overflow message, successful frame recovery, and per-view assignment. Superseded sources retain their historical input hashes."
+    },
+    "worldAndTexture": {
+      "rows": [
+        "world-texture-quality",
+        "asset-sampler-inheritance"
+      ],
+      "testedBinary": "31a11c57817b84f38afe773ebe369d2815df407c5bcdc29d301882b3ee1f34a5",
+      "ordinaryEvidence": "logs/pre_editor/phase-33/33b-anisotropy-01/ordinary-interaction.json",
+      "matrix": "logs/pre_editor/phase-33/33b-anisotropy-01/matrix-observed.json"
+    }
+  },
+  "builds": {
+    "verified-release": {
+      "warnings": 0,
+      "firstPartyWarnings": 0,
+      "errors": 0,
+      "seconds": 25.92,
+      "logHash": "95aa13396c723a2dc552e619f7be7fbb1c55e2be65c6d8d175d4a0b3c757336f"
+    },
+    "delivery-debug": {
+      "warnings": 174,
+      "firstPartyWarnings": 0,
+      "errors": 0,
+      "seconds": 88.7,
+      "logHash": "e9dcb9a2de5fdf2d4f92bf4709495dac293c8be9b56e9ba563942404f702a663"
+    },
+    "nochange-release": {
+      "warnings": 0,
+      "firstPartyWarnings": 0,
+      "errors": 0,
+      "seconds": 7.06,
+      "logHash": "fd4a40a81028982212e490516771bd52043a9ea5de08cd179bee0c0fddcd5bc6"
+    },
+    "nochange-debug": {
+      "warnings": 0,
+      "firstPartyWarnings": 0,
+      "errors": 0,
+      "seconds": 7.72,
+      "logHash": "04645a2baf883d121f546521fba8284b8b73eb4b5966bb359627ba7cfbdd0f2b"
+    }
+  },
+  "qualification": {
+    "formalPerformance": "SUSPENDED",
+    "crossHostCpu": "INCONCLUSIVE",
+    "standaloneAbsoluteTailsAndThreeRunStability": "INCONCLUSIVE",
+    "movingArenaThroughputAttribution": "UNVERIFIED"
+  },
+  "sourcePreservation": {
+    "gitDefaultCrOnlyReports": {
+      "GEngine/include/GEngine/Renderer/FrameSubmission.h": 5,
+      "GEngine/include/GEngine/Renderer/SceneRenderResources.h": 2,
+      "GEngine/src/Renderer/FrameSubmission.cpp": 85,
+      "GEngine/src/Renderer/SceneRenderResources.cpp": 36,
+      "GEngine/src/Renderer/SubmissionUploads.h": 82,
+      "GEngineEditor/src/ProjectEditorHost.cpp": 73
+    },
+    "addedSourceLinesInspected": 784,
+    "addedLinesWithTrailingHorizontalWhitespace": 0,
+    "gitCrAtEolDiffCheck": "PASS",
+    "scope": "Process-local core.whitespace=cr-at-eol on the accepted Windows source bytes.",
+    "excludedPhase26DiagnosticsMatch": 3,
+    "privateOriginalFilesVerifiedAtDelivery": 534
+  },
+  "records": {
+    "docs/pre_editor/active/MILESTONE_D_01/PHASE_33_REVIEW.md": "584922d7036380025fe74897f6980fee3f9ca1bb5f30bcc510379cdde0640e7f",
+    "docs/pre_editor/active/PHASE_33A_ACCEPTANCE_AND_HANDOFF.md": "4f2dfce5afa9e9acba5797aa2d8a62dcf7b0fc20a5f38ce13a74212c2cd80d08",
+    "docs/pre_editor/active/PHASE_33A_FINAL_PERFORMANCE_BASELINE.md": "690d57557fcc12908c79a80d870fe1e13e754a5be75f4503325451664881b3ce",
+    "docs/pre_editor/active/PHASE_33A_FINAL_PERFORMANCE_REVIEW.md": "4a7d1ca6d54ebb881269d51fe7bf2dd2483e3f6e8cb9f86f49e6cdf800f93192",
+    "docs/pre_editor/active/PHASE_33B_ORDINARY_BUILD_REVIEW.md": "f02ebe135cb8a63ea22038590b42c5201bbb3e8a42c8d082d65da65a989dc37f",
+    "docs/pre_editor/active/PHASE_33B_SHARED_MATERIAL_LIGHT_REVIEW.md": "e5b2588ec62c1a98b347ee8bf07954a09ec8045bd7d396bcc117b2e68c439019",
+    "docs/pre_editor/active/PHASE_33B_TEXTURE_QUALITY_REVIEW.md": "0dd3a11125eabad57a2f76cba8b5cae6ed813453da859aaa2922ea408a43213d",
+    "docs/pre_editor/active/PHASE_33B_VISUAL_REMEDIATION_REVIEW.md": "94c2731a570415937f1eb66f6c1cf573c56af0ac3f5ad3d83682c37fce842343",
+    "docs/pre_editor/active/PHASE_33_APPROVAL_CLOSURE_REVIEW_01.md": "93e56aa55bd9ccc60958066bbf1bedec1440b6d311c81f8d4d1c97b222d88ef8",
+    "logs/pre_editor/phase-33/33b-01/matched-results.json": "497a190959fed6cb781ec793c9d7d4958cf99d3aaea513a225c9e0c09be57ddf",
+    "logs/pre_editor/phase-33/33b-01/observation.json": "de83e9edf17a0b564c30e74f54c64955838cf728d5bd256eb2bcd7a80e1cd9ca",
+    "logs/pre_editor/phase-33/33b-01/provider-delivery.log": "024e0e9c317f7f4211f27b18458bd6af93f5f1f08a745fd5c61b38b2e3132c1c",
+    "logs/pre_editor/phase-33/33b-01/rbs-smoke-delivery/result.json": "1cc4052d6a4bc281090f78a6954e08843b75db81cd2d3b47c3c0c285b8884e8d",
+    "logs/pre_editor/phase-33/33b-01/ready.json": "7da5d2f3c2e80482a24907d68940e13d78359239aab180b539712e1988074505",
+    "logs/pre_editor/phase-33/33b-01/review-spec.json": "762a6a9836b5bd1afdf41f68a3147110c8fa6c687c8ac71199500c095ef80ea8",
+    "logs/pre_editor/phase-33/33b-01/verified.json": "bd435d8f1950265c68b1d4cc064e4d0a6ea5459d58d7c743711463bee534cb57",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/assessment-final.json": "b85381b8e3236f14ffafa2940385c1ce775f36ef0acab76f2017e381ffb6f977",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/build-evidence.json": "d3a712f5b9bd3725451dcb562cbb6047b884a5be1501b79ac284ea15984c6d92",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/camera-results.json": "06a001b44fa65ea59fdd411d55f8494cce76df106963cd1df5acd02b2ab3f3da",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/component-coverage.json": "6a82350895d0d5f4a995c7392173ae8f3b73d307a480dd52bc67c3107e66beac",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/delivery-debug.log": "e9dcb9a2de5fdf2d4f92bf4709495dac293c8be9b56e9ba563942404f702a663",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/delivery.json": "9353a8c8f9d44d6ecbd1f411cfe59554e2feef018e332da00aac79d33a20637b",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/final-gl-and-history.json": "e8114e1f0ad6882f6705f872ac48d3a7b9a70c773f9e0683e4a99bc82742b200",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/final-performance.json": "13bdcbeafcc3e2337f94b5cafeec4ff41813893f74a853c3b16b0f41444cdc3b",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/final-viewport.json": "6959a9477143550153c61999d1706af140cd759e83c24cbf59e2eb7a526a793b",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/matrix-observed.json": "7392565d890ad2656ebb5b031e5aeda53cd583fe10ebf4652d1583072c07556b",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/nochange-debug.log": "04645a2baf883d121f546521fba8284b8b73eb4b5966bb359627ba7cfbdd0f2b",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/nochange-release.log": "fd4a40a81028982212e490516771bd52043a9ea5de08cd179bee0c0fddcd5bc6",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/ordinary-interaction.json": "386bd82c6d4132c280022388d37a0270dd73f64b3f0743ce5417af42f39d4265",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/pair-results.json": "0a7f8c09f51c509293398958dc8fa13ed0010e9551974d7934bb3f354ddb91b4",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/preservation.json": "9fff498ad363e297f04642e630bf7fc3a441ee3e69e935ae54724429bddb4d57",
+    "logs/pre_editor/phase-33/33b-anisotropy-01/verified-release.log": "95aa13396c723a2dc552e619f7be7fbb1c55e2be65c6d8d175d4a0b3c757336f",
+    "logs/pre_editor/phase-33/33b-ordinary-build-01/debug-symbols.json": "d22709a99568cc2bd767b1fa6b044c29e1b5ec26325d1bcf1a74fc8cb1097f8e",
+    "logs/pre_editor/phase-33/33b-ordinary-build-01/generation.json": "08deb20cd999a3a81efe07fb503ced9883b30f1e137bc03ada5fec7511572b96",
+    "logs/pre_editor/phase-33/33b-ordinary-build-01/release-symbols.json": "d87fed09288077af52e052b4d4e236b7f8e17be3bca4299df33a3a7f275cb8b0",
+    "logs/pre_editor/phase-33/33b-ordinary-build-01/verification.json": "834aaaf07f1984a6ccb42346db26eba1dd88713d4dc90ee830f8dd4b7ba72a36",
+    "logs/pre_editor/phase-33/33b-visual-01/cascade-fit.json": "a002668fed11dd17165e4c646d747f1206b2f7980d3f10dd21afa90a6a53eace",
+    "logs/pre_editor/phase-33/33b-visual-01/delivery.json": "29d0cb1e5683def62c28b07a894775021e7d94c2285e55a182e3ec0e80ea2bf6",
+    "logs/pre_editor/phase-33/33b-visual-01/matched-visual.json": "339e97a05d2e8af93dc3ea883181e672a537a0e01006ee71946818d5a7c99680",
+    "logs/pre_editor/phase-33/33b-visual-01/motion.json": "731fba382e4204f22851ee906d0944077f177234a214b3c19067b9a712adddd1",
+    "logs/pre_editor/phase-33/33b-visual-01/shadow.json": "7c4a1faa3a1110be0aa59608e9798d88f6c01899850351ceec984eeb98b6b9fb",
+    "logs/pre_editor/phase-33/33b-visual-01/shipping-grazing.json": "efe17b04504be8ed3064202a189141801c8637bbbd403a9616534825e22b604b",
+    "logs/pre_editor/phase-33/33b-visual-01/texture.json": "ff43178cb11bbe2200253997d9d07bd919ac3e7f3fd3c2906b3e75abf5660fbf",
+    "logs/pre_editor/phase-33/approval-01/guard-validation.json": "443c73a414f65888fcc842da20bb886f90f481f0d6d660f882f0591337acb669",
+    "logs/pre_editor/phase-33/performance-closure/accepted-checkpoint.json": "c273431189bcf017b9191579b660e38f471bcd08963a09e4ac94683d4c9c0138",
+    "logs/pre_editor/phase-33/performance-closure/build-summary.json": "4d067812ee68f234d3e9166651592e33655aa50c811a42e52a86522278359135",
+    "logs/pre_editor/phase-33/performance-closure/checkpoint.json": "daf4168b5eca89957753d859502ac1b486943e60e18ca3ebf38457f2ca91f592",
+    "logs/pre_editor/phase-33/performance-closure/verification.json": "d39fdeca5347bc03abf2d586a625db7ff1a5a3c937149f35ea2e8dc981567472",
+    "logs/pre_editor/phase-33/rbs-attribution-01/extraction-gate-disposition-01.json": "92e9694a0a3ae81edd9add9325ac117b6e661f0420e1246490a2bad4258e3462"
+  }
+}

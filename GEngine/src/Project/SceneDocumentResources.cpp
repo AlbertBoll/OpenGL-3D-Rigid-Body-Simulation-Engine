@@ -157,22 +157,6 @@ namespace GEngine::Project
             d.orthographicHeight=c.orthographicHeight;d.nearPlane=c.nearPlane;d.farPlane=c.farPlane;
             return bool(CameraSnapshot::Create(d));
         }
-        Result<void> CheckLightCapacity(const Descriptor& project,const SceneContents& c,const EntityRecord* replacement=nullptr)
-        {
-            // FrameSubmission currently admits one contributing light per kind. Disabled lights still belong to the project.
-            std::array<unsigned,3> counts{};
-            for(const auto& entity:c.entities){
-                const auto& e=replacement && replacement->id==entity.id?*replacement:entity;
-                if(!e.light || !e.lightEnabled || e.light->intensity<=0)continue;
-                const auto kind=static_cast<unsigned>(e.light->kind);
-                if(kind>=counts.size())return std::unexpected(Error{ErrorCode::InvalidDocument,project.file,"Unsupported light kind."});
-                if(++counts[kind]>1){
-                    constexpr std::array names{"Directional","Point","Spot"};
-                    return std::unexpected(Error{ErrorCode::Conflict,{},std::format("The renderer already has an active {} light. Disable one before adding another.",names[kind])});
-                }
-            }
-            return {};
-        }
         Result<void> CheckFittedScale(const EntityRecord& entity,const Vec3f& scale)
         {
             if(!entity.body || !entity.body->colliderAttached || !entity.body->fit)return {};
@@ -213,7 +197,6 @@ namespace GEngine::Project
                 }
                 finished.insert(path.begin(),path.end());
             }
-            if(auto r=CheckLightCapacity(project,c);!r)return r;
             bool hasMover=false;
             for(const auto& a:c.assemblies){
                 if(!a.id||!ids.insert(a.id).second||a.name.empty()||a.members.empty())return fail("Invalid assembly identity or members.");
@@ -442,6 +425,8 @@ namespace GEngine::Project
         auto created=SceneRenderResources::Create(context_);
         if(!created)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,created.error().operation});
         resources_=std::move(*created);
+        maximumAnisotropy_=Asset::GpuSampler::MaximumAnisotropy();
+        if(auto applied=ApplyViewResources(contents_.view,true);!applied)return applied;
         runtime_=std::make_unique<Runtime>();
         return {};
     }
@@ -548,7 +533,6 @@ namespace GEngine::Project
             if(after.camera&&!ValidCamera(*after.camera))return fail("The camera projection is invalid.");
             return render(before.camera,after.camera);
         case Edit::Light:
-            if(after.light && after.lightEnabled)if(auto capacity=CheckLightCapacity(project_,contents_,&after);!capacity)return capacity;
             if(after.light)if(auto issue=ValidateLight(*after.light))return fail(*issue);
             if(prepareLight_ && after.light && after.lightEnabled && after.light->intensity>0 && after.light->castShadows &&
                 after.light->kind!=Component::RenderLightKind::Spot){
@@ -1349,11 +1333,28 @@ namespace GEngine::Project
         if(auto r=PublishWorld(gravity,sleep);!r)return r;
         contents_.gravity=gravity;contents_.sleep=sleep;revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
+    Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value,bool opening)
+    {
+        Asset::SamplerHandle sampler{};
+        float effective=effectiveAnisotropy_;
+        if(opening || value.anisotropy!=contents_.view.anisotropy){
+            auto cached=Manager::AssetsManager::GetSampler(WorldTextureSampler(value.anisotropy));
+            if(!cached)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,cached.error().message});
+            auto actual=Manager::AssetsManager::ResolveSampler(*cached);
+            if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
+            sampler=*cached;effective=(*actual)->Description().maxAnisotropy;
+        }
+        if(value.samples!=contents_.view.samples && applySamples_)
+            if(auto applied=applySamples_(value.samples);!applied)return applied;
+        if(sampler){resources_->SetWorldTextureSampler(sampler);effectiveAnisotropy_=effective;}
+        return {};
+    }
     Result<void> SceneDocument::SetViewSettings(const SceneViewSettings& value)
     {
         if(auto safe=EnsurePaused();!safe)return safe;
         if(!std::isfinite(value.skyDegrees) || std::abs(value.skyDegrees)>180 || !std::isfinite(value.skyIntensity) || value.skyIntensity<0 || value.skyIntensity>8)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid skybox display settings."});
         if(!SceneViewSettings::ValidSamples(value.samples))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid viewport sample count."});
+        if(!SceneViewSettings::ValidAnisotropy(value.anisotropy))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid texture anisotropy."});
         if(!PlanShadowQuality(value.shadows))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid shadow quality request."});
         float last=0;
         for(float split:value.cascadeSplits){
@@ -1366,13 +1367,13 @@ namespace GEngine::Project
         if(value==contents_.view)return {};
         History::Item item;item.before.revision=revision_;item.after.revision=nextRevision_;
         item.before.view=contents_.view;item.after.view=value;
-        if(value.samples!=contents_.view.samples && applySamples_)
-            if(auto applied=applySamples_(value.samples);!applied)return applied;
+        if(auto applied=ApplyViewResources(value);!applied)return applied;
         contents_.view=value;revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
-    Result<void> SceneDocument::Replay(bool redo, bool& changedAsset)
+    Result<void> SceneDocument::Replay(bool redo, bool& changedAsset, std::string* changedTextureUri)
     {
         changedAsset = false;
+        if(changedTextureUri)changedTextureUri->clear();
         if(auto ok=EnsurePaused();!ok)return ok;
         auto& src=redo?history_->undone:history_->done;
         auto& dst=redo?history_->done:history_->undone;
@@ -1425,8 +1426,7 @@ namespace GEngine::Project
         }else if(to.layerName){
             if(auto r=WriteLayerName(project_,to.layerName->first,to.layerName->second,to.visibilityNames);!r)return r;
         }else if(to.view){
-            if(to.view->samples!=contents_.view.samples && applySamples_)
-                if(auto applied=applySamples_(to.view->samples);!applied)return applied;
+            if(auto applied=ApplyViewResources(*to.view);!applied)return applied;
             contents_.view=*to.view;
         }else if(to.solver){
             auto* w=Scene().GetPhysicsSystem()->GetPhysicsWorld();auto settings=w->ReadJoltSettings();
@@ -1450,6 +1450,8 @@ namespace GEngine::Project
         }
         if(to.placedBackground)contents_.view.background=*to.placedBackground;
         changedAsset = to.asset.has_value();
+        if(changedTextureUri && to.asset && std::holds_alternative<TextureRecord>(to.asset->record))
+            *changedTextureUri=to.asset->uri;
         revision_=to.revision;if(dst.size()==History::Limit)dst.erase(dst.begin());
         dst.push_back(std::move(item));src.pop_back();return {};
     }

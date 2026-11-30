@@ -36,6 +36,7 @@ namespace GEngine::Editor
             std::set<std::uint64_t> dependencies;
             std::string error;
             std::optional<Asset::SamplerDesc> sampler;
+            bool inheritsWorldSampler{};
             int lastFrame{};
             std::uint64_t revision{};
         };
@@ -133,6 +134,7 @@ namespace GEngine::Editor
             std::optional<FrameBuffer> resolved;
             std::optional<Asset::Texture> image;
             int width{},extent{};
+            float anisotropy{};
         };
         struct SkyReview : StudioImage {MaterialStudioView camera;SceneAssetRef ref;std::string status;bool rendered{};} skyReview;
         bool releaseSkyView{};
@@ -365,7 +367,15 @@ namespace GEngine::Editor
     ThumbnailService::~ThumbnailService()=default;
     std::optional<Asset::SamplerDesc> ThumbnailService::Sampler(const SceneAssetRef& ref) const
     {
-        auto i=state->cards.find(ref.uri);return i==state->cards.end()?std::nullopt:i->second.sampler;
+        auto i=state->cards.find(ref.uri);
+        if(i==state->cards.end())return {};
+        if(i->second.inheritsWorldSampler){
+            auto& resources=state->doc.Resources();auto access=resources.Publication().BeginFrame();
+            auto bindings=resources.ForFrame(access).bindings;
+            if(auto sampler=bindings.samplers.Acquire(access,bindings.worldSampler))return (*sampler)->Description();
+            return {};
+        }
+        return i->second.sampler;
     }
     size_t ThumbnailService::Entries() const{return state->cards.size();}
     size_t ThumbnailService::RenderCount() const{return state->renders;}
@@ -549,6 +559,7 @@ namespace GEngine::Editor
             if(!frame||!RestoreThumbnail(*frame,hit)){card.error="Cached preview could not be published.";return true;}
             card.size={hit.w,hit.h};card.topLeft=hit.topLeft;card.dependencies=std::move(hit.ids);
             if(work.sampler){
+                card.inheritsWorldSampler=work.inheritsWorldSampler;
                 auto sampler=Manager::AssetsManager::GetSampler(*work.sampler);
                 if(sampler){
                     auto access=doc.Resources().Publication().BeginFrame();
@@ -735,6 +746,7 @@ namespace GEngine::Editor
         if(item.kind==AssetKind::Texture) {
             auto bound=ResolveTextureAsset(project,item.ref.id,uri,resources,mats);
             if(!bound){card.error=bound.error().detail;return;}
+            card.inheritsWorldSampler=bound->inheritWorldSampler;
             auto access=resources.Publication().BeginFrame();
             auto img=resources.ForFrame(access).bindings.textures.Acquire(access,bound->texture);
             if(!img){card.error="Texture image is unavailable.";return;}
@@ -788,7 +800,8 @@ namespace GEngine::Editor
     {
         auto& s=*state;auto& p=s.draft;
         if(p.asset!=item.ref){p.asset=item.ref;p.rendered=p.applied=0;}
-        if(p.rendered==change && p.view==view)return;
+        if(p.rendered==change && p.view==view && p.anisotropy==s.doc.EffectiveAnisotropy())return;
+        p.anisotropy=s.doc.EffectiveAnisotropy();
         if(p.applied!=change){
             p.bindings=record.bindings;
             for(const auto& t:p.bindings)if(t){
@@ -998,7 +1011,10 @@ namespace GEngine::Editor
                 float z=std::lerp(lo.z,hi.z,float(i)/grid.cellsZ);topology.push_back({{lo.x,y,z},{hi.x,y,z},ink});
             }
         }
-        auto frame=ExtractRenderFrame(studio,r.ForFrame(access),stats,{&camera,1},topology);
+        auto frameResources=r.ForFrame(access);
+        // Disk thumbnails are shared across scene settings. Interactive studios use the live scene policy.
+        if(!interactive)frameResources.bindings.worldSampler={};
+        auto frame=ExtractRenderFrame(studio,frameResources,stats,{&camera,1},topology);
         if(!frame){card.error="Preview geometry could not be extracted.";return;}
         FrameSubmissionDesc desc{*destination,picking,point,sun,r.Pipelines(),splits,float(d.verticalFovRadians),float(aspect),float(d.nearPlane),float(d.farPlane)};
         constexpr glm::vec4 transparentStudio{39.f/255,44.f/255,53.f/255,0.f};

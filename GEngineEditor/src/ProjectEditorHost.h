@@ -62,7 +62,7 @@ namespace GEngine::Editor
         void MaterialAssignment(std::uint64_t entityId, bool editing, std::string& message);
         std::optional<Project::SceneAssetRef> PickMaterial(const char* label,const Project::SceneAssetRef& current);
         void EnvironmentSettings(bool editing,std::string& message);
-        void RefreshAfterHistory();
+        void RefreshAfterHistory(const std::string& changedTextureUri);
         DropResult Drop(std::optional<glm::vec3> placement, EntityRenderId hit, std::uint64_t& selected, std::string& message,const AssetPlacement& fit={});
         Asset::AsyncUploadQueue* PreparePreview(MousePickFrameBuffer&, PointShadowFrameBuffer&, CascadeShadowFrameBuffer&);
     private:

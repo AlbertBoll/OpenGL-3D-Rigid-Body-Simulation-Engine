@@ -72,6 +72,39 @@ namespace GEngine::Editor
             }
             return changed;
         }
+        bool EditTextureSampler(TextureRecord& texture,const SceneDocument& doc)
+        {
+            int source=texture.sampler ? 1 : 0;
+            bool changed=Choice("Sampler source",source,std::array{"Inherit","Texture override"}) &&
+                (source!=0)!=texture.sampler.has_value();
+            if(changed){
+                if(source)texture.sampler=texture.Sampling(doc.ViewSettings().anisotropy);
+                else texture.sampler.reset();
+            }
+            if(!texture.sampler){
+                E::ReadOnly("Filtering",texture.UsesWorldSampler()?"World texture quality":"Linear (no mipmaps)");
+                return changed;
+            }
+            auto& sampler=*texture.sampler;
+            constexpr std::array wraps{"Repeat","Mirror repeat","Clamp to edge","Clamp to border"};
+            constexpr std::array filters{"Nearest","Linear"};
+            changed|=Choice("Wrap U",sampler.wrapU,wraps);
+            changed|=Choice("Wrap V",sampler.wrapV,wraps);
+            if(sampler.wrapU==Asset::SamplerWrap::ClampToBorder || sampler.wrapV==Asset::SamplerWrap::ClampToBorder){
+                changed|=E::Color3("Border color",sampler.borderColor.data());
+                changed|=E::Number("Border alpha",sampler.borderColor[3],.01f,nullptr,E::Numeric::Closed(0.f,1.f));
+            }
+            changed|=Choice("Min filter",sampler.minFilter,filters);
+            changed|=Choice("Mag filter",sampler.magFilter,filters);
+            changed|=Choice("Mip filter",sampler.mipFilter,std::array{"None","Nearest","Linear"});
+            changed|=Choice("Anisotropy",sampler.anisotropy,std::array{"Disabled","Clamp to device limit","Require exact"});
+            if(sampler.anisotropy!=Asset::SamplerAnisotropy::Disabled){
+                const auto bounds=sampler.anisotropy==Asset::SamplerAnisotropy::RequireExact ?
+                    E::Numeric::Closed(1.f,doc.MaximumAnisotropy()) : E::Numeric::Bounds<float>{1.f};
+                changed|=E::Number("Requested anisotropy",sampler.maxAnisotropy,.25f,nullptr,bounds);
+            }
+            return changed;
+        }
     }
 
     struct ProjectContent::State
@@ -222,7 +255,6 @@ namespace GEngine::Editor
         std::array<fs::path,6> installedFaceFiles{};
         unsigned cubeLimit{};
         GLint imageLimit{};
-        float anisotropyLimit=1.f; // Captured once from the current render context.
         bool AddFolder();
         void OpenResult(ImportJob&,bool);
         struct CardPayload {std::uint64_t project,owner,id;};
@@ -394,7 +426,6 @@ namespace GEngine::Editor
         {
             GLint limit{};glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&limit);cubeLimit=unsigned(std::max(limit,0));
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&imageLimit);
-            if(GLAD_GL_EXT_texture_filter_anisotropic)glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&anisotropyLimit);
             if(Check(library,diagnostic) && *library){
                 collection=std::move(**library);collection->source.installedView=true;
                 for(size_t i=0;i<collection->assets.size();++i)
@@ -535,15 +566,28 @@ namespace GEngine::Editor
             std::copy_n(title.data(),std::min(title.size(),name.size()-1),name.begin());
             diagnostic.clear(); appliedSampler.reset();
         }
+        void TextureChanged(const SceneAssetRef& ref,const TextureRecord& texture)
+        {
+            auto item=FindItem(ref);
+            if(item==items.end() || item->label!=texture.name || item->semantic!=Roles.at(int(texture.role)))
+                refresh=true;
+            if(auto file=ResolveProjectUri(doc.Project().Root(),ref.uri)){
+                std::error_code error;
+                auto stamp=fs::last_write_time(*file,error);
+                if(!error)stamps[ref.uri]=stamp;
+            }
+            textureInfo.erase(ref.uri);
+            thumbs.Invalidate(ref);
+        }
         bool Save()
         {
             if(!selected || selected->collection || !selected->ref.id){diagnostic="This asset is read-only.";return false;}
-            Result<void> saved;
-            if (auto* t=std::get_if<TextureRecord>(&draft)) {
-                thumbs.Adopt(selected->ref);t->name=name.data(); saved=doc.ApplyTexture(selected->ref.uri,*t);
-            }
-            if (!Check(saved,diagnostic)) return false;
-            dirty=false; refresh=true; selected->label=name.data(); thumbs.Invalidate(selected->ref); diagnostic="Asset saved.";
+            auto* texture=std::get_if<TextureRecord>(&draft);
+            if(!texture){diagnostic="No texture draft is selected.";return false;}
+            thumbs.Adopt(selected->ref);texture->name=name.data();
+            if(!Check(doc.ApplyTexture(selected->ref.uri,*texture),diagnostic))return false;
+            TextureChanged(selected->ref,*texture);
+            dirty=false;selected->label=texture->name;diagnostic="Asset saved.";
             return true;
         }
         const Item* Payload(Kind kind,bool install=true)
@@ -762,9 +806,14 @@ namespace GEngine::Editor
         s.placing.reset();
         return select?id:0;
     }
-    void ProjectContent::RefreshAfterHistory()
+    void ProjectContent::RefreshAfterHistory(const std::string& changedTextureUri)
     {
-        auto& s=*state;s.refresh=true;
+        auto& s=*state;
+        if(!changedTextureUri.empty()){
+            auto restored=ReadTexture(s.doc.Project(),changedTextureUri);
+            if(Check(restored,s.diagnostic))s.TextureChanged({restored->id,changedTextureUri},*restored);
+            else s.refresh=true;
+        }else s.refresh=true;
         if (s.dirty) {s.diagnostic="The asset changed. Revert this draft before editing the stored revision.";return;}
         if (s.selected) {auto item=*s.selected; s.Select(item);}
         if(s.material && !s.material->dirty && !s.material->item.collection && s.material->item.ref.id){
@@ -1303,13 +1352,13 @@ namespace GEngine::Editor
                 if(bound!=items.end()){
                     TextureFacts(*bound);
                     if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))if(const auto* t=TextureMetadata(*bound)){
-                        const auto& sampler=slot->sampler?*slot->sampler:t->sampler;
+                        const auto sampler=slot->sampler?*slot->sampler:t->Sampling(doc.ViewSettings().anisotropy);
                         constexpr std::array wrapping{"Repeat","Mirror","Clamp edge","Clamp border"};
                         constexpr std::array filtering{"Nearest","Linear"};
                         constexpr std::array mip{"None","Nearest","Linear"};
                         constexpr std::array channel{"RGB","RGBA","R","G","B","A"};
                         ImGui::SetTooltip("%s sampler  ·  U %s / V %s\nMin %s / Mag %s / Mip %s\n%s reads %s",
-                            slot->sampler?"Binding override":"Texture",wrapping.at(int(sampler.wrapU)),wrapping.at(int(sampler.wrapV)),
+                            slot->sampler?"Binding override":t->UsesWorldSampler()?"World":"Texture",wrapping.at(int(sampler.wrapU)),wrapping.at(int(sampler.wrapV)),
                             filtering.at(int(sampler.minFilter)),filtering.at(int(sampler.magFilter)),mip.at(int(sampler.mipFilter)),Slots[i],channel.at(int(slot->channel)));
                     }
                     if(D::Action("Browse texture",D::Icon::Folder,D::ButtonKind::Compact))Browse(*bound);
@@ -1342,18 +1391,7 @@ namespace GEngine::Editor
         if(D::Section("Sampler",D::Icon::Settings,false)){
         constexpr std::array filters{"Nearest","Linear"};
         constexpr std::array wraps{"Repeat","Mirror repeat","Clamp to edge","Clamp to border"};
-        dirty|=Choice("Wrap U",t.sampler.wrapU,wraps);
-        dirty|=Choice("Wrap V",t.sampler.wrapV,wraps);
-        if (t.sampler.wrapU==Asset::SamplerWrap::ClampToBorder || t.sampler.wrapV==Asset::SamplerWrap::ClampToBorder) {
-            dirty|=E::Color3("Border color",t.sampler.borderColor.data());
-            dirty|=E::Number("Border alpha",t.sampler.borderColor[3],.01f,nullptr,E::Numeric::Closed(0.f,1.f));
-        }
-        dirty|=Choice("Min filter",t.sampler.minFilter,filters);
-        dirty|=Choice("Mag filter",t.sampler.magFilter,filters);
-        dirty|=Choice("Mip filter",t.sampler.mipFilter,std::array{"None","Nearest","Linear"});
-        dirty|=Choice("Anisotropy",t.sampler.anisotropy,std::array{"Disabled","Clamp to device limit","Require exact"});
-        if (t.sampler.anisotropy!=Asset::SamplerAnisotropy::Disabled)
-            dirty|=E::Number("Requested anisotropy",t.sampler.maxAnisotropy,.25f);
+        dirty|=EditTextureSampler(t,doc);
         appliedSampler=thumbs.Sampler(selected->ref);
         if (appliedSampler) {
             const auto& actual=*appliedSampler;

@@ -27,6 +27,7 @@ namespace GEngine::Editor::ThumbnailPreparation
         std::vector<Image> images;
         std::optional<PreparedProjectImage> singleImage;
         std::optional<Asset::SamplerDesc> sampler;
+        bool inheritsWorldSampler{};
         std::string error;
         size_t imageIndex{},materialIndex{};
         bool cached{};
@@ -62,7 +63,8 @@ namespace GEngine::Editor::ThumbnailPreparation
         entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
         if(!requireResources && ThumbnailDisk::Load(directory,project,entry)){
             if(item.kind==AssetKind::Texture){
-                auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}out->sampler=t->sampler;
+                auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}
+                out->sampler=t->Sampling();out->inheritsWorldSampler=t->UsesWorldSampler();
             }
             out->cached=true;return out;
         }
@@ -123,7 +125,11 @@ namespace GEngine::Editor::ThumbnailPreparation
             for(auto& im:record->model.images)std::vector<std::byte>().swap(im.rgba);
             out->model.mirrored.resize(record->model.meshes.size());out->model.record=std::move(*record);
         }else if(item.kind==AssetKind::Material){if(!material(item.ref))return out;}
-        else if(item.kind==AssetKind::Texture){if(!image(item.ref))return out;out->sampler=out->images.front().record.sampler;}
+        else if(item.kind==AssetKind::Texture){
+            if(!image(item.ref))return out;
+            const auto& record=out->images.front().record;
+            out->sampler=record.Sampling();out->inheritsWorldSampler=record.UsesWorldSampler();
+        }
         if(item.stageLease){
             for(auto& im:out->images)if(!im.decoded){
                 auto node=item.stageLease->decodedSources.extract(im.record.source);

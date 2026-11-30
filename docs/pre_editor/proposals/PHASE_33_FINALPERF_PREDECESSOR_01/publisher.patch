@@ -1,0 +1,98 @@
+--- a/.codex/tools/rendering_checkpoint.py
++++ b/.codex/tools/rendering_checkpoint.py
+@@ -595,6 +595,54 @@
+             'baseline': baseline, 'phase31_approved_parent': h['approved_parent'], 'phase29_archive': archive['commit']}
+
+
++PHASE33_RULE = 'docs/pre_editor/proposals/PHASE_33_FINALPERF_PREDECESSOR_01/authority.json'
++PHASE33_RULE_SHA256 = 'ead6de872890fedd12466413c05cd9475e13582d48a14f864d977c461d837d55'
++PHASE33_PATCH = 'docs/pre_editor/proposals/PHASE_33_FINALPERF_PREDECESSOR_01/publisher.patch'
++
++
++def phase33_finalperf_gate(repo, baseline, state):
++    raw = repo.path(PHASE33_RULE).read_bytes()
++    require(digest(raw) == PHASE33_RULE_SHA256, 'Phase33 predecessor rule changed')
++    h = json.loads(raw)
++    active = repo.path(h['activation_path'])
++    require(active.is_file(), 'Phase33 predecessor amendment awaits separate Owner activation')
++    activation = json.loads(active.read_bytes())
++    patch_hash = digest(repo.path(PHASE33_PATCH).read_bytes())
++    require(activation.get('workflow') == WORKFLOW == h['workflow'] == 'pre-editor'
++            and activation.get('phase') == h['phase'] == '33'
++            and activation.get('decision') == 'ACCEPT_EXACT_FINALPERF_PREDECESSOR'
++            and activation.get('authority_sha256') == PHASE33_RULE_SHA256
++            and activation.get('patch_sha256') == patch_hash,
++            'Phase33 predecessor amendment lacks matching Owner activation')
++    require(baseline == h['baseline'] and state['Current approved phase'] == h['previous_phase']
++            and state['Current approved tag'] == h['previous_tag'] and state['Next expected phase'] == '33',
++            'Phase33 baseline or predecessor state changed')
++    require(repo.text('branch', '--show-current') == state['Refactor branch'] == h['branch']
++            and state['Configured remote'] == h['remote'] and repo.push_destination(h['remote']) == h['destination'],
++            'Phase33 branch or push destination changed')
++    tag = 'refs/tags/' + h['previous_tag']
++    require(repo.text('cat-file', '-t', tag) == 'tag' and repo.text('rev-parse', tag) == h['previous_tag_object']
++            and repo.text('rev-parse', tag + '^{commit}') == h['approved_parent'],
++            'Phase32 annotated tag or approved commit changed')
++    ref = h['checkpoint_ref']
++    require(repo.git('symbolic-ref', '--quiet', ref, allow_failure=True).returncode == 1
++            and repo.text('rev-parse', '--verify', ref) == baseline and repo.text('cat-file', '-t', ref) == 'commit'
++            and repo.text('show', '-s', '--format=%T %P', baseline) == h['tree'] + ' ' + h['approved_parent'],
++            'Phase33A checkpoint ref, tree or sole approved parent changed')
++    for item in (h['previous_receipt'], h['accepted_checkpoint'], h['accepted_handoff']):
++        require(digest(repo.path(item['path']).read_bytes()) == item['sha256'],
++                'Phase33 predecessor evidence changed: ' + item['path'])
++    require(digest(repo.journal('32').read_bytes()) == h['previous_journal_sha256'], 'Phase32 journal changed')
++    previous = repo.load('32')
++    tx = previous.get('transaction') or {}
++    require(previous['status'] == 'COMPLETE' and previous['receipt'] == h['previous_receipt']['path']
++            and previous['push_destination'] == h['destination'] and tx.get('commit') == h['approved_parent']
++            and tx.get('branch_pushed') is True and tx.get('tag_pushed') is True, 'Phase32 publication incomplete')
++    return {'rule': PHASE33_RULE, 'rule_sha256': PHASE33_RULE_SHA256, 'patch_sha256': patch_hash,
++            'activation': h['activation_path'], 'activation_sha256': digest(active.read_bytes()),
++            'approved_parent': h['approved_parent'], 'baseline': baseline, 'tree': h['tree'], 'checkpoint_ref': ref}
++
++
+ def baseline_gate(repo, phase, baseline, state):
+     require(repo.text('rev-parse', 'HEAD') == baseline, 'HEAD differs from validated baseline')
+     require(repo.text('branch', '--show-current') == state['Refactor branch'], 'Branch differs from workflow state')
+@@ -610,6 +658,8 @@
+         require(repo.root == Path(activation['destination_worktree']).resolve(), 'PRE_EDITOR worktree mismatch')
+         if frozen22:
+             phase22_frozen_predecessor_gate(repo, baseline, state)
++        elif phase == '33':
++            phase33_finalperf_gate(repo, baseline, state)
+         elif phase == '32':
+             phase32_correction_gate(repo, baseline, state)
+         elif phase == '30':
+@@ -741,6 +791,12 @@
+         require(PHASE32_AUTHORITY in owned and PHASE32_AUTHORITY in sets['contract_files']
+                 and inputs.get(PHASE32_AUTHORITY, {}).get('sha256') == PHASE32_AUTHORITY_SHA256,
+                 'Phase32 handoff authority must be bound and published with the checkpoint')
++    if WORKFLOW == 'pre-editor' and phase == '33':
++        handoff = phase33_finalperf_gate(repo, spec['baseline'], state)
++        for path, expected in ((PHASE33_RULE, PHASE33_RULE_SHA256), (PHASE33_PATCH, handoff['patch_sha256']),
++                               (handoff['activation'], handoff['activation_sha256'])):
++            require(path in owned and path in sets['contract_files'] and inputs.get(path, {}).get('sha256') == expected,
++                    'Phase33 predecessor rule, patch and activation must be bound and published: ' + path)
+     for p in inputs:
+         repo.path(p)
+     declarations = inherited_mutable(phase, spec.get('owner_mutable_after_seal', {}))
+@@ -785,6 +841,8 @@
+         public['baseline_handoff'] = phase30_archive_gate(repo, spec['baseline'], state)
+     elif WORKFLOW == 'pre-editor' and phase == '32':
+         public['baseline_handoff'] = phase32_correction_gate(repo, spec['baseline'], state)
++    elif WORKFLOW == 'pre-editor' and phase == '33':
++        public['baseline_handoff'] = handoff
+     if records:
+         public['owner_mutable_after_seal'] = records
+     validate_mutable_receipt(public)
+@@ -841,6 +899,9 @@
+     if WORKFLOW == 'pre-editor' and m['phase'] == '32':
+         require(public.get('baseline_handoff') == phase32_correction_gate(repo, m['baseline'], m['state']),
+                 'Phase32 sealed handoff changed')
++    if WORKFLOW == 'pre-editor' and m['phase'] == '33':
++        require(public.get('baseline_handoff') == phase33_finalperf_gate(repo, m['baseline'], m['state']),
++                'Phase33 sealed predecessor identity changed')
+     validate_mutable_receipt(public)
+     require(public.get('eligible') is True and public['phase'] == m['phase'] and public['baseline'] == m['baseline'], 'Receipt identity/eligibility mismatch')
+     require(public.get('owner_mutable_after_seal', {}) == m.get('owner_mutable_after_seal', {}), 'Owner-mutable receipt/journal mismatch')

@@ -27,6 +27,14 @@ namespace GEngine::Project
     enum class ModelTextureUse { BaseColor, Normal, Metallic, Roughness, Occlusion, Emissive };
     enum class ModelTextureChannel { RGB, RGBA, R, G, B, A };
     enum class TextureRole { BaseColor, Emissive, Normal, Scalar, PackedORM };
+    inline Asset::SamplerDesc WorldTextureSampler(unsigned anisotropy)
+    {
+        Asset::SamplerDesc result;
+        result.mipFilter = Asset::SamplerMipFilter::Linear;
+        result.anisotropy = Asset::SamplerAnisotropy::ClampToLimit;
+        result.maxAnisotropy = static_cast<float>(anisotropy);
+        return result;
+    }
     struct TextureRecord
     {
         std::uint64_t id = 0;
@@ -34,8 +42,14 @@ namespace GEngine::Project
         Asset::TextureColorSpace colorSpace = Asset::TextureColorSpace::SRGB;
         Asset::ImageOrientation orientation = Asset::ImageOrientation::TopLeft;
         Asset::TextureMipIntent mips = Asset::TextureMipIntent::Generate;
-        Asset::SamplerDesc sampler;
+        std::optional<Asset::SamplerDesc> sampler;
         TextureRole role = TextureRole::BaseColor;
+        bool UsesWorldSampler() const { return !sampler && mips == Asset::TextureMipIntent::Generate; }
+        Asset::SamplerDesc Sampling(unsigned worldAnisotropy = 16) const
+        {
+            if (sampler) return *sampler;
+            return UsesWorldSampler() ? WorldTextureSampler(worldAnisotropy) : Asset::SamplerDesc{};
+        }
         bool operator==(const TextureRecord&) const = default;
     };
     struct TextureReference

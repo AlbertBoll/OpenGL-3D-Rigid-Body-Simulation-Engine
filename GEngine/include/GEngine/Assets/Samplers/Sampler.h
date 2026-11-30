@@ -46,6 +46,7 @@ namespace GEngine::Asset
         GpuSampler& operator=(const GpuSampler&) = delete;
         GpuSampler(GpuSampler&&) noexcept;
         GpuSampler& operator=(GpuSampler&&) noexcept;
+        static float MaximumAnisotropy();
         static std::expected<SamplerDesc, SamplerError> Normalize(const SamplerDesc&);
         static std::expected<GpuSampler, SamplerError> Create(const SamplerDesc&);
         const SamplerDesc& Description() const noexcept { return m_Desc; }

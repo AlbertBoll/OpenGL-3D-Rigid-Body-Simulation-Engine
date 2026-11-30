@@ -23,6 +23,7 @@ namespace GEngine
         const ShaderProgramRegistry& programs;
         const Asset::TextureRegistry& textures;
         const Asset::SamplerRegistry& samplers;
+        Asset::SamplerHandle worldSampler{};
     };
     // Explicit opt-in only. A fallback never masks a program/template/parameter
     // error. Every substitution preserves its original failure in the packet.

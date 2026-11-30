@@ -72,6 +72,7 @@ namespace GEngine
     using EngineInitializationResult = std::expected<void, EngineInitializationError>;
 
     struct EngineLaunchConfig;
+    enum class ApplicationStartup { LegacyScene, ProjectBrowser };
 
     class EngineContext final
     {
@@ -93,7 +94,8 @@ namespace GEngine
         // Legacy callbacks require a live root on its owner thread. Fallible callers use TryCurrent.
         static EngineContext& Current();
         GEngine& LegacyEngine();
-        [[nodiscard]] EngineInitializationResult Initialize(const std::initializer_list<WindowProperties>& properties);
+        [[nodiscard]] EngineInitializationResult Initialize(const std::initializer_list<WindowProperties>& properties,
+                                                           ApplicationStartup startup = ApplicationStartup::LegacyScene);
         Window* MainWindow() const { return m_MainWindow; }
         bool IsReady() const { return m_State == State::Ready; }
         [[nodiscard]] std::expected<Manager::AssetsManager*, PlatformError> Assets();
@@ -105,6 +107,11 @@ namespace GEngine
         [[nodiscard]] PlatformResult RenderScene(Actor* scene, CameraBase* camera, RenderTarget* target, const RenderParam& parameters);
 
     private:
+        friend class BaseApp;
+        friend class SceneRenderResources;
+        Asset::TextureRegistry& ProjectImageRegistry();
+        [[nodiscard]] PlatformResult InitializeProjectServices();
+        void ReleaseSceneServices() noexcept;
         friend class Manager::AssetsManager;
         friend class Manager::ShapeManager;
         std::expected<Manager::ShapeManager*, PlatformError> TryShapes();

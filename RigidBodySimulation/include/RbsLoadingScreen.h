@@ -2,6 +2,7 @@
 #include "Core/InitializationProgress.h"
 #include "Windows/SDLWindow.h"
 #include "RbsEditorWidgets.h"
+#include "GEngineEditorCore/EditorLoading.h"
 #include "RbsStartup.h"
 #include <sdl2/SDL.h>
 #include <glad/glad.h>
@@ -20,11 +21,10 @@ namespace Rbs::Editor
     {
     public:
         enum class Operation { Startup, Load, Reload, Reset, Reconstruct };
-        enum class Work { Engine, Renderer, Prepare, Assets, Objects, Bodies, Bindings, RestoreBodies, RestoreObjects, Publish, Count };
+        using Work = ::GEngine::EditorCore::LoadingWork;
     private:
         using Clock = std::chrono::steady_clock;
-        static constexpr auto index(Work value) { return static_cast<std::size_t>(value); }
-        using Weights = std::array<double, static_cast<std::size_t>(Work::Count)>;
+        using Weights = ::GEngine::EditorCore::LoadingWeights;
         // Millisecond weights come from ordinary startup, warm preset switching and authored Book reload.
         // A plan stays fixed for its lifetime. Only verified units and returned stages earn credit.
         static Weights MakePlan(Operation op, bool convex, bool restore, bool reuseBindings)
@@ -36,9 +36,7 @@ namespace Rbs::Editor
                     restore && !reuseBindings ? 0.5 : 0.0, startup ? 0.5 : 2.7};
         }
         const Operation operation;
-        Work work;
-        Weights weights;
-        double totalWeight{}, completedWeight{}, supported{}, displayed{};
+        ::GEngine::EditorCore::LoadingProgress progress;
         const Clock::time_point start = Clock::now();
         Clock::time_point previous = start;
         double maxGap{};
@@ -60,20 +58,6 @@ namespace Rbs::Editor
             case Operation::Reconstruct: return "Rebuilding scene";
             }
             return "";
-        }
-        void Enter(Work next)
-        {
-            // A child callback cannot reset the parent's earned interval.
-            if (next <= work) return;
-            for (auto i = index(work); i < index(next); ++i) completedWeight += weights[i];
-            work = next;
-            supported = std::max(supported, completedWeight / totalWeight);
-        }
-        void Credit(std::uint64_t done, std::uint64_t count)
-        {
-            if (!count) return;
-            const double fraction = double(std::min(done, count)) / double(count);
-            supported = std::max(supported, (completedWeight + weights[index(work)] * fraction) / totalWeight);
         }
         // Leave lifecycle events and input releases for normal delivery after publication.
         // The input manager and ImGui SDL backend both need those releases to end a hold.
@@ -98,11 +82,10 @@ namespace Rbs::Editor
         }
     public:
         LoadingScreen(Operation op, const char* title, RbsScenePreset preset, bool restore = false, bool reuseBindings = false)
-            : operation(op), work(op == Operation::Startup ? Work::Engine : Work::Prepare),
-              weights(MakePlan(op, preset == RbsScenePreset::BookConformance || preset == RbsScenePreset::SphereDiamond,
+            : operation(op), progress(op == Operation::Startup ? Work::Engine : Work::Prepare,
+                       MakePlan(op, preset == RbsScenePreset::BookConformance || preset == RbsScenePreset::SphereDiamond,
                                restore, reuseBindings)), subscription(this, &Observe, true)
         {
-            for (const auto weight : weights) totalWeight += weight;
             // CLI preset keys use hyphens. Browser titles already carry their authored spelling.
             bool capitalize = true;
             for (std::size_t i = 0; title[i] && i + 1 < sceneTitle.size(); ++i) {
@@ -132,8 +115,8 @@ namespace Rbs::Editor
                           std::uint64_t completed = 0, std::uint64_t total = 0)
         {
             if (auto* screen = Current()) {
-                screen->Enter(milestone);
-                screen->Credit(completed, total);
+                screen->progress.Enter(milestone);
+                screen->progress.Credit(completed, total);
                 Progress::Report(stage, detail, completed, total);
             }
         }
@@ -147,13 +130,13 @@ namespace Rbs::Editor
             if (!state.window) return;
             const bool startup = operation == Operation::Startup;
             const bool changed = lastStage != int(state.stage) || previousDetail != state.detail;
-            if (work == Work::Engine) Enter(Work::Renderer); // Existing SDL window, GL context and ImGui are ready.
-            if (work == Work::Renderer && changed && std::string_view(state.detail.data()).ends_with(" geometry")) {
+            if (progress.CurrentWork() == Work::Engine) progress.Enter(Work::Renderer); // Existing SDL window, GL context and ImGui are ready.
+            if (progress.CurrentWork() == Work::Renderer && changed && std::string_view(state.detail.data()).ends_with(" geometry")) {
                 // The next registration starts only after its predecessor succeeded. The 23 reported
                 // registrations plus the final platform/resource handoff form this nested interval.
-                Credit(geometryStarted++, 24);
+                progress.Credit(geometryStarted++, 24);
             }
-            if (state.total) Credit(state.completed, state.total);
+            if (state.total) progress.Credit(state.completed, state.total);
             auto* window = static_cast<SDLWindow*>(state.window);
             const auto now = Clock::now();
             const double elapsed = std::chrono::duration<double>(now - start).count();
@@ -190,8 +173,7 @@ namespace Rbs::Editor
             const double dt = std::chrono::duration<double>(now - previous).count();
             // Interpolate only already-earned work. The first drawable frame is zero and commit
             // presents 100 immediately, even when a short transaction fits inside one refresh.
-            displayed = published ? 1.0 : (frames ? std::min(supported, displayed + dt * 1000.0 / totalWeight) : 0.0);
-            const int percent = published ? 100 : std::clamp(int(displayed * 100.0), 0, 99);
+            const int percent = progress.Present(published, frames != 0, dt);
             maxGap = std::max(maxGap, dt); previous = now; ++frames;
             GLint framebuffer{},viewport[4];glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&framebuffer);glGetIntegerv(GL_VIEWPORT,viewport);
             window->RefreshDimensions();const auto pixels=window->GetFramebufferPixelSize();
@@ -210,38 +192,16 @@ namespace Rbs::Editor
             }
             if(!window->BeginUI()){InitializationProgress::state.cancelled=true;return;}
             BeginFrame();
-            auto* view=ImGui::GetMainViewport();auto* draw=ImGui::GetForegroundDrawList(view);
-            const auto size=view->Size,origin=view->Pos;
-            draw->AddRectFilled(origin,{origin.x+size.x,origin.y+size.y},IM_COL32(20,26,32,255));
-            const float width = std::min(Px(690), std::max(Px(80), size.x - Px(56)));
-            const float left = origin.x + (size.x - width) * .5f, top = origin.y + size.y * .5f - Px(85);
-            draw->AddText(Bold[3], Px(30), {left, top}, IM_COL32(230,237,246,255), "GEngine");
-            draw->AddText({left,top+Px(44)}, IM_COL32(154,177,200,255), caption.data());
-            const float y = top + Px(100);
-            if (!published) {
-                const float radius = Px(5), angle = float(std::fmod(elapsed * 5.0, 6.283185307));
-                const ImVec2 center{left + radius, y + ImGui::GetTextLineHeight() * .5f};
-                draw->PathArcTo(center, radius, angle, angle + 4.4f, 16);
-                draw->PathStroke(IM_COL32(91,166,236,255), 0, Px(1.8f));
-            }
-            draw->AddText({left + (published ? 0 : Px(19)), y}, IM_COL32(205,216,229,255), state.detail.data());
-            char value[72]{};
-            if (state.total && !published) {
-                const char* unit = work == Work::Assets ? "textures" : work == Work::Bindings ? "bindings" : "bodies";
-                std::snprintf(value, sizeof(value), "%llu / %llu %s    %d%%",
-                    static_cast<unsigned long long>(state.completed), static_cast<unsigned long long>(state.total), unit, percent);
-            } else std::snprintf(value, sizeof(value), "%d%%", percent);
-            draw->AddText({left + width - ImGui::CalcTextSize(value).x, y}, IM_COL32(181,201,221,255), value);
-            const ImVec2 bar{left, y + Px(30)}; const float h = Px(9);
-            draw->AddRectFilled(bar, {bar.x+width,bar.y+h}, IM_COL32(43,53,66,255), h*.5f);
-            if (displayed > 0)
-                draw->AddRectFilled(bar, {bar.x+width*float(displayed),bar.y+h}, IM_COL32(70,151,229,255), h*.5f);
+            const char* unit = progress.CurrentWork() == Work::Assets ? "textures" :
+                progress.CurrentWork() == Work::Bindings ? "bindings" : "bodies";
+            ::GEngine::EditorCore::DrawLoadingPresentation(caption.data(), state.detail.data(), unit,
+                state.completed, state.total, published, percent, progress.Displayed(), elapsed);
             EndFrame();
             if (!window->EndUI()) { Progress::state.cancelled = true; return; }
             window->SwapBuffer();
             if (trace && (lastTrace != percent || changed)) {
                 (void)TryPrintDiagnosticLine(stdout, "RBS_GLOBAL_PROGRESS op={} scene={} percent={} supported={:.6f} committed={} detail={}",
-                    OperationName(), sceneTitle.data(), percent, published ? 1.0 : supported, int(published), state.detail.data());
+                    OperationName(), sceneTitle.data(), percent, published ? 1.0 : progress.Supported(), int(published), state.detail.data());
                 std::fflush(stdout); lastTrace = percent;
             }
         }

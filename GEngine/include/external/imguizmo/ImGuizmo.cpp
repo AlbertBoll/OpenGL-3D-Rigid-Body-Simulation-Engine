@@ -597,6 +597,7 @@ namespace ImGuizmo
       }
 
       ImDrawList* mDrawList;
+      void (*mValueLabel)(ImDrawList&, ImVec2, const char*, ImVec2, ImVec2) = nullptr;
 
       MODE mMode;
       matrix_t mViewMat;
@@ -846,6 +847,23 @@ namespace ImGuizmo
       gContext.mIsOrthographic = isOrthographic;
    }
 
+   void SetValueLabelRenderer(void (*draw)(ImDrawList&, ImVec2, const char*, ImVec2, ImVec2))
+   {
+      gContext.mValueLabel = draw;
+   }
+
+   static void DrawValueLabel(ImDrawList* drawList, ImVec2 legacyAnchor, ImVec2 labelAnchor, const char* text)
+   {
+      if (gContext.mValueLabel)
+      {
+         gContext.mValueLabel(*drawList, labelAnchor, text, ImVec2(gContext.mX, gContext.mY),
+                              ImVec2(gContext.mX + gContext.mWidth, gContext.mY + gContext.mHeight));
+         return;
+      }
+      drawList->AddText(ImVec2(legacyAnchor.x + 15, legacyAnchor.y + 15), 0xFF000000, text);
+      drawList->AddText(ImVec2(legacyAnchor.x + 14, legacyAnchor.y + 14), 0xFFFFFFFF, text);
+   }
+
    void SetDrawlist(ImDrawList* drawlist)
    {
       gContext.mDrawList = drawlist ? drawlist : ImGui::GetWindowDrawList();
@@ -879,6 +897,13 @@ namespace ImGuizmo
    bool IsUsing()
    {
       return gContext.mbUsing || gContext.mbUsingBounds;
+   }
+
+   int GetTranslationPlane()
+   {
+      if (!gContext.mbUsing) return -1;
+      const int op = gContext.mCurrentOperation;
+      return op >= MOVE_YZ && op <= MOVE_SCREEN ? op - MOVE_YZ : -1;
    }
 
    AxisHandle GetActiveAxis()
@@ -1179,9 +1204,12 @@ namespace ImGuizmo
 
          ImVec2 destinationPosOnScreen = circlePos[1];
          char tmps[512];
-         ImFormatString(tmps, sizeof(tmps), rotationInfoMask[type - ROTATE_X], (gContext.mRotationAngle / ZPI) * 180.f, gContext.mRotationAngle);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 15, destinationPosOnScreen.y + 15), 0xFF000000, tmps);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 14, destinationPosOnScreen.y + 14), 0xFFFFFFFF, tmps);
+         static const char* const captionFormat[] = { "X  %.2f\xC2\xB0   %.2f rad", "Y  %.2f\xC2\xB0   %.2f rad",
+                                                      "Z  %.2f\xC2\xB0   %.2f rad", "Screen  %.2f\xC2\xB0   %.2f rad" };
+         const char* format = gContext.mValueLabel ? captionFormat[type - ROTATE_X] : rotationInfoMask[type - ROTATE_X];
+         ImFormatString(tmps, sizeof(tmps), format, (gContext.mRotationAngle / ZPI) * 180.f, gContext.mRotationAngle);
+         const ImVec2 belowRing(circlePos[0].x, circlePos[0].y + gContext.mRadiusSquareCenter * 1.1f + circleLineThickness * .5f);
+         DrawValueLabel(drawList, destinationPosOnScreen, belowRing, tmps);
       }
    }
 
@@ -1258,8 +1286,7 @@ namespace ImGuizmo
          //vec_t deltaInfo = gContext.mModel.v.position - gContext.mMatrixOrigin;
          int componentInfoIndex = (type - SCALE_X) * 3;
          ImFormatString(tmps, sizeof(tmps), scaleInfoMask[type - SCALE_X], scaleDisplay[translationInfoIndex[componentInfoIndex]]);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 15, destinationPosOnScreen.y + 15), 0xFF000000, tmps);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 14, destinationPosOnScreen.y + 14), 0xFFFFFFFF, tmps);
+         DrawValueLabel(drawList, destinationPosOnScreen, destinationPosOnScreen, tmps);
       }
    }
 
@@ -1343,8 +1370,7 @@ namespace ImGuizmo
          vec_t deltaInfo = gContext.mModel.v.position - gContext.mMatrixOrigin;
          int componentInfoIndex = (type - MOVE_X) * 3;
          ImFormatString(tmps, sizeof(tmps), translationInfoMask[type - MOVE_X], deltaInfo[translationInfoIndex[componentInfoIndex]], deltaInfo[translationInfoIndex[componentInfoIndex + 1]], deltaInfo[translationInfoIndex[componentInfoIndex + 2]]);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 15, destinationPosOnScreen.y + 15), 0xFF000000, tmps);
-         drawList->AddText(ImVec2(destinationPosOnScreen.x + 14, destinationPosOnScreen.y + 14), 0xFFFFFFFF, tmps);
+         DrawValueLabel(drawList, destinationPosOnScreen, destinationPosOnScreen, tmps);
       }
    }
 

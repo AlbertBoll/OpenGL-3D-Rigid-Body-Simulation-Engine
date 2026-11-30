@@ -1,4 +1,5 @@
 #pragma once
+#include "GEngineEditorCore/EditorCommands.h"
 #include "Physics/PhysicsWorld.h"
 #include "Scene/RenderEcs.h"
 #include <array>
@@ -8,30 +9,7 @@
 #include <vector>
 
 namespace Rbs::Editor {
-    struct ImpulseParameters {
-        float magnitude=1;
-        GEngine::Vec3f direction{1,0,0},pointOffset{},angular{};
-        bool local{},customPoint{},angularEnabled{};
-        GEngine::PhysicsImpulseMode mode=GEngine::PhysicsImpulseMode::Impulse;
-        const char* Validate() const {
-            using namespace GEngine;
-            if(!Math::IsFinite(magnitude)||magnitude<0)return "Magnitude must be finite and nonnegative.";
-            if(!Math::IsFinite(direction) || (magnitude>0 && direction==Vec3f(0)))return "A linear impulse needs a finite, nonzero direction.";
-            if(!Math::IsFinite(pointOffset)||!Math::IsFinite(angular))return "Point and angular vector must be finite.";
-            if(mode!=PhysicsImpulseMode::Impulse && mode!=PhysicsImpulseMode::VelocityChange)return "Unknown impulse mode.";
-            if(magnitude==0 && (!angularEnabled || angular==Vec3f(0)))return "Choose a nonzero linear or angular action.";
-            return nullptr;
-        }
-        GEngine::PhysicsImpulseCommand Command(GEngine::PhysicsBodyHandle body,const GEngine::PhysicsImpulseMotion& motion) const {
-            using namespace GEngine;
-            const auto rotate=[&](const Vec3f& v){return local?motion.orientation*v:v;};
-            PhysicsImpulseCommand c;c.body=body;c.mode=mode;
-            if(magnitude>0)c.linear=rotate(Vec3f(glm::normalize(glm::dvec3(direction))))*magnitude;
-            if(angularEnabled)c.angular=rotate(angular);
-            if(customPoint)c.point=motion.center+rotate(pointOffset);
-            return c;
-        }
-    };
+    using ::GEngine::EditorCore::ImpulseParameters;
     struct ImpulseTarget {
         GEngine::EntityRenderId entity;
         GEngine::PhysicsBodyHandle body;

@@ -5,6 +5,7 @@
 #include "Renderer/SceneRenderResources.h"
 #include <stb_image/stb_image_write.h>
 #include <filesystem>
+#include <sdl2/SDL_stdinc.h>
 
 namespace Rbs
 {
@@ -17,7 +18,7 @@ namespace Rbs
 
         static bool Requested(const RigidBodySimulationApp& app)
         {
-            static const bool selected=std::getenv("GENGINE_PHASE32_BOOK_CAPTURE")!=nullptr;
+            static const bool selected=SDL_getenv("GENGINE_PHASE32_BOOK_CAPTURE")!=nullptr;
             return selected && app.IntegratedBook() && app.m_Launch.m_BackendSmokeTicks==120;
         }
         static bool Fail(RigidBodySimulationApp& app,const char* message)

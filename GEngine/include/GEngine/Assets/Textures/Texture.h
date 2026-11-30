@@ -43,6 +43,10 @@ namespace GEngine::Asset
     };
     namespace AssetDetail { struct TextureBackend; struct AttachmentState; }
 
+    struct DecodedTextureFile { TextureDesc description; std::vector<std::byte> pixels; };
+    std::expected<DecodedTextureFile,TextureError> DecodeTextureFile(const std::filesystem::path&,const TextureDesc&,
+        const std::string& extension,std::size_t byteLimit=SIZE_MAX);
+
     // Sole GPU image owner. Views and the legacy Texture binding below never own a name.
     class TextureResource final
     {
@@ -60,9 +64,24 @@ namespace GEngine::Asset
         explicit operator bool() const noexcept;
     private:
         friend struct AssetDetail::TextureBackend;
+        friend class StagedRgbaUpload;
         struct Storage;
         std::unique_ptr<Storage> m_Storage;
         TextureDesc m_Desc;
+    };
+    // Context-owner staging for large RGBA8 images. Incomplete base levels never
+    // enter a registry. Ordinary synchronous image creation keeps its own API.
+    class StagedRgbaUpload
+    {
+    public:
+        static std::expected<StagedRgbaUpload,TextureError> Begin(TextureDesc);
+        std::expected<void,TextureError> Append(std::span<const std::byte> rows);
+        std::expected<TextureResource,TextureError> Finish();
+        int Rows() const noexcept {return m_Rows;}
+    private:
+        TextureResource m_Image;
+        TextureMipIntent m_Mips{};
+        int m_Rows{};
     };
     using TextureRegistry = AssetRegistry<TextureHandle, TextureResource>;
 

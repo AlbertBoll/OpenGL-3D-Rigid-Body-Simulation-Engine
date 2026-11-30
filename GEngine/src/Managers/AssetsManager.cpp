@@ -178,6 +178,14 @@ namespace GEngine::Manager
     std::expected<TextureHandle, TextureError>
     AssetsManager::LoadTexture(const std::string& source, const TextureDesc& desc,
                                const std::string& extension)
+    { return FileTexture(source,desc,extension,true,nullptr); }
+
+    std::expected<TextureHandle,TextureError> AssetsManager::PreparedFileTexture(const std::string& source,
+        const TextureDesc& desc,const std::string& extension,const DecodedTextureFile* decoded)
+    { return FileTexture(source,desc,extension,false,decoded); }
+
+    std::expected<TextureHandle,TextureError> AssetsManager::FileTexture(const std::string& source,
+        const TextureDesc& desc,const std::string& extension,bool synchronous,const DecodedTextureFile* decoded)
     {
         auto manager = Current();
         if (!manager)
@@ -207,7 +215,12 @@ namespace GEngine::Manager
             if (std::filesystem::equivalent(std::get<0>(cached), *canonical, error) && !error)
                 return handle;
         }
-        auto image = TextureResource::Load(*canonical, desc, extension);
+        if(!synchronous && !decoded)return TextureHandle{};
+        if(decoded){
+            auto expected=desc;expected.width=decoded->description.width;expected.height=decoded->description.height;
+            if(expected!=decoded->description)return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,source,"Prepared file format mismatch"});
+        }
+        auto image=decoded?TextureResource::Create(decoded->description,{decoded->pixels,0}):TextureResource::Load(*canonical,desc,extension);
         if (!image)
             return std::unexpected(image.error());
         TextureCacheEntry reservation(self.m_ImageCache, key);

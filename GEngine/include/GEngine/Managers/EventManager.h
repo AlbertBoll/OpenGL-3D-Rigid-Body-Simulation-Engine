@@ -127,6 +127,7 @@ namespace GEngine
 
 	namespace Manager
 	{
+        struct FileDropParam { std::uint32_t window; const char* path; int x,y; }; // Path lifetime is this dispatch.
         struct KeyboardParam { Input::Key::GEngineKeyCode Key; bool Repeated = false; };
         struct MouseScrollWheelParam
 		{
@@ -173,6 +174,7 @@ namespace GEngine
         {
             inline constexpr EventKey<void()> AppClose{"AppClose"}, AppPause{"AppPause"},
                 AppResume{"AppResume"}, DebugShow{"DebugShow"}, ViewportChange{"ViewportChange"};
+            inline constexpr EventKey<void(FileDropParam)> FileDrop{"FileDrop"};
             inline constexpr EventKey<void(MouseScrollWheelParam)> MouseScrollWheel{"MouseScrollWheel"};
             inline constexpr EventKey<void(MouseMoveParam)> MouseMove{"MouseMove"};
             inline constexpr EventKey<void(MouseButtonParam)> MouseButtonPress{"MouseButtonPress"};

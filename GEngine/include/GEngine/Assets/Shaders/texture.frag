@@ -12,6 +12,6 @@ void main()
 {
 	vec4 color = vec4(u_baseColor, 1.f);
 	
-	fragColor = texture2D(u_texture, UV) ;//* vec4(uBaseColor, 1.0f);
+	fragColor = texture(u_texture, UV);
 	//fragColor = color * texture2D(uTexture, UV);
 }

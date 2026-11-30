@@ -1,4 +1,11 @@
 #include "gepch.h"
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+#include "Core/FrameSpikeCapture.h"
+#endif
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+#include "Scene/_Scene.h"
+#include "Physics/PhysicsSystem.h"
+#endif
 #include "Renderer/FrameScheduler.h"
 #include "Core/RenderTarget.h"
 #include "Core/GLContextThread.h"
@@ -94,13 +101,23 @@ namespace GEngine
         // creating context before callbacks can switch windows.
         struct EndTimings {
             Manager::WindowManager& windows;
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            Window& primary;
+#endif
             ~EndTimings() {for(auto& [id,window]:windows.GetWindows()) {
 #ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
                 Phase24Qualification::CollectTimings(window->Timings());
 #endif
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+                if(window.get()==&primary)FrameSpike::Timings(window->Timings());
+#endif
                 window->Timings().EndFrame();
             }}
-        } endTimings{context.windows};
+        } endTimings{context.windows
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            ,context.window
+#endif
+        };
         PassTiming::Activation timingActivation(timings);
 #ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
         std::optional<PassTiming::Scope> qualificationGpu;
@@ -109,10 +126,22 @@ namespace GEngine
         ScheduledFrameStats stats;
         stats.trace.Stage(FrameStage::BeginFrame);
         stats.trace.Stage(FrameStage::UpdateFrameResources);
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+        const auto auditResources=FrameSpike::recording?FrameSpike::Now():0;
+        if(scene && FrameSpike::recording) {
+            const auto& physics=scene->scene.GetPhysicsTiming();
+            FrameSpike::Scene(unsigned(scene->scene.GetPhysicsBackend()),scene->scene.IsPaused(),
+                scene->scene.GetPhysicsSystem()->GetCompletedSteps(),physics.stepsLastUpdate,
+                context.color?context.color->GetWidth():0,context.color?context.color->GetHeight():0);
+        }
+#endif
         if (context.uploads)
             if (auto uploaded=context.uploads->DrainUpdateFrameResources(); !uploaded)
                 return std::unexpected(ScheduleError{FrameStage::UpdateFrameResources,uploaded.error()});
         if (auto updated=context.updateResources(); !updated) return std::unexpected(updated.error());
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+        if(auditResources)FrameSpike::Add(FrameSpike::Resources,FrameSpike::Now()-auditResources);
+#endif
         if (context.visible && scene)
         {
             if (!scene->resources.Publication().CanPublish())
@@ -122,7 +151,14 @@ namespace GEngine
             stats.trace.Stage(FrameStage::BuildRenderFrame);
             // This entry prepares and freezes ECS before any builder work; its
             // serial and optional worker paths share the pinned resource domain.
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            const auto auditExtract=FrameSpike::recording?FrameSpike::Now():0;
+#endif
             auto frame=ExtractRenderFrame(scene->scene,scene->resources.ForFrame(access),stats.extraction,scene->cameras,scene->debugLines,scene->extraction);
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            if(auditExtract)FrameSpike::Add(FrameSpike::Extraction,FrameSpike::Now()-auditExtract);
+            if(FrameSpike::recording&&!scene->cameras.empty()){const auto& c=scene->cameras.front();FrameSpike::Camera(c.worldPosition.x,c.worldPosition.y,c.worldPosition.z,&c.view[0][0]);}
+#endif
             if (!frame) return std::unexpected(ScheduleError{FrameStage::BuildRenderFrame,frame.error()});
             auto targets=scene->targets;
             // A synchronous replacement can grow the role table. Borrow its
@@ -130,6 +166,9 @@ namespace GEngine
             targets.pipelines=scene->resources.Pipelines();
             if (scene->observeFrame) scene->observeFrame(scene->observationContext,*frame);
             auto submitted=[&] {
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+                FrameSpike::Scope auditSubmission(FrameSpike::Submission);
+#endif
 #ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
                 PassTiming::Scope measured(timings,RenderPass::QualificationSubmission,TimingCounts::Unavailable,false);
 #endif
@@ -220,7 +259,13 @@ namespace GEngine
             const auto size=window->GetFramebufferPixelSize();
             boundary.viewport={0,0,size.Width,size.Height};
             RenderBackend::EstablishWindowState(boundary);
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            if(window==&context.window)FrameSpike::Probe(FrameSpike::BeforeSwapWindow);
+#endif
             window->SwapBuffer();
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            if(window==&context.window)FrameSpike::Probe(FrameSpike::AfterSwapWindow);
+#endif
             timing.Complete();
         }
         if(auto current=context.window.BeginRender(); !current) return std::unexpected(ScheduleError{FrameStage::Pass,current.error()});

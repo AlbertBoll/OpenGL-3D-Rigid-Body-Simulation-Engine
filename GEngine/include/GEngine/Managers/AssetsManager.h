@@ -23,6 +23,9 @@ namespace GEngine::Manager
         static std::expected<Asset::AsyncTextureLoader*, Asset::AsyncTextureError> AsyncTextures();
         static std::expected<Asset::TextureHandle, Asset::TextureError> LoadTexture(const std::string& path,
             const Asset::TextureDesc& desc = {}, const std::string& extension = ".png");
+        // Optional prepared pixels enter the same file cache as ordinary loads. A lookup miss returns a null handle.
+        static std::expected<Asset::TextureHandle,Asset::TextureError> PreparedFileTexture(const std::string& path,
+            const Asset::TextureDesc&,const std::string& extension,const Asset::DecodedTextureFile* decoded=nullptr);
         static std::expected<Asset::TextureView, Asset::TextureError> ResolveTexture(Asset::TextureHandle);
         static std::expected<Asset::SamplerHandle, Asset::SamplingError> GetSampler(const Asset::SamplerDesc&);
         static std::expected<Asset::SamplerView, Asset::SamplingError> ResolveSampler(Asset::SamplerHandle);
@@ -48,6 +51,8 @@ namespace GEngine::Manager
         friend class ::GEngine::EngineContext;
         AssetsManager(Asset::AssetPublication&, std::filesystem::path imageRoot);
         static std::expected<AssetsManager*, Asset::TextureError> Current();
+        static std::expected<Asset::TextureHandle,Asset::TextureError> FileTexture(const std::string&,const Asset::TextureDesc&,
+            const std::string&,bool synchronous,const Asset::DecodedTextureFile*);
         std::expected<Asset::TextureHandle, Asset::TextureError> Publish(Asset::TextureResource image);
         std::expected<Asset::TextureView, Asset::TextureError> Resolve(Asset::TextureHandle);
         std::expected<Asset::Texture*, Asset::TextureError> Binding(Asset::TextureHandle, const std::string&);

@@ -280,7 +280,7 @@ namespace GEngine
         // Owner thread, between updates. Preview grants no later commit authority.
         [[nodiscard]] ColliderAdmissionReport AssessBodyColliderReplacement(PhysicsBodyHandle,
             const CollisionShapeDesc&, std::unique_ptr<PhysicalShape>* preview = nullptr) const;
-        [[nodiscard]] ColliderAdmissionReport ReplaceBodyColliderIfNoAddedOverlap(PhysicsBodyHandle, const CollisionShapeDesc&);
+        [[nodiscard]] ColliderAdmissionReport ReplaceBodyColliderIfNoAddedOverlap(PhysicsBodyHandle, const CollisionShapeDesc&,bool fittedHull=false);
         [[nodiscard]] PhysicsBodyResult<ColliderShapeState> ReadBodyCollider(PhysicsBodyHandle) const;
         // Cold authoring snapshot: owns convex vertices; no borrowed runtime shape escapes.
         [[nodiscard]] PhysicsBodyResult<CollisionShapeDesc> CopyBodyShapeDescriptor(PhysicsBodyHandle) const;
@@ -505,9 +505,9 @@ namespace GEngine
             const Vec3f&, const Quat&, const glm::vec4&);
         void InvalidateBodyContacts(RigidBody3D*);
         void CommitStagedCollider(PhysicsBodyHandle, RigidBody3D*, std::unique_ptr<PhysicalShape>&, bool preparedWake = false);
-        ColliderAdmissionReport AssessStagedCollider(PhysicsBodyHandle, const CollisionShapeDesc&, RigidBody3D*, PhysicalShape&) const;
+        ColliderAdmissionReport AssessStagedCollider(PhysicsBodyHandle, const CollisionShapeDesc&, RigidBody3D*, PhysicalShape&,bool fittedHull=false) const;
         ColliderAdmissionReport ReplaceBodyColliderWithAdmission(PhysicsBodyHandle,
-            const CollisionShapeDesc&, const ColliderReplacementConfirmation*);
+            const CollisionShapeDesc&, const ColliderReplacementConfirmation*,bool fittedHull=false);
         ColliderReplacementConfirmation::BodyContext ColliderContext(const RigidBody3D&) const;
         std::uint64_t m_ColliderContextRevision{};
 #ifdef GENGINE_COLLIDER_ADMISSION_VALIDATION

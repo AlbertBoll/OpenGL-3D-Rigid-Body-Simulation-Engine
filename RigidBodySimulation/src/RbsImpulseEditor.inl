@@ -182,14 +182,7 @@ void RigidBodySimulationApp::DrawImpulseProperties()
     if(!world)return;
     ImGui::Separator();
     ImGui::BeginDisabled(bool(editor.pending));
-    E::Number(p.mode==PhysicsImpulseMode::Impulse?"Linear impulse (N s)":"Linear delta (m/s)",p.magnitude,.1f,
-        "Set to zero for an angular-only action.",E::Numeric::Nonnegative<float>());
-    if(p.magnitude>0)E::XYZ("Direction",&p.direction.x,0,.05f,"Normalized in the selected coordinate space.");
-    Vec3f angular=p.angularEnabled?p.angular:Vec3f(0);
-    if(E::XYZ(p.mode==PhysicsImpulseMode::Impulse?"Angular impulse (N m s)":"Angular delta (rad/s)",&angular.x,0,.05f)) {
-        p.angular=angular;p.angularEnabled=angular!=Vec3f(0);
-    }
-    {E::PropertyRow row("Space");int local=p.local;if(ImGui::Combo("##ImpulseSpace",&local,"World\0Local\0"))p.local=local!=0;}
+    ::GEngine::EditorCore::DrawImpulseInputs(p);
     const char* invalid=p.Validate();
     if(invalid)ImGui::TextWrapped("%s",invalid);
     ImGui::BeginDisabled(!dynamic || invalid || E::Numeric::HasError());
@@ -212,9 +205,7 @@ void RigidBodySimulationApp::DrawImpulseProperties()
         ImGui::TreePop();
     }
     ImGui::BeginDisabled(bool(editor.pending));
-    {E::PropertyRow row("Mode");int mode=int(p.mode);if(ImGui::Combo("##ImpulseMode",&mode,"Impulse\0Velocity Change\0"))p.mode=PhysicsImpulseMode(mode);}
-    {E::PropertyRow row("Application point");int point=p.customPoint;if(ImGui::Combo("##ImpulsePoint",&point,"Center of Mass\0Custom offset from COM\0"))p.customPoint=point!=0;}
-    if(p.customPoint)E::XYZ("COM offset (m)",&p.pointOffset.x,0,.05f,"Relative to each body's center of mass.");
+    ::GEngine::EditorCore::DrawImpulseOptions(p);
     ImGui::Checkbox("Show impulse arrows",&editor.showArrows);
     ImGui::BeginDisabled(!dynamic || p.Validate() || E::Numeric::HasError());
     if(ImGui::Button("Save Experiment"))SaveImpulseExperiment();

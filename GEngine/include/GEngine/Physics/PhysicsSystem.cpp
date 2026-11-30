@@ -1864,7 +1864,7 @@ namespace GEngine
     }
 
     ColliderAdmissionReport PhysicsSystem::AssessStagedCollider(PhysicsBodyHandle handle,
-        const CollisionShapeDesc& desc,RigidBody3D* body,PhysicalShape& staged) const
+        const CollisionShapeDesc& desc,RigidBody3D* body,PhysicalShape& staged,bool fittedHull) const
     {
         using namespace ColliderAdmissionDetail;
         const auto start=std::chrono::steady_clock::now();ColliderAdmissionReport report;report.body=handle;(void)report.SetDescriptor(desc);
@@ -1880,6 +1880,39 @@ namespace GEngine
             if(PhysicsDiagnostic::Coupled::sink||PhysicsDiagnostic::Coupled::currentContext)return finish("Busy: active coupled observation",ColliderAdmissionError::Busy);
 #endif
             const auto& bodies=m_PhysicsWorld->GetPhysicsBodies();if(bodies.size()>bodyLimit)return finish("body scan limit exceeded",ColliderAdmissionError::BodyLimit);
+            // The project hull path admits strict world-space separation only. It
+            // never offers an overlap override or changes legacy shape certificates.
+            if(fittedHull){
+                auto enclosure=[&](const RigidBody3D& b){
+                    auto hull=dynamic_cast<const ShapeConvex*>(b.m_Shape);
+                    if(!hull)return Enclosure(b);
+                    Aabb bounds;
+                    if(!PoseDomain(b)||!hull->IsValid()||hull->GetPoints().empty()||hull->GetPoints().size()>256)return bounds;
+                    for(auto& axis:bounds.axis)axis={DBL_MAX,-DBL_MAX};
+                    for(const auto& p:hull->GetPoints()){
+                        const auto v=FRotate(b.m_Orientation,Exact(p));
+                        const auto native=glm::toMat3(b.m_Orientation)*p+b.m_Position;
+                        if(!Math::IsFinite(native))return Aabb{};
+                        for(int i=0;i<3;++i){const auto a=FA(v[i],I(b.m_Position[i]));if(!Finite(a))return Aabb{};
+                            bounds.axis[i].lo=std::min({bounds.axis[i].lo,a.lo,double(native[i])});
+                            bounds.axis[i].hi=std::max({bounds.axis[i].hi,a.hi,double(native[i])});}
+                    }
+                    bounds.valid=true;return bounds;
+                };
+                RigidBody3D candidate=*body;candidate.m_Shape=&staged;
+                const auto bounds=enclosure(candidate);
+                if(!bounds.valid)return finish("The fitted collider has no certified bounds.");
+                for(auto* neighbor:bodies){
+                    if(neighbor==body)continue;
+                    if(!neighbor || !m_PhysicsWorld->IsBodyIdentityValid(neighbor->GetIdentity()))return finish("Invalid neighboring body.");
+                    if(!(body->m_CollisionMask&neighbor->m_CollisionLayer)||!(neighbor->m_CollisionMask&body->m_CollisionLayer)||
+                       (body->GetInverseMass()==0 && neighbor->GetInverseMass()==0))continue;
+                    if(!Separated(bounds,enclosure(*neighbor)))return finish("Separate this body from neighboring colliders before replacing the hull.");
+                    if(std::chrono::steady_clock::now()-start>std::chrono::milliseconds(20))return finish("Hull separation assessment timed out.",ColliderAdmissionError::Deadline);
+                }
+                report.complete=true;report.outcome=ColliderAdmissionOutcome::NoAddedOverlap;
+                return finish("Fitted collider clears all eligible neighboring bodies.",ColliderAdmissionError::None);
+            }
             if(!body->m_Shape||!Supported(*body->m_Shape)||!Supported(staged))return finish("unsupported shape certificate",ColliderAdmissionError::UnsupportedShape);
             RigidBody3D old=*body,candidate=*body;old.m_DerivedData={};candidate.m_DerivedData={};candidate.m_Shape=&staged;
             const auto oldBounds=Enclosure(old),newBounds=Enclosure(candidate);if(!oldBounds.valid||!newBounds.valid)return finish("nonfinite or unsupported numerical enclosure domain");
@@ -2100,9 +2133,9 @@ namespace GEngine
         return true;
     }
 
-    ColliderAdmissionReport PhysicsSystem::ReplaceBodyColliderIfNoAddedOverlap(PhysicsBodyHandle handle,const CollisionShapeDesc& desc)
+    ColliderAdmissionReport PhysicsSystem::ReplaceBodyColliderIfNoAddedOverlap(PhysicsBodyHandle handle,const CollisionShapeDesc& desc,bool fittedHull)
     {
-        return ReplaceBodyColliderWithAdmission(handle, desc, nullptr);
+        return ReplaceBodyColliderWithAdmission(handle, desc, nullptr,fittedHull);
     }
 
     ColliderAdmissionReport PhysicsSystem::ReplaceBodyColliderConfirmed(PhysicsBodyHandle handle,
@@ -2112,11 +2145,11 @@ namespace GEngine
     }
 
     ColliderAdmissionReport PhysicsSystem::ReplaceBodyColliderWithAdmission(PhysicsBodyHandle handle,
-        const CollisionShapeDesc& desc, const ColliderReplacementConfirmation* confirmation)
+        const CollisionShapeDesc& desc, const ColliderReplacementConfirmation* confirmation,bool fittedHull)
     {
         const auto start=std::chrono::steady_clock::now();ColliderAdmissionReport report;report.body=handle;
         try {
-            if(desc.valueless_by_exception()||std::holds_alternative<ConvexHullShapeDesc>(desc)){report.reason="invalid/unsupported candidate; descriptor not retained";report.error=ColliderAdmissionError::UnsupportedShape;return report;}
+            if(desc.valueless_by_exception()||(!fittedHull && std::holds_alternative<ConvexHullShapeDesc>(desc))){report.reason="invalid/unsupported candidate; descriptor not retained";report.error=ColliderAdmissionError::UnsupportedShape;return report;}
             (void)report.SetDescriptor(desc);if(!m_PhysicsWorld){report.reason="closed world";report.error=ColliderAdmissionError::InvalidIdentity;return report;}
             auto resolved=m_PhysicsWorld->Resolve(handle,"ReplaceBodyColliderIfNoAddedOverlap",true);if(!resolved){report.reason="invalid/stale/world/thread/busy identity";report.error=ColliderAdmissionError::InvalidIdentity;return report;}
             const auto& owned=m_PhysicsWorld->m_OwnedResources[handle.index].shape;if(!owned||owned.get()!=(*resolved)->m_Shape){report.reason="unowned shape";report.error=ColliderAdmissionError::InvalidIdentity;return report;}
@@ -2154,7 +2187,7 @@ namespace GEngine
                     }
                 }
             }
-            report=AssessStagedCollider(handle,desc,*resolved,**staged);
+            report=AssessStagedCollider(handle,desc,*resolved,**staged,fittedHull);
             const bool certified = report.complete && report.outcome == ColliderAdmissionOutcome::NoAddedOverlap;
             const bool confirmedRisk = confirmation && CanConfirmColliderRisk(report);
             if(certified || confirmedRisk){

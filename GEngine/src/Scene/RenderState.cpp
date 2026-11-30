@@ -205,7 +205,9 @@ namespace GEngine
                 &&SameFloat(a->range,b->range)&&SameFloat(a->innerConeRadians,b->innerConeRadians)
                 &&SameFloat(a->outerConeRadians,b->outerConeRadians)&&a->castShadows==b->castShadows
                 &&a->spotShadow.resolution==b->spotShadow.resolution&&SameFloat(a->spotShadow.bias,b->spotShadow.bias)
-                &&a->spotShadow.pcfRadius==b->spotShadow.pcfRadius;
+                &&a->spotShadow.pcfRadius==b->spotShadow.pcfRadius
+                &&a->attenuation.distance==b->attenuation.distance && a->attenuation.angular==b->attenuation.angular
+                &&SameFloat(a->attenuation.fadeStart,b->attenuation.fadeStart);
         }
         void Advance(std::uint64_t& revision) {
             Asset::AssetDetail::RequireInvariant(revision!=UINT64_MAX);++revision;
@@ -448,6 +450,7 @@ namespace GEngine
                 ||!std::isfinite(cache.camera->nearPlane)||!std::isfinite(cache.camera->farPlane)))
                 ||(cache.light&&(!std::isfinite(cache.light->intensity)||!std::isfinite(cache.light->range)
                 ||!std::isfinite(cache.light->innerConeRadians)||!std::isfinite(cache.light->outerConeRadians)
+                ||!std::isfinite(cache.light->attenuation.fadeStart)
                 ||!std::all_of(cache.light->color.begin(),cache.light->color.end(),[](float v){return std::isfinite(v);}))))
                 return std::unexpected(TransformError{TransformErrorCode::NonFiniteRenderData,uuid});
 

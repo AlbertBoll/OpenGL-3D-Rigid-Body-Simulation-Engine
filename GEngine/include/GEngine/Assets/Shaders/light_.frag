@@ -149,9 +149,9 @@ vec3 CalcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir)
     float attenuation = 1.0 / (light.constant + light.linear * distance + light.quadratic * (distance * distance));    
     // combine results
     vec2 uvs = vec2(TexCoords.x / 8, TexCoords.y / 8);
-    vec3 ambient = light.ambient * vec3(texture2D(u_material.diffuse, uvs));
-    vec3 diffuse = light.diffuse * diff * vec3(texture2D(u_material.diffuse, uvs));
-    vec3 specular = light.specular * spec * vec3(texture2D(u_material.specular, uvs));
+    vec3 ambient = light.ambient * vec3(texture(u_material.diffuse, uvs));
+    vec3 diffuse = light.diffuse * diff * vec3(texture(u_material.diffuse, uvs));
+    vec3 specular = light.specular * spec * vec3(texture(u_material.specular, uvs));
     ambient *= attenuation;
     diffuse *= attenuation;
     specular *= attenuation;

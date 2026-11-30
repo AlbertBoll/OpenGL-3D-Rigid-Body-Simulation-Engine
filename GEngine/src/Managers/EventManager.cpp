@@ -81,6 +81,16 @@ namespace GEngine::Manager
             InputResult translated{};
             switch (native.type)
             {
+            case SDL_DROPFILE:
+            case SDL_DROPTEXT:
+            {
+                int x{},y{};SDL_GetMouseState(&x,&y);
+                if(native.type==SDL_DROPFILE && native.drop.file)
+                    deliver(Event::FileDrop,FileDropParam{native.drop.windowID,native.drop.file,x,y});
+                SDL_free(native.drop.file);
+                isInput=false;
+                break;
+            }
             case SDL_KEYDOWN:
             case SDL_KEYUP:
                 value.kind = native.type == SDL_KEYDOWN ? InputKind::KeyDown : InputKind::KeyUp;

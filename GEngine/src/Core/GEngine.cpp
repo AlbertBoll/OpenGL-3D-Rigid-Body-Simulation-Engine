@@ -142,6 +142,12 @@ namespace GEngine
         return &m_AssetPublication;
     }
 
+    Asset::TextureRegistry& EngineContext::ProjectImageRegistry()
+    {
+        RequireOwnerThread();
+        return m_Assets->m_Images;
+    }
+
     std::expected<SceneResourceServices, PlatformError> EngineContext::SceneServices()
     {
         if (std::this_thread::get_id() != m_OwnerThread)
@@ -155,7 +161,8 @@ namespace GEngine
         return SceneResourceServices{m_AssetPublication, *m_Shapes};
     }
 
-    EngineInitializationResult EngineContext::Initialize(const std::initializer_list<WindowProperties>& properties)
+    EngineInitializationResult EngineContext::Initialize(const std::initializer_list<WindowProperties>& properties,
+                                                         ApplicationStartup startup)
     {
         if (std::this_thread::get_id() != m_OwnerThread)
             return std::unexpected(PlatformError{PlatformErrorCode::InvalidState,
@@ -178,15 +185,51 @@ namespace GEngine
         m_MainWindow = std::min_element(windows.begin(), windows.end(),
             [](const auto& left, const auto& right) { return left.first < right.first; })->second.get();
         if (auto current = m_MainWindow->BeginRender(); !current) return std::unexpected(current.error());
-        auto images = RuntimeAssets::TryFile("Images");
-        if (!images) return std::unexpected(images.error());
-        m_Assets.reset(new Manager::AssetsManager(m_AssetPublication, *images));
-        m_Shaders.reset(new Manager::ShaderManager);
-        m_Shapes.reset(new Manager::ShapeManager);
-        if (auto shapes = m_Shapes->Initialize(); !shapes) return std::unexpected(shapes.error());
+        if (startup == ApplicationStartup::LegacyScene)
+        {
+            auto images = RuntimeAssets::TryFile("Images");
+            if (!images) return std::unexpected(images.error());
+            m_Assets.reset(new Manager::AssetsManager(m_AssetPublication, *images));
+            m_Shaders.reset(new Manager::ShaderManager);
+            m_Shapes.reset(new Manager::ShapeManager);
+            if (auto shapes = m_Shapes->Initialize(); !shapes) return std::unexpected(shapes.error());
+        }
         m_State = State::Ready;
         rollback.committed = true;
         return {};
+    }
+
+    PlatformResult EngineContext::InitializeProjectServices()
+    {
+        if (auto current = MakeCurrent(); !current) return current;
+        if (m_Assets) return {};
+        auto images = RuntimeAssets::TryFile("Images");
+        if (!images) return std::unexpected(images.error());
+        try
+        {
+            // Project geometry is published from typed requests/imported meshes.
+            // Its shape service has no eager legacy demo or terrain registrations.
+            ScopedPtr<Manager::AssetsManager> assets(new Manager::AssetsManager(m_AssetPublication, *images));
+            ScopedPtr<Manager::ShaderManager> shaders(new Manager::ShaderManager);
+            ScopedPtr<Manager::ShapeManager> shapes(new Manager::ShapeManager);
+            m_Assets = std::move(assets);
+            m_Shaders = std::move(shaders);
+            m_Shapes = std::move(shapes);
+            return {};
+        }
+        catch (const std::bad_alloc&)
+        {
+            return std::unexpected(PlatformError{PlatformErrorCode::Allocation, "project scene services",
+                                                 "Unable to allocate project scene service owners"});
+        }
+    }
+
+    void EngineContext::ReleaseSceneServices() noexcept
+    {
+        m_Assets.reset();
+        m_Shaders.reset();
+        m_Shapes.reset();
+        m_AssetPublication.RequireDrained();
     }
 
     PlatformResult EngineContext::MakeCurrent()
@@ -221,10 +264,7 @@ namespace GEngine
                 [](const auto& left, const auto& right) { return left.first < right.first; })->second.get());
             if (auto current = window->BeginRender(); !current) { ReportPlatformError(current.error()); std::terminate(); }
         }
-        m_Assets.reset();
-        m_Shaders.reset();
-        m_Shapes.reset();
-        m_AssetPublication.RequireDrained();
+        ReleaseSceneServices();
         m_MainWindow = nullptr;
         m_LegacyEngine.ReleasePlatform();
         m_PlatformStarted = false;

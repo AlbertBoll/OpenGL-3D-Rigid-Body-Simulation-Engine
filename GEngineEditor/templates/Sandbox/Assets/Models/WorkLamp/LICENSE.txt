@@ -1,0 +1,4 @@
+Work Lamp v1
+Original geometry, material definitions and embedded textures created for GEngine.
+Dedicated to the public domain under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/

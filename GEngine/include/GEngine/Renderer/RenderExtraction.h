@@ -12,6 +12,8 @@ namespace GEngine
         // on the owner; 2..MaxWorkers opt into bounded parallel extraction.
         RenderTaskConfig tasks;
         std::size_t parallelThreshold = 4096; // Frozen entity count; 0 forces comparison.
+        // Borrowed for this view only. Used on drawable frames with no contributing scene lights.
+        const DirectionalLightData* inspectionLight{};
     };
     struct RenderExtractionStats
     {

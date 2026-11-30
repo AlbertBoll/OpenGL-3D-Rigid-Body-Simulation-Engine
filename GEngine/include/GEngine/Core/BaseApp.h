@@ -44,6 +44,9 @@ namespace GEngine
 	private:
 		// First member, destroyed last: all derived/base GPU owners borrow its context.
 		EngineContext m_EngineContext;
+        const ApplicationStartup m_Startup = ApplicationStartup::LegacyScene;
+        [[nodiscard]] ApplicationInitializationResult InitializeViewportResources(const ShadowQualityDesc&, unsigned samples=16);
+        void ReleaseViewportResources() noexcept;
         const std::thread::id m_ShadowOwner = std::this_thread::get_id();
         ShadowQualityState m_ShadowQuality;
         std::optional<ShadowQualityDesc> m_PendingShadowQuality;
@@ -52,6 +55,7 @@ namespace GEngine
         std::optional<ApplicationRuntimeError> m_RuntimeFailure;
 	public:
 		BaseApp();
+        explicit BaseApp(ApplicationStartup startup);
         explicit BaseApp(const EngineLaunchConfig& launchConfig);
 
         NONCOPYMOVABLE(BaseApp);
@@ -106,6 +110,13 @@ namespace GEngine
 		virtual void OnUIRender() {};
 		
 	protected:
+        // Activate on the context owner after validating a project. On close,
+        // retire all project scene/resource borrowers before releasing the view.
+        [[nodiscard]] PlatformResult PrepareProjectServices() { return m_EngineContext.InitializeProjectServices(); }
+        [[nodiscard]] ApplicationInitializationResult InitializeProjectView(const ShadowQualityDesc& quality = {}, unsigned samples=16);
+        [[nodiscard]] PlatformResult ReleaseProjectView();
+        [[nodiscard]] FramebufferResult EnsureProjectShadows(bool cascade,bool point);
+        virtual void OnCloseRequested() { ShutDown(); }
         // Application-thread callbacks report and return. Run retains the first cause
         // and stops before subsequent rendering; ordinary ShutDown remains success.
         void FailRuntime(ApplicationRuntimeError error);
@@ -134,6 +145,11 @@ namespace GEngine
 
 		Math::Vec2f m_ViewportBounds[2];
 
+        struct FramePacingReadback {
+            int interval{};
+            bool limiter{}, measureWait{};
+            double waitMs{};
+        } m_Pacing;
 		FrameTime m_FrameTime{};
 		uint32_t m_ManualFrameRateLimit = 60;
 		bool m_Running = true;

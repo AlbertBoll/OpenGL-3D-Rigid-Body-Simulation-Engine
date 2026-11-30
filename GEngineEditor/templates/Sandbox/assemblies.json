@@ -1,0 +1,1234 @@
+{
+  "format": "GEngineAssemblies",
+  "version": 1,
+  "recipes": [
+    {
+      "name": "Distance Chain",
+      "entities": [
+        {
+          "id": "33a1000000000001",
+          "parent": null,
+          "name": "Chain root",
+          "transform": {
+            "position": [
+              0,
+              10.5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        },
+        {
+          "id": "33a1000000000002",
+          "parent": null,
+          "name": "Chain link 1",
+          "transform": {
+            "position": [
+              0,
+              8.25,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        },
+        {
+          "id": "33a1000000000003",
+          "parent": null,
+          "name": "Chain link 2",
+          "transform": {
+            "position": [
+              0,
+              6.0,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        },
+        {
+          "id": "33a1000000000004",
+          "parent": null,
+          "name": "Chain link 3",
+          "transform": {
+            "position": [
+              0,
+              3.75,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        },
+        {
+          "id": "33a1000000000005",
+          "parent": null,
+          "name": "Chain link 4",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a100000000000a",
+          "name": "Distance Chain",
+          "members": [
+            "33a1000000000001",
+            "33a1000000000002",
+            "33a1000000000003",
+            "33a1000000000004",
+            "33a1000000000005"
+          ],
+          "joints": [
+            {
+              "id": "33a1000000000006",
+              "kind": "Distance",
+              "bodyA": "33a1000000000001",
+              "bodyB": "33a1000000000002",
+              "length": 2.25
+            },
+            {
+              "id": "33a1000000000007",
+              "kind": "Distance",
+              "bodyA": "33a1000000000002",
+              "bodyB": "33a1000000000003",
+              "length": 2.25
+            },
+            {
+              "id": "33a1000000000008",
+              "kind": "Distance",
+              "bodyA": "33a1000000000003",
+              "bodyB": "33a1000000000004",
+              "length": 2.25
+            },
+            {
+              "id": "33a1000000000009",
+              "kind": "Distance",
+              "bodyA": "33a1000000000004",
+              "bodyB": "33a1000000000005",
+              "length": 2.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ball and Socket",
+      "entities": [
+        {
+          "id": "33a100000000000b",
+          "parent": null,
+          "name": "Ball socket anchor",
+          "transform": {
+            "position": [
+              0,
+              7.25,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        },
+        {
+          "id": "33a100000000000c",
+          "parent": null,
+          "name": "Ball socket swing",
+          "transform": {
+            "position": [
+              0,
+              5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Sphere",
+              "radius": 1
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.5,
+            "spinResistanceLength": 0.05,
+            "rollingResistanceLength": 0.05,
+            "collider": {
+              "kind": "Sphere",
+              "radius": 1
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a100000000000e",
+          "name": "Ball and Socket",
+          "members": [
+            "33a100000000000b",
+            "33a100000000000c"
+          ],
+          "joints": [
+            {
+              "id": "33a100000000000d",
+              "kind": "BallSocket",
+              "bodyA": "33a100000000000b",
+              "bodyB": "33a100000000000c",
+              "anchorA": [
+                0,
+                0,
+                0
+              ],
+              "anchorB": [
+                0,
+                2.25,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hinge",
+      "entities": [
+        {
+          "id": "33a100000000000f",
+          "parent": null,
+          "name": "Anchor",
+          "transform": {
+            "position": [
+              0,
+              3,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.5,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.25,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a1000000000010",
+          "parent": null,
+          "name": "Bar",
+          "transform": {
+            "position": [
+              0,
+              1.75,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.3,
+              "height": 2,
+              "depth": 0.3
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.15,
+                1,
+                0.15
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a1000000000012",
+          "name": "Hinge",
+          "members": [
+            "33a100000000000f",
+            "33a1000000000010"
+          ],
+          "joints": [
+            {
+              "id": "33a1000000000011",
+              "kind": "Hinge",
+              "bodyA": "33a100000000000f",
+              "bodyB": "33a1000000000010",
+              "anchorA": [
+                0,
+                -0.25,
+                0
+              ],
+              "anchorB": [
+                0,
+                1,
+                0
+              ],
+              "frameA": [
+                -0.5,
+                -0.5,
+                -0.5,
+                0.5
+              ],
+              "frameB": [
+                -0.5,
+                -0.5,
+                -0.5,
+                0.5
+              ],
+              "limitsEnabled": false,
+              "lowerRadians": -3.141592653589793,
+              "upperRadians": 3.141592653589793
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Limited Hinge",
+      "entities": [
+        {
+          "id": "33a1000000000013",
+          "parent": null,
+          "name": "Anchor",
+          "transform": {
+            "position": [
+              0,
+              3,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.5,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.25,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a1000000000014",
+          "parent": null,
+          "name": "Bar",
+          "transform": {
+            "position": [
+              0,
+              1.75,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.3,
+              "height": 2,
+              "depth": 0.3
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.15,
+                1,
+                0.15
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a1000000000016",
+          "name": "Limited Hinge",
+          "members": [
+            "33a1000000000013",
+            "33a1000000000014"
+          ],
+          "joints": [
+            {
+              "id": "33a1000000000015",
+              "kind": "Hinge",
+              "bodyA": "33a1000000000013",
+              "bodyB": "33a1000000000014",
+              "anchorA": [
+                0,
+                -0.25,
+                0
+              ],
+              "anchorB": [
+                0,
+                1,
+                0
+              ],
+              "frameA": [
+                -0.5,
+                -0.5,
+                -0.5,
+                0.5
+              ],
+              "frameB": [
+                -0.5,
+                -0.5,
+                -0.5,
+                0.5
+              ],
+              "limitsEnabled": true,
+              "lowerRadians": -0.7853981633974483,
+              "upperRadians": 0.7853981633974483
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Constant Velocity",
+      "entities": [
+        {
+          "id": "33a1000000000017",
+          "parent": null,
+          "name": "Anchor",
+          "transform": {
+            "position": [
+              0,
+              3,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.5,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.25,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a1000000000018",
+          "parent": null,
+          "name": "Bar",
+          "transform": {
+            "position": [
+              0,
+              1.75,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.3,
+              "height": 2,
+              "depth": 0.3
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.15,
+                1,
+                0.15
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a100000000001a",
+          "name": "Constant Velocity",
+          "members": [
+            "33a1000000000017",
+            "33a1000000000018"
+          ],
+          "joints": [
+            {
+              "id": "33a1000000000019",
+              "kind": "ConstantVelocity",
+              "bodyA": "33a1000000000017",
+              "bodyB": "33a1000000000018",
+              "anchorA": [
+                0,
+                -0.25,
+                0
+              ],
+              "anchorB": [
+                0,
+                1,
+                0
+              ],
+              "frameA": [
+                0.7071067811865476,
+                0.7071067811865476,
+                0,
+                0
+              ],
+              "frameB": [
+                0.7071067811865476,
+                0.7071067811865476,
+                0,
+                0
+              ],
+              "limitsEnabled": false,
+              "halfAngleU": 0.7853981633974483,
+              "halfAngleV": 0.7853981633974483
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Limited CV",
+      "entities": [
+        {
+          "id": "33a100000000001b",
+          "parent": null,
+          "name": "Anchor",
+          "transform": {
+            "position": [
+              0,
+              3,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.5,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.25,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a100000000001c",
+          "parent": null,
+          "name": "Bar",
+          "transform": {
+            "position": [
+              0,
+              1.75,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.3,
+              "height": 2,
+              "depth": 0.3
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.15,
+                1,
+                0.15
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a100000000001e",
+          "name": "Limited CV",
+          "members": [
+            "33a100000000001b",
+            "33a100000000001c"
+          ],
+          "joints": [
+            {
+              "id": "33a100000000001d",
+              "kind": "LimitedConstantVelocity",
+              "bodyA": "33a100000000001b",
+              "bodyB": "33a100000000001c",
+              "anchorA": [
+                0,
+                -0.25,
+                0
+              ],
+              "anchorB": [
+                0,
+                1,
+                0
+              ],
+              "frameA": [
+                0.7071067811865476,
+                0.7071067811865476,
+                0,
+                0
+              ],
+              "frameB": [
+                0.7071067811865476,
+                0.7071067811865476,
+                0,
+                0
+              ],
+              "limitsEnabled": true,
+              "halfAngleU": 0.7853981633974483,
+              "halfAngleV": 0.7853981633974483
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hinge Motor",
+      "entities": [
+        {
+          "id": "33a100000000001f",
+          "parent": null,
+          "name": "Motor base",
+          "transform": {
+            "position": [
+              5,
+              2.5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 0.5,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Static",
+            "mass": 1,
+            "friction": 0.5,
+            "restitution": 0.9,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                0.25,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a1000000000020",
+          "parent": null,
+          "name": "Motor bar",
+          "transform": {
+            "position": [
+              5,
+              1.5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 6,
+              "height": 0.5,
+              "depth": 0.5
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 100,
+            "friction": 0.5,
+            "restitution": 1,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                3,
+                0.25,
+                0.25
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a1000000000022",
+          "name": "Hinge Motor",
+          "members": [
+            "33a100000000001f",
+            "33a1000000000020"
+          ],
+          "joints": [
+            {
+              "id": "33a1000000000021",
+              "kind": "Hinge",
+              "bodyA": "33a100000000001f",
+              "bodyB": "33a1000000000020",
+              "anchorA": [
+                0,
+                0,
+                0
+              ],
+              "anchorB": [
+                0,
+                1,
+                0
+              ],
+              "frameA": [
+                0,
+                0,
+                0.7071067811865476,
+                0.7071067811865476
+              ],
+              "frameB": [
+                0,
+                0,
+                0.7071067811865476,
+                0.7071067811865476
+              ],
+              "limitsEnabled": false,
+              "motor": {
+                "enabled": true,
+                "targetVelocity": 2,
+                "maxTorque": 100
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Moving Platform and Rider",
+      "entities": [
+        {
+          "id": "33a1000000000023",
+          "parent": null,
+          "name": "Moving platform",
+          "transform": {
+            "position": [
+              10,
+              5.5,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 6,
+              "height": 0.5,
+              "depth": 6
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Kinematic",
+            "mass": 1,
+            "friction": 0.9,
+            "restitution": 0.1,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                3,
+                0.25,
+                3
+              ]
+            }
+          }
+        },
+        {
+          "id": "33a1000000000024",
+          "parent": null,
+          "name": "Rider",
+          "transform": {
+            "position": [
+              10,
+              6.8,
+              0
+            ],
+            "rotationXYZW": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "meshRenderer": {
+            "geometry": {
+              "kind": "Box",
+              "width": 2,
+              "height": 2,
+              "depth": 2
+            },
+            "material": "engine://materials/default"
+          },
+          "body": {
+            "motion": "Dynamic",
+            "mass": 1,
+            "friction": 0.9,
+            "restitution": 0.1,
+            "spinResistanceLength": 0,
+            "rollingResistanceLength": 0,
+            "collider": {
+              "kind": "Box",
+              "halfExtents": [
+                1,
+                1,
+                1
+              ]
+            }
+          }
+        }
+      ],
+      "assemblies": [
+        {
+          "id": "33a1000000000026",
+          "name": "Moving Platform and Rider",
+          "members": [
+            "33a1000000000023",
+            "33a1000000000024"
+          ],
+          "joints": [],
+          "mover": {
+            "id": "33a1000000000025",
+            "platform": "33a1000000000023",
+            "rider": "33a1000000000024",
+            "center": [
+              10,
+              5.5,
+              0
+            ],
+            "direction": [
+              0,
+              0,
+              -1
+            ],
+            "amplitude": 16,
+            "frequencyHz": 0.039788735772973836,
+            "phase": 0
+          }
+        }
+      ]
+    }
+  ]
+}

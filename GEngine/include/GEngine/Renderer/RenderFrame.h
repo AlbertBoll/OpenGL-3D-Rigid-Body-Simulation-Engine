@@ -40,6 +40,7 @@ namespace GEngine
         glm::vec3 position{}, color{1.f};
         float intensity = 1.f, range = 10.f;
         LightShadowSettings shadows;
+        Component::LightAttenuation attenuation;
     };
     struct SpotLightData
     {
@@ -51,6 +52,7 @@ namespace GEngine
         // Equality is a hard edge, including zero-width cones; no implicit clamping.
         float innerConeRadians = .4f, outerConeRadians = .6f;
         LightShadowSettings shadows;
+        Component::LightAttenuation attenuation;
     };
     // Renderer compatibility values. Modern callers derive these from a validated
     // CameraSnapshot; any subsequent disagreement is rejected before frame publication.

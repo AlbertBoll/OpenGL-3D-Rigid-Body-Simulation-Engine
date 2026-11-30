@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 
 
 # The bundled import library names this DLL in both configurations. Keep the
@@ -15,6 +16,146 @@ import sys
 ASSIMP_RUNTIME_SOURCE = "bin/Release/GEngineEditor/assimp-vc140-mt.dll"
 ASSIMP_RUNTIME_SHA256 = "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b"
 ASSIMP_IMPORT_LIBRARY_SHA256 = "d6e82cad3f705ce86bf3da2f472461d183c39d1e4a86559df587143a10d33d0a"
+EDITOR_ASSIMP_REVISION = "19769eef8b9612a82fdb55c245db871476e7f178"
+EDITOR_ASSIMP_SOURCE_SHA256 = "0fc30923b00d8e41db4701bd382ad93fdf45b4e4828411c32542485a640bab6f"
+
+
+def build_packaged_editor_decoder(archive, build, notices):
+    """Build the two admitted legacy readers with the Release static CRT."""
+    import re
+    import tarfile
+
+    digest = hashlib.sha256()
+    with archive.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if digest.hexdigest() != EDITOR_ASSIMP_SOURCE_SHA256:
+        raise ValueError("The Assimp source archive must match upstream v3.3 at " + EDITOR_ASSIMP_REVISION)
+    src = build / "source"
+    with tarfile.open(archive, "r:gz") as source:
+        for member in source:
+            parts = PurePosixPath(member.name).parts
+            if len(parts) < 2 or parts[1] in ("test", "doc", "samples", "port", ".github"):
+                continue
+            if parts[0] != "assimp-" + EDITOR_ASSIMP_REVISION or ".." in parts or not (member.isfile() or member.isdir()):
+                raise ValueError("Unexpected path in pinned Assimp archive")
+            target = src.joinpath(*parts[1:])
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with source.extractfile(member) as reader, target.open("xb") as writer:
+                    shutil.copyfileobj(reader, writer)
+
+    # Use the VS2022 CMake 3.x installation. Upstream 3.3's zlib uses CMP0048 OLD.
+    where = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    cmake = subprocess.check_output([str(where), "-latest", "-version", "[17.0,18.0)", "-products", "*",
+        "-find", r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"], text=True).strip()
+    if not cmake:
+        raise RuntimeError("Packaging requires the CMake component of Visual Studio 2022.")
+    out = build / "objects"
+    importers = re.findall(r"^ADD_ASSIMP_IMPORTER\(\s*(\w+)", (src / "code/CMakeLists.txt").read_text(), re.M)
+    if not {"FBX", "OBJ"}.issubset(importers):
+        raise ValueError("Pinned Assimp sources lack the Editor's FBX and OBJ readers.")
+    subprocess.run([cmake, "-S", str(src), "-B", str(out), "-G", "Visual Studio 17 2022", "-A", "x64",
+        "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+        "-DLIBRARY_SUFFIX=-vc140-mt", "-DASSIMP_BUILD_ZLIB=ON", "-DASSIMP_BUILD_ASSIMP_TOOLS=OFF",
+        "-DASSIMP_BUILD_SAMPLES=OFF", "-DASSIMP_BUILD_TESTS=OFF", "-DASSIMP_NO_EXPORT=ON",
+        *["-DASSIMP_BUILD_" + name + "_IMPORTER=OFF" for name in importers if name not in ("FBX", "OBJ")]], check=True)
+    subprocess.run([cmake, "--build", str(out), "--target", "assimp", "--config", "Release", "--",
+        "/m:2", "/p:CL_MPCount=3", "/v:minimal"], check=True)
+    for name in ("LICENSE", "contrib/openddlparser/LICENSE", "contrib/poly2tri/LICENSE",
+                 "contrib/clipper/License.txt", "contrib/rapidjson/license.txt", "contrib/zlib/README"):
+        dest = notices / "Assimp" / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src / name, dest)
+    return out / "code/Release/assimp-vc140-mt.dll"
+
+
+def package_editor(destination, archive, asset_library):
+    """Build the Editor dependency graph and assemble a new Release installation."""
+    from rendering_validation import toolchain
+
+    repo = Path(__file__).resolve().parents[1]
+    release = repo / "bin/Release"
+    destination = Path(destination).resolve()
+    if destination.exists():
+        raise FileExistsError(f"Choose an unused Editor installation path: {destination}")
+    archive = Path(archive).resolve(strict=True)
+    library = Path(asset_library).resolve(strict=True)
+    manifest = json.loads((repo / "tools/runtime_assets.json").read_bytes())
+    include = manifest["editor_package"]
+    template_key = "Templates/Sandbox/template.json"
+    seed = json.loads((repo / manifest["files"][template_key]).read_bytes())
+    profile = seed.pop("distributionProfile")
+    if set(profile) != {"installedImages", "materials", "entityNames"}:
+        raise ValueError("The Sandbox distribution profile is incomplete.")
+    seed.update(profile)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix="ge-package-") as work:
+        temporary = Path(work)
+        package = temporary / "install"
+        app = package / "application"
+        app.mkdir(parents=True)
+        # Give each referenced project its own fresh intermediates and products.
+        # A cached ordinary archive may have come from a diagnostic build.
+        props = temporary / "delivery.props"
+        props.write_text(
+            '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"><PropertyGroup>'
+            '<IntDir>$(MSBuildThisFileDirectory)obj\\$(MSBuildProjectName)\\</IntDir>'
+            '<OutDir>$(MSBuildThisFileDirectory)bin\\$(MSBuildProjectName)\\</OutDir>'
+            '</PropertyGroup></Project>', encoding="utf-8")
+        env = {k:v for k,v in os.environ.items() if k.upper() not in
+               {"CL", "_CL_", "LINK", "_LINK_", "INTDIR", "OUTDIR", "FORCEIMPORTAFTERCPPTARGETS"}}
+        subprocess.run([repo/"vendor/bin/premake/premake5.exe", "--with-jolt", "vs2022"], cwd=repo, env=env, check=True)
+        msbuild, _ = toolchain()
+        subprocess.run([msbuild, repo/"GEngineEditor/GEngineEditor.vcxproj", "/t:Build", "/m:2", "/nr:false",
+            "/p:Configuration=Release", "/p:Platform=x64", "/p:BuildProjectReferences=true",
+            "/p:MultiProcessorCompilation=true", "/p:CL_MPCount=3", "/v:minimal",
+            "/p:ForceImportBeforeCppTargets="+str(props)], cwd=repo, env=env, check=True)
+        shutil.copyfile(temporary/"bin/GEngineEditor/GEngineEditor.exe", app/"GEngineEditor.exe")
+        for name in ("SDL2.dll", "SDL2_ttf.dll"):
+            shutil.copyfile(release / "GEngineEditor" / name, app / name)
+        notices = package / "licenses"
+        decoder = build_packaged_editor_decoder(archive, temporary / "decoder", notices)
+        shutil.copyfile(decoder, app / decoder.name)
+        for title, license_path in include["notices"].items():
+            shutil.copyfile(repo / license_path, notices / (title + ".txt"))
+        keys = set(include["files"]) | set(manifest["startup"]["GEngineEditor"])
+        keys.update(key for key in manifest["files"] if key.startswith(tuple(include["prefixes"])))
+        if not keys <= manifest["files"].keys():
+            raise ValueError("Editor package references an undeclared runtime asset.")
+        for key in sorted(keys - {template_key}):
+            dest = package / "assets" / key
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(repo / manifest["files"][key], dest)
+        startup = package / "assets/startup/GEngineEditor.txt"
+        startup.parent.mkdir(parents=True, exist_ok=True)
+        startup.write_bytes(("GENGINE_STARTUP_ASSETS_V1 GEngineEditor\n" +
+            "\n".join(manifest["startup"]["GEngineEditor"])+"\n").encode("utf-8"))
+        def copy_verified_image(key, credit):
+            source = (library / credit["libraryPath"]).resolve(strict=True)
+            dest = (package / "assets" / key).resolve()
+            if not source.is_relative_to(library) or not dest.is_relative_to(package / "assets") or dest.exists():
+                raise ValueError("Invalid installed image source or destination: " + key)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+            if hashlib.sha256(dest.read_bytes()).hexdigest() != credit["sha256"]:
+                raise ValueError("Shared texture content changed: " + str(source))
+        for item in seed["installedImages"]:
+            copy_verified_image(item["source"], item["credit"])
+        for cube in include["cubemaps"]:
+            for face in cube["faces"]:
+                copy_verified_image(face["install"], face)
+        credits = {
+            "surfaces": [item["credit"] for item in seed["installedImages"]],
+            "skies": include["cubemaps"],
+            "licenseURL": "https://polyhaven.com/license"
+        }
+        (notices / "Poly Haven.json").write_text(json.dumps(credits, indent=2) + "\n", encoding="utf-8")
+        (package / "assets" / template_key).write_text(json.dumps(seed, indent=2) + "\n", encoding="utf-8")
+        package.rename(destination)
+    print("Packaged Release x64 GEngineEditor at " + str(destination))
 
 
 def stage_assimp_runtime(repo, destination):
@@ -111,7 +252,21 @@ def stage_profile_runtime(repo, config, destination):
 
 
 def stage_runtime_assets(repo, destination):
-    """Stage the declared package; source or copy errors fail the postbuild."""
+    """Separate graph invocations may verify the same destination concurrently."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with (destination.parent / ("." + destination.name + ".lock")).open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        _verify_runtime_assets(repo, destination)
+
+
+def _verify_runtime_assets(repo, destination):
     repo, destination = Path(repo).resolve(), Path(destination).resolve()
     manifest = repo / "tools/runtime_assets.json"
     try:
@@ -146,7 +301,9 @@ def stage_runtime_assets(repo, destination):
         try:
             info = source.stat()
             if target.is_file() and target.stat().st_size == info.st_size and target.stat().st_mtime_ns == info.st_mtime_ns:
-                continue
+                with source.open("rb") as left, target.open("rb") as right:
+                    if all(block == right.read(len(block)) for block in iter(lambda: left.read(1024*1024), b"")):
+                        continue
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, temporary)
             os.replace(temporary, target)
@@ -161,6 +318,8 @@ def stage_runtime_assets(repo, destination):
         temporary = target.with_name(target.name + f".{os.getpid()}.stage-tmp")
         data = ("GENGINE_STARTUP_ASSETS_V1 " + application + "\n" + "\n".join(required) + "\n").encode("utf-8")
         try:
+            if target.is_file() and target.read_bytes() == data:
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_bytes(data)
             os.replace(temporary, target)
@@ -202,10 +361,11 @@ def main(project_dir, arguments):
         else:
             shutil.copytree(source, dest, dirs_exist_ok=True)
 
-    stage_runtime_assets(project_dir.parent, dest.parent / "assets")
+    if profile is not None or args.get("solution", "").lower() != "true":
+        stage_runtime_assets(project_dir.parent, dest.parent / "assets")
 
     if windows:
-        if project == "RigidBodySimulation":
+        if project in ("RigidBodySimulation", "GEngineEditor"):
             stage_assimp_runtime(project_dir.parent, dest)
         missing = [name for name in runtime_dlls(config, project) if not (dest / name).is_file()]
         if missing:
@@ -215,3 +375,19 @@ def main(project_dir, arguments):
                 f"git restore --source=HEAD --worktree -- bin/{config}/{project}"
             )
         print(f"Runtime baseline verified: {config}/{project}", flush=True)
+
+
+if __name__ == "__main__":
+    import argparse
+    if sys.argv[1:2] == ["--stage-shared"]:
+        if len(sys.argv) != 3 or sys.argv[2] not in ("Debug", "Release"):
+            raise ValueError("Expected --stage-shared Debug|Release")
+        repository = Path(__file__).resolve().parents[1]
+        stage_runtime_assets(repository, repository / "bin" / sys.argv[2] / "assets")
+        sys.exit(0)
+    cli = argparse.ArgumentParser(description="Package the Release x64 standalone Editor.")
+    cli.add_argument("--package-editor", type=Path, required=True, metavar="NEW_INSTALL_DIRECTORY")
+    cli.add_argument("--assimp-source", type=Path, required=True, metavar="PINNED_V3_3_TAR_GZ")
+    cli.add_argument("--asset-library", type=Path, default=Path("C:/dev/GEngineAssetLibrary"))
+    options = cli.parse_args()
+    package_editor(options.package_editor, options.assimp_source, options.asset_library)

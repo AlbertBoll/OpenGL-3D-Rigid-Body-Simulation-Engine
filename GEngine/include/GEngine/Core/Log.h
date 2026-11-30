@@ -3,6 +3,8 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "glm/gtx/string_cast.hpp"
 #include "Utility.h"
+#include "Core/Platform.h"
+#include <filesystem>
 
 #include <spdlog/spdlog.h>
 
@@ -14,6 +16,7 @@ namespace GEngine
 
 	public:
 		static void Initialize();
+        [[nodiscard]] static PlatformResult Initialize(const std::filesystem::path& logFile);
 
 		
 		inline static RefPtr<spdlog::logger>& GetCoreLogger() { return s_CoreLogger; }
@@ -21,6 +24,7 @@ namespace GEngine
 		inline static RefPtr<spdlog::logger>& GetLogger() { return s_Logger; }
 
 	private:
+        static void InitializeSinks(spdlog::sink_ptr fileSink);
 		inline static RefPtr<spdlog::logger> s_CoreLogger;
 		inline static RefPtr<spdlog::logger> s_Logger;
 	};

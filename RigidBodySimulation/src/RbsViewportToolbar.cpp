@@ -1,3 +1,4 @@
+#include "GEngineEditorCore/EditorViewport.h"
 #include "RigidBodySimulation.h"
 #include "RbsEditorIcons.h"
 #include "RbsComponentEditing.h"
@@ -22,70 +23,10 @@ namespace
     constexpr int AwaitKeyboardAxis = -2;
     constexpr int UniformScaleAxis = static_cast<int>(ImGuizmo::AxisHandle::Uniform);
 
-    bool GizmoNumberPrefix(unsigned c)
-    {
-        return (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
-    }
-
-    char GizmoNumberKey(const ImGuiInputEvent& event, const ImGuiIO& io)
-    {
-        if (event.Type != ImGuiInputEventType_Key || !event.Key.Down ||
-            io.KeyCtrl || io.KeyAlt || io.KeySuper) return 0;
-        const auto key = event.Key.Key;
-        if (key >= ImGuiKey_Keypad0 && key <= ImGuiKey_Keypad9)
-            return static_cast<char>('0' + key - ImGuiKey_Keypad0);
-        if (key == ImGuiKey_KeypadAdd || (io.KeyShift && key == ImGuiKey_Equal)) return '+';
-        if (key == ImGuiKey_KeypadSubtract) return '-';
-        if (key == ImGuiKey_KeypadDecimal) return '.';
-        if (io.KeyShift) return 0;
-        if (key >= ImGuiKey_0 && key <= ImGuiKey_9)
-            return static_cast<char>('0' + key - ImGuiKey_0);
-        if (key == ImGuiKey_Minus) return '-';
-        if (key == ImGuiKey_Period) return '.';
-        return 0;
-    }
-
-    void RouteGizmoNumberText(ImGuiContext& context, bool newGesture)
-    {
-        // Only the active Gizmo field owns these keystrokes. An IME can use a digit
-        // to select a candidate and commit a word instead of the digit.
-        // SDL text can arrive in a later ImGui frame. Match each ASCII echo once,
-        // without guessing which key produced an unrelated composition result.
-        static std::array<unsigned char, 128> pendingEchoes{};
-        if (newGesture) pendingEchoes.fill(0);
-        auto& chars = context.IO.InputQueueCharacters;
-        const bool hasText = !chars.empty();
-        chars.resize(0);
-        for (const auto& event : context.InputEventsTrail) {
-            if (const char key = GizmoNumberKey(event, context.IO)) {
-                chars.push_back(static_cast<ImWchar>(key));
-                auto& pending = pendingEchoes[static_cast<unsigned char>(key)];
-                if (pending < 128) ++pending; // The editable value holds at most 127 characters.
-            } else if (hasText && event.Type == ImGuiInputEventType_Text) {
-                const auto c = event.Text.Char;
-                if (c < pendingEchoes.size() && pendingEchoes[c] != 0)
-                    --pendingEchoes[c];
-                else if (c <= IM_UNICODE_CODEPOINT_MAX)
-                    chars.push_back(static_cast<ImWchar>(c));
-            }
-        }
-    }
-
-    std::optional<Mat4> GizmoWorldMatrix(_Scene& scene, _Entity entity)
-    {
-        auto local=scene.GetRenderTransform(entity);
-        if(!local)return {};
-        Mat4 matrix=local->matrix;
-        // Scene-only hierarchy composes local presentation matrices. Live bodies
-        // are existing world-space anchors. No full scene traversal is needed.
-        while(!entity.HasAllComponents<RigidBody3DComponent>())
-        {
-            entity=entity.GetParent();if(!entity)break;
-            auto parent=scene.GetRenderTransform(entity);if(!parent)return {};
-            matrix=parent->matrix*matrix;
-        }
-        return matrix;
-    }
+    using ::GEngine::EditorCore::GizmoNumberPrefix;
+    using ::GEngine::EditorCore::GizmoNumberKey;
+    using ::GEngine::EditorCore::RouteGizmoNumberText;
+    using ::GEngine::EditorCore::GizmoWorldMatrix;
 }
 
 
@@ -785,16 +726,13 @@ void RigidBodySimulationApp::DrawViewportOverlay()
         ImGui::EndDisabled();
         ImGui::SameLine();
     }
+    const auto playback=::GEngine::EditorCore::DescribePlayback(m_EditorMode, m_SimulationState, available);
     const bool running=m_SimulationState==State::Running;
-    const bool paused=m_SimulationState==State::Paused;
-    const bool canPlay=available && !editMode && (running || paused || m_SimulationState==State::Ready);
-    const bool canStop=available && !editMode && (running || paused);
-    if(button("StartPauseResume",running?E::Icon::Pause:E::Icon::Play,running,canPlay,
-        editMode?"Switch to Simulation mode to play":running?"Pause simulation (P)":paused?"Resume from the current pose (R)":"Start simulation (S)"))
-        SetSimulationState(running?State::Paused:State::Running);
+    if(button("StartPauseResume",running?E::Icon::Pause:E::Icon::Play,running,playback.canPlay,playback.playTooltip))
+        SetSimulationState(playback.nextPlayState);
     if(!compact) {
         ImGui::SameLine();
-        if(button("Stop",E::Icon::Stop,false,canStop,"Stop playback at the current pose"))SetSimulationState(State::Ready);
+        if(button("Stop",E::Icon::Stop,false,playback.canStop,"Stop playback at the current pose"))SetSimulationState(State::Ready);
     }
     ImGui::SameLine();
     if(button("Reset",E::Icon::Reset,false,available,"Reset to the authored starting state"))RequestScene(m_ActiveSelection);
@@ -811,7 +749,7 @@ void RigidBodySimulationApp::DrawViewportOverlay()
     {
         if(compact) {
             if(modeInMenu && ImGui::MenuItem(editMode?"Switch to Simulation mode":"Return to Edit",nullptr,false,available))switchMode();
-            if(ImGui::MenuItem("Stop playback",nullptr,false,canStop))SetSimulationState(State::Ready);
+            if(ImGui::MenuItem("Stop playback",nullptr,false,playback.canStop))SetSimulationState(State::Ready);
             ImGui::BeginDisabled(!editing || connectedSelection);
             if(ImGui::MenuItem("Snap settings...")){openSnap=true;ImGui::CloseCurrentPopup();}
             if(ImGui::BeginMenu("Transform pivot")){for(int i=0;i<3;++i)if(ImGui::MenuItem(pivotNames[i],nullptr,E::TransformPivot==i)){CancelGroupTransform();E::TransformPivot=i;ImGui::MarkIniSettingsDirty();}ImGui::EndMenu();}
@@ -884,56 +822,11 @@ void RigidBodySimulationApp::DrawViewportOverlay()
     ImGui::SetCursorScreenPos(restore);
 }
 
-bool RigidBodySimulationApp::StageGroupTransform(const Mat4& matrix,float uniformFactor)
+bool RigidBodySimulationApp::StageGroupTransform(const Mat4& matrix, float uniformFactor)
 {
-    auto& session=m_GroupTransform;
-    const auto delta=matrix*glm::inverse(session.origin);
-    const int axis=session.number.axis;
-    const bool axisScale=m_TransformTool==TransformTool::Scale && session.number.editing && axis>=0 && axis<3;
-    const bool individualLocal=Rbs::Editor::TransformPivot==2 && Rbs::Editor::TransformOrientation==1;
-    auto& proposal=session.proposal;proposal=session.preview;
-    for(std::size_t i=0;i<proposal.count;++i)
-    {
-        Mat4 world=delta*session.world[i];
-        if(Rbs::Editor::TransformPivot==2 && m_TransformTool!=TransformTool::Translate) {
-            if(axisScale && individualLocal) {
-                world=session.world[i];
-                world[axis]*=uniformFactor;
-            } else if(m_TransformTool==TransformTool::Rotate && Rbs::Editor::TransformOrientation) {
-                // Individual Local axes rotate each root about its own orientation.
-                const glm::mat3 localRotation=glm::mat3(glm::inverse(session.origin)*matrix);
-                const auto& w=session.world[i];const Vec3f lengths{glm::length(Vec3f(w[0])),glm::length(Vec3f(w[1])),glm::length(Vec3f(w[2]))};
-                glm::mat3 orientation{Vec3f(w[0])/lengths.x,Vec3f(w[1])/lengths.y,Vec3f(w[2])/lengths.z};
-                orientation*=localRotation;for(int a=0;a<3;++a)world[a]=glm::vec4(orientation[a]*lengths[a],0);
-            }
-            world[3]=session.world[i][3];
-        }
-        const auto local=glm::inverse(session.parentWorld[i])*world;
-        auto& v=proposal.edits[i].after;v.translation=Vec3f(local[3]);
-        v.scale={glm::length(Vec3f(local[0])),glm::length(Vec3f(local[1])),glm::length(Vec3f(local[2]))};
-        if(!Math::IsFinite(v.translation) || !Math::IsFinite(v.scale) || glm::any(glm::lessThanEqual(v.scale,Vec3f(0)))) {
-            session.invalid=true;m_PropertyDiagnostic="The Transform exceeds the supported range or has singular scale.";return false;
-        }
-        const glm::mat3 basis{Vec3f(local[0])/v.scale.x,Vec3f(local[1])/v.scale.y,Vec3f(local[2])/v.scale.z};
-        if(std::abs(glm::dot(basis[0],basis[1]))>1e-4f || std::abs(glm::dot(basis[0],basis[2]))>1e-4f || std::abs(glm::dot(basis[1],basis[2]))>1e-4f)
-        {m_PropertyDiagnostic="Transform would introduce shear; previous preview retained.";session.invalid=true;return false;}
-        v.rotation=glm::normalize(glm::quat_cast(basis));
-        // A world-axis resize can change a different local dimension on a rotated root.
-        // The decomposed scale above is usable only after the shear check.
-        const auto& before=proposal.edits[i].before;
-        if(!axisScale)
-            v.scale=before.scale*(m_TransformTool==TransformTool::Scale?uniformFactor:1.f);
-        else if(individualLocal || (proposal.count==1 && Rbs::Editor::TransformOrientation==1 &&
-                                     m_EditorSelection.count==1)) {
-            v.scale=before.scale;
-            v.scale[axis]*=uniformFactor;
-        }
-        if(m_TransformTool==TransformTool::Translate || axisScale)v.rotation=before.rotation;
-        if(!Math::IsFinite(v.rotation) || !Math::IsFinite(v.scale) || glm::any(glm::lessThanEqual(v.scale,Vec3f(0)))) {
-            session.invalid=true;m_PropertyDiagnostic="The resulting rotation or scale cannot be represented.";return false;
-        }
-    }
-    session.proposedPivot=matrix;session.queryPending=true;session.dirty=true;return true;
+    return ::GEngine::EditorCore::StageGroupTransform(m_GroupTransform, matrix, uniformFactor,
+        m_TransformTool, Rbs::Editor::TransformPivot, Rbs::Editor::TransformOrientation,
+        m_EditorSelection.count, m_PropertyDiagnostic);
 }
 
 bool RigidBodySimulationApp::StageGizmoNumber(float value)

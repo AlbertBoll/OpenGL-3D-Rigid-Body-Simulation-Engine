@@ -165,8 +165,52 @@ namespace GEngine::Asset
         return pending;
     }
 
-    std::expected<TextureResource, TextureError> TextureResource::Load(const std::filesystem::path& path,
-        const TextureDesc& requested, const std::string& extension)
+    std::expected<StagedRgbaUpload,TextureError> StagedRgbaUpload::Begin(TextureDesc desc)
+    {
+        if((desc.kind!=TextureKind::Image2D && !(desc.kind==TextureKind::Cube && desc.mips==TextureMipIntent::None)) || desc.format!=TextureFormat::RGBA8 || desc.usage!=TextureUsage::Sampled ||
+            (desc.mips!=TextureMipIntent::None && desc.mips!=TextureMipIntent::Generate))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Staging requires a sampled RGBA8 image."});
+        StagedRgbaUpload upload;upload.m_Mips=desc.mips;desc.mips=TextureMipIntent::None;
+        auto image=TextureResource::Create(desc);if(!image)return std::unexpected(image.error());
+        upload.m_Image=std::move(*image);return upload;
+    }
+    std::expected<void,TextureError> StagedRgbaUpload::Append(std::span<const std::byte> rows)
+    {
+        GLContextThread::RequireCurrent("Staged RGBA upload");
+        if(!m_Image)return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Missing staged image."});
+        AssetDetail::RequireInvariant(m_Image.m_Storage->context==SDL_GL_GetCurrentContext());
+        const auto& d=m_Image.m_Desc;const size_t stride=size_t(d.width)*4;
+        const bool cube=d.kind==TextureKind::Cube;
+        const int face=cube?m_Rows/d.height:0, row=cube?m_Rows%d.height:m_Rows;
+        if(face>=6 || rows.empty() || rows.size()%stride || rows.size()/stride>size_t(d.height-row))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid RGBA row range."});
+        const GLenum target=Target(d.kind);
+        UploadState state(target);glBindTexture(target,m_Image.m_Storage->name);
+        const int count=int(rows.size()/stride);
+        glTexSubImage2D(cube?GL_TEXTURE_CUBE_MAP_POSITIVE_X+face:target,0,0,row,d.width,count,GL_RGBA,GL_UNSIGNED_BYTE,rows.data());
+        m_Rows+=count;return {};
+    }
+    std::expected<TextureResource,TextureError> StagedRgbaUpload::Finish()
+    {
+        GLContextThread::RequireCurrent("Staged RGBA completion");
+        if(!m_Image||m_Rows!=m_Image.m_Desc.height*(m_Image.m_Desc.kind==TextureKind::Cube?6:1))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Incomplete staged image."});
+        AssetDetail::RequireInvariant(m_Image.m_Storage->context==SDL_GL_GetCurrentContext());
+        if(m_Mips==TextureMipIntent::Generate){
+            UploadState state(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,m_Image.m_Storage->name);
+            glGenerateMipmap(GL_TEXTURE_2D);
+            int level=0;for(int side=(std::max)(m_Image.m_Desc.width,m_Image.m_Desc.height);side>1;side/=2)++level;
+            GLint w=0,h=0;glGetTexLevelParameteriv(GL_TEXTURE_2D,level,GL_TEXTURE_WIDTH,&w);
+            glGetTexLevelParameteriv(GL_TEXTURE_2D,level,GL_TEXTURE_HEIGHT,&h);
+            if(w!=1||h!=1)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Driver failed to allocate the mip chain."});
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+            m_Image.m_Desc.mips=m_Mips;
+        }
+        return std::move(m_Image);
+    }
+
+    std::expected<DecodedTextureFile,TextureError> DecodeTextureFile(const std::filesystem::path& path,
+        const TextureDesc& requested,const std::string& extension,std::size_t byteLimit)
     {
         if (requested.width || requested.height)
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, path.string(), "File loads use decoded dimensions"});
@@ -183,6 +227,9 @@ namespace GEngine::Asset
         {
             const auto source = faces == 6 ? path / (std::string(suffixes[face]) + extension) : path;
             int width = 0, height = 0, channels = 0;
+            if(byteLimit!=SIZE_MAX && (!stbi_info(source.string().c_str(),&width,&height,&channels) || width<=0 || height<=0 ||
+                std::uint64_t(width)*height>byteLimit/(faces*format->channels*format->element)))
+                return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,source.string(),"Cubemap exceeds the available preview preparation budget"});
             std::unique_ptr<void, decltype(&stbi_image_free)> data(format->element == 4
                 ? static_cast<void*>(stbi_loadf(source.string().c_str(), &width, &height, &channels, static_cast<int>(format->channels)))
                 : static_cast<void*>(stbi_load(source.string().c_str(), &width, &height, &channels, static_cast<int>(format->channels))), stbi_image_free);
@@ -196,7 +243,15 @@ namespace GEngine::Asset
             const auto* first = static_cast<const std::byte*>(data.get());
             decoded.insert(decoded.end(), first, first + size);
         }
-        auto result = Create(desc, {decoded, 0});
+        return DecodedTextureFile{desc,std::move(decoded)};
+    }
+
+    std::expected<TextureResource,TextureError> TextureResource::Load(const std::filesystem::path& path,
+        const TextureDesc& requested,const std::string& extension)
+    {
+        auto decoded=DecodeTextureFile(path,requested,extension);
+        if(!decoded)return std::unexpected(decoded.error());
+        auto result=Create(decoded->description,{decoded->pixels,0});
         if (!result) result.error().source = path.string();
         return result;
     }

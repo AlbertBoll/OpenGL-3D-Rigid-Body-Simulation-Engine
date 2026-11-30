@@ -1,0 +1,314 @@
+#pragma once
+
+#include "Project/ProjectDescriptor.h"
+#include "Mesh/GeometryTemplates.h"
+#include "Scene/_Scene.h"
+#include "Renderer/ShadowQuality.h"
+#include <memory>
+#include <map>
+#include <array>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace GEngine
+{
+    class EngineContext;
+    class SceneRenderResources;
+}
+
+namespace GEngine::Asset {class TextureResource;}
+
+namespace GEngine::Project
+{
+    struct MaterialRecord;
+    struct TextureRecord;
+    struct ModelInstanceBinding;
+    struct ModelCache;
+    struct MaterialCache;
+    struct SceneAssetRef
+    {
+        std::uint64_t id = 0;
+        std::string uri;
+        bool operator==(const SceneAssetRef&) const = default;
+    };
+    using ModelSlotKey = std::array<std::uint32_t,3>; // Imported node, mesh and primitive ordinals.
+    using ModelDefaults = std::map<ModelSlotKey,SceneAssetRef>;
+    struct AssemblyRecipeInfo { std::uint64_t id; std::string name; };
+    Result<std::vector<AssemblyRecipeInfo>> AssemblyRecipeCatalog(const Descriptor&);
+    struct ProjectMesh
+    {
+        GeometryTemplates::Request geometry = GeometryTemplates::Cube{};
+        SceneAssetRef material{0, "engine://materials/default"};
+        bool castShadows = true, receiveShadows = true, pickable = true;
+        bool unique = false;
+        Vec3f bakedScale{1.f};
+        std::uint64_t variation = 0;
+    };
+    struct ModelColliderFit {
+        unsigned vertexLimit=64, sourceVertices{},sourceTriangles{},sourceDraws{},faces{};
+        float tolerance=.001f;
+        bool limited{};
+        bool operator==(const ModelColliderFit&) const = default;
+    };
+    struct ColliderSource {
+        std::vector<Vec3f> vertices;
+        unsigned triangles{}, draws{};
+        Vec3f scale{1};
+    };
+    struct FittedCollider { CollisionShapeDesc shape; ModelColliderFit recipe; double milliseconds{}; };
+    class SceneDocument;
+    Result<ColliderSource> ReadColliderSource(SceneDocument&,std::uint64_t);
+    Result<FittedCollider> FitCollider(const ColliderSource&,size_t shapeKind,ModelColliderFit);
+    struct ProjectBody
+    {
+        PhysicsBodyProperties properties;
+        Vec3f linearVelocity{}, angularVelocity{};
+        std::uint32_t layer = 1, mask = ~std::uint32_t{0};
+        CollisionShapeDesc collider = BoxShapeDesc{};
+        std::optional<ModelColliderFit> fit;
+        bool rigidAttached=true, colliderAttached=true;
+        bool Bound() const { return rigidAttached && colliderAttached; }
+    };
+    // Project boxes use mesh-local dimensions. Live collider admission takes an
+    // effective body-space shape, whereas scene construction applies Transform scale.
+    CollisionShapeDesc BoxScaledForReplacement(const CollisionShapeDesc& authored, const Vec3f& scale);
+
+    CollisionShapeDesc EffectiveProjectCollider(const ProjectBody&,Vec3f scale);
+    bool SameCollider(const CollisionShapeDesc&,const CollisionShapeDesc&);
+    Result<void> CheckColliderScale(const CollisionShapeDesc&,bool modelFit,Vec3f scale);
+
+    struct ModelSlotOverride
+    {
+        std::uint32_t node = 0, mesh = 0, primitive = 0;
+        SceneAssetRef material;
+    };
+    struct ModelNodeEdit
+    {
+        std::uint32_t node = 0;
+        EditorTransformValue transform;
+    };
+    struct ProjectModelInstance
+    {
+        SceneAssetRef asset;
+        std::vector<ModelSlotOverride> overrides;
+        std::vector<ModelNodeEdit> nodeEdits;
+    };
+    enum class BatchComponent { Visibility, Renderer, Material, ModelSlot, Geometry, Body, Collider, Binding, Camera, Light };
+    Result<void> ValidateBodyDraft(const ProjectBody&,Vec3f scale);
+    enum class InstalledVisual { DaySky, NightSky, Axis, Grid, PointLight, CourtyardDay, CourtyardNight, Count };
+    const char* InstalledSkyDirectory(InstalledVisual visual);
+    bool InstalledVisualAvailable(InstalledVisual visual);
+    struct EntityRecord
+    {
+        std::uint64_t id = 0, parent = 0;
+        std::string name;
+        EditorTransformValue transform;
+        Component::VisibilityComponent visibility;
+        std::optional<ProjectMesh> mesh;
+        std::optional<ProjectModelInstance> model;
+        std::optional<Component::RenderLightComponent> light;
+        std::optional<Component::RenderCameraComponent> camera;
+        std::optional<ProjectBody> body;
+        std::optional<InstalledVisual> visual;
+        bool lightEnabled = true;
+        std::optional<SceneAssetRef> environment;
+        bool IsSky() const { return environment.has_value() || (visual && InstalledSkyDirectory(*visual)); }
+    };
+    struct SceneJoint
+    {
+        std::uint64_t id = 0, bodyA = 0, bodyB = 0;
+        JointDescriptor parameters; // Runtime endpoint handles are resolved at publication.
+    };
+    struct SceneMover
+    {
+        std::uint64_t id = 0, platform = 0, rider = 0;
+        PhysicsMoverPath path;
+    };
+    struct SceneAssembly
+    {
+        std::uint64_t id = 0;
+        std::string name;
+        std::vector<std::uint64_t> members;
+        std::vector<SceneJoint> joints;
+        std::optional<SceneMover> mover;
+    };
+    enum class BackgroundType { None, Solid, Gradient, Skybox };
+    struct SceneViewSettings
+    {
+        static constexpr std::array<unsigned,5> SampleLevels{1,2,4,8,16};
+        static bool ValidSamples(unsigned value) { return std::ranges::find(SampleLevels,value)!=SampleLevels.end(); }
+        unsigned samples=16; // Historical default for scenes written before this field.
+        BackgroundType background=BackgroundType::None;
+        float skyDegrees{},skyIntensity=1.f;
+        Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
+        ShadowQualityDesc shadows{};
+        std::array<float,5> cascadeSplits{20,40,100,320,1000};
+        std::uint32_t visibleLayers=~std::uint32_t{0};
+        bool operator==(const SceneViewSettings&) const = default;
+    };
+    struct ProjectSolverDefaults {
+        int velocitySteps=10,positionSteps=2,collisionSteps=1;
+        bool allowSleeping=true;
+        static ProjectSolverDefaults Read(const PhysicsJoltSettings& p){return {p.velocitySteps,p.positionSteps,p.collisionSteps,p.allowSleeping};}
+        void ApplyTo(PhysicsJoltSettings& p) const {p.velocitySteps=velocitySteps;p.positionSteps=positionSteps;p.collisionSteps=collisionSteps;p.allowSleeping=allowSleeping;}
+        bool operator==(const ProjectSolverDefaults&) const = default;
+    };
+    struct SceneContents
+    {
+        std::uint64_t id = 0;
+        Vec3f gravity{0,-9.81f,0};
+        PhysicsWorldSleepSettings sleep{};
+        std::optional<ProjectSolverDefaults> solver;
+        SceneViewSettings view{};
+        std::vector<EntityRecord> entities;
+        std::vector<SceneAssembly> assemblies;
+    };
+
+    Result<void> InstantiateSandbox(const Descriptor&, const std::filesystem::path& templateRoot);
+
+    class SceneDocument final
+    {
+    public:
+        static Result<std::unique_ptr<SceneDocument>> Open(const Descriptor&, EngineContext&);
+        // The caller owns the unpublished candidate until admission completes.
+        static Result<std::unique_ptr<SceneDocument>> BeginOpen(const Descriptor&, EngineContext&);
+        Result<bool> AdmitOpeningStep();
+        ~SceneDocument();
+        SceneDocument(const SceneDocument&) = delete;
+        SceneDocument& operator=(const SceneDocument&) = delete;
+
+        _Scene& Scene() const;
+        SceneRenderResources& Resources() const;
+        Result<void> BindPreviewSky(_Scene&,std::uint64_t previewEntity,InstalledVisual);
+        Result<void> BindProjectSky(_Scene&,std::uint64_t,const SceneAssetRef&);
+        Result<void> RememberSky(const SceneAssetRef&,Asset::TextureResource&&);
+        std::shared_ptr<void> SkyLease(const SceneAssetRef&) const;
+        bool HasSky(const SceneAssetRef& ref) const {return bool(SkyLease(ref));}
+        bool UsesProjectSky() const;
+        void ForgetSky(const SceneAssetRef&);
+        std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;
+        void FinishSky(std::uint64_t);
+        const Descriptor& Project() const { return project_; }
+        const std::vector<EntityRecord>& Entities() const { return contents_.entities; }
+        const std::vector<SceneAssembly>& Assemblies() const { return contents_.assemblies; }
+        const EntityRecord* Find(std::uint64_t id) const;
+        std::optional<EntityRenderId> Resolve(std::uint64_t id) const;
+        std::uint64_t Revision() const { return revision_; }
+        bool Dirty() const { return revision_ != savedRevision_; }
+        Result<void> Save();
+
+        Result<std::uint64_t> Create(EntityRecord record);
+        Result<SceneContents> CopyEntities(std::span<const std::uint64_t>) const;
+        Result<std::uint64_t> PasteEntities(const SceneContents&, std::vector<std::uint64_t>* newRoots=nullptr);
+        Result<void> DeleteEntities(std::span<const std::uint64_t>);
+        Result<std::uint64_t> Duplicate(std::uint64_t id);
+        Result<void> RenameLayer(unsigned bit, std::string name, bool visibility=false);
+        Result<void> RenameCollisionLayer(unsigned bit,std::string name){return RenameLayer(bit,std::move(name));}
+        Result<void> RemoveCamera(std::uint64_t);
+        Result<void> RemoveLight(std::uint64_t);
+        Result<void> Delete(std::uint64_t id);
+        Result<void> Rename(std::uint64_t id, std::string name);
+        Result<void> SetTransform(std::uint64_t id, const EditorTransformValue&);
+        Result<void> SetTransforms(std::span<const EditorTransformEdit>,EditorTransformHierarchy=EditorTransformHierarchy::Roots);
+        Result<void> SetVisibility(std::uint64_t id, const Component::VisibilityComponent&);
+        Result<void> SetGeometry(std::uint64_t id, const GeometryTemplates::Request&);
+        Result<void> MakeGeometryUnique(std::uint64_t id);
+        Result<void> BakeScale(std::uint64_t id);
+        Result<void> SetMaterial(std::uint64_t id, const SceneAssetRef&);
+        Result<void> EditComponents(std::span<const std::uint64_t>,BatchComponent,const std::function<Result<void>(EntityRecord&)>&);
+        Result<void> SetMeshFlags(std::uint64_t id, bool casts, bool receives, bool pickable);
+        Result<void> SetDimensions(std::uint64_t id, const std::array<double,3>&);
+        const ModelInstanceBinding* ModelBinding(std::uint64_t id) const;
+        MaterialCache& MaterialAssets();
+        ModelCache& ModelAssets();
+        struct ModelChild { std::uint64_t root; std::uint32_t node; std::optional<std::uint32_t> mesh, primitive; };
+        std::optional<ModelChild> IdentifyModelChild(EntityRenderId) const;
+        Result<void> SaveModelDefaults(const SceneAssetRef&,const ModelDefaults& expected,const ModelDefaults& next);
+        Result<void> SetModelOverride(std::uint64_t root, std::uint32_t node, std::uint32_t mesh,
+                                      std::uint32_t primitive, std::optional<SceneAssetRef> material);
+        Result<void> SetModelNodeTransform(std::uint64_t root, std::uint32_t node, const EditorTransformValue&);
+        Result<void> ApplyMaterial(std::string_view uri, const MaterialRecord&);
+        Result<void> ApplyTexture(std::string_view uri, const TextureRecord&);
+        Result<void> ReplaceTextureSource(std::string_view uri, const std::filesystem::path& source);
+        Result<void> ReloadTexture(std::string_view uri);
+        Result<std::uint64_t> PlaceEnvironment(EntityRecord);
+        Result<void> SetEnvironment(std::uint64_t id,InstalledVisual);
+        Result<void> SetLight(std::uint64_t id, const Component::RenderLightComponent&, std::optional<bool> enabled = std::nullopt);
+        Result<void> SetCamera(std::uint64_t id, const Component::RenderCameraComponent&);
+        Result<void> SetBody(std::uint64_t id, std::optional<ProjectBody>);
+        Result<void> Reparent(std::uint64_t id, std::uint64_t parent, std::size_t siblingIndex);
+        Result<void> SetCollider(std::uint64_t id, const CollisionShapeDesc&,
+                                 const ColliderReplacementConfirmation* confirmation = nullptr, const ModelColliderFit* fit=nullptr);
+        Result<std::uint64_t> PlaceAssembly(std::string_view recipe, Vec3f translation);
+        Result<void> SetAssembly(const SceneAssembly&);
+        Vec3f WorldGravity() const { return contents_.gravity; }
+        PhysicsWorldSleepSettings WorldSleep() const { return contents_.sleep; }
+        Result<void> SetWorld(Vec3f, PhysicsWorldSleepSettings);
+        Result<void> SetSolverDefaults(const ProjectSolverDefaults&);
+        const SceneViewSettings& ViewSettings() const { return contents_.view; }
+        Result<void> SetViewSettings(const SceneViewSettings&);
+        // The host applies viewport storage outside rendering, before an edit or history item is committed.
+        void BindSpotShadowTarget(std::function<Result<void>(const SpotShadowSettings&)> prepare) { prepareSpot_=std::move(prepare); }
+        void BindLightShadowTarget(std::function<Result<void>(Component::RenderLightKind)> prepare) { prepareLight_=std::move(prepare); }
+        void BindViewportSamples(std::function<Result<void>(unsigned)> apply) { applySamples_=std::move(apply); }
+        Result<void> Undo();
+        Result<void> Redo();
+        Result<void> Replay(bool redo, bool& changedAsset);
+
+        Result<void> Start();
+        void Pause();
+        bool WorkingPosesDiffer() const;
+        Result<std::uint64_t> FirstWorkingPose() const;
+        bool TakePoseConflict() {return std::exchange(poseConflict_,false);}
+        Result<void> ResetWorkingPose();
+        Result<void> CommitWorkingPose(std::uint64_t id);
+
+    private:
+        struct Runtime;
+        std::function<Result<void>(unsigned)> applySamples_;
+        std::function<Result<void>(const SpotShadowSettings&)> prepareSpot_;
+        std::function<Result<void>(Component::RenderLightKind)> prepareLight_;
+        struct Providers;
+        struct History;
+        enum class Edit { Name, Transform, Visibility, Geometry, MakeUnique, Bake, MeshFlags, Material, Model, Light, Camera, Body, Collider, PhysicsDraft, Environment };
+        SceneDocument(Descriptor, EngineContext&);
+        Result<void> BuildScene(const SceneContents&);
+        Result<void> InitializeOpening();
+        std::size_t openingCursor_{};
+        Result<void> CommitContents(SceneContents, std::uint64_t changedId = 0);
+        Result<void> PublishStructure(const SceneContents&, std::uint64_t changedId);
+        Result<void> PublishComponents(std::span<const EntityRecord>,BatchComponent);
+        Result<void> PublishWorld(Vec3f, PhysicsWorldSleepSettings);
+        Result<void> PublishPlacement(std::uint64_t id, std::uint64_t parent, std::size_t index, const EditorTransformValue& local);
+        Result<void> ApplyEdit(std::uint64_t, EntityRecord, Edit,
+                               const ColliderReplacementConfirmation* confirmation = nullptr);
+        Result<void> PublishEdit(const EntityRecord&, const EntityRecord&, Edit,
+                                 const ColliderReplacementConfirmation*);
+        Result<void> EnsureEditable(std::uint64_t id) const;
+        Result<void> InitializePhysics(_Scene&, const SceneContents&) const;
+        Result<void> InstantiateEntity(Runtime&, const EntityRecord&);
+        Result<void> BindModel(Runtime&, const EntityRecord&);
+        void NameNewEntities(std::span<EntityRecord>) const;
+        Result<std::uint64_t> DuplicateVisual(const EntityRecord&);
+        Result<void> BindVisual(_Scene&,const EntityRecord&);
+        Result<void> BindMesh(_Scene&, const EntityRecord&);
+        Result<void> PublishModelEdit(const EntityRecord&, const EntityRecord&);
+        Result<void> ApplyRuntimeTransform(EntityRenderId, const EditorTransformValue&);
+        Result<void> EnsurePaused() const;
+        Result<void> PublishBodyEdit(const EntityRecord&, const EntityRecord&, Edit,
+                                     const ColliderReplacementConfirmation*);
+
+        Descriptor project_;
+        EngineContext& context_;
+        SceneContents contents_;
+        std::unique_ptr<SceneRenderResources> resources_;
+        std::unique_ptr<Providers> providers_;
+        std::unique_ptr<Runtime> runtime_;
+        std::unique_ptr<History> history_;
+        bool poseConflict_{};
+        std::string diskBytes_;
+        std::uint64_t revision_ = 1, savedRevision_ = 1, nextRevision_ = 2;
+    };
+}

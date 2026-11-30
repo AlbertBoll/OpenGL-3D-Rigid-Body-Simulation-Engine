@@ -86,7 +86,7 @@ namespace GEngine
     using MaterialHandle = Asset::MaterialInstanceHandle;
     enum class MaterialKind { Standard, Unlit, Masked, Transparent, Debug };
     enum class TextureMappingMode { UV, Triplanar };
-    enum class MaterialTextureSemantic { BaseColor, Normal, Metallic, Roughness, AO };
+    enum class MaterialTextureSemantic { BaseColor, Normal, Metallic, Roughness, AO, Emissive };
     enum class NormalMapConvention { NegativeY, PositiveY };
     struct TriplanarProjectionScale
     {
@@ -114,7 +114,10 @@ namespace GEngine
         TransparentBlend blend = TransparentBlend::StraightAlpha;
         // Semantic ordinal above. Empty slots use shader constants, not new images.
         // Metallic/roughness are scalar values when unbound, factors when bound.
-        std::array<std::optional<MaterialTextureValue>, 5> textures{};
+        std::array<std::optional<MaterialTextureValue>, 6> textures{};
+        // Metallic, roughness and occlusion respectively. R/G/B/A are 0/1/2/3.
+        std::array<std::uint8_t, 3> scalarChannels{};
+        bool useMeshTangents=false;
         bool operator==(const MaterialAuthoringDesc&) const = default;
     };
     struct MaterialAuthoringWork
@@ -227,6 +230,9 @@ namespace GEngine
         std::expected<Asset::MeshHandle, SceneResourceError> PublishShape(std::string_view);
         std::expected<Asset::MeshHandle, SceneResourceError>
         PublishGeometry(const GeometryTemplates::Request&);
+        std::uint64_t AuthoredMeshUploads() const {return m_AuthoredMeshUploads;}
+        std::expected<GeometryIdentity, SceneResourceError> PublishProjectMesh(MeshAsset);
+        std::expected<void, SceneResourceError> RetireProjectMesh(Asset::MeshHandle);
         std::expected<GeometrySourceView, SceneResourceError> GeometrySource(Asset::MeshHandle) const;
         std::expected<GeometryOwnership, SceneResourceError> GeometryOwners(Asset::MeshHandle) const;
         std::expected<GeometryIdentity, SceneResourceError> CloneGeometry(Asset::MeshHandle);
@@ -244,6 +250,11 @@ namespace GEngine
         std::expected<Asset::MaterialInstanceHandle, SceneResourceError>
         PublishMaterial(const SceneMaterialDesc&);
         std::expected<MaterialHandle, SceneResourceError> CreateMaterial(const MaterialAuthoringDesc&);
+        static std::expected<void, SceneResourceError> ValidateMaterialFactors(const MaterialAuthoringDesc&);
+        std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(Asset::TextureResource&&);
+        std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(
+            const Asset::TextureDesc&, std::span<const std::byte> pixels);
+        std::expected<void, SceneResourceError> RetireProjectImage(Asset::TextureHandle);
         // Explicit advanced entry: opaque, unlit, non-shadow-casting material using
         // the same packed submission and exact-version resources as ordinary materials.
         std::expected<MaterialHandle, SceneResourceError>
@@ -351,13 +362,14 @@ namespace GEngine
             bool doubleSided = false;
             TransparentBlend blend{};
             Asset::MaterialTemplateHandle declaration;
+            bool extendedPbr = false;
         };
         std::expected<void, SceneResourceError> ValidateMaterial(const MaterialAuthoringDesc&) const;
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
-        std::array<Asset::ShaderProgramHandle, 3> m_BuiltinPrograms{};
-        std::array<BuiltinMaterial, 12> m_BuiltinMaterials{};
+        std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
+        std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};
         MaterialAuthoringWork m_MaterialWork;
-        enum class SourceKind { Template, Legacy, Independent };
+        enum class SourceKind { Template, Legacy, Independent, Imported };
         struct SourceRecord
         {
             Asset::MeshHandle handle;
@@ -369,7 +381,7 @@ namespace GEngine
         static constexpr std::size_t MaximumSources = 128 + 32 + 64;
         static constexpr std::size_t MaximumPayloadBytes = 8 * 1024 * 1024;
         static constexpr std::size_t MaximumTemporaryBytes = 24 * 1024 * 1024;
-        SceneRenderResources(Asset::AssetPublication&, Manager::ShapeManager&,
+        SceneRenderResources(Asset::AssetPublication&, Manager::ShapeManager&, Asset::TextureRegistry&,
                              GeometryAuthoringLimits, Asset::AssetRegistryLimits, MaterialRegistryLimits);
         SourceRecord* FindSource(Asset::MeshHandle, bool ownershipQuery = false) const;
         std::expected<void, SceneResourceError> CheckSourceBudget(const MeshAsset&, SourceKind) const;
@@ -395,11 +407,14 @@ namespace GEngine
         mutable GeometryAuthoringWork m_GeometryWork;
         Asset::AssetPublication& m_Publication;
         Manager::ShapeManager& m_Shapes;
+        Asset::TextureRegistry& m_ProjectImageRegistry;
+        std::vector<Asset::TextureHandle> m_ProjectImages;
         // Reverse destruction follows dependency order; no cached leases here.
         ShaderProgramRegistry m_Programs;
         PipelineRegistry m_Pipelines;
         MaterialTemplateRegistry m_Templates;
         MaterialInstanceRegistry m_Materials;
+        std::uint64_t m_AuthoredMeshUploads{};
         MeshRegistry m_Meshes;
         std::optional<MaterialBindingResources> m_Bindings;
         std::vector<std::pair<std::string, Asset::MeshHandle>> m_SharedShapes;

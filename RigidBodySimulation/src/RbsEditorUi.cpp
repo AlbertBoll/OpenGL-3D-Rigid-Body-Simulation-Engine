@@ -84,87 +84,13 @@ namespace
         }
     }
 
-    // Copy compatible saved docking preferences once. Never rewrite the old record.
-    bool MigrateDock(const char* from,const char* to)
-    {
-        if(ImGui::FindWindowSettings(ImHashStr(to)))return true;
-        const auto* old=ImGui::FindWindowSettings(ImHashStr(from));
-        if(!old)return false;
-        const auto saved=*old; // Creating a settings entry may relocate the buffer.
-        auto* next=ImGui::CreateNewWindowSettings(to);
-        const auto id=next->ID;
-        *next=saved;next->ID=id;next->WantApply=true;
-        return true;
-    }
+
 }
 
 void RigidBodySimulationApp::PrepareEditorLayout()
 {
-    if(m_EditorLayoutPrepared && !m_ResetEditorLayout)return;
-    // Run before the existing host submits its DockSpace, never during its traversal.
-    const auto dock=ImHashStr("MyDockSpace",0,ImHashStr("DockSpace Demo"));
-    if(Rbs::Editor::LayoutVersion<Rbs::Editor::CurrentLayoutVersion)
-    {
-        if(Rbs::Editor::IsRecognizedLegacyDefault(dock))
-        {
-            m_ResetEditorLayout=true;
-            Log::GetCoreLogger()->info("RBS_LAYOUT_MIGRATED recognized_default=legacy-18-22-23 version=4");
-        }
-        Rbs::Editor::LayoutVersion=Rbs::Editor::CurrentLayoutVersion;
-        ImGui::MarkIniSettingsDirty();
-    }
-    if(!m_ResetEditorLayout)
-    {
-        const bool hierarchy = MigrateDock("Scene Control", "Hierarchy");
-        const bool properties = MigrateDock("Inspector", "Properties") ||
-            MigrateDock("Body Transform", "Properties");
-        const bool content = MigrateDock("Console / Diagnostics", "Content Browser / Diagnostics") ||
-            MigrateDock("Custom shader reload", "Content Browser / Diagnostics");
-        if (hierarchy || properties || content || ImGui::FindWindowSettings(ImHashStr("Viewport")))
-        {
-            // Existing layouts (including deliberately floating panes) remain authoritative.
-            if (!hierarchy) ImGui::DockBuilderDockWindow("Hierarchy", dock);
-            if (!properties) ImGui::DockBuilderDockWindow("Properties", dock);
-            if (!content) ImGui::DockBuilderDockWindow("Content Browser / Diagnostics", dock);
-            if (!ImGui::FindWindowSettings(ImHashStr("World Settings")))
-            {
-                const auto* saved = ImGui::FindWindowSettings(ImHashStr("Properties"));
-                ImGui::DockBuilderDockWindow("World Settings", saved && saved->DockId ? saved->DockId : dock);
-            }
-            m_EditorLayoutPrepared = true;
-            return;
-        }
-    }
-    const auto* viewport=ImGui::GetMainViewport();
-    const float bar=ImGui::GetFrameHeight();
-    ImGui::DockBuilderRemoveNode(dock);
-    ImGui::DockBuilderAddNode(dock,ImGuiDockNodeFlags_DockSpace);
-    ImGui::DockBuilderSetNodePos(dock,{viewport->WorkPos.x,viewport->WorkPos.y+bar});
-    ImGui::DockBuilderSetNodeSize(dock,{viewport->WorkSize.x,std::max(100.f,viewport->WorkSize.y-bar)});
-    auto center=dock;
-    // The left column reaches the bottom edge: Properties remains bottom-left.
-    // Bottom diagnostics belong to the remaining center/right area.
-    const float workWidth=viewport->WorkSize.x;
-    const float panelMin=std::min(Rbs::Editor::Px(180),std::max(1.f,(workWidth-4.f)/3.f));
-    const float leftWidth=std::clamp(workWidth*.24f,panelMin,workWidth-2*panelMin-4.f);
-    auto left=ImGui::DockBuilderSplitNode(center,ImGuiDir_Left,leftWidth/workWidth,nullptr,&center);
-    const float bottomRatio = std::clamp(Rbs::Editor::Px(260) / viewport->WorkSize.y, .25f, .45f);
-    const auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,bottomRatio,nullptr,&center);
-    const float remainingWidth=ImGui::DockBuilderGetNode(center)->Size.x;
-    const float rightWidth=std::clamp(workWidth*.20f,panelMin,std::max(panelMin,remainingWidth-panelMin-2.f));
-    const auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,rightWidth/remainingWidth,nullptr,&center);
-    // Keep entity rows visible below the search field at larger UI scales.
-    // This runs only for a new layout or the owner's explicit Reset Layout.
-    const float leftHeight = ImGui::DockBuilderGetNode(left)->Size.y;
-    const float hierarchyRatio = std::clamp(Rbs::Editor::Px(200) / std::max(1.f, leftHeight), .34f, .55f);
-    const auto properties=ImGui::DockBuilderSplitNode(left,ImGuiDir_Down,1.f-hierarchyRatio,nullptr,&left);
-    ImGui::DockBuilderDockWindow("Hierarchy",left);
-    ImGui::DockBuilderDockWindow("Viewport",center);
-    ImGui::DockBuilderDockWindow("Properties",properties);
-    ImGui::DockBuilderDockWindow("World Settings",right);
-    ImGui::DockBuilderDockWindow("Content Browser / Diagnostics",bottom);
-    ImGui::DockBuilderFinish(dock);
-    m_ResetEditorLayout=false;m_EditorLayoutPrepared=true;
+    if (::GEngine::EditorCore::PrepareLayout(m_EditorLayoutPrepared, m_ResetEditorLayout, Rbs::Editor::LayoutVersion))
+        Log::GetCoreLogger()->info("RBS_LAYOUT_MIGRATED recognized_default=legacy-18-22-23 version=4");
 }
 
 void RigidBodySimulationApp::DrawEditorToolbar()

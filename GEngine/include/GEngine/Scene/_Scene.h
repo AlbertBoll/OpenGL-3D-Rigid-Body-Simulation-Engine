@@ -146,6 +146,8 @@ namespace GEngine
     class ColliderReplacementConfirmation;
 	//using namespace Camera;
 
+    enum class EditorTransformHierarchy { Roots, AuthoredLocal };
+
 	class _Scene
 	{
 		
@@ -176,6 +178,7 @@ namespace GEngine
         SetLocalPose(const _Entity&, const Vec3f& translation, const Quat& rotation);
         [[nodiscard]] std::expected<EditorTransformValue,TransformMutationError> ReadEditorTransform(EntityRenderId) const;
         [[nodiscard]] std::expected<void,TransformMutationError> ApplyEditorTransforms(std::span<const EditorTransformEdit>);
+        [[nodiscard]] std::expected<void,TransformMutationError> ApplyEditorTransforms(std::span<const EditorTransformEdit>,EditorTransformHierarchy);
         // Presentation only, never an authoring/physics write. Empty span cancels.
         [[nodiscard]] std::expected<void,TransformMutationError> PreviewEditorTransforms(std::span<const EditorTransformEdit>);
         [[nodiscard]] std::expected<AuthoritativeTransformMutation, TransformMutationError>
@@ -205,7 +208,7 @@ namespace GEngine
         AssessBodyColliderReplacement(const _Entity&, const CollisionShapeDesc&,
             std::unique_ptr<PhysicalShape>* preview = nullptr) const;
         [[nodiscard]] ColliderAdmissionReport
-        ReplaceBodyColliderIfNoAddedOverlap(const _Entity&, const CollisionShapeDesc&);
+        ReplaceBodyColliderIfNoAddedOverlap(const _Entity&, const CollisionShapeDesc&,bool fittedHull=false);
         [[nodiscard]] ColliderAdmissionReport
         ReplaceBodyColliderConfirmed(const _Entity&, const CollisionShapeDesc&,
             const ColliderReplacementConfirmation&);
@@ -412,7 +415,7 @@ namespace GEngine
 
 	private:
         ColliderAdmissionReport ReplaceBodyColliderWithAdmission(const _Entity&,
-            const CollisionShapeDesc&, const ColliderReplacementConfirmation*);
+            const CollisionShapeDesc&, const ColliderReplacementConfirmation*,bool fittedHull=false);
         [[nodiscard]] std::expected<entt::entity, SceneCameraError>
         ResolveSceneCamera(EntityRenderId) const;
         std::optional<EntityRenderId> m_ActiveSceneCamera;

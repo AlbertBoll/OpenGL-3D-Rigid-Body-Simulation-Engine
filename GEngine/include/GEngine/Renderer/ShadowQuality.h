@@ -53,7 +53,8 @@ namespace GEngine
     [[nodiscard]] std::expected<ShadowQualityPlan, FramebufferError> PlanShadowQuality(const ShadowQualityDesc&);
     [[nodiscard]] std::expected<ShadowQualityDesc, FramebufferError> ParseShadowQuality(const char* tier, const char* resolution);
     [[nodiscard]] std::expected<ShadowQualityDesc, FramebufferError> ShadowQualityFromEnvironment();
-    // Owner-context transaction: both six-layer/face targets or neither.
-    // The caller retains its previous pair until this result is complete.
-    [[nodiscard]] std::expected<ShadowTargets, FramebufferError> CreateShadowTargets(const ShadowQualityDesc&);
+    // Allocate the requested images transactionally at a common admitted tier.
+    // Empty owners carry no GL names. The full pair budget still governs admission.
+    [[nodiscard]] std::expected<ShadowTargets, FramebufferError> CreateShadowTargets(const ShadowQualityDesc&,
+        bool cascade=true,bool point=true);
 }

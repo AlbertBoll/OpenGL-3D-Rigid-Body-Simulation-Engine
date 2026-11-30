@@ -17,6 +17,18 @@ namespace GEngine::RenderBackend
 
     struct MaterialBatch
     {
+        static bool MeshTangentBasis(const FrameResources& resource)
+        {
+            const auto& slots=resource.Material().Textures();
+            if (slots.size()!=6 || !slots[1].texture) return false;
+            const auto attributes=resource.Mesh()->Layout().attributes;
+            bool tangent=false,bitangent=false;
+            for (const auto& attr:attributes) {
+                tangent|=attr.semantic==VertexSemantic::Tangent;
+                bitangent|=attr.semantic==VertexSemantic::Bitangent;
+            }
+            return tangent && bitangent;
+        }
         std::unique_ptr<std::uint32_t[]> words, offsets;
         std::size_t wordCount{};
         static std::expected<MaterialBatch,SubmissionError> Pack(const RenderFrame& frame,
@@ -33,7 +45,9 @@ namespace GEngine::RenderBackend
                 std::size_t shared=i;
                 for(std::size_t j=0;j<i;++j) if(resources[j].Material().Instance()==material.Instance()
                     && resources[j].Material().PublicationRevision()==material.PublicationRevision()
-                    && resources[j].Material().Revision()==material.Revision()) { shared=j;break; }
+                    && resources[j].Material().Revision()==material.Revision()
+                    && (resources[j].Mesh().Identity()==resources[i].Mesh().Identity()
+                        || MeshTangentBasis(resources[j])==MeshTangentBasis(resources[i]))) { shared=j;break; }
                 if(shared<i) {result.offsets[i]=result.offsets[shared];continue;}
                 const auto words=material.PackedWords().size();
                 const auto maximum=(std::min)(limit/sizeof(std::uint32_t),std::size_t((std::numeric_limits<std::uint32_t>::max)()));
@@ -59,7 +73,7 @@ namespace GEngine::RenderBackend
                 destination[3]=pipeline.transparentBlend==TransparentBlend::PremultipliedAlpha;
                 destination[4]=destination[5]=std::bit_cast<std::uint32_t>(1.f);
                 destination[6]=role->typedMaterial;
-                destination[7]=0;
+                destination[7]=MeshTangentBasis(resources[i]) ? 64u : 0u;
                 destination[8]=0;
                 destination[9]=std::bit_cast<std::uint32_t>(1.f);
                 destination[10]=std::bit_cast<std::uint32_t>(4.f);
@@ -72,10 +86,12 @@ namespace GEngine::RenderBackend
                     destination[4]=material.PackedWords()[at];destination[5]=material.PackedWords()[at+1];
                 }
                 const auto slots=material.Source()->Declaration()->Textures();
-                constexpr const char* names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap"};
+                constexpr const char* names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
                 for(std::size_t j=0;j<slots.size();++j)
                     if(material.Textures()[j].texture)
-                        for(unsigned k=0;k<5;++k) if(slots[j].declaration.name==names[k]) destination[7]|=1u<<k;
+                        for(unsigned k=0;k<std::size(names);++k) if(slots[j].declaration.name==names[k]) {
+                            destination[7]|=1u<<k; break;
+                        }
                 if(role->typedMaterial) {
                     const auto copy=[&](std::string_view name,MaterialParameterType type,unsigned to,unsigned component=0) {
                         for(std::size_t j=0;j<parameters.size();++j) if(parameters[j].declaration.name==name) {

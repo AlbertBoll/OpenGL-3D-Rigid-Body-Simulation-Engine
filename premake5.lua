@@ -83,6 +83,14 @@ externals["fmod"] = "external/fmod"
 
 include "external/glad"
 
+project "RuntimeAssets"
+    location "tools/runtime-assets"
+    kind "Utility"
+    language "C++"
+    targetdir(tdir)
+    objdir(odir)
+    prebuildcommands { 'python "' .. path.getabsolute("tools/postbuild.py") .. '" --stage-shared %{cfg.buildcfg}' }
+
 --process glad before anything
 
 project "GEngine"
@@ -106,6 +114,7 @@ project "GEngine"
 		"%{prj.name}/include/**.hpp",
 		"%{prj.name}/src/**.h",
 		"%{prj.name}/src/**.cpp",
+		"external/yyjson/src/yyjson.c",
 		"%{prj.name}/**.natvis"
 		--"%{externals.imguizmo}/include/ImGuizmo.h",
 		--"%{externals.imguizmo}/include/ImGuizmo.cpp"
@@ -151,7 +160,7 @@ project "GEngine"
 
 
 
-	systemversion "lastest"
+	systemversion "10.0"
 
 	defines
 	{
@@ -160,7 +169,12 @@ project "GEngine"
 		"_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING"
 	}
 
-	filter "files:GEngine/include/external/imguizmo/**.cpp"
+	filter "files:external/yyjson/src/yyjson.c"
+		flags { "NoPCH" }
+		compileas "C"
+	filter { "files:GEngine/src/Project/**.cpp or GEngine/src/Mesh/GltfStaticImport.cpp" }
+		includedirs { "external", "external/cgltf" }
+	filter { "files:GEngine/include/external/imguizmo/**.cpp or GEngine/include/external/imgui/imgui_stdlib.cpp" }
 	flags {"NoPCH"}
 
 	-- Linux
@@ -218,13 +232,47 @@ project "GEngine"
 
 
 
+project "GEngineEditorCore"
+    location "GEngineEditorCore"
+    kind "StaticLib"
+    language "C++"
+    cppdialect "C++23"
+    staticruntime "on"
+    targetdir(tdir)
+    objdir(odir)
+    -- Both executables resolve GEngine at their final link. Keep the engine
+    -- and its ImGui implementation out of the common Editor archive.
+    dependson { "GEngine" }
+    files { "GEngineEditorCore/include/**.h", "GEngineEditorCore/src/**.cpp" }
+    includedirs {
+        "GEngineEditorCore/include", "GEngine/include", "GEngine/include/GEngine",
+        "GEngine/include/external", "external/entt/include", "external/spdlog/include",
+        "external/tbb/include", "external/rttr/include", "external/reflection/include",
+        "external/assimp/include", "external/fmod/include", "external/sdl2/include", "external/glad/include"
+    }
+    filter "system:windows"
+        systemversion "10.0"
+        defines { "GENGINE_PLATFORM_WINDOWS", "_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING" }
+        buildoptions { "/bigobj" }
+    filter "configurations:Debug"
+        defines { "GENGINE_CONFIG_DEBUG" }
+        runtime "Debug"
+        symbols "on"
+    filter "configurations:Release"
+        defines { "GENGINE_CONFIG_RELEASE" }
+        runtime "Release"
+        symbols "off"
+        optimize "on"
+    filter {}
+
 project "GEngineEditor"
 	location "GEngineEditor"
 	kind "ConsoleApp"
 	language "C++"
 	cppdialect "C++23"
 	staticruntime "on"
-	links "GEngine"
+	links { "GEngineEditorCore", "GEngine" }
+	includedirs { "GEngineEditorCore/include", "%{externals.sdl2}/include", "%{externals.glad}/include" }
 
 	targetdir(tdir)
 	objdir(odir)
@@ -233,10 +281,18 @@ project "GEngineEditor"
 
 	files
 	{
-		"%{prj.name}/src/**.h",
-		"%{prj.name}/src/**.cpp"
+		"GEngineEditor/src/main.cpp",
+		"GEngineEditor/src/ProjectEditorHost.h", "GEngineEditor/src/ProjectEditorHost.cpp",
+		"GEngineEditor/src/SceneOpening.inl",
+		"GEngineEditor/src/ProjectBrowser.cpp", "GEngineEditor/src/ProjectAssetBrowser.cpp",
+		"GEngineEditor/src/ThumbnailService.h", "GEngineEditor/src/ThumbnailService.cpp",
+		"GEngineEditor/src/ThumbnailPreparation.h", "GEngineEditor/src/ThumbnailDiskCache.h", "GEngineEditor/src/ThumbnailTransfers.h"
 	}
 
+	-- Debug template sections in the standalone Editor host exceed standard COFF.
+	filter { "system:windows", "configurations:Debug", "files:**/ProjectEditorHost.cpp" }
+		buildoptions { "/bigobj" }
+	filter {}
 	
 	sysincludedirs
 	{
@@ -258,9 +314,10 @@ project "GEngineEditor"
 	}
 
 	
+	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name}"
+		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
 	}
 
 	-- Windows
@@ -415,9 +472,10 @@ project "Breakout"
 	}
 
 	
+	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name}"
+		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
 	}
 
 	-- Windows
@@ -571,9 +629,10 @@ project "Breakout"
 	}
 
 	
+	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name}"
+		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
 	}
 
 	-- Windows
@@ -691,12 +750,12 @@ project "Breakout"
 		
 	project "RigidBodySimulation"
 	location "RigidBodySimulation"
-    includedirs { "external/sdl2/include", "external/glad/include" }
+    includedirs { "GEngineEditorCore/include", "external/sdl2/include", "external/glad/include" }
 	kind "ConsoleApp"
 	language "C++"
 	cppdialect "C++23"
 	staticruntime "on"
-	links "GEngine"
+	links { "GEngineEditorCore", "GEngine" }
 
 	filter { "action:vs2022", "system:windows" }
 		buildoptions { "/bigobj" }
@@ -753,9 +812,10 @@ project "Breakout"
 	}
 
 	
+	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name}"
+		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
 	}
 
 	-- Windows

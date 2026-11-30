@@ -1,3 +1,4 @@
+#include "GEngineEditorCore/EditorCommands.h"
 #include "RigidBodySimulation.h"
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
 #include "Core/FrameSpikeCapture.h"
@@ -372,12 +373,7 @@ void RigidBodySimulationApp::DrawCameraPilotControls(float availableWidth)
 
 void RigidBodySimulationApp::EditorHistoryShortcuts()
 {
-    if(!TransformEditingAllowed() || m_GroupTransform.number.editing)return;
-    if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive())return;
-    if(ImGui::GetIO().KeyCtrl) {
-        if(ImGui::IsKeyPressed(ImGuiKey_Z,false))m_GroupTransform.pending=Rbs::Editor::TransformSession::Action::Undo;
-        if(ImGui::IsKeyPressed(ImGuiKey_Y,false))m_GroupTransform.pending=Rbs::Editor::TransformSession::Action::Redo;
-    }
+    ::GEngine::EditorCore::HistoryShortcuts(m_GroupTransform, TransformEditingAllowed());
 }
 
 void RigidBodySimulationApp::DrawEntityPresentationProperties()

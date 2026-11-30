@@ -21,6 +21,7 @@
 #endif
 #endif
 
+#include "Core/FrameBuffer.h"
 #include "Renderer/RenderFrame.h"
 #include "Renderer/SceneRenderResources.h"
 #include "Scene/RenderEcs.h"
@@ -138,11 +139,25 @@ namespace GEngine
         std::optional<RectangleSelectionRequest> rectangleSelection; // One gesture, never a steady-state pass.
         bool measureSubmission = false; // Opt-in existing PassTiming owner; no query when false.
         EntityRenderId hoveredEntity; // Transient presentation only; selection always wins.
+        // Optional background for an Editor view, borrowed for synchronous submission.
+        const glm::vec4* backgroundColor{};
+        bool solidPickOcclusion{}; // Visible opaque/masked solids without a pick ID still occlude the Editor image.
+        const glm::vec3* gradientTop{}; // Optional two-color scene background. Bottom comes from backgroundColor.
+        bool hideSkybox{};
+        float skyDegrees{},skyIntensity=1.f;
+        bool projectSkySrgb{};
+        bool texelScaledPointShadows{}; // Project view opts into a face-texel footprint for radial depth comparison.
+        bool sortedSelection{}; // Caller supplies selectedEntities in EntityRenderId order.
+        bool smoothPunctualFalloff{}; // Authored light ranges control illumination independently of shadow intent.
+        void* shadowOwner{};
+        FramebufferResult (*ensureShadows)(void*,bool cascade,bool point){};
         unsigned SelectionClass(EntityRenderId entity) const noexcept
         {
             if (!entity) return 0;
             if (entity == selectedEntity) return 1;
-            for (const auto selected : selectedEntities) if (entity == selected) return 2;
+            if(sortedSelection){
+                if(std::binary_search(selectedEntities.begin(),selectedEntities.end(),entity))return 2;
+            }else for (const auto selected : selectedEntities) if (entity == selected) return 2;
             if (entity == hoveredEntity) return 3;
             return 0;
         }
@@ -167,6 +182,7 @@ namespace GEngine
         std::size_t opaqueDraws{}, maskedDraws{}, transparentDraws{};
         // Existing draw fields count logical items; these count actual API draws.
         std::size_t submittedDrawCalls{}, instancedDrawCalls{}, submittedInstances{};
+        std::uint64_t submittedTriangles{}; // Issued scene passes, including repeated shadow and selection draws.
         VisibilityStats visibility;
         std::array<ShadowVisibilityStats,3> shadowVisibility; // Directional, point, spot.
         FrameTrace trace;
@@ -189,6 +205,9 @@ namespace GEngine
     {
     public:
         static std::expected<FrameSubmission, SubmissionError> Create();
+        // Project opening admits at most one required program per owner step.
+        static std::expected<FrameSubmission, SubmissionError> BeginCreate();
+        std::expected<bool, SubmissionError> AdvanceCreation();
         FrameSubmission(FrameSubmission&&) noexcept;
         FrameSubmission& operator=(FrameSubmission&&) noexcept;
         ~FrameSubmission();
@@ -205,6 +224,9 @@ namespace GEngine
         void InvalidatePassContents() noexcept;
         // Release only value caches for retired secondary directional targets.
         void RetireCameraCaches() noexcept;
+        unsigned AllocatedSpotShadowWidth() const noexcept;
+        std::expected<void, SubmissionError> PrepareSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
+        std::expected<bool, SubmissionError> AdvanceSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
         std::expected<void, SubmissionError> PrepareSpotShadowTarget(const SpotShadowSettings&);
     private:
         FrameSubmission() = default;

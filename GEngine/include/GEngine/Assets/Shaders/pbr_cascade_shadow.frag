@@ -13,6 +13,10 @@ in VS_OUT {
     vec3 LocalNormal;
     mat3 NormalMatrix;
 #endif
+#ifdef GENGINE_EXTENDED_PBR
+    vec3 WorldTangent;
+    vec3 WorldBitangent;
+#endif
 } fs_in;
 
 uniform sampler2D albedoMap;
@@ -87,6 +91,13 @@ uniform float normalStrength;
 uniform int normalConvention;
 uniform float aoStrength;
 uniform vec3 emissive;
+#ifdef GENGINE_EXTENDED_PBR
+uniform sampler2D emissiveMap;
+uniform uint materialChannels;
+#define SCALAR_CHANNEL(shift) ((materialChannels >> shift) & 3u)
+#else
+#define SCALAR_CHANNEL(shift) 0
+#endif
 #endif
 
 const float PI = 3.14159265359;
@@ -94,7 +105,9 @@ const float PI = 3.14159265359;
 vec3 getNormalFromMap(vec2 uvs)
 {
     vec3 tangentNormal = texture(normalMap, uvs).xyz * 2.0 - 1.0;
-#ifdef GENGINE_TYPED_MATERIAL
+#ifdef GENGINE_EXTENDED_PBR
+    tangentNormal.xy *= vec2(normalStrength, normalConvention == 0 ? -normalStrength : normalStrength);
+#elif defined(GENGINE_TYPED_MATERIAL)
     tangentNormal.xy *= vec2(normalStrength, normalConvention == 0 ? normalStrength : -normalStrength);
 #endif
     vec3 Q1 = dFdx(fs_in.FragPos);
@@ -104,8 +117,22 @@ vec3 getNormalFromMap(vec2 uvs)
 
     // Preserve the existing material bitangent convention.
     vec3 N = normalize(fs_in.Normal);
+#ifdef GENGINE_EXTENDED_PBR
+    float determinant = st1.s*st2.t - st1.t*st2.s;
+    vec3 dPdu = (Q1*st2.t - Q2*st1.t) * sign(determinant);
+    vec3 dPdv = (Q2*st1.s - Q1*st2.s) * sign(determinant);
+    if ((frameTextureMask & 64u) != 0u) {
+        dPdu=fs_in.WorldTangent;
+        dPdv=fs_in.WorldBitangent;
+    }
+    dPdu -= N * dot(N, dPdu);
+    if (dot(dPdu, dPdu) <= 1e-24) return N;
+    vec3 T = normalize(dPdu);
+    vec3 B = cross(N, T) * (dot(cross(N, T), dPdv) < 0.0 ? -1.0 : 1.0);
+#else
     vec3 T = normalize(Q1*st2.t - Q2*st1.t);
     vec3 B = -normalize(cross(N, T));
+#endif
     mat3 TBN = mat3(T, B, N);
 
     return normalize(TBN * tangentNormal);
@@ -256,6 +283,23 @@ float CascadeShadowCalculation(vec3 fragPosWorldSpace)
     return shadow;
 }
 
+#ifndef GENGINE_PUNCTUAL_INV_RANGES
+#define GENGINE_PUNCTUAL_INV_RANGES vec2(0.0)
+#define GENGINE_POINT_FALLOFF vec2(0.0)
+#define GENGINE_SPOT_FALLOFF vec2(0.0)
+#define GENGINE_ANGULAR_FALLOFF 0.0
+#endif
+
+// Current mode keeps the released expression verbatim. Custom modes replace this window.
+float finiteRangeWindow(float relativeDistance, vec2 shape)
+{
+    if (shape.x == 0.0)
+        return smoothstep(0.0, 1.0, 2.0 * (1.0 - relativeDistance));
+    float t = clamp(shape.y * (1.0 - relativeDistance), 0.0, 1.0);
+    if (shape.x == 1.0) return smoothstep(0.0, 1.0, t);
+    return shape.x == 2.0 ? t : t * t;
+}
+
 vec3 SpotContribution(vec3 N, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0)
 {
     vec3 delta = spotPosition - fs_in.FragPos;
@@ -273,9 +317,18 @@ vec3 SpotContribution(vec3 N, vec3 V, vec3 albedo, float metallic, float roughne
     vec3 F = fresnelSchlick(max(dot(Hs, V), 0.0), F0);
     vec3 specular = DistributionGGX(N, Hs, roughness) * GeometrySmith(N, V, Ls, roughness) * F
         / (4.0 * max(dot(N, V), 0.0) * max(dot(N, Ls), 0.0) + 0.0001);
-    float rangeWeight = 1.0 - distanceToSpot / spotRange;
-    vec3 radiance = spotColor * (80.0 / distanceToSpot) * rangeWeight * rangeWeight * cone;
-    return ((vec3(1.0) - F) * (1.0 - metallic) * albedo / PI + specular) * radiance * max(dot(N, Ls), 0.0);
+    float inverseRange = GENGINE_PUNCTUAL_INV_RANGES.y;
+    float relativeDistance = inverseRange > 0.0 ? distanceToSpot * inverseRange : distanceToSpot / spotRange;
+    float rangeWeight = 1.0 - relativeDistance;
+    float attenuation = (80.0 / distanceToSpot) * rangeWeight * rangeWeight;
+    if (inverseRange > 0.0) {
+        attenuation *= finiteRangeWindow(relativeDistance, GENGINE_SPOT_FALLOFF);
+        if (GENGINE_ANGULAR_FALLOFF == 0.0) cone = smoothstep(0.0, 1.0, cone);
+        else if (GENGINE_ANGULAR_FALLOFF == 2.0) cone *= cone;
+    }
+    vec3 radiance = spotColor * (attenuation * cone);
+    return ((vec3(1.0) - F) * (1.0 - metallic) * albedo / PI + specular) * radiance * max(dot(N, Ls), 0.0)
+        * SpotVisibility(fs_in.FragPos);
 }
 
 void main()
@@ -287,14 +340,14 @@ void main()
     albedo *= baseColor.rgb;
     float metallic = metallicFactor;
     if ((frameTextureMask & 4u) != 0u)
-        metallic *= geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal).r;
+        metallic *= geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(0u)];
     float roughness = roughnessScale;
     if ((frameTextureMask & 8u) != 0u)
-        roughness *= geSampleSurface(roughnessMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal).r;
+        roughness *= geSampleSurface(roughnessMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
     // The exact-zero glossy endpoint uses a finite numerical GGX width.
     roughness = max(roughness, 0.001);
     float ao = (frameTextureMask & 16u) != 0u ? mix(1.0,
-        geSampleSurface(aoMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal).r, aoStrength) : 1.0;
+        geSampleSurface(aoMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
     vec3 N = normalize(fs_in.Normal);
     if ((frameTextureMask & 2u) != 0u && normalStrength > 0.0) {
         if (frameMapping == 1)
@@ -327,11 +380,14 @@ void main()
     vec3 directional_light_Lo = vec3(0.0);
 
     // calculate per-light radiance
-    vec3 L = normalize(lightPos - fs_in.FragPos);
+    vec3 toPoint = lightPos - fs_in.FragPos;
+    float distanceToPoint = length(toPoint);
+    float inverseDistance = distanceToPoint > 0.0 ? 1.0 / distanceToPoint : 0.0;
+    vec3 L = toPoint * inverseDistance;
     vec3 H = normalize(V + L);
-    float distance = length(lightPos - fs_in.FragPos);
-    //float attenuation = 800.0 / (distance * distance);
-    float attenuation = 80.0 / distance;
+    float rangeWeight = GENGINE_PUNCTUAL_INV_RANGES.x > 0.0 && distanceToPoint >= pointShadowfarPlane ? 0.0
+        : finiteRangeWindow(distanceToPoint * GENGINE_PUNCTUAL_INV_RANGES.x, GENGINE_POINT_FALLOFF);
+    float attenuation = (80.0 * inverseDistance) * rangeWeight;
     vec3 radiance = pointlightColor * attenuation;
 
     // calculate directional light radiance
@@ -384,19 +440,27 @@ void main()
     vec3 ambient = vec3(0.05) * albedo * ao;
 
      // calculate shadow
-    float point_light_shadow = (!frameLights || (framePoint && framePointShadows)) ? ShadowCalculation(fs_in.FragPos) : 0.0;
     float cascade_shadow = (!frameLights || (frameDirectional && frameDirectionalShadows)) ? CascadeShadowCalculation(fs_in.FragPos) : 0.0;
     
     vec3 color = ambient;
-    if (!frameLights || framePoint) color += (1 - point_light_shadow) * point_light_Lo;
+    if ((!frameLights || framePoint) && rangeWeight > 0.0) {
+        float pointShadow = (!frameLights || framePointShadows) ? ShadowCalculation(fs_in.FragPos) : 0.0;
+        color += (1.0 - pointShadow) * point_light_Lo;
+    }
     if (!frameLights || frameDirectional) color += (1 - cascade_shadow) * directional_light_Lo;
-    if (frameLights && frameSpot) color += SpotVisibility(fs_in.FragPos) * SpotContribution(N, V, albedo, metallic, roughness, F0);
+    if (frameLights && frameSpot) color += SpotContribution(N, V, albedo, metallic, roughness, F0);
     //vec3 color = ambient + point_light_Lo ;//+ directional_light_Lo;
     // HDR tonemapping
     //color = color / (color + vec3(1.0));
 
     #ifdef GENGINE_TYPED_MATERIAL
+    #ifdef GENGINE_EXTENDED_PBR
+    color += ((frameTextureMask & 32u) != 0u)
+        ? emissive * geSampleSurface(emissiveMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal).rgb
+        : emissive;
+    #else
     color += emissive;
+    #endif
     #endif
     // gamma correct
     color = pow(color, vec3(1.0/1.8));
@@ -472,10 +536,26 @@ float ShadowCalculation(vec3 fragPosWorldSpace)
     float currentDepth = length(fragToLight);
    
     float shadow = 0.0;
-    float bias = 0.15;
     int samples = 20;
-    float viewDistance = length(viewPos - fragPosWorldSpace);
-    float diskRadius = (1.0 + (viewDistance / pointShadowfarPlane)) / 25.0;
+    float bias, diskRadius;
+#ifdef GENGINE_POINT_TEXEL_SCALE
+    if (GENGINE_POINT_TEXEL_SCALE > 0.0) {
+        // The 90-degree face spans twice the dominant ray coordinate. The
+        // radial depth correction covers the diagonal tap and its nearest texel.
+        vec3 ray = abs(fragToLight);
+        float faceDepth = max(max(ray.x, ray.y), ray.z);
+        float worldTexel = faceDepth * GENGINE_POINT_TEXEL_SCALE;
+        float incidence = clamp(dot(normalize(fs_in.Normal), -fragToLight / max(currentDepth, 1e-6)), 0.0, 1.0);
+        float slope = sqrt(max(1.0 - incidence * incidence, 0.0)) / max(incidence, 0.05);
+        bias = worldTexel * (1.2 + 4.5 * slope);
+        diskRadius = 1.5 * worldTexel;
+    } else
+#endif
+    {
+        bias = 0.15;
+        float viewDistance = length(viewPos - fragPosWorldSpace);
+        diskRadius = (1.0 + (viewDistance / pointShadowfarPlane)) / 25.0;
+    }
     for(int i = 0; i < samples; ++i)
     {
         //float closestDepth = 0.01f;

@@ -1,6 +1,9 @@
 
 #include "Core/InitializationProgress.h"
 #include "gepch.h"
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+#include "Core/FrameSpikeCapture.h"
+#endif
 #include "Core/RenderBaseline.h"
 #include "Windows/SDLWindow.h"
 #include "Core/GLDebug.h"
@@ -363,8 +366,19 @@ namespace GEngine
     bool SDLWindow::IsCurrent() const { return m_Context && SDL_GL_GetCurrentContext() == m_Context; }
     int SDLWindow::GetSwapInterval() const
     {
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+        FrameSpike::Probe(FrameSpike::BeforeContextGuard);
+#endif
         GLContextThread::RequireCurrent("swap interval query");
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+        FrameSpike::Probe(FrameSpike::AfterContextGuard);
+        FrameSpike::Probe(FrameSpike::BeforeSDLQuery);
+        const int interval=SDL_GL_GetSwapInterval();
+        FrameSpike::Probe(FrameSpike::AfterSDLQuery);
+        return interval;
+#else
         return SDL_GL_GetSwapInterval();
+#endif
     }
     void SDLWindow::SetMouseGrab(bool grabbed)
     {

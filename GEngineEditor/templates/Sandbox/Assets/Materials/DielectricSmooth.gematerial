@@ -1,0 +1,15 @@
+{
+  "format": "GEngineMaterial",
+  "version": 1,
+  "id": "3300000000000064",
+  "name": "Smooth dielectric",
+  "kind": "Standard",
+  "baseColor": [
+    0.5,
+    0.5,
+    0.5,
+    1
+  ],
+  "metallic": 0,
+  "roughness": 0.15
+}

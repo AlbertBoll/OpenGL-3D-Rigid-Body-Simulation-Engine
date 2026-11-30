@@ -1,0 +1,639 @@
+{
+  "format": "GEngineTemplate",
+  "version": 1,
+  "initializeAssets": false,
+  "templateId": "Sandbox",
+  "name": "Sandbox",
+  "scene": "Scenes/Main.gescene",
+  "assemblies": "assemblies.json",
+  "modelImports": [
+    {
+      "id": "33000000000000c8",
+      "source": "Assets/Models/WorkLamp/WorkLamp.glb"
+    }
+  ],
+  "distributionProfile": {
+    "installedImages": [
+      {
+        "id": "3300000000000340",
+        "source": "Images/PolyHaven/rusty_metal/rusty_metal_diff_1k.jpg",
+        "role": "BaseColor",
+        "credit": {
+          "page": "https://polyhaven.com/a/rusty_metal",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "b532f22a08a9c36b5adf785373e213cd635a2d3769cb61196bbf5404cce7cd43",
+          "libraryPath": "PolyHaven/rusty_metal/1k-pbr/rusty_metal_diff_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000341",
+        "source": "Images/PolyHaven/rusty_metal/rusty_metal_nor_gl_1k.jpg",
+        "role": "Normal",
+        "credit": {
+          "page": "https://polyhaven.com/a/rusty_metal",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "cf7c8d72c7b5e1923321762d47f91d59b5233cb5b3c456823c54a2403109ff6a",
+          "libraryPath": "PolyHaven/rusty_metal/1k-pbr/rusty_metal_nor_gl_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000342",
+        "source": "Images/PolyHaven/rusty_metal/rusty_metal_arm_1k.jpg",
+        "role": "PackedORM",
+        "credit": {
+          "page": "https://polyhaven.com/a/rusty_metal",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "a9e7409b0e0b0ee2982802e3f70f8dbfc86eafd67b8c7f3d5fbdcb9974e42f67",
+          "libraryPath": "PolyHaven/rusty_metal/1k-pbr/rusty_metal_arm_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000343",
+        "source": "Images/PolyHaven/concrete_tiles/concrete_tiles_diff_1k.jpg",
+        "role": "BaseColor",
+        "credit": {
+          "page": "https://polyhaven.com/a/concrete_tiles",
+          "author": "Dimitrios Savva",
+          "license": "CC0-1.0",
+          "sha256": "9a27af696bf55f65dca0c99c1add9c6c785b7d74fa9e6ec81013218776edef9d",
+          "libraryPath": "PolyHaven/concrete_tiles/1k-pbr/concrete_tiles_diff_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000344",
+        "source": "Images/PolyHaven/concrete_tiles/concrete_tiles_nor_gl_1k.jpg",
+        "role": "Normal",
+        "credit": {
+          "page": "https://polyhaven.com/a/concrete_tiles",
+          "author": "Dimitrios Savva",
+          "license": "CC0-1.0",
+          "sha256": "c2abce5a979e77540dd954f07cee7f577b4ff1d481563ebcb5bb9541ef24e33f",
+          "libraryPath": "PolyHaven/concrete_tiles/1k-pbr/concrete_tiles_nor_gl_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000345",
+        "source": "Images/PolyHaven/concrete_tiles/concrete_tiles_arm_1k.jpg",
+        "role": "PackedORM",
+        "credit": {
+          "page": "https://polyhaven.com/a/concrete_tiles",
+          "author": "Dimitrios Savva",
+          "license": "CC0-1.0",
+          "sha256": "e4ce8312a8f180f79d15dcf347e880c24791771f362d30bb75382b0202ede961",
+          "libraryPath": "PolyHaven/concrete_tiles/1k-pbr/concrete_tiles_arm_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000346",
+        "source": "Images/PolyHaven/fine_grained_wood/fine_grained_wood_col_1k.jpg",
+        "role": "BaseColor",
+        "credit": {
+          "page": "https://polyhaven.com/a/fine_grained_wood",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "d171f45ef01bc6e239b00dfaa4961bcd27f7d8e93e3962da3bd3d0ce703d802c",
+          "libraryPath": "PolyHaven/fine_grained_wood/1k-pbr/fine_grained_wood_col_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000347",
+        "source": "Images/PolyHaven/fine_grained_wood/fine_grained_wood_nor_gl_1k.jpg",
+        "role": "Normal",
+        "credit": {
+          "page": "https://polyhaven.com/a/fine_grained_wood",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "ba95eadc009818e161d0f753191f1bacc3fc861e593be0bc6d82b437f9ec8044",
+          "libraryPath": "PolyHaven/fine_grained_wood/1k-pbr/fine_grained_wood_nor_gl_1k.jpg"
+        }
+      },
+      {
+        "id": "3300000000000348",
+        "source": "Images/PolyHaven/fine_grained_wood/fine_grained_wood_arm_1k.jpg",
+        "role": "PackedORM",
+        "credit": {
+          "page": "https://polyhaven.com/a/fine_grained_wood",
+          "author": "Rob Tuytel",
+          "license": "CC0-1.0",
+          "sha256": "3928796cc98b380cd254dc67e9246e60027ef349edb5f75033cc6f3b34572450",
+          "libraryPath": "PolyHaven/fine_grained_wood/1k-pbr/fine_grained_wood_arm_1k.jpg"
+        }
+      }
+    ],
+    "materials": [
+      {
+        "uri": "project://Assets/Materials/PolyHavenRustyMetal.gematerial",
+        "asset": {
+          "id": "3300000000000320",
+          "name": "Rusty Metal (Poly Haven)",
+          "kind": "Standard",
+          "metallic": 1,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0.04,
+            0.04,
+            0.04
+          ],
+          "normalConvention": "PositiveY",
+          "normalBasis": "MeshTangents",
+          "uvTiling": [
+            1,
+            1
+          ],
+          "bindings": {
+            "BaseColor": {
+              "id": "3300000000000340",
+              "uri": "project://Assets/Textures/rusty_metal_diff_1k.getexture",
+              "channel": "RGBA"
+            },
+            "Normal": {
+              "id": "3300000000000341",
+              "uri": "project://Assets/Textures/rusty_metal_nor_gl_1k.getexture",
+              "channel": "RGB"
+            },
+            "Metallic": {
+              "id": "3300000000000342",
+              "uri": "project://Assets/Textures/rusty_metal_arm_1k.getexture",
+              "channel": "B"
+            },
+            "Roughness": {
+              "id": "3300000000000342",
+              "uri": "project://Assets/Textures/rusty_metal_arm_1k.getexture",
+              "channel": "G"
+            },
+            "AO": {
+              "id": "3300000000000342",
+              "uri": "project://Assets/Textures/rusty_metal_arm_1k.getexture",
+              "channel": "R"
+            }
+          }
+        }
+      },
+      {
+        "uri": "project://Assets/Materials/PolyHavenConcreteTiles.gematerial",
+        "asset": {
+          "id": "3300000000000321",
+          "name": "Concrete Tiles (Poly Haven)",
+          "kind": "Standard",
+          "metallic": 1,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0.04,
+            0.04,
+            0.04
+          ],
+          "normalConvention": "PositiveY",
+          "normalBasis": "MeshTangents",
+          "uvTiling": [
+            2,
+            2
+          ],
+          "bindings": {
+            "BaseColor": {
+              "id": "3300000000000343",
+              "uri": "project://Assets/Textures/concrete_tiles_diff_1k.getexture",
+              "channel": "RGBA"
+            },
+            "Normal": {
+              "id": "3300000000000344",
+              "uri": "project://Assets/Textures/concrete_tiles_nor_gl_1k.getexture",
+              "channel": "RGB"
+            },
+            "Metallic": {
+              "id": "3300000000000345",
+              "uri": "project://Assets/Textures/concrete_tiles_arm_1k.getexture",
+              "channel": "B"
+            },
+            "Roughness": {
+              "id": "3300000000000345",
+              "uri": "project://Assets/Textures/concrete_tiles_arm_1k.getexture",
+              "channel": "G"
+            },
+            "AO": {
+              "id": "3300000000000345",
+              "uri": "project://Assets/Textures/concrete_tiles_arm_1k.getexture",
+              "channel": "R"
+            }
+          }
+        }
+      },
+      {
+        "uri": "project://Assets/Materials/PolyHavenFineGrainedWood.gematerial",
+        "asset": {
+          "id": "3300000000000322",
+          "name": "Fine Grained Wood (Poly Haven)",
+          "kind": "Standard",
+          "metallic": 1,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0.04,
+            0.04,
+            0.04
+          ],
+          "normalConvention": "PositiveY",
+          "normalBasis": "MeshTangents",
+          "uvTiling": [
+            1,
+            1
+          ],
+          "bindings": {
+            "BaseColor": {
+              "id": "3300000000000346",
+              "uri": "project://Assets/Textures/fine_grained_wood_col_1k.getexture",
+              "channel": "RGBA"
+            },
+            "Normal": {
+              "id": "3300000000000347",
+              "uri": "project://Assets/Textures/fine_grained_wood_nor_gl_1k.getexture",
+              "channel": "RGB"
+            },
+            "Metallic": {
+              "id": "3300000000000348",
+              "uri": "project://Assets/Textures/fine_grained_wood_arm_1k.getexture",
+              "channel": "B"
+            },
+            "Roughness": {
+              "id": "3300000000000348",
+              "uri": "project://Assets/Textures/fine_grained_wood_arm_1k.getexture",
+              "channel": "G"
+            },
+            "AO": {
+              "id": "3300000000000348",
+              "uri": "project://Assets/Textures/fine_grained_wood_arm_1k.getexture",
+              "channel": "R"
+            }
+          }
+        }
+      },
+      {
+        "uri": "project://Assets/Materials/Emission0.gematerial",
+        "asset": {
+          "id": "3300000000000323",
+          "name": "Emission 0",
+          "kind": "Standard",
+          "baseColor": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "metallic": 0,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0,
+            0,
+            0
+          ],
+          "emissive": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "uri": "project://Assets/Materials/Emission4.gematerial",
+        "asset": {
+          "id": "3300000000000324",
+          "name": "Emission 4",
+          "kind": "Standard",
+          "baseColor": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "metallic": 0,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0,
+            0,
+            0
+          ],
+          "emissive": [
+            4,
+            4,
+            4
+          ]
+        }
+      },
+      {
+        "uri": "project://Assets/Materials/Emission16.gematerial",
+        "asset": {
+          "id": "3300000000000325",
+          "name": "Emission 16",
+          "kind": "Standard",
+          "baseColor": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "metallic": 0,
+          "roughness": 1,
+          "dielectricReflectance": [
+            0,
+            0,
+            0
+          ],
+          "emissive": [
+            16,
+            16,
+            16
+          ]
+        }
+      }
+    ],
+    "entityNames": []
+  },
+  "installedImages": [
+    {
+      "id": "3300000000000300",
+      "source": "Images/PBR/rustediron/rustediron2_basecolor.png",
+      "role": "BaseColor"
+    },
+    {
+      "id": "3300000000000301",
+      "source": "Images/PBR/rustediron/rustediron2_normal.png",
+      "role": "Normal"
+    },
+    {
+      "id": "3300000000000302",
+      "source": "Images/PBR/rustediron/rustediron2_metallic.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "3300000000000303",
+      "source": "Images/PBR/rustediron/rustediron2_roughness.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "3300000000000304",
+      "source": "Images/PBR/subtle_black_granite/subtle-black-granite_ao.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "3300000000000305",
+      "source": "Images/PBR/base_white_tile/base-white-tile_albedo.png",
+      "role": "BaseColor"
+    },
+    {
+      "id": "3300000000000306",
+      "source": "Images/PBR/base_white_tile/base-white-tile_normal-dx.png",
+      "role": "Normal"
+    },
+    {
+      "id": "3300000000000307",
+      "source": "Images/PBR/base_white_tile/base-white-tile_metallic.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "3300000000000308",
+      "source": "Images/PBR/base_white_tile/base-white-tile_roughness.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "3300000000000309",
+      "source": "Images/PBR/base_white_tile/base-white-tile_ao.png",
+      "role": "Scalar"
+    },
+    {
+      "id": "330000000000030a",
+      "source": "Images/Sphere/wood_diffuse.png",
+      "role": "BaseColor"
+    }
+  ],
+  "materials": [
+    {
+      "uri": "project://Assets/Materials/RustedIron.gematerial",
+      "asset": {
+        "id": "3300000000000320",
+        "name": "Rusted iron",
+        "kind": "Standard",
+        "metallic": 1,
+        "roughness": 0.9,
+        "dielectricReflectance": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "normalConvention": "NegativeY",
+        "normalBasis": "UVDerivatives",
+        "uvTiling": [
+          1,
+          1
+        ],
+        "bindings": {
+          "BaseColor": {
+            "id": "3300000000000300",
+            "uri": "project://Assets/Textures/RustColor.getexture",
+            "channel": "RGBA"
+          },
+          "Normal": {
+            "id": "3300000000000301",
+            "uri": "project://Assets/Textures/RustNormal.getexture",
+            "channel": "RGB"
+          },
+          "Metallic": {
+            "id": "3300000000000302",
+            "uri": "project://Assets/Textures/RustMetal.getexture",
+            "channel": "R"
+          },
+          "Roughness": {
+            "id": "3300000000000303",
+            "uri": "project://Assets/Textures/RustRough.getexture",
+            "channel": "R"
+          },
+          "AO": {
+            "id": "3300000000000304",
+            "uri": "project://Assets/Textures/RustAO.getexture",
+            "channel": "R"
+          }
+        }
+      }
+    },
+    {
+      "uri": "project://Assets/Materials/TiledFloor.gematerial",
+      "asset": {
+        "id": "3300000000000321",
+        "name": "Tiled floor",
+        "kind": "Standard",
+        "metallic": 1,
+        "roughness": 0.3,
+        "dielectricReflectance": [
+          0.08,
+          0.08,
+          0.08
+        ],
+        "normalConvention": "NegativeY",
+        "normalBasis": "UVDerivatives",
+        "uvTiling": [
+          2,
+          2
+        ],
+        "bindings": {
+          "BaseColor": {
+            "id": "3300000000000305",
+            "uri": "project://Assets/Textures/TileColor.getexture",
+            "channel": "RGBA"
+          },
+          "Normal": {
+            "id": "3300000000000306",
+            "uri": "project://Assets/Textures/TileNormal.getexture",
+            "channel": "RGB"
+          },
+          "Metallic": {
+            "id": "3300000000000307",
+            "uri": "project://Assets/Textures/TileMetal.getexture",
+            "channel": "R"
+          },
+          "Roughness": {
+            "id": "3300000000000308",
+            "uri": "project://Assets/Textures/TileRough.getexture",
+            "channel": "R"
+          },
+          "AO": {
+            "id": "3300000000000309",
+            "uri": "project://Assets/Textures/TileAO.getexture",
+            "channel": "R"
+          }
+        }
+      }
+    },
+    {
+      "uri": "project://Assets/Materials/Wood.gematerial",
+      "asset": {
+        "id": "3300000000000322",
+        "name": "Wood",
+        "kind": "Standard",
+        "metallic": 1,
+        "roughness": 1,
+        "dielectricReflectance": [
+          0.08,
+          0.08,
+          0.08
+        ],
+        "normalConvention": "NegativeY",
+        "normalBasis": "UVDerivatives",
+        "uvTiling": [
+          1,
+          1
+        ],
+        "bindings": {
+          "BaseColor": {
+            "id": "330000000000030a",
+            "uri": "project://Assets/Textures/WoodColor.getexture",
+            "channel": "RGBA"
+          },
+          "Normal": {
+            "id": "3300000000000306",
+            "uri": "project://Assets/Textures/TileNormal.getexture",
+            "channel": "RGB"
+          },
+          "Metallic": {
+            "id": "3300000000000307",
+            "uri": "project://Assets/Textures/TileMetal.getexture",
+            "channel": "R"
+          },
+          "Roughness": {
+            "id": "3300000000000308",
+            "uri": "project://Assets/Textures/TileRough.getexture",
+            "channel": "R"
+          },
+          "AO": {
+            "id": "3300000000000309",
+            "uri": "project://Assets/Textures/TileAO.getexture",
+            "channel": "R"
+          }
+        }
+      }
+    },
+    {
+      "uri": "project://Assets/Materials/Emission0.gematerial",
+      "asset": {
+        "id": "3300000000000323",
+        "name": "Emission 0",
+        "kind": "Standard",
+        "baseColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 1,
+        "dielectricReflectance": [
+          0,
+          0,
+          0
+        ],
+        "emissive": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "uri": "project://Assets/Materials/Emission4.gematerial",
+      "asset": {
+        "id": "3300000000000324",
+        "name": "Emission 4",
+        "kind": "Standard",
+        "baseColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 1,
+        "dielectricReflectance": [
+          0,
+          0,
+          0
+        ],
+        "emissive": [
+          4,
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "uri": "project://Assets/Materials/Emission16.gematerial",
+      "asset": {
+        "id": "3300000000000325",
+        "name": "Emission 16",
+        "kind": "Standard",
+        "baseColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 1,
+        "dielectricReflectance": [
+          0,
+          0,
+          0
+        ],
+        "emissive": [
+          16,
+          16,
+          16
+        ]
+      }
+    }
+  ],
+  "files": [
+    "Assets/Materials/DielectricSmooth.gematerial",
+    "Assets/Materials/DielectricRough.gematerial",
+    "Assets/Materials/MetalSmooth.gematerial",
+    "Assets/Materials/MetalRough.gematerial"
+  ]
+}

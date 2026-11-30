@@ -1,0 +1,165 @@
+#pragma once
+#include "ThumbnailDiskCache.h"
+#include "Core/Utf8Path.h"
+#include "Project/AssetIntake.h"
+#include "ThumbnailService.h"
+#include "Assets/AsyncUploadQueue.h"
+#include "Core/RuntimeAssets.h"
+#include <functional>
+
+namespace GEngine::Editor::ThumbnailPreparation
+{
+    using namespace Project;
+    struct Image
+    {
+        std::string uri;
+        TextureRecord record;
+        std::optional<ThumbnailDisk::Signature> content;
+        std::optional<ModelImage> decoded;
+        std::string decodedRevision;
+    };
+    struct Prepared
+    {
+        ThumbnailDisk::Entry entry;
+        ModelCache::Published model;
+        std::optional<ModelSettings> sharedModel;
+        std::vector<std::pair<std::string,MaterialRecord>> materials;
+        std::vector<Image> images;
+        std::optional<PreparedProjectImage> singleImage;
+        std::optional<Asset::SamplerDesc> sampler;
+        std::string error;
+        size_t imageIndex{},materialIndex{};
+        bool cached{};
+    };
+
+    inline void Orient(ModelImage& image,const TextureRecord& t)
+    {
+        if(t.orientation!=Asset::ImageOrientation::BottomLeft)return;
+        const size_t stride=size_t(image.width)*4;
+        for(int y=0;y<image.height/2;++y){
+            auto first=image.rgba.begin()+y*stride;
+            std::swap_ranges(first,first+stride,image.rgba.begin()+(image.height-y-1)*stride);
+        }
+    }
+    inline uint64_t ShaderRevision()
+    {
+        static const auto value=[]{
+            auto h=ThumbnailDisk::Seed;
+            for(auto file:{"Shaders/pbr_cascade_shadow.vert","Shaders/pbr_cascade_shadow.frag","Shaders/basic.vert","Shaders/basic.frag"}){
+                auto p=RuntimeAssets::TryFile(file);
+                if(p)if(auto digest=ThumbnailDisk::Fingerprint(PathFromUtf8(*p)))
+                    h=ThumbnailDisk::Hash(std::as_bytes(std::span(digest->sha256)),h);
+            }
+            return h;
+        }();return value;
+    }
+    inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
+        const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
+        std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={})
+    {
+        auto out=std::make_unique<Prepared>();auto& entry=out->entry;
+        const auto& uri=item.ref.uri;
+        entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
+        if(!requireResources && ThumbnailDisk::Load(directory,project,entry)){
+            if(item.kind==AssetKind::Texture){
+                auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}out->sampler=t->sampler;
+            }
+            out->cached=true;return out;
+        }
+        bool persist=true;
+        auto track=[&](const std::string& key){if(persist)persist=entry.Track(project,key);};
+        track(uri);
+        auto image=[&](const SceneAssetRef& ref)->bool{
+            if(std::ranges::any_of(out->images,[&](const Image& i){return i.uri==ref.uri;}))return true;
+            auto t=ReadTexture(project,ref.uri);
+            if(!t||t->id!=ref.id){out->error=t?"Texture identity changed.":t.error().detail;return false;}
+            track(ref.uri);track(t->source);entry.ids.insert(t->id);
+            auto dep=std::ranges::find(entry.files,t->source,&ThumbnailDisk::Dependency::uri);
+            out->images.push_back({ref.uri,std::move(*t),dep==entry.files.end()?std::nullopt:std::optional(dep->hash)});
+            return true;
+        };
+        auto material=[&](const SceneAssetRef& ref)->bool{
+            if(!ref.id && ref.uri=="engine://materials/default")return true;
+            if(std::ranges::any_of(out->materials,[&](const auto& entry){return entry.first==ref.uri;}))return true;
+            auto m=ReadMaterial(project,ref.uri);
+            if(!m||m->id!=ref.id){out->error=m?"Material identity changed.":m.error().detail;return false;}
+            track(ref.uri);entry.ids.insert(m->id);
+            for(const auto& binding:m->bindings)if(binding && !image(binding->asset))return false;
+            out->materials.emplace_back(ref.uri,std::move(*m));return true;
+        };
+        if(item.kind==AssetKind::Model){
+            if(!shareKey.empty() && !imported){
+                auto settings=ReadModelSettings(project,uri);
+                if(!settings || settings->asset!=item.ref){out->error=settings?"Model identity changed.":settings.error().detail;return out;}
+                if(settings->geometryKey==shareKey){
+                    const auto base=uri.substr(0,uri.rfind('/')+1)+"Materials/";
+                    for(auto id:sharedMaterials)if(!material({id,base+FormatId(id)+".gematerial"}))return out;
+                    for(const auto& [key,ref]:settings->defaults)if(!material(ref))return out;
+                    out->sharedModel=std::move(*settings);entry.files.clear();return out;
+                }
+            }
+            MeshImportControl control{DefaultModelRequestBytes,&stop,[](const void* p) noexcept {
+                return static_cast<const Asset::UploadCancellation*>(p)->StopRequested();
+            }};
+            auto record=imported?Result<ModelRecord>(std::move(*imported)):OpenModel(project,uri,control);
+            if(!record||record->id!=item.ref.id){out->error=record?"Model identity changed.":record.error().detail;return out;}
+            const auto base=uri.substr(0,uri.rfind('/'));
+            for(auto id:record->materialIds){
+                if(stop.StopRequested()||!material({id,base+"/Materials/"+FormatId(id)+".gematerial"}))return out;
+            }
+            for(const auto& [key,ref]:record->defaults)if(stop.StopRequested() || !material(ref))return out;
+            for(auto& source:record->model.sources){
+                const auto key=base+"/Source/"+source.relativePath;track(key);
+                const auto hash=ThumbnailDisk::Hash(source.bytes);
+                for(auto& t:out->images){
+                    if(t.record.source!=key||!t.content||t.content->revision!=hash)continue;
+                    auto decoded=std::ranges::find(record->model.images,source.relativePath,&ModelImage::sourceKey);
+                    if(decoded==record->model.images.end()||decoded->rgba.empty())continue;
+                    t.decoded.emplace(ModelImage{"",decoded->sourceKey,decoded->width,decoded->height,std::move(decoded->rgba)});
+                    Orient(*t.decoded,t.record);
+                }
+                std::vector<std::byte>().swap(source.bytes);
+            }
+            for(auto& im:record->model.images)std::vector<std::byte>().swap(im.rgba);
+            out->model.mirrored.resize(record->model.meshes.size());out->model.record=std::move(*record);
+        }else if(item.kind==AssetKind::Material){if(!material(item.ref))return out;}
+        else if(item.kind==AssetKind::Texture){if(!image(item.ref))return out;out->sampler=out->images.front().record.sampler;}
+        if(item.stageLease){
+            for(auto& im:out->images)if(!im.decoded){
+                auto node=item.stageLease->decodedSources.extract(im.record.source);
+                if(!node.empty()){
+                    im.decodedRevision=std::move(node.mapped().revision);
+                    im.decoded=std::move(node.mapped().image);Orient(*im.decoded,im.record);
+                }
+            }
+            entry.files.clear(); // Unpublished candidates do not enter the persistent thumbnail catalogue.
+        }
+        if(!persist)entry.files.clear();
+        return out;
+    }
+    // Worker output moves to a single owner mailbox at the normal scheduler safe
+    // point. Actual OpenGL upload is independently budgeted by the thumbnail service.
+    using Work=std::move_only_function<std::unique_ptr<Prepared>(const Asset::UploadCancellation&)>;
+    struct Delivery final:Asset::UploadRequest
+    {
+        mutable std::unique_ptr<Prepared> result;
+        std::unique_ptr<Prepared>* destination{};
+        size_t reservation{};
+        size_t Bytes() const noexcept override{return reservation;}
+        Asset::UploadResult Apply(const Asset::AssetPublication::Publication&) const noexcept override
+        {if(destination)*destination=std::move(result);return {};}
+    };
+    struct Task final:Asset::AssetDecodeJob
+    {
+        mutable Work work;
+        std::unique_ptr<Prepared>* destination{};
+        auto Decode(Asset::UploadCancellation stop,size_t bytes) const noexcept
+            ->std::expected<std::unique_ptr<const Asset::UploadRequest>,Asset::UploadError> override
+        {
+            try{
+                auto delivery=std::make_unique<Delivery>();delivery->destination=destination;delivery->reservation=bytes;
+                delivery->result=work(stop);return delivery;
+            }catch(...){return std::unexpected(Asset::UploadError{Asset::UploadCode::DecodeFailed});}
+        }
+    };
+}

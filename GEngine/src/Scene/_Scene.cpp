@@ -771,6 +771,11 @@ namespace GEngine
 
     std::expected<void,TransformMutationError> _Scene::ApplyEditorTransforms(std::span<const EditorTransformEdit> edits)
     {
+        return ApplyEditorTransforms(edits,EditorTransformHierarchy::Roots);
+    }
+
+    std::expected<void,TransformMutationError> _Scene::ApplyEditorTransforms(std::span<const EditorTransformEdit> edits,EditorTransformHierarchy hierarchy)
+    {
         using Error=TransformMutationErrorCode;
         if(m_RenderData.IsExtracting() || m_ApplyingTransform || edits.empty() || edits.size()>EditorTransformBudget::Roots)
             return std::unexpected(TransformMutationError{Error::MutationActive});
@@ -811,10 +816,17 @@ namespace GEngine
         }
         std::sort(sorted.begin(),sorted.end());
         if(std::adjacent_find(sorted.begin(),sorted.end())!=sorted.end())return std::unexpected(TransformMutationError{Error::InvalidEntity});
-        // A caller must provide transform roots, never a parent and descendant.
-        for(auto e:entities)for(auto parent=_Entity{e,this}.GetParent();parent;parent=parent.GetParent())
-            if(std::binary_search(sorted.begin(),sorted.end(),static_cast<entt::entity>(parent)))
-                return std::unexpected(TransformMutationError{Error::InvalidParent});
+        // Ordinary gizmo deltas operate on roots. An authored-local batch may supply both
+        // sides of a visual hierarchy when the caller has already computed the final local TRS.
+        for(auto e:entities){
+            bool physicsAncestor=false;
+            for(auto parent=_Entity{e,this}.GetParent();parent;parent=parent.GetParent()){
+                if(hierarchy==EditorTransformHierarchy::AuthoredLocal)physicsAncestor|=parent.HasAllComponents<RigidBody3DComponent>();
+                if((hierarchy==EditorTransformHierarchy::Roots || physicsAncestor) &&
+                   std::binary_search(sorted.begin(),sorted.end(),static_cast<entt::entity>(parent)))
+                    return std::unexpected(TransformMutationError{Error::InvalidParent});
+            }
+        }
         if(bodyCount)
             if(auto changed=m_PhysicsSystem->SetBodyTransforms({bodies.data(),bodyCount});!changed)
                 return std::unexpected(TransformMutationError{Error::PhysicsPoseRejected,UUID{0},UUID{0},changed.error()});
@@ -1049,9 +1061,9 @@ namespace GEngine
     }
 
     ColliderAdmissionReport
-    _Scene::ReplaceBodyColliderIfNoAddedOverlap(const _Entity& entity, const CollisionShapeDesc& desc)
+    _Scene::ReplaceBodyColliderIfNoAddedOverlap(const _Entity& entity, const CollisionShapeDesc& desc,bool fittedHull)
     {
-        return ReplaceBodyColliderWithAdmission(entity, desc, nullptr);
+        return ReplaceBodyColliderWithAdmission(entity, desc, nullptr,fittedHull);
     }
 
     ColliderAdmissionReport _Scene::ReplaceBodyColliderConfirmed(const _Entity& entity,
@@ -1061,10 +1073,10 @@ namespace GEngine
     }
 
     ColliderAdmissionReport _Scene::ReplaceBodyColliderWithAdmission(const _Entity& entity,
-        const CollisionShapeDesc& desc, const ColliderReplacementConfirmation* confirmation)
+        const CollisionShapeDesc& desc, const ColliderReplacementConfirmation* confirmation,bool fittedHull)
     {
         ColliderAdmissionReport rejected;
-        if (desc.valueless_by_exception() || std::holds_alternative<ConvexHullShapeDesc>(desc))
+        if (desc.valueless_by_exception() || (!fittedHull && std::holds_alternative<ConvexHullShapeDesc>(desc)))
         {
             rejected.error = ColliderAdmissionError::UnsupportedShape;
             rejected.reason = "Unsupported descriptor; original descriptor not retained";
@@ -1108,7 +1120,7 @@ namespace GEngine
             if (const auto* relationship = m_Registry.try_get<RelationshipComponent>(handle)) parent = relationship->ParentHandle;
         auto result = confirmation
             ? m_PhysicsSystem->ReplaceBodyColliderConfirmed(*binding, desc, *confirmation)
-            : m_PhysicsSystem->ReplaceBodyColliderIfNoAddedOverlap(*binding, desc);
+            : m_PhysicsSystem->ReplaceBodyColliderIfNoAddedOverlap(*binding, desc,fittedHull);
         if (result.committed) ResetPhysicsHistory(*pose, *transform, *body, parent);
         return result;
     }

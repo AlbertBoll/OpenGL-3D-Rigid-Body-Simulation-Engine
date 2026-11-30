@@ -51,6 +51,28 @@ namespace GEngine
         };
 
         enum class RenderLightKind { Directional, Point, Spot };
+        enum class DistanceFalloff : std::uint8_t { Current, Smooth, Linear, Quadratic };
+        enum class AngularFalloff : std::uint8_t { Current, Linear, Quadratic };
+
+        struct LightAttenuation
+        {
+            static constexpr float CurrentFadeStart = .5f; // Fraction of the authored range.
+            float fadeStart = CurrentFadeStart;
+            DistanceFalloff distance = DistanceFalloff::Current;
+            AngularFalloff angular = AngularFalloff::Current;
+
+            constexpr bool Valid() const
+            {
+                return distance <= DistanceFalloff::Quadratic && angular <= AngularFalloff::Quadratic
+                    && fadeStart >= 0.f && fadeStart < 1.f;
+            }
+            constexpr float InverseFadeWidth() const
+            {
+                return distance == DistanceFalloff::Current ? 2.f : 1.f / (1.f - fadeStart);
+            }
+            bool operator==(const LightAttenuation&) const = default;
+        };
+
         // Linear color and authored intensity/range/cone intent. Pose is supplied by
         // the transform. Shadow targets, uniforms and light ordering are renderer work.
         struct RenderLightComponent
@@ -63,6 +85,7 @@ namespace GEngine
             float outerConeRadians = 0.6f;
             bool castShadows = false;
             SpotShadowSettings spotShadow;
+            LightAttenuation attenuation;
             bool operator==(const RenderLightComponent&) const = default;
         };
 

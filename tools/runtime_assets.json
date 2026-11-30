@@ -1,5 +1,125 @@
 {
   "schema": 1,
+  "editor_package": {
+    "prefixes": [
+      "Templates/Sandbox/",
+      "Images/Editor/Icons/"
+    ],
+    "files": [
+      "Fonts/LICENSE.txt",
+      "Shaders/basic.frag",
+      "Shaders/basic.vert",
+      "Shaders/mouse_pick.frag",
+      "Shaders/mouse_pick.vert",
+      "Shaders/pbr_cascade_shadow.frag",
+      "Shaders/pbr_cascade_shadow.vert",
+      "Shaders/point_light_sphere_visual.frag",
+      "Shaders/point_light_sphere_visual.vert",
+      "Shaders/point_shadows_depth.frag",
+      "Shaders/point_shadows_depth.gs",
+      "Shaders/point_shadows_depth.vert",
+      "Shaders/shadow_mapping_depth.frag",
+      "Shaders/shadow_mapping_depth.gs",
+      "Shaders/shadow_mapping_depth.vert",
+      "Shaders/skybox_environment.frag",
+      "Shaders/skybox_environment.vert",
+      "Fonts/Editor/Font-notices.txt"
+    ],
+    "notices": {
+      "GEngine": "LICENSE",
+      "SDL2": "external/sdl2/COPYING.txt",
+      "Jolt": "external/jolt/LICENSE",
+      "cgltf": "external/cgltf/LICENSE",
+      "yyjson": "external/yyjson/LICENSE",
+      "EnTT": "external/entt/LICENSE.txt",
+      "spdlog": "external/spdlog/LICENSE",
+      "GLM": "GEngine/include/external/glm/copying.txt",
+      "Dear ImGui": "GEngine/include/external/imgui/LICENSE.txt",
+      "ImGuizmo": "GEngine/include/external/imguizmo/LICENSE.txt"
+    },
+    "cubemaps": [
+      {
+        "name": "CourtyardDay",
+        "source": "https://polyhaven.com/a/courtyard",
+        "author": "Greg Zaal",
+        "license": "CC0-1.0",
+        "sourceSHA256": "1872d7422bd08b9be71be9c0608994f5a2830c87813fb89acb51d297a6fc044f",
+        "encoding": "Bounded linear LDR. Fixed unit exposure, per-channel L/(1+L), nearest representable 8-bit; existing sky shader applies power 1/2.2.",
+        "faces": [
+          {
+            "install": "Images/SkyBox/CourtyardDay/posx.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/posx.png",
+            "sha256": "f911e829ad87c14a1744432600c0aeacf1cbbb01d413e99c2604146d7d926004"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardDay/negx.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/negx.png",
+            "sha256": "5ea22278164bb3acd873731f15604328a3274d242646251e0b2a83ad74c12826"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardDay/posy.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/posy.png",
+            "sha256": "20d14745f8a7bf78e7de0ee06d6a65c7e88df61710627057e510ee9f305c64ca"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardDay/negy.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/negy.png",
+            "sha256": "0af96f3431c8d134e93a8e0099625370e75a24a1697db596e4990d55ae4a300a"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardDay/posz.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/posz.png",
+            "sha256": "4756b287b577014998fb12a30a2cf3fafc75357844428f6de1152767d04139a8"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardDay/negz.png",
+            "libraryPath": "PolyHaven/courtyard/ldr-cube512-v1/negz.png",
+            "sha256": "21c5907b7eb144da5d2518d21c2559cd2df9cb99658f056fa56661a736140f41"
+          }
+        ]
+      },
+      {
+        "name": "CourtyardNight",
+        "source": "https://polyhaven.com/a/courtyard_night",
+        "author": "Greg Zaal",
+        "license": "CC0-1.0",
+        "sourceSHA256": "31f0b645d3a740531b01616ce15bc393a3203bc932cc82a98b09ae5a4b68df29",
+        "encoding": "Bounded linear LDR. Fixed unit exposure, per-channel L/(1+L), nearest representable 8-bit; existing sky shader applies power 1/2.2.",
+        "faces": [
+          {
+            "install": "Images/SkyBox/CourtyardNight/posx.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/posx.png",
+            "sha256": "ec7c812b7c16826b755738729a509e39cb0e6a6b5bc25367fb881978ff531ba7"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardNight/negx.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/negx.png",
+            "sha256": "4a6b56ca7b6bfcdec68140a845d5ce9f73d582abb25afc0fca43e977abcc1e0e"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardNight/posy.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/posy.png",
+            "sha256": "b9d4f4ec96a280ca623a799ccb4c9a8099ad8d69336293d772a869ce8a6dd191"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardNight/negy.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/negy.png",
+            "sha256": "220ab7289afc3d42053bbf6021b25fb99409e02000407e97bf971b27961e98f1"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardNight/posz.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/posz.png",
+            "sha256": "97c51c300d4dafbb68b7ceed90bb77debba411b8768d2d7746c2e02c84ebd67a"
+          },
+          {
+            "install": "Images/SkyBox/CourtyardNight/negz.png",
+            "libraryPath": "PolyHaven/courtyard_night/ldr-cube512-v1/negz.png",
+            "sha256": "61dabc1558644395c87111f2e00024885d48fb616f9a82ec98f9a38238b575bb"
+          }
+        ]
+      }
+    ]
+  },
   "files": {
     "AnimatedModels/dancing_vampire.dae": "GEngine/include/GEngine/Assets/AnimatedModels/dancing_vampire.dae",
     "Audio/Bank/Master Bank.bank": "GEngine/include/GEngine/Assets/Audio/Bank/Master Bank.bank",
@@ -17,6 +137,11 @@
     "Breakout/levels/three.lvl": "Breakout/include/levels/three.lvl",
     "Breakout/levels/two.lvl": "Breakout/include/levels/two.lvl",
     "Fonts/Carlito-Regular.ttf": "GEngine/include/GEngine/Assets/Fonts/Carlito-Regular.ttf",
+    "Fonts/Editor/Font-notices.txt": "GEngineEditor/assets/Fonts/Font-notices.txt",
+    "Fonts/Editor/Inter-Medium.ttf": "GEngineEditor/assets/Fonts/Inter-Medium.ttf",
+    "Fonts/Editor/Inter-Regular.ttf": "GEngineEditor/assets/Fonts/Inter-Regular.ttf",
+    "Fonts/Editor/Inter-SemiBold.ttf": "GEngineEditor/assets/Fonts/Inter-SemiBold.ttf",
+    "Fonts/Editor/NotoSansSC-Regular.otf": "GEngineEditor/assets/Fonts/NotoSansSC-Regular.otf",
     "Fonts/LICENSE.txt": "GEngine/include/GEngine/Assets/Fonts/LICENSE.txt",
     "Fonts/OpenSans-Bold.ttf": "GEngine/include/GEngine/Assets/Fonts/OpenSans-Bold.ttf",
     "Fonts/OpenSans-BoldItalic.ttf": "GEngine/include/GEngine/Assets/Fonts/OpenSans-BoldItalic.ttf",
@@ -64,27 +189,27 @@
     "Images/Editor/Icons/viewport-56.png": "GEngine/include/GEngine/Assets/Images/Editor/Icons/viewport-56.png",
     "Images/Editor/Icons/viewport-66.png": "GEngine/include/GEngine/Assets/Images/Editor/Icons/viewport-66.png",
     "Images/Editor/Icons/viewport-88.png": "GEngine/include/GEngine/Assets/Images/Editor/Icons/viewport-88.png",
-    "Images/Editor/Scenes/ball-socket-s.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-s.png",
-    "Images/Editor/Scenes/ball-socket-p.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-p.png",
-    "Images/Editor/Scenes/ball-socket-g.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-g.png",
     "Images/Editor/Scenes/ball-socket-g-contact.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-g-contact.png",
+    "Images/Editor/Scenes/ball-socket-g.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-g.png",
+    "Images/Editor/Scenes/ball-socket-p.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-p.png",
+    "Images/Editor/Scenes/ball-socket-s.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/ball-socket-s.png",
     "Images/Editor/Scenes/book-conformance.png": "RigidBodySimulation/assets/Images/Editor/Scenes/book-conformance.png",
     "Images/Editor/Scenes/box-stack.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/box-stack.png",
+    "Images/Editor/Scenes/cv-free.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/cv-free.png",
+    "Images/Editor/Scenes/cv-limited.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/cv-limited.png",
     "Images/Editor/Scenes/distance-chain-contact.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/distance-chain-contact.png",
     "Images/Editor/Scenes/distance-chain.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/distance-chain.png",
     "Images/Editor/Scenes/distance-pendulum.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/distance-pendulum.png",
     "Images/Editor/Scenes/geometry-gallery.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/geometry-gallery.png",
+    "Images/Editor/Scenes/hinge-basic.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-basic.png",
+    "Images/Editor/Scenes/hinge-limited.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-limited.png",
+    "Images/Editor/Scenes/hinge-quaternion.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-quaternion.png",
+    "Images/Editor/Scenes/motors.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/motors.png",
+    "Images/Editor/Scenes/movers.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/movers.png",
+    "Images/Editor/Scenes/passive-ragdoll.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/passive-ragdoll.png",
     "Images/Editor/Scenes/sphere-box-stack.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/sphere-box-stack.png",
     "Images/Editor/Scenes/sphere-diamond.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/sphere-diamond.png",
     "Images/Editor/Scenes/sphere-lattice.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/sphere-lattice.png",
-    "Images/Editor/Scenes/hinge-basic.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-basic.png",
-    "Images/Editor/Scenes/hinge-quaternion.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-quaternion.png",
-    "Images/Editor/Scenes/hinge-limited.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/hinge-limited.png",
-    "Images/Editor/Scenes/cv-free.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/cv-free.png",
-    "Images/Editor/Scenes/cv-limited.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/cv-limited.png",
-    "Images/Editor/Scenes/passive-ragdoll.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/passive-ragdoll.png",
-    "Images/Editor/Scenes/motors.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/motors.png",
-    "Images/Editor/Scenes/movers.png": "GEngine/include/GEngine/Assets/Images/Editor/Scenes/movers.png",
     "Images/Icons/PauseButton.png": "GEngine/include/GEngine/Assets/Images/Icons/PauseButton.png",
     "Images/Icons/PlayButton.png": "GEngine/include/GEngine/Assets/Images/Icons/PlayButton.png",
     "Images/Icons/SimulateButton.png": "GEngine/include/GEngine/Assets/Images/Icons/SimulateButton.png",
@@ -259,7 +384,16 @@
     "Shaders/terrain.frag": "GEngine/include/GEngine/Assets/Shaders/terrain.frag",
     "Shaders/terrain.vert": "GEngine/include/GEngine/Assets/Shaders/terrain.vert",
     "Shaders/texture.frag": "GEngine/include/GEngine/Assets/Shaders/texture.frag",
-    "Shaders/texture.vert": "GEngine/include/GEngine/Assets/Shaders/texture.vert"
+    "Shaders/texture.vert": "GEngine/include/GEngine/Assets/Shaders/texture.vert",
+    "Templates/Sandbox/Assets/Materials/DielectricRough.gematerial": "GEngineEditor/templates/Sandbox/Assets/Materials/DielectricRough.gematerial",
+    "Templates/Sandbox/Assets/Materials/DielectricSmooth.gematerial": "GEngineEditor/templates/Sandbox/Assets/Materials/DielectricSmooth.gematerial",
+    "Templates/Sandbox/Assets/Materials/MetalRough.gematerial": "GEngineEditor/templates/Sandbox/Assets/Materials/MetalRough.gematerial",
+    "Templates/Sandbox/Assets/Materials/MetalSmooth.gematerial": "GEngineEditor/templates/Sandbox/Assets/Materials/MetalSmooth.gematerial",
+    "Templates/Sandbox/Assets/Models/WorkLamp/LICENSE.txt": "GEngineEditor/templates/Sandbox/Assets/Models/WorkLamp/LICENSE.txt",
+    "Templates/Sandbox/Assets/Models/WorkLamp/WorkLamp.glb": "GEngineEditor/templates/Sandbox/Assets/Models/WorkLamp/WorkLamp.glb",
+    "Templates/Sandbox/Scenes/Main.gescene": "GEngineEditor/templates/Sandbox/Scenes/Main.gescene",
+    "Templates/Sandbox/assemblies.json": "GEngineEditor/templates/Sandbox/assemblies.json",
+    "Templates/Sandbox/template.json": "GEngineEditor/templates/Sandbox/template.json"
   },
   "startup": {
     "RayTracing": [
@@ -287,62 +421,13 @@
       "Shaders/sprite.vert"
     ],
     "GEngineEditor": [
-      "AnimatedModels/dancing_vampire.dae",
-      "Audio/Bank/Master Bank.bank",
-      "Audio/Bank/Master Bank.strings.bank",
-      "Audio/Bank/ZeldaTheme.bank",
       "Fonts/OpenSans-Bold.ttf",
       "Fonts/OpenSans-Regular.ttf",
-      "Images/Multifern.png",
-      "Images/MultilowPolyTree.png",
-      "Images/SkyBox/Day/negx.png",
-      "Images/SkyBox/Day/negy.png",
-      "Images/SkyBox/Day/negz.png",
-      "Images/SkyBox/Day/posx.png",
-      "Images/SkyBox/Day/posy.png",
-      "Images/SkyBox/Day/posz.png",
-      "Images/SkyBox/Night/negx.png",
-      "Images/SkyBox/Night/negy.png",
-      "Images/SkyBox/Night/negz.png",
-      "Images/SkyBox/Night/posx.png",
-      "Images/SkyBox/Night/posy.png",
-      "Images/SkyBox/Night/posz.png",
-      "Images/Vampire_diffuse.png",
-      "Images/Vampire_normal.png",
-      "Images/barrelNormalreflection.png",
-      "Images/barrelreflection.png",
-      "Images/blendMap.png",
-      "Images/dirt.png",
-      "Images/flower.png",
-      "Images/grassTexture.png",
-      "Images/grassy3.png",
-      "Images/heightmap.png",
-      "Images/lamp.png",
-      "Images/mossPath256.png",
-      "Images/pine.png",
-      "Images/pinkFlowers.png",
-      "Images/tree.png",
-      "Images/white.png",
-      "Models/barrel.obj",
-      "Models/dragon.obj",
-      "Models/fern.obj",
-      "Models/lamp.obj",
-      "Models/lowPolyTree.obj",
-      "Models/pine.obj",
-      "Models/plant.obj",
-      "Models/tree.obj",
-      "Shaders/animated.frag",
-      "Shaders/animated.vert",
-      "Shaders/basic.frag",
-      "Shaders/basic.vert",
-      "Shaders/light.frag",
-      "Shaders/light.vert",
-      "Shaders/normal.frag",
-      "Shaders/normal.vert",
-      "Shaders/skybox.frag",
-      "Shaders/skybox.vert",
-      "Shaders/terrain.frag",
-      "Shaders/terrain.vert"
+      "Templates/Sandbox/template.json",
+      "Fonts/Editor/Inter-Medium.ttf",
+      "Fonts/Editor/Inter-Regular.ttf",
+      "Fonts/Editor/Inter-SemiBold.ttf",
+      "Fonts/Editor/NotoSansSC-Regular.otf"
     ],
     "RigidBodySimulation": [
       "Audio/Bank/Master Bank.bank",

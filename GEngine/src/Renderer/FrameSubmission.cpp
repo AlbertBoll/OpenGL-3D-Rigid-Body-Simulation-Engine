@@ -308,9 +308,10 @@ void main() {
             Asset::AssetDetail::RequireInvariant(false); return GL_ONE;
         }
         void Toggle(GLenum capability,bool enabled) { State::Get().Toggle(capability,enabled); }
-        void Apply(const RenderPassDesc& pass)
+        void Apply(const RenderPassDesc& pass,const glm::vec4* background=nullptr)
         {
             RenderBackend::ApplyPassState(State::Get(),pass);
+            if(background)State::Get().ClearColor(background->r,background->g,background->b,background->a);
             GLbitfield clear{};
             if(pass.colorLoad==PassLoad::Clear) clear|=GL_COLOR_BUFFER_BIT;
             if(pass.depthLoad==PassLoad::Clear) clear|=GL_DEPTH_BUFFER_BIT;
@@ -497,7 +498,7 @@ void main() {
             if(shared) {
                 fragment+=std::string("uniform ")+(multisample?"usampler2DMS":"usampler2D")+" selectedStencil;\n";
                 fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedDepth;\n";
-            } else fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedSamples;\n";
+            } else fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedSamples,selectedDepth;\n";
             fragment+="uniform int sampleCount;\nlayout(location=0) out ";
             fragment+=multi?"vec4 selectedCoverage;\n":"vec2 selectedCoverage;\n";
             fragment+=R"(
@@ -514,8 +515,11 @@ void main() {
 )";
             } else {
                 fragment+="vec4 c="+std::string(multi?"texelFetch(selectedSamples,p,":"vec4(texelFetch(selectedSamples,p,")+sample+(multi?");\n":").rg,0.0,0.0);\n");
-                fragment+=R"(    if(c.r>0.0) {count.x+=1.0;nearest.x=max(nearest.x,c.g);}
-    if(c.b>0.0) {count.y+=1.0;nearest.y=max(nearest.y,c.a);}
+                fragment+="float scene=1.0-texelFetch(selectedDepth,p,"+std::string(sample)+").r;\n";
+                // The fallback mask holds the nearest projected surface of each class. Compare
+                // at the same sample, allowing one normalized depth24 quantization step.
+                fragment+=R"(    if(c.r>0.0 && c.g+5.960465e-8>=scene) {count.x+=1.0;nearest.x=max(nearest.x,c.g);}
+    if(c.b>0.0 && c.a+5.960465e-8>=scene) {count.y+=1.0;nearest.y=max(nearest.y,c.a);}
 )";
             }
             fragment+=R"(
@@ -564,31 +568,83 @@ void main() {
         }
         std::expected<Shader,SubmissionError> SelectionCompositeProgram(bool multisample,bool shared,bool multi=false)
         {
-            std::string fragment=std::string(R"(#version 450 core
+            std::string fragment="#version 450 core\n";
+            if(multisample)fragment+="#define MULTISAMPLE\n";
+            if(shared)fragment+="#define SHARED_VISIBILITY\n";
+            if(multi)fragment+="#define MULTIPLE_CLASSES\n";
+            fragment+=R"(
+#ifdef MULTISAMPLE
+#define SAMPLE_INDEX gl_SampleID
+#define DEPTH_SAMPLER sampler2DMS
+#define STENCIL_SAMPLER usampler2DMS
+#else
+#define SAMPLE_INDEX 0
+#define DEPTH_SAMPLER sampler2D
+#define STENCIL_SAMPLER usampler2D
+#endif
 uniform sampler2D selectedMask;
 uniform usampler2D occupiedTiles;
 uniform bool useOccupiedTiles;
-uniform )")+(multisample?"sampler2DMS":"sampler2D")+R"( sceneDepth;
+uniform DEPTH_SAMPLER sceneDepth;
+#if !defined(SHARED_VISIBILITY)
+uniform DEPTH_SAMPLER selectedSamples;
+#elif defined(MULTIPLE_CLASSES)
+uniform STENCIL_SAMPLER selectedStencil;
+#endif
 uniform ivec2 regionOrigin,regionSize;
 uniform vec2 pixelsPerDip;
-uniform int sampleCount;
 layout(location=0) out vec4 color;
 vec4 coverage(ivec2 p) {
   if(any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,regionSize))) return vec4(0);
-  return vec4(texelFetch(selectedMask,p,0).rg,0.0,0.0);
+  return texelFetch(selectedMask,p,0);
 }
+#ifdef MULTIPLE_CLASSES
+uniform bool layeredSelection;
+float layerDepth(ivec2 p) {
+#ifdef SHARED_VISIBILITY
+  return texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
+#else
+  return 1.0-texelFetch(selectedSamples,p,SAMPLE_INDEX).g;
+#endif
+}
+bool nearerSelectedLayer(ivec2 p,ivec2 delta,float scene) {
+  // A separate selected surface can contour in front of the occluder. Use the
+  // same sample position and the affine screen-space depth of a triangle.
+  // Reserve the measured curvature and depth quantization at a discontinuity.
+  ivec2 q=p+delta,r=q+delta,t=r+delta;
+  if(coverage(q).r<1.0 || coverage(r).r<1.0 || coverage(t).r<1.0)return false;
+  float a=layerDepth(q),b=layerDepth(r),c=layerDepth(t);
+  return max(a,a+(a-b))+2.0*abs((a-b)-(b-c))+3.576279e-7<scene;
+}
+#endif
 void main() {
   ivec2 p=ivec2(gl_FragCoord.xy)-regionOrigin;
   vec4 centerCoverage=coverage(p);
   float center=centerCoverage.r;
   if(center>=0.9999) discard;
-  // Hover interiors suppress hover only. They must never punch holes in the
-  // persistent selected contour on a background floor or another object.
-  bool hoverInterior=centerCoverage.b>=0.9999;
+  uint candidates=3u;
+  bool behindSelectedProjection=false;
+  // At covered but occluded samples the visible mask has a hole inside the
+  // projected geometry. Only its genuine exterior is eligible for dilation.
+#if defined(SHARED_VISIBILITY) && defined(MULTIPLE_CLASSES)
+  uint footprint=texelFetch(selectedStencil,p,SAMPLE_INDEX).r;
+  behindSelectedProjection=(footprint&4u)!=0u;
+  if((footprint&8u)!=0u)candidates&=~2u;
+#elif !defined(SHARED_VISIBILITY)
+  vec4 footprint=texelFetch(selectedSamples,p,SAMPLE_INDEX);
+  behindSelectedProjection=footprint.r>0.0;
+  if(footprint.b>0.0)candidates&=~2u;
+  if(behindSelectedProjection && footprint.g+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r)discard;
+#endif
+#ifdef MULTIPLE_CLASSES
+  if(behindSelectedProjection && !layeredSelection)candidates&=~1u;
+#else
+  if(behindSelectedProjection)candidates&=~1u;
+#endif
   // A conservative superset of the circular kernel. Reject only if
   // every intersected tile has exactly zero selected and hover coverage.
   ivec2 radius=ivec2(ceil(3.45*pixelsPerDip));
-  uint candidates=hoverInterior?1u:3u;
+  if(candidates==0u) discard;
   if(useOccupiedTiles) {
     ivec2 first=max(p-radius,ivec2(0))/8;
     ivec2 last=min(p+radius,regionSize-1)/8;
@@ -598,15 +654,18 @@ void main() {
     candidates&=occupied;
     if(candidates==0u) discard;
   }
-  float depth=1.0;
-)"+(multisample?"depth=texelFetch(sceneDepth,p,gl_SampleID).r;":"depth=texelFetch(sceneDepth,p,0).r;")+R"(
+  float depth=texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
   float ring=0.0,contrast=0.0,hover=0.0;
   float pixelDip=1.0/max(pixelsPerDip.x,pixelsPerDip.y);
   for(int y=-radius.y;y<=radius.y;++y) for(int x=-radius.x;x<=radius.x;++x) {
     float distance=length(vec2(x,y)/pixelsPerDip);
     if(distance>3.45) continue;
     vec4 c=coverage(p+ivec2(x,y));
-    if((candidates&1u)!=0u && c.r>0.0 && depth+0.000002>=c.g) {
+    if((candidates&1u)!=0u && c.r>0.0 && depth+0.000002>=c.g
+#ifdef MULTIPLE_CLASSES
+       && (!behindSelectedProjection || nearerSelectedLayer(p,ivec2(x,y),depth))
+#endif
+    ) {
       // Preserve both solid bands in DIPs. Subpixel coverage shapes only
       // their one-DIP outer feathers, with zero displacement at each core.
       vec2 feather=clamp(vec2(distance)-vec2(1.7,2.45),0.0,1.0);
@@ -634,24 +693,6 @@ void main() {
   // composite. Opaque gold stays exactly (1.0,0.72,0.08).
   color=vec4((vec3(1.0,0.72,0.08)*gold+vec3(0.025)*under)/combined,alpha);
 })";
-            if(multi) {
-                RenderBackend::ReplaceAll(fragment,"return vec4(texelFetch(selectedMask,p,0).rg,0.0,0.0);",
-                    "return texelFetch(selectedMask,p,0).rgba;");
-            }
-            if(multisample && !shared) {
-                fragment.insert(fragment.find('\n')+1,"uniform sampler2DMS selectedSamples;\n");
-                const auto at=fragment.find("  // A conservative superset");
-                fragment.insert(at,R"(
-  vec4 interior=texelFetch(selectedSamples,p,gl_SampleID);
-  if(interior.r>0.0) discard;
-  hoverInterior=interior.b>0.0;
-)");
-            }
-            if(multisample && shared && multi) {
-                fragment.insert(fragment.find('\n')+1,"uniform usampler2DMS selectedStencil;\n");
-                fragment.insert(fragment.find("  // A conservative superset"),
-                    "  hoverInterior=(texelFetch(selectedStencil,p,gl_SampleID).r&2u)!=0u;\n");
-            }
             constexpr std::string_view vertex=R"(#version 450 core
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1); })";
             const Asset::ShaderSource stages[]{
@@ -798,18 +839,22 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         };
         std::expected<PassInputs,SubmissionError> CaptureInputs(RenderPass pass,const RenderFrame& frame,
             const FrameSubmissionDesc& desc,const PreparedDraw* draws,const RenderVisibility& visibility,
-            const FrameBuffer& spotTarget,PassInputs result={})
+            const FrameBuffer& spotTarget,std::span<const std::size_t> pickCoverage,PassInputs result={})
         {
-            const bool picking=pass==RenderPass::Picking, directional=pass==RenderPass::DirectionalShadow, spot=pass==RenderPass::SpotShadow;
-            const auto indices=picking?visibility.Picking():visibility.Shadows();
+            const bool projected=pass==RenderPass::SelectionMask;
+            const bool picking=pass==RenderPass::Picking || projected, directional=pass==RenderPass::DirectionalShadow, spot=pass==RenderPass::SpotShadow;
+            const auto indices=picking?pickCoverage:visibility.Shadows();
             const auto include=[&](std::size_t i) {return picking ? desc.SceneVisible(draws[i].draw->entity) : draws[i].role->kind==SceneMaterialKind::Lit;};
             const auto emit=[&](InputWriter& out) {
-                const auto& target=picking?desc.picking.Buffer():directional?desc.cascadeShadow.Buffer():spot?spotTarget:desc.pointShadow.Buffer();
+                const auto& target=projected?desc.color.Buffer():picking?desc.picking.Buffer():directional?desc.cascadeShadow.Buffer():spot?spotTarget:desc.pointShadow.Buffer();
                 out.Id(target.StorageIdentity());
+                if(projected){out.F(desc.selectionPixelsPerDip.x);out.F(desc.selectionPixelsPerDip.y);}
                 result.ends[0]=out.size;
                 for(auto i:indices) if(include(i)) {
                     const auto& d=*draws[i].draw;
                     out.Id(d.entity); out.U(d.submesh.firstElement); out.U(d.submesh.elementCount); out.U(d.submesh.materialSlot);
+                    if(projected)out.U(draws[i].selectionClass==3);
+                    else if(picking && desc.solidPickOcclusion)out.U(d.pickable);
                 }
                 result.ends[1]=out.size;
                 for(auto i:indices) if(include(i)) out.M(draws[i].draw->worldTransform);
@@ -863,7 +908,10 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                     out.Id(light.entity); out.U(light.revision); out.V(light.direction); out.U(light.shadows.castShadows);
                 }
                 if(!picking && !directional && !spot) for(const auto& light:frame.PointLights()) {
-                    out.Id(light.entity); out.U(light.revision); out.V(light.position); out.F(light.range); out.U(light.shadows.castShadows);
+                    out.Id(light.entity);
+                    // The authored-light path keys depth on its actual geometric inputs. Curve edits only change shading.
+                    if(!desc.smoothPunctualFalloff) out.U(light.revision);
+                    out.V(light.position); out.F(light.range); out.U(light.shadows.castShadows);
                 }
                 if(spot) for(const auto& light:frame.SpotLights()) {
                     out.Id(light.entity);out.V(light.position);out.V(light.direction);out.F(light.range);
@@ -900,6 +948,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             auto result = draw.resources->Mesh()->DrawSubmeshInstanced(draw.submesh, group.count, primitive);
             if (!result) return std::unexpected(SubmissionError{"mesh submission",result.error()});
             ++stats.submittedDrawCalls;stats.submittedInstances+=group.count;
+            if(primitive==MeshPrimitive::Triangles)stats.submittedTriangles+=std::uint64_t(draw.draw->submesh.elementCount/3)*group.count;
             if(group.count>1) ++stats.instancedDrawCalls;
             PassTiming::Submitted(group.count,1);
             return {};
@@ -907,11 +956,14 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     }
     struct FrameSubmission::Storage
     {
-        Shader point, cascade, pick, debug, spot;
+        Shader point, cascade, pick, debug, spot, backgroundGradient;
+        GLuint backgroundVao{};
         FrameBuffer spotTarget;
         PassInputs spotScratch;
         struct SelectionVariant { Shader mask, resolve, composite; SelectionScratch scratch; };
         Shader selectionTiles;
+        PassInputs projectedInputs,projectedWork;
+        std::vector<std::size_t> projectedDraws;
         std::array<SelectionVariant,8> selectionVariants;
         RenderBackend::UploadBuffer frameUpload, materialUpload, instanceUpload;
         RenderBackend::UploadBuffer debugUpload;
@@ -923,7 +975,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         struct CameraDepthCache { PassInputs inputs; decltype(RenderBackend::PackedFrame::cascades) matrices{}; ShadowVisibilityStats stats; };
         std::map<FramebufferStorageHandle,CameraDepthCache> cameraDepths;
         FramebufferStorageHandle activeCameraDepth;
-        std::vector<std::size_t> visibleMain,visiblePicking;
+        std::vector<std::size_t> visibleMain,visiblePicking,solidPickCoverage;
         std::vector<GLuint> rectangleQueries;
         std::vector<EntityRenderId> rectangleEntities;
         std::uint64_t rectangleSerial{};
@@ -933,10 +985,48 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         {
             GLContextThread::RequireOwner(owner,"frame submission destruction");
             Asset::AssetDetail::RequireInvariant(SDL_GL_GetCurrentContext() == context);
+            if(backgroundVao)glDeleteVertexArrays(1,&backgroundVao);
             if (debugVao) glDeleteVertexArrays(1,&debugVao);
             if(!rectangleQueries.empty())glDeleteQueries(GLsizei(rectangleQueries.size()),rectangleQueries.data());
         }
     };
+    std::expected<void,SubmissionError> FrameSubmission::PrepareSelectionPrograms(bool ms,bool sharedSelection,bool multiSelection)
+    {
+        for(;;){
+            auto ready=AdvanceSelectionPrograms(ms,sharedSelection,multiSelection);
+            if(!ready)return std::unexpected(ready.error());
+            if(*ready)return {};
+        }
+    }
+    std::expected<bool,SubmissionError> FrameSubmission::AdvanceSelectionPrograms(bool ms,bool sharedSelection,bool multiSelection)
+    {
+        auto& storage=*m_Storage;
+        GLContextThread::RequireOwner(storage.owner,"prepare selection programs");
+        auto* selection=&storage.selectionVariants[(multiSelection?4:0)+(sharedSelection?2:0)+(ms?1:0)];
+        if(!storage.selectionTiles.IsLinked()) {
+            auto tiles=SelectionTileProgram();if(!tiles)return std::unexpected(tiles.error());
+            storage.selectionTiles=std::move(*tiles);
+            return false;
+        }
+        if(!selection->mask.IsLinked()) {
+            auto mask=CoverageProgram(RenderPass::SelectionMask,multiSelection,ms);
+            if(!mask) return std::unexpected(mask.error());
+            selection->mask=std::move(*mask);
+            return false;
+        }
+        if(!selection->resolve.IsLinked()){
+            auto resolve=SelectionVisibilityProgram(ms,multiSelection,sharedSelection);
+            if(!resolve) return std::unexpected(resolve.error());
+            selection->resolve=std::move(*resolve);
+            return false;
+        }
+        if(!selection->composite.IsLinked()){
+            auto composite=SelectionCompositeProgram(ms,sharedSelection,multiSelection);
+            if(!composite) return std::unexpected(composite.error());
+            selection->composite=std::move(*composite);
+        }
+        return true;
+    }
     FrameSubmission::FrameSubmission(FrameSubmission&&) noexcept = default;
     FrameSubmission& FrameSubmission::operator=(FrameSubmission&&) noexcept = default;
     FrameSubmission::~FrameSubmission() = default;
@@ -970,9 +1060,15 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     {
         if(m_Storage) {
             GLContextThread::RequireOwner(m_Storage->owner,"invalidate pass contents");
+            m_Storage->projectedInputs.valid=false;
             for(auto& inputs:m_Storage->inputs) inputs.pending=inputs.pending | PassDirtyReason::ExternalWrite;
             for(auto& [key,value]:m_Storage->cameraDepths)value.inputs.pending=value.inputs.pending|PassDirtyReason::ExternalWrite;
         }
+    }
+
+    unsigned FrameSubmission::AllocatedSpotShadowWidth() const noexcept
+    {
+        return m_Storage && m_Storage->spotTarget ? m_Storage->spotTarget.Description().Width : 0u;
     }
 
     std::expected<void, SubmissionError> FrameSubmission::PrepareSpotShadowTarget(const SpotShadowSettings& settings)
@@ -1013,33 +1109,48 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     }
     std::expected<FrameSubmission, SubmissionError> FrameSubmission::Create()
     {
+        auto result=BeginCreate();if(!result)return result;
+        for(;;){
+            auto ready=result->AdvanceCreation();
+            if(!ready)return std::unexpected(ready.error());
+            if(*ready)return result;
+        }
+    }
+    std::expected<FrameSubmission, SubmissionError> FrameSubmission::BeginCreate()
+    {
         if (!GLContextThread::IsCurrentOwner()) return Error("create submission",Code::Context);
         FrameSubmission result;
         result.m_Storage.reset(new (std::nothrow) Storage);
         if (!result.m_Storage) return Error("submission storage",Code::Allocation);
-        auto point = CoverageProgram(RenderPass::PointShadow);
-        if (!point) return std::unexpected(point.error());
-        auto cascade = CoverageProgram(RenderPass::DirectionalShadow);
-        if (!cascade) return std::unexpected(cascade.error());
-        auto spot = CoverageProgram(RenderPass::SpotShadow);
-        if (!spot) return std::unexpected(spot.error());
-        auto pick = CoverageProgram(RenderPass::Picking);
-        if (!pick) return std::unexpected(pick.error());
-        auto& storage=*result.m_Storage;
-        storage.spot=std::move(*spot); storage.point=std::move(*point); storage.cascade=std::move(*cascade); storage.pick=std::move(*pick);
+        return result;
+    }
+    std::expected<bool, SubmissionError> FrameSubmission::AdvanceCreation()
+    {
+        auto& storage=*m_Storage;
+        GLContextThread::RequireOwner(storage.owner,"prepare frame submission");
+        if(SDL_GL_GetCurrentContext()!=storage.context)return Error("prepare submission context",Code::Context);
+        if(storage.materialLimit)return true;
+        const std::pair<RenderPass,Shader*> required[]={{RenderPass::PointShadow,&storage.point},
+            {RenderPass::DirectionalShadow,&storage.cascade},{RenderPass::SpotShadow,&storage.spot},{RenderPass::Picking,&storage.pick}};
+        for(const auto& [pass,program]:required){
+            if(program->IsLinked())continue;
+            auto compiled=CoverageProgram(pass);if(!compiled)return std::unexpected(compiled.error());
+            *program=std::move(*compiled);
+            return false;
+        }
         // A complete retained binding avoids driver validation warnings when the
         // Spot contribution is disabled. No shadow pass or depth sample occurs.
         SpotShadowSettings placeholder;placeholder.resolution=1;
-        if(auto ready=result.PrepareSpotShadowTarget(placeholder);!ready)return std::unexpected(ready.error());
+        if(auto ready=PrepareSpotShadowTarget(placeholder);!ready)return std::unexpected(ready.error());
         GLint frameLimit{};GLint64 materialLimit{};
         glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE,&frameLimit);
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&materialLimit);
         if(frameLimit<sizeof(RenderBackend::PackedFrame) || materialLimit<32)
             return Error("packed upload capacity",Code::UnsupportedPipeline);
-        storage.materialLimit=static_cast<std::size_t>(materialLimit);
         if(const auto error=glGetError();error!=GL_NO_ERROR)
             return Error("packed upload limits",Code::Driver);
-        return result;
+        storage.materialLimit=static_cast<std::size_t>(materialLimit);
+        return true;
     }
 
     RenderPassDesc FrameSubmission::DescribePass(RenderPass pass,const FrameSubmissionDesc& desc)
@@ -1116,6 +1227,15 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     {
         if (!m_Storage || !GLContextThread::IsCurrentOwner() || SDL_GL_GetCurrentContext()!=m_Storage->context)
             return Error("submit",Code::Context);
+        if(!m_Storage->materialLimit)return Error("incomplete submission preparation",Code::UnsupportedPipeline);
+        if(desc.ensureShadows){
+            const bool cascade=!frame.DirectionalLights().empty() && frame.DirectionalLights()[0].shadows.castShadows;
+            const bool point=!frame.PointLights().empty() && frame.PointLights()[0].shadows.castShadows;
+            if((cascade && !desc.cascadeShadow) || (point && !desc.pointShadow)){
+                auto ready=desc.ensureShadows(desc.shadowOwner,cascade,point);
+                if(!ready)return std::unexpected(SubmissionError{"shadow first use",ready.error()});
+            }
+        }
         const auto depthKey=desc.cascadeShadow.Buffer().StorageIdentity();
         if(depthKey!=m_Storage->activeCameraDepth) {
             try {
@@ -1134,8 +1254,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         struct FailedSubmission
         {
             Storage& storage; bool success=false;
-            ~FailedSubmission() { if(!success) for(auto& inputs:storage.inputs)
-                inputs.pending=inputs.pending | PassDirtyReason::RetryAfterFailure; }
+            ~FailedSubmission() {
+                if(success)return;
+                storage.projectedInputs.valid=false;
+                for(auto& inputs:storage.inputs)inputs.pending=inputs.pending | PassDirtyReason::RetryAfterFailure;
+            }
         } transaction{*m_Storage};
         if(desc.selectedEntities.size()>FrameSubmissionDesc::SelectionCapacity)
             return Error("selection identity capacity exceeded",Code::InvalidDraw);
@@ -1268,6 +1391,22 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 mainVisible=filter(mainVisible,m_Storage->visibleMain);pickVisible=filter(pickVisible,m_Storage->visiblePicking);
             } catch(const std::bad_alloc&) {return Error("editor visibility",Code::Allocation);}
         }
+        auto pickCoverage=pickVisible;
+        if(desc.solidPickOcclusion && pickVisible.size()!=mainVisible.size()){
+            // Retain draw order and alpha coverage. Unselectable opaque/masked surfaces write
+            // the background ID at their real depth; the ordinary CPU pick table stays compact.
+            auto& coverage=m_Storage->solidPickCoverage;coverage.clear();
+            try {
+                coverage.reserve(mainVisible.size());
+                for(auto index:mainVisible){
+                    const auto& draw=draws[index];
+                    if(draw.draw->pickable || (draw.role->kind!=SceneMaterialKind::Sky &&
+                        draw.role->kind!=SceneMaterialKind::Helper && draw.role->kind!=SceneMaterialKind::PointLight &&
+                        draw.resources->Material().Pipeline().Alpha()!=AlphaMode::Transparent))coverage.push_back(index);
+                }
+            }catch(const std::bad_alloc&){return Error("picking occluder storage",Code::Allocation);}
+            pickCoverage=coverage;
+        }
         // Reuse the temporary ordinal buffer after general visibility owns its lists.
         std::size_t casterCount{};
         for(const auto index:visibility->Shadows())
@@ -1279,7 +1418,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         const bool requested[]{directionalShadow,pointShadow,desc.pickingEnabled,spotShadow};
         for(std::size_t i=0;i<candidateInputs.size();++i) {
             if(i==3 && !spotShadow){stats.decisions[i].pass=RenderPass::SpotShadow;continue;}
-            auto captured=CaptureInputs(cachedPasses[i],frame,desc,draws.get(),*visibility,m_Storage->spotTarget,
+            auto captured=CaptureInputs(cachedPasses[i],frame,desc,draws.get(),*visibility,m_Storage->spotTarget,pickCoverage,
                 i==3?std::move(m_Storage->spotScratch):PassInputs{});
             if(!captured) return std::unexpected(captured.error());
             candidateInputs[i]=std::move(*captured);
@@ -1361,8 +1500,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                     auto end=first+1;
                     while(end<indices.size() && Compatible(draws[indices[first]],draws[indices[end]]))++end;
                     std::sort(indices.begin()+first,indices.begin()+end,[&](auto a,auto b) {
-                        return draws[a].selectionClass!=draws[b].selectionClass
-                            ? draws[a].selectionClass<draws[b].selectionClass : a<b;
+                        const auto lhs=draws[a].selectionClass,rhs=draws[b].selectionClass;
+                        // With GL_LESS a coincident duplicate drawn first owns stencil. Match the
+                        // visible selection's feedback without changing batching or material order.
+                        if(desc.solidPickOcclusion && (lhs==0)!=(rhs==0))return lhs!=0;
+                        return lhs!=rhs?lhs<rhs:a<b;
                     });
                     first=end;
                 }
@@ -1376,7 +1518,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             shadowGroups[light]=instancePlan->Append(stats.decisions[light==2?3:light].executed
                 ?shadowLists[light]->Union():std::span<const std::size_t>{},draws.get());
         const auto pickingGroups=instancePlan->Append(stats.decisions[2].executed
-            ?pickVisible:std::span<const std::size_t>{},draws.get());
+            ?pickCoverage:std::span<const std::size_t>{},draws.get());
         auto materialBatch=RenderBackend::MaterialBatch::Pack(frame,desc.pipelines,m_Storage->materialLimit);
         if(!materialBatch) return std::unexpected(materialBatch.error());
         RenderBackend::PackedFrame packedFrame;
@@ -1389,11 +1531,25 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         packedFrame.viewPosition=lane(camera.worldPosition);packedFrame.lightDirection=lane(lightDirection);packedFrame.lightPosition=lane(position);
         packedFrame.directionalColor=lane(directional?directional->color*directional->intensity:glm::vec3(0));
         packedFrame.pointColor=lane(point?point->color*point->intensity:glm::vec3(0));
-        packedFrame.planes = {static_cast<float>(cameraFar), pointFar, 0, 0};
+        // Reciprocal light ranges fit in the existing frame block. Zero keeps legacy shading.
+        if (point && desc.smoothPunctualFalloff) {
+            packedFrame.pointColor[3] = 1.f / point->range;
+            packedFrame.lightPosition[3] = static_cast<float>(point->attenuation.distance);
+            packedFrame.viewPosition[3] = point->attenuation.InverseFadeWidth();
+        }
+        const float pointTexelScale=pointShadow && desc.texelScaledPointShadows ?
+            2.f/float(desc.pointShadow.Buffer().Description().Width) : 0.f;
+        packedFrame.planes = {static_cast<float>(cameraFar), pointFar, pointTexelScale, 0};
         packedFrame.lights={bool(directional),bool(point),directionalShadow,pointShadow};
         if(spot) {
             packedFrame.spotMatrix=matrixWords(spotMatrix);
-            packedFrame.spotShadow={float(spotShadow),spot->shadows.spot.bias,float(spot->shadows.spot.pcfRadius),0};
+            packedFrame.spotShadow={float(spotShadow),spot->shadows.spot.bias,float(spot->shadows.spot.pcfRadius),
+                desc.smoothPunctualFalloff ? 1.f / spot->range : 0.f};
+            if(desc.smoothPunctualFalloff) {
+                packedFrame.directionalColor[3] = static_cast<float>(spot->attenuation.distance);
+                packedFrame.lightDirection[3] = spot->attenuation.InverseFadeWidth();
+                packedFrame.planes[3] = static_cast<float>(spot->attenuation.angular);
+            }
             packedFrame.spotPosition=lane(spot->position);packedFrame.spotPosition[3]=spot->range;
             packedFrame.spotDirection=lane(spot->direction);packedFrame.spotDirection[3]=std::cos(spot->innerConeRadians);
             packedFrame.spotColor=lane(spot->color*spot->intensity);packedFrame.spotColor[3]=std::cos(spot->outerConeRadians);
@@ -1415,7 +1571,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         TargetRestore restore;
         State state; // Ends before restore and every external scheduler boundary.
         auto& storage=*m_Storage;
-        bool sharedSelection=false, multiSelection=false;
+        bool sharedSelection=false, multiSelection=false,hasUnselectedDepthWriter=false;
         Storage::SelectionVariant* selection=nullptr;
         if(desc.selectedEntity || !desc.selectedEntities.empty() || desc.hoveredEntity) {
             for(auto i:mainVisible) {
@@ -1432,29 +1588,18 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 const auto& target=desc.color.Description().Storage;
                 const bool ms=target.Samples>1;
                 sharedSelection=target.Depth==FramebufferFormat::Depth24Stencil8;
-                for(auto i:mainVisible) if(draws[i].selectionClass) {
-                    const auto& material=draws[i].resources->Material();
-                    sharedSelection&=material.Pipeline().Depth().write
-                        && material.Pipeline().Alpha()!=AlphaMode::Transparent
-                        && draws[i].role->kind!=SceneMaterialKind::Sky;
+                for(auto i:mainVisible) {
+                    const auto& draw=draws[i];
+                    if(!draw.selectionClass && hasUnselectedDepthWriter)continue;
+                    const auto& pipeline=draw.resources->Material().Pipeline();
+                    const bool writesDepth=draw.role->kind!=SceneMaterialKind::Sky && pipeline.Depth().write
+                        && pipeline.Alpha()!=AlphaMode::Transparent;
+                    if(draw.selectionClass)sharedSelection&=writesDepth;
+                    else hasUnselectedDepthWriter|=writesDepth;
                 }
                 selection=&storage.selectionVariants[(multiSelection?4:0)+(sharedSelection?2:0)+(ms?1:0)];
-                if(!storage.selectionTiles.IsLinked()) {
-                    auto tiles=SelectionTileProgram();if(!tiles)return std::unexpected(tiles.error());
-                    storage.selectionTiles=std::move(*tiles);
-                }
-                if((!sharedSelection && !selection->mask.IsLinked()) || !selection->resolve.IsLinked() || !selection->composite.IsLinked()) {
-                    if(!sharedSelection) {
-                        auto mask=CoverageProgram(RenderPass::SelectionMask,multiSelection,ms);
-                        if(!mask) return std::unexpected(mask.error());
-                        selection->mask=std::move(*mask);
-                    }
-                    auto resolve=SelectionVisibilityProgram(ms,multiSelection,sharedSelection);
-                    if(!resolve) return std::unexpected(resolve.error());
-                    auto composite=SelectionCompositeProgram(ms,sharedSelection,multiSelection);
-                    if(!composite) return std::unexpected(composite.error());
-                    selection->resolve=std::move(*resolve);selection->composite=std::move(*composite);
-                }
+                if(auto ready=PrepareSelectionPrograms(ms,sharedSelection,multiSelection);!ready)
+                    return std::unexpected(ready.error());
                 const auto format=target.Depth==FramebufferFormat::Depth24Stencil8?GL_DEPTH24_STENCIL8:
                     target.Depth==FramebufferFormat::Depth24?GL_DEPTH_COMPONENT24:
                     target.Depth==FramebufferFormat::Depth32Float?GL_DEPTH_COMPONENT32F:0;
@@ -1535,7 +1680,7 @@ void main(){ color=lineColor; }
             stats.trace.Pass(contract);
             // Signed picking attachment uses its typed clear operation below.
             if(pass==RenderPass::Picking) contract.colorLoad=PassLoad::Load;
-            Apply(contract);
+            Apply(contract,pass==RenderPass::Opaque?desc.backgroundColor:nullptr);
         };
         auto coverage=[&](const PreparedDraw& draw,const Shader& shader,bool selected=false)->std::expected<void,SubmissionError> {
             const auto& material=draw.resources->Material();
@@ -1657,6 +1802,7 @@ void main(){ color=lineColor; }
         const auto colorDraw=[&](InstanceGroup group,RenderPass pass)->std::expected<void,SubmissionError> {
             const auto& prepared=draws[group.index]; const auto kind=prepared.role->kind;
             const bool sky=kind==SceneMaterialKind::Sky, helper=kind==SceneMaterialKind::Helper || kind==SceneMaterialKind::PointLight;
+            if(sky && desc.hideSkybox)return {};
             if((pass==RenderPass::Skybox)!=sky || (pass==RenderPass::Debug)!=helper) return {};
             if(kind==SceneMaterialKind::PointLight && (!point || point->entity!=prepared.draw->entity)) return {};
             const auto& material=prepared.resources->Material(); const auto& shader=*material.Program();
@@ -1668,6 +1814,10 @@ void main(){ color=lineColor; }
             State::Get().BlendFunction(Factor(blend.sourceColor),Factor(blend.destinationColor),Factor(blend.sourceAlpha),Factor(blend.destinationAlpha));
             Uniform(shader,"geMaterialOffset",materialBatch->offsets[prepared.draw->resources]);
             if(auto result=MaterialTextures(material);!result) return result;
+            if(sky){
+                const float angle=glm::radians(desc.skyDegrees);
+                glUniform4f(Location(shader,"geSkyDisplay"),std::cos(angle),std::sin(angle),desc.skyIntensity,desc.projectSkySrgb?1.f:0.f);
+            }
             if(kind==SceneMaterialKind::Lit)
             {
                 const auto unit=static_cast<unsigned>(material.Textures().size());
@@ -1718,14 +1868,79 @@ void main(){ color=lineColor; }
             contract.colorWrite=false;contract.stencilWrite=true;contract.scissor=true;
             contract.viewport=stats.selectionRegion;
             stats.trace.Pass(contract);++stats.selectionPasses;Apply(contract);
-            state.StencilMask(multiSelection?3u:1u);constexpr GLint clear=0;
-            glClearBufferiv(GL_STENCIL,0,&clear);
+            // Low bits belong to the current visible depth winners. Two additional bits
+            // retain the geometric projection of the selected and hovered unions, including
+            // samples behind occluders. Both live in the existing depth/stencil attachment.
+            constexpr GLint clear=0;
+            const bool classesCanOcclude=stats.selectionHoverDraws && (stats.selectionActiveDraws || stats.selectionSecondaryDraws);
+            if(!hasUnselectedDepthWriter && !classesCanOcclude){
+                // A lone selected model, including all its submeshes, needs only the
+                // ordinary visible stencil even while the camera or its transform moves.
+                storage.projectedInputs.valid=false;
+                state.StencilMask(15u);glClearBufferiv(GL_STENCIL,0,&clear);
+            }else{
+                auto& indices=storage.projectedDraws;
+                indices.clear();
+                try {
+                    for(auto i:mainVisible)if(draws[i].selectionClass && draws[i].role->kind!=SceneMaterialKind::Sky)indices.push_back(i);
+                }catch(const std::bad_alloc&){return Error("selection projection inputs",Code::Allocation);}
+                auto key=CaptureInputs(RenderPass::SelectionMask,frame,desc,draws.get(),*visibility,storage.spotTarget,
+                                       indices,std::move(storage.projectedWork));
+                if(!key)return std::unexpected(key.error());
+                const bool redraw=storage.projectedInputs.Changes(*key)!=PassDirtyReason::None;
+                state.StencilMask(redraw?15u:3u);
+                glClearBufferiv(GL_STENCIL,0,&clear);
+                if(redraw){
+                    storage.projectedInputs.valid=false;
+                    // The scissor is the padded selection region, but rasterization uses exactly
+                    // the same full-frame viewport, culling, sample locations and cutouts as color.
+                    state.Viewport(0,0,target.Width,target.Height);
+                    Toggle(GL_STENCIL_TEST,true);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
+                    BindProgram(selection->mask);
+                    const auto stamp=[&](InstanceGroup group)->std::expected<void,SubmissionError>{
+                        const auto& d=draws[group.index];if(!d.selectionClass)return {};
+                        const auto bit=d.selectionClass==3?8u:4u;
+                        state.StencilMask(bit);glStencilFunc(GL_ALWAYS,bit,bit);
+                        if(auto ready=coverage(d,selection->mask,true);!ready)return ready;
+                        Toggle(GL_CULL_FACE,d.resources->Material().Pipeline().Description().cull!=CullMode::None);
+                        if(auto drawn=Draw(d,selection->mask,group,stats);!drawn)return drawn;
+                        ++stats.selectionDrawCalls;return {};
+                    };
+                    for(auto groups:{opaqueGroups,maskedGroups})for(auto group:groups)
+                        if(auto drawn=stamp(group);!drawn)return std::unexpected(drawn.error());
+                    for(auto i:indices)if(draws[i].role->kind==SceneMaterialKind::Helper || draws[i].role->kind==SceneMaterialKind::PointLight)
+                        if(auto drawn=stamp({i});!drawn)return std::unexpected(drawn.error());
+                    storage.projectedWork=std::move(storage.projectedInputs);
+                    storage.projectedInputs=std::move(*key);
+                }else storage.projectedWork=std::move(*key);
+            }
             timing.Complete();
         }
         for(auto pass:{RenderPass::Opaque,RenderPass::Masked,RenderPass::Skybox,RenderPass::Transparent,RenderPass::Debug})
         {
             PassTiming::Scope timing(pass);
             begin(pass);
+            if(pass==RenderPass::Opaque && desc.gradientTop && desc.backgroundColor){
+                if(!storage.backgroundVao){
+                    constexpr Asset::ShaderSource stages[]{
+                        {Asset::ShaderStage::Vertex,R"(#version 450 core
+out float height;
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);height=p.y;gl_Position=vec4(p*2.0-1.0,0,1);})","background triangle"},
+                        {Asset::ShaderStage::Fragment,R"(#version 450 core
+in float height;layout(location=0) uniform vec3 bottomColor;layout(location=1) uniform vec3 topColor;
+layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColor,clamp(height,0.0,1.0)),1);})","background gradient"}};
+                    auto program=Asset::CreateShaderProgram(stages);
+                    if(!program)return std::unexpected(SubmissionError{"scene background",program.error()});
+                    storage.backgroundGradient=std::move(*program);
+                    glCreateVertexArrays(1,&storage.backgroundVao);
+                }
+                BindProgram(storage.backgroundGradient);
+                glUniform3fv(0,1,&desc.backgroundColor->x);glUniform3fv(1,1,&desc.gradientTop->x);
+                state.VertexArray(storage.backgroundVao);state.DepthMask(GL_FALSE);
+                Toggle(GL_DEPTH_TEST,false);Toggle(GL_STENCIL_TEST,false);Toggle(GL_CULL_FACE,false);
+                glDrawArrays(GL_TRIANGLES,0,3);
+                RenderBackend::ApplyPassState(state,DescribePass(pass,desc));
+            }
             // Sky/Debug retain source order; UI stays in the later scheduler stage.
             std::span<const std::size_t> indices=pass==RenderPass::Opaque?opaque:pass==RenderPass::Masked?masked:
                 pass==RenderPass::Transparent?std::span<const std::size_t>(transparent):mainVisible;
@@ -1770,6 +1985,7 @@ void main(){ color=lineColor; }
             const auto& target=desc.color.Description().Storage;
             const auto selectionPass=[&](RenderPass pass) {
                 auto contract=DescribePass(pass,desc);
+                if(pass==RenderPass::SelectionMask)contract.depthTest=false;
                 contract.scissor=true;contract.viewport=region;
                 stats.trace.Pass(contract);++stats.selectionPasses;Apply(contract);
             };
@@ -1819,10 +2035,13 @@ void main(){ color=lineColor; }
                     if(sharedSelection) {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
                         Uniform(shader,"selectedStencil",0);Uniform(shader,"selectedDepth",1);
-                    } else Uniform(shader,"selectedSamples",0);
+                    } else {
+                        state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
+                        Uniform(shader,"selectedSamples",0);Uniform(shader,"selectedDepth",1);
+                    }
                     Uniform(shader,"sampleCount",int(scratch.samples));
                     state.VertexArray(scratch.vao);glDrawArrays(GL_TRIANGLES,0,3);
-                    ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;PassTiming::Submitted(1,1);
+                    ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;++stats.submittedTriangles;PassTiming::Submitted(1,1);
                 }
                 if(useOccupiedTiles) {
                 BindProgram(storage.selectionTiles);
@@ -1849,13 +2068,14 @@ void main(){ color=lineColor; }
                 state.Texture(3,GL_TEXTURE_2D,scratch.occupiedTiles);state.Sampler(3,0);
                 Uniform(shader,"occupiedTiles",3);
                 Uniform(shader,"useOccupiedTiles",int(useOccupiedTiles));
-                Uniform(shader,"selectedMask",0);Uniform(shader,"sceneDepth",1);Uniform(shader,"sampleCount",int(scratch.samples));
-                if(!sharedSelection && scratch.samples>1) {
-                    state.Texture(2,GL_TEXTURE_2D_MULTISAMPLE,scratch.mask);state.Sampler(2,0);
+                if(multiSelection)Uniform(shader,"layeredSelection",int(stats.selectionSecondaryDraws!=0));
+                Uniform(shader,"selectedMask",0);Uniform(shader,"sceneDepth",1);
+                if(!sharedSelection) {
+                    state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.mask);state.Sampler(2,0);
                     Uniform(shader,"selectedSamples",2);
                 }
-                if(sharedSelection && multiSelection && scratch.samples>1) {
-                    state.Texture(2,GL_TEXTURE_2D_MULTISAMPLE,scratch.stencil);state.Sampler(2,0);
+                if(sharedSelection && multiSelection) {
+                    state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.stencil);state.Sampler(2,0);
                     Uniform(shader,"selectedStencil",2);
                 }
                 glUniform2i(Location(shader,"regionOrigin"),region.x,region.y);
@@ -1868,10 +2088,10 @@ void main(){ color=lineColor; }
                     // Reject each actually covered scene sample, including edge
                     // samples. The composite can never alter selected PBR color.
                     Toggle(GL_STENCIL_TEST,true);state.StencilMask(0u);
-                    glStencilFunc(GL_EQUAL,0,1u);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);
+                    glStencilFunc(GL_EQUAL,0,multiSelection?1u:5u);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);
                 }
                 glDrawArrays(GL_TRIANGLES,0,3);
-                ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;
+                ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;++stats.submittedTriangles;
                 PassTiming::Submitted(1,1);timing.Complete();
             }
             Toggle(GL_SCISSOR_TEST,false);

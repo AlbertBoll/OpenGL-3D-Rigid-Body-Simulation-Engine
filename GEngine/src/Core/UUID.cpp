@@ -8,9 +8,13 @@ static std::unordered_map<GEngine::UUID, std::string> m_Map;
 namespace GEngine
 {
 
-	static std::random_device s_RandomDevice;
-	static std::mt19937_64 s_Engine(s_RandomDevice());
-	static std::uniform_int_distribution<uint64_t> s_UniformDistribution;
+	// Asset preparation and ordinary scene authoring can allocate identities concurrently.
+	static thread_local std::mt19937_64 s_Engine([] {
+		std::random_device random;
+		std::seed_seq seed{random(),random(),random(),random()};
+		return std::mt19937_64(seed);
+	}());
+	static thread_local std::uniform_int_distribution<uint64_t> s_UniformDistribution;
 
 	UUID::UUID(): m_UUID(s_UniformDistribution(s_Engine))
 	{

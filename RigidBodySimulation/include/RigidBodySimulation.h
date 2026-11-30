@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/BaseApp.h"
+#include "GEngineEditorCore/EditorCommands.h"
 #include "RbsLaunchConfig.h"
 #include "Physics/PassiveRagdoll.h"
 #include "RbsState.h"
@@ -49,7 +50,7 @@ namespace Rbs
     struct EditorViewsChecks;
     struct TransformShortcutChecks;
     struct SnapChecks;
-    enum class SimulationState { Ready, Running, Paused, Switching, Failed };
+    using SimulationState = ::GEngine::EditorCore::SimulationState;
     // Presentation command storage only; body/world ownership stays in PhysicsWorld.
     class DistanceChainImpulseControl
     {
@@ -268,7 +269,7 @@ private:
     void CancelViewportMarquee();
     void ArmViewportMarquee(unsigned x,unsigned y,GEngine::EntityRenderId clicked = {});
     void CommitViewportClick();
-    enum class TransformTool { Select, Translate, Rotate, Scale };
+    using TransformTool = ::GEngine::EditorCore::TransformTool;
     struct NumericTransformGesture {
         GEngine::EntityRenderId target{};
         TransformTool tool{};
@@ -301,7 +302,7 @@ private:
     bool StageRagdollTransform(std::size_t,TransformTool,const GEngine::Math::Vec3f&);
     const char* TransformToolDisabled(TransformTool) const;
     bool ActivateTransformTool(TransformTool);
-    enum class EditorMode { Edit, Simulation };
+    using EditorMode = ::GEngine::EditorCore::EditorMode;
     EditorMode m_EditorMode=EditorMode::Edit;
     bool m_LiveEdit=false; // Historical fixture input. Ordinary editing is exclusively Edit-mode.
     bool m_RuntimePoseChanged{}; // An interaction can change the world even before its first step.

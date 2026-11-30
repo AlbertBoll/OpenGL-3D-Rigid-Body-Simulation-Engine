@@ -30,7 +30,12 @@ namespace GEngine
     struct SphereShapeDesc { float radius{1}; };
     // Local Y axis; halfLength excludes the two hemispherical end caps.
     struct CapsuleShapeDesc { float radius{1}; float halfLength{.5f}; };
-    struct ConvexHullShapeDesc { std::vector<Vec3f> points; };
+    struct PreparedColliderHull;
+    struct ConvexHullShapeDesc {
+        std::vector<Vec3f> points;
+        std::shared_ptr<const PreparedColliderHull> prepared; // Optional immutable authoring cache, never serialized.
+    };
+    std::expected<void,PhysicsShapeError> PrepareColliderHull(ConvexHullShapeDesc&,const Vec3f& scale);
     using CollisionShapeDesc = std::variant<BoxShapeDesc, SphereShapeDesc,
                                            CapsuleShapeDesc, ConvexHullShapeDesc>;
 

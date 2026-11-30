@@ -204,6 +204,7 @@ namespace GEngine
         if (!LightValues(light.entity, light.revision, light.color, light.intensity) || !Finite(light.position))
             return Error(Code::InvalidLight, Section::PointLights, index);
         if (!Range(light.range)) return Error(Code::InvalidLightRange, Section::PointLights, index);
+        if (!light.attenuation.Valid()) return Error(Code::InvalidLight, Section::PointLights, index);
         m_Frame.m_Point[index] = light;
         ++m_Frame.m_Size.pointLights;
         return {};
@@ -217,6 +218,7 @@ namespace GEngine
             return Error(Code::InvalidLight, Section::SpotLights, index);
         if (!UnitDirection(light.direction)) return Error(Code::InvalidLightDirection, Section::SpotLights, index);
         if (!Range(light.range)) return Error(Code::InvalidLightRange, Section::SpotLights, index);
+        if (!light.attenuation.Valid()) return Error(Code::InvalidLight, Section::SpotLights, index);
         if (!std::isfinite(light.innerConeRadians) || !std::isfinite(light.outerConeRadians)
             || light.innerConeRadians < 0 || light.innerConeRadians > light.outerConeRadians
             || light.outerConeRadians >= std::numbers::pi_v<float>)

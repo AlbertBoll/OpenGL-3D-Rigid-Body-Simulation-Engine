@@ -1,0 +1,161 @@
+#pragma once
+
+#include "Core/BaseApp.h"
+#include "Project/ProjectDescriptor.h"
+#include "GEngineEditorCore/EditorLoading.h"
+#include "GEngineEditorCore/EditorViewport.h"
+#include <array>
+#include <chrono>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <vector>
+
+struct ImVec2;
+namespace GEngine { struct EditorTransformValue; }
+namespace GEngine::Project { class SceneDocument; struct SceneAssetRef; struct StarterCollection; }
+namespace GEngine::Asset {class AsyncUploadQueue;}
+namespace GEngine::Editor
+{
+    enum class PickerKind { Folder, Project, Texture, Model, Assets };
+    std::optional<std::filesystem::path> BrowsePath(PickerKind, std::string& diagnostic);
+
+    std::vector<std::filesystem::path> BrowseAssetFiles(PickerKind, const std::filesystem::path& initialFolder,std::string& diagnostic);
+
+    using AssetPlacement = std::function<bool(EditorTransformValue&,std::span<const EditorCore::PlacementBox>,std::string&)>;
+    class ThumbnailService;
+    class ProjectContent
+    {
+    public:
+        using LibraryResult=Project::Result<std::unique_ptr<Project::StarterCollection>>;
+        static std::vector<std::filesystem::path> InstalledLibraryRoots();
+        static LibraryResult ReadInstalledLibrary(const std::vector<std::filesystem::path>&);
+        ProjectContent(Project::SceneDocument&,ThumbnailService&&,LibraryResult);
+        ~ProjectContent();
+        bool Dirty() const;
+        void PollImports(bool editing);
+        Project::Result<bool> PrepareOpeningSkies();
+        Asset::AsyncUploadQueue* PendingUploads() const;
+        void ExternalDrop(const char* utf8,int x,int y);
+        bool HasUnsavedAssets() const;
+        bool AssetWorkspaceActive() const;
+        bool HasModelDocument() const;
+        void ResumeModelWorkspace();
+        void OpenInstanceMaterials(std::span<const std::uint64_t>);
+        void OpenInstanceCollision(std::uint64_t,bool fit=false);
+        bool HasMaterialDocument() const;
+        void ResumeMaterialWorkspace();
+        void ResumeImportWorkspace();
+        bool ImportOwnsNavigation() const;
+        void DrawAssetWorkspace(bool editing);
+        bool TakeBrowserFocus();
+        bool ScheduleAuthoring(std::function<void()> job,size_t bytes);
+        enum class DropResult { None, Deferred, Accepted };
+        bool AwaitingViewportDrop() const;
+        std::uint64_t CompletePlacement(bool editing,bool keepDropOwnership,bool cancelDrop,std::string& message);
+        void ReadThumbnailStats(size_t& resident,size_t& generated,size_t& adopted) const;
+        bool SaveChanges(std::string& message,bool includeMaterialDraft=false);
+        void ClearSelection();
+        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message);
+        bool DrawProperties(bool editing, std::string& message);
+        void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);
+        void MaterialAssignment(std::uint64_t entityId, bool editing, std::string& message);
+        std::optional<Project::SceneAssetRef> PickMaterial(const char* label,const Project::SceneAssetRef& current);
+        void EnvironmentSettings(bool editing,std::string& message);
+        void RefreshAfterHistory();
+        DropResult Drop(std::optional<glm::vec3> placement, EntityRenderId hit, std::uint64_t& selected, std::string& message,const AssetPlacement& fit={});
+        Asset::AsyncUploadQueue* PreparePreview(MousePickFrameBuffer&, PointShadowFrameBuffer&, CascadeShadowFrameBuffer&);
+    private:
+        struct State;
+        std::unique_ptr<State> state;
+    };
+    struct OpenRequest
+    {
+        std::filesystem::path location;
+        std::string newProjectName;
+        std::string sceneUri;
+    };
+
+    class ProjectBrowser
+    {
+    public:
+        explicit ProjectBrowser(std::filesystem::path preferences);
+        std::optional<OpenRequest> Draw(bool& openAppearance);
+        void Remember(const std::filesystem::path& descriptor);
+        std::string diagnostic;
+    private:
+        void WriteRecents();
+        std::filesystem::path recentFile,checkedDestination;
+        bool destinationInUse{};
+        std::vector<std::filesystem::path> recent;
+        std::array<char, 192> name{};
+        std::array<char, 2048> location{};
+        bool creating{true};
+    };
+
+    class ProjectEditorHost final : public BaseApp
+    {
+    public:
+        ProjectEditorHost(std::filesystem::path preferences, std::optional<std::filesystem::path> directProject);
+        ~ProjectEditorHost() override;
+        ApplicationInitializationResult Initialize(const std::initializer_list<WindowProperties>& properties) override;
+        void Update(Timestep) override;
+        void Render() override;
+        void ProcessInput(Timestep) override;
+        void ImGuiRender() override;
+        void OnCloseRequested() override;
+    private:
+        struct Session;
+        void Request(OpenRequest request);
+        void DrawProject();
+        void DrawAppearance();
+        void SaveDisplay();
+        void DrawDisplay();
+        void DrawPlacementToolbar();
+        EditorCore::PlacementPreferences placement;
+        bool WantsDetailedMetrics() const;
+        void SetTimingActive(bool);
+        void ReadSlowMetrics();
+        bool DrawGizmo(ImVec2 origin, ImVec2 size);
+        std::uint64_t DrawSceneGuides(ImVec2 origin, ImVec2 size);
+        void DrawProperties();
+        void DrawGroupProperties();
+        void DrawSimulationImpulse();
+        bool DrawAssetProperties();
+        void BeginPilot();
+        void FinishPilot(bool commit);
+        void DrawMaterialAssignment(std::uint64_t id);
+        void ApplyQueuedImpulse();
+        void PresentLoadingActivity(const char* detail, std::uint64_t completed, std::uint64_t total);
+        void Save();
+        void CloseProject();
+        std::unique_ptr<Session> session;
+        std::unique_ptr<Session> pendingSession;
+        struct SceneOpening;
+        std::unique_ptr<SceneOpening> preparing;
+        bool cancelOpening{};
+        Subscription viewInput, fileDrops;
+        ProjectBrowser browser;
+        std::filesystem::path preferences;
+        std::string iniFilename;
+        std::optional<OpenRequest> opening;
+        std::optional<Project::Descriptor> pendingDescriptor;
+        std::optional<EditorCore::LoadingProgress> progress;
+        std::chrono::steady_clock::time_point operationStart, lastLoadingFrame;
+        std::string operationLabel;
+        unsigned loadingStep{};
+        bool layoutPrepared{}, resetLayout{}, confirmClose{}, closeRequested{}, quitAfterClose{}, showingBrowser{};
+        int layoutVersion{};
+        int uiScalePercent{};
+        struct DisplaySettings {
+            int overlay=1;
+            bool vsync=true,profilerOpen=true;
+            unsigned limit=60;
+            bool lightIcons=true,cameraIcons=true,selectedBounds=true,allBounds=false,transform=true;
+            int iconSize=32, colliderMode=0, pivotMode=0;
+        } display;
+        bool ownsTimings{},timingUnavailable{};
+        bool openAppearance{};
+        std::string appearanceError;
+    };
+}

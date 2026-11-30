@@ -107,7 +107,7 @@ namespace GEngine
         const auto observed=AngularJoint::Observe(desc,a->m_Orientation,b->m_Orientation);
         std::array<double,6> old{};for(std::size_t i=0;i<6;++i)old[i]=reset?0:rows[i].lambda;
         rows={};count=3;
-        for(std::size_t i=0;i<3;++i) {
+        for(Vec3f::length_type i=0;i<3;++i) {
             auto& row=rows[i];row.linear[i]=1;row.angularA=-glm::cross(ra,row.linear);
             row.angularB=glm::cross(rb,row.linear);row.bias=.2*double(pb[i]-pa[i])/dt;row.lambda=old[i];
         }

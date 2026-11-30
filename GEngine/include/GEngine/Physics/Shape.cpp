@@ -32,6 +32,23 @@ namespace GEngine
         }
     }
 
+    struct PreparedColliderHull {
+        std::vector<Vec3f> input;
+        std::unique_ptr<const ShapeConvex> shape;
+    };
+    std::expected<void,PhysicsShapeError> PrepareColliderHull(ConvexHullShapeDesc& hull,const Vec3f& scale)
+    {
+        auto points=hull.points;
+        for(auto& p:points)p*=scale;
+        if(hull.prepared && hull.prepared->input==points)return {};
+        auto shape=CreateCollisionShape(ConvexHullShapeDesc{points});
+        if(!shape)return std::unexpected(shape.error());
+        auto entry=std::make_shared<PreparedColliderHull>();
+        entry->input=std::move(points);
+        entry->shape.reset(static_cast<ShapeConvex*>(shape->release()));
+        hull.prepared=std::move(entry);
+        return {};
+    }
     std::expected<std::unique_ptr<PhysicalShape>, PhysicsShapeError>
     CreateCollisionShape(const CollisionShapeDesc& description, const Vec3f& scale)
     {
@@ -73,6 +90,8 @@ namespace GEngine
             {
                 auto points = desc.points;
                 for (auto& point : points) point *= scale;
+                if(desc.prepared && desc.prepared->input==points)
+                    return std::make_unique<ShapeConvex>(*desc.prepared->shape);
                 std::unique_ptr<PhysicalShape> shape(new (std::nothrow) ShapeConvex(points));
                 if (!shape) return ShapeFailure(PhysicsShapeErrorCode::Allocation, "Shape allocation failed");
                 if (!shape->IsValid())

@@ -36,9 +36,16 @@ namespace GEngine
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aTexCoords;
 layout(location=2) in vec3 aNormal;
+#ifdef GENGINE_EXTENDED_PBR
+layout(location=3) in vec3 aTangent;
+layout(location=4) in vec3 aBitangent;
+#endif
 out VS_OUT { vec3 FragPos; vec3 Normal; vec2 TexCoords;
 #ifdef GENGINE_TYPED_MATERIAL
 vec3 LocalPosition; vec3 LocalNormal; mat3 NormalMatrix;
+#endif
+#ifdef GENGINE_EXTENDED_PBR
+vec3 WorldTangent; vec3 WorldBitangent;
 #endif
 } vs_out;
 uniform mat4 u_projection, u_view, u_model;
@@ -51,6 +58,10 @@ vs_out.TexCoords = aTexCoords;
 #ifdef GENGINE_TYPED_MATERIAL
 vs_out.LocalPosition = aPos; vs_out.LocalNormal = aNormal;
 vs_out.NormalMatrix = transpose(inverse(mat3(u_model)));
+#endif
+#ifdef GENGINE_EXTENDED_PBR
+vs_out.WorldTangent=mat3(u_model)*aTangent;
+vs_out.WorldBitangent=mat3(u_model)*aBitangent;
 #endif
 gl_Position = u_projection * u_view * u_model * vec4(aPos, 1.0);
 })";
@@ -87,10 +98,20 @@ void main() {
                             std::span<const MaterialParameterDecl> parameters, bool typed = false)
         {
             std::string vertexSource(vertex), fragmentSource(source);
+            if (kind == SceneMaterialKind::Lit)
+                fragmentSource.insert(fragmentSource.find('\n') + 1,
+                    "#define GENGINE_PUNCTUAL_INV_RANGES vec2(gePointColor.w, geSpotShadow.w)\n"
+                    "#define GENGINE_POINT_FALLOFF vec2(geLightPosition.w, geViewPosition.w)\n"
+                    "#define GENGINE_SPOT_FALLOFF vec2(geDirectionalColor.w, geLightDirection.w)\n"
+                    "#define GENGINE_ANGULAR_FALLOFF gePlanes.w\n");
             if (typed)
             {
                 vertexSource.insert(vertexSource.find('\n') + 1, "#define GENGINE_TYPED_MATERIAL 1\n");
-                fragmentSource.insert(fragmentSource.find('\n') + 1, "#define GENGINE_TYPED_MATERIAL 1\n");
+                fragmentSource.insert(fragmentSource.find('\n') + 1, "#define GENGINE_TYPED_MATERIAL 1\n#define GENGINE_POINT_TEXEL_SCALE gePlanes.z\n");
+                if (std::any_of(parameters.begin(), parameters.end(), [](const auto& p){ return p.name == "materialChannels"; })) {
+                    fragmentSource.insert(fragmentSource.find('\n') + 1, "#define GENGINE_EXTENDED_PBR 1\n");
+                    vertexSource.insert(vertexSource.find('\n') + 1, "#define GENGINE_EXTENDED_PBR 1\n");
+                }
             }
             auto packedVertex = RenderBackend::PackedStage(vertexSource, kind == SceneMaterialKind::Sky,
                                                            parameters, Asset::ShaderStage::Vertex);
@@ -258,10 +279,11 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
 
     SceneRenderResources::SceneRenderResources(Asset::AssetPublication& publication,
                                                Manager::ShapeManager& shapes,
+                                               Asset::TextureRegistry& images,
                                                GeometryAuthoringLimits limits,
                                                Asset::AssetRegistryLimits meshLimits,
                                                MaterialRegistryLimits materialLimits)
-        : m_GeometryLimits(limits), m_Publication(publication), m_Shapes(shapes),
+        : m_GeometryLimits(limits), m_Publication(publication), m_Shapes(shapes), m_ProjectImageRegistry(images),
           m_Programs(publication, materialLimits.programs), m_Pipelines(publication),
           m_Templates(publication), m_Materials(publication, materialLimits.materials),
           m_Meshes(publication, meshLimits)
@@ -278,7 +300,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (!services)
             return std::unexpected(SceneResourceError{"scene services", services.error()});
         std::unique_ptr<SceneRenderResources> result(
-            new (std::nothrow) SceneRenderResources(services->publication, services->shapes, limits, meshLimits, materialLimits));
+            new (std::nothrow) SceneRenderResources(services->publication, services->shapes, root.ProjectImageRegistry(),
+                                                     limits, meshLimits, materialLimits));
         if (!result)
             return std::unexpected(
                 SceneResourceError{"scene resource owner", SceneResourceCode::Allocation});
@@ -304,6 +327,56 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             *link = m_NextGeometryObserver;
         }
         // No per-Entity reclamation: successful CPU source remains until teardown.
+        if (!m_ProjectImages.empty()) {
+            auto access = m_Publication.BeginPublication();
+            for (auto image : m_ProjectImages)
+                Asset::AssetDetail::RequireInvariant(bool(m_ProjectImageRegistry.Destroy(access, image)));
+            m_ProjectImageRegistry.Collect(access);
+        }
+    }
+
+    std::expected<Asset::TextureHandle, SceneResourceError> SceneRenderResources::PublishProjectImage(
+        const Asset::TextureDesc& desc, std::span<const std::byte> pixels)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"project image upload", SceneResourceCode::PublicationBusy});
+        auto gpu = Asset::TextureResource::Create(desc, {pixels, 0});
+        if (!gpu) return std::unexpected(SceneResourceError{"project image upload", gpu.error()});
+        return PublishProjectImage(std::move(*gpu));
+    }
+    std::expected<Asset::TextureHandle, SceneResourceError> SceneRenderResources::PublishProjectImage(Asset::TextureResource&& gpu)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"project image publication",SceneResourceCode::PublicationBusy});
+        if(!gpu)return std::unexpected(SceneResourceError{"project image publication",Asset::TextureError{Asset::TextureErrorCode::InvalidDescription,{},"Missing completed image."}});
+        try { m_ProjectImages.emplace_back(); }
+        catch (const std::bad_alloc&) {
+            return std::unexpected(SceneResourceError{"project image ownership", SceneResourceCode::Allocation});
+        }
+        auto access = m_Publication.BeginPublication();
+        auto handle = m_ProjectImageRegistry.Create(access, std::move(gpu));
+        if (!handle) {
+            m_ProjectImages.pop_back();
+            return std::unexpected(SceneResourceError{"project image publication", handle.error()});
+        }
+        m_ProjectImages.back() = *handle;
+        return *handle;
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::RetireProjectImage(Asset::TextureHandle handle)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"retire project image", SceneResourceCode::PublicationBusy});
+        const auto it = std::find(m_ProjectImages.begin(), m_ProjectImages.end(), handle);
+        if (it == m_ProjectImages.end())
+            return std::unexpected(SceneResourceError{"project image ownership", Asset::RegistryError::InvalidHandle});
+        auto access = m_Publication.BeginPublication();
+        auto retired = m_ProjectImageRegistry.Destroy(access, handle);
+        if (!retired) return std::unexpected(SceneResourceError{"retire project image", retired.error()});
+        *it = m_ProjectImages.back();
+        m_ProjectImages.pop_back();
+        m_ProjectImageRegistry.Collect(access);
+        return {};
     }
 
     void SceneRenderResources::RegisterGeometryObserver(std::uint64_t domain)
@@ -440,7 +513,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         const auto bytes = vertices + indices;
         if ((kind == SourceKind::Legacy && m_LegacySourceCount == 32) ||
             (kind == SourceKind::Template && m_SharedTemplateCount == 128) ||
-            (kind == SourceKind::Independent &&
+            ((kind == SourceKind::Independent || kind == SourceKind::Imported) &&
              (m_GeometryWork.independentSources >= m_GeometryLimits.independentSources ||
               bytes > m_GeometryLimits.independentPayloadBytes - m_GeometryWork.independentPayloadBytes)))
             return std::unexpected(SceneResourceError{"geometry source limit", GeometryAuthoringCode::SourceCapacity});
@@ -456,6 +529,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         auto publication = m_Publication.BeginPublication();
         auto handle = PublishMesh(m_Meshes, publication, *retained);
         if (!handle) return std::unexpected(SceneResourceError{"geometry publication", handle.error()});
+        ++m_AuthoredMeshUploads;
         // Fixed record storage, no fallible step after publication. Sorted insertion
         // moves owners of CPU payload; immutable MeshAsset addresses never move.
         std::size_t position = 0;
@@ -468,7 +542,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         m_GeometryWork.sourceRecords = m_SourceCount;
         m_GeometryWork.sourcePayloadBytes += bytes;
         if (kind == SourceKind::Legacy) ++m_LegacySourceCount;
-        if (kind == SourceKind::Independent)
+        if (kind == SourceKind::Independent || kind == SourceKind::Imported)
         {
             ++m_GeometryWork.independentSources;
             m_GeometryWork.independentPayloadBytes += bytes;
@@ -483,7 +557,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         Asset::AssetDetail::RequireInvariant(record && record->owners == 0);
         const auto position = std::size_t(record - m_Sources.data());
         const auto bytes = record->source->Vertices().size() + record->source->Indices().size();
-        if (record->kind == SourceKind::Independent)
+        if (record->kind == SourceKind::Independent || record->kind == SourceKind::Imported)
         {
             --m_GeometryWork.independentSources;
             m_GeometryWork.independentPayloadBytes -= bytes;
@@ -497,6 +571,24 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         auto destroyed = m_Meshes.Destroy(publication, handle);
         Asset::AssetDetail::RequireInvariant(bool(destroyed));
         m_Meshes.Collect(publication);
+    }
+
+    std::expected<GeometryIdentity, SceneResourceError> SceneRenderResources::PublishProjectMesh(MeshAsset mesh)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"project mesh upload", SceneResourceCode::PublicationBusy});
+        return PublishAuthored(std::move(mesh), SourceKind::Imported);
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::RetireProjectMesh(Asset::MeshHandle mesh)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"retire project mesh", SceneResourceCode::PublicationBusy});
+        auto* source = FindSource(mesh);
+        if (!source || source->kind != SourceKind::Imported || source->owners || s_IncompleteGeometryScenes)
+            return std::unexpected(SceneResourceError{"project mesh ownership", GeometryAuthoringCode::OwnershipUnavailable});
+        DiscardCandidate(mesh);
+        return {};
     }
 
     std::expected<MeshAuthoringMetadata, Asset::RegistryError>
@@ -937,7 +1029,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         // Compatibility callers editing a typed instance retain its semantic checks.
         if (auto typed = DescribeMaterial(handle); typed)
         {
-            constexpr std::string_view names[]{"albedoMap", "normalMap", "metallicMap", "roughnessMap", "aoMap"};
+            constexpr std::string_view names[]{"albedoMap", "normalMap", "metallicMap", "roughnessMap", "aoMap", "emissiveMap"};
             for (std::size_t i = 0; i < std::size(names); ++i)
                 if (names[i] == name) return SetMaterialTexture(handle, static_cast<MaterialTextureSemantic>(i), value);
             return std::unexpected(SceneResourceError{"unknown material texture role", SceneResourceCode::InvalidMaterial});
@@ -1040,14 +1132,23 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
 
     namespace
     {
-        constexpr const char* MaterialTextureNames[]{"albedoMap", "normalMap", "metallicMap", "roughnessMap", "aoMap"};
+        constexpr const char* MaterialTextureNames[]{"albedoMap", "normalMap", "metallicMap", "roughnessMap", "aoMap", "emissiveMap"};
+        bool UsesExtendedPbr(const MaterialAuthoringDesc& d)
+        {
+            return (d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Normal)] &&
+                    (d.useMeshTangents || d.normalConvention == NormalMapConvention::PositiveY)) ||
+                   d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Emissive)].has_value() ||
+                   d.scalarChannels != std::array<std::uint8_t, 3>{};
+        }
         auto MaterialFailure(const char* operation)
         { return std::unexpected(SceneResourceError{operation, SceneResourceCode::InvalidMaterial}); }
         auto AuthoredParameters(const MaterialAuthoringDesc& d)
         {
             using P = MaterialParameterDecl;
             using T = MaterialParameterType;
-            return std::array<P, 14>{{
+            const auto& c = d.scalarChannels;
+            const std::uint32_t channels = c[0] | (c[1] << 2) | (c[2] << 4) | (d.useMeshTangents ? 1u<<6 : 0u);
+            return std::array<P, 15>{{
                 {"baseColor", T::Float4, d.baseColor}, {"metallicFactor", T::Float, d.metallic},
                 {"roughnessScale", T::Float, d.roughness}, {"normalStrength", T::Float, d.normalStrength},
                 {"aoStrength", T::Float, d.aoStrength}, {"emissive", T::Float3, d.emissive},
@@ -1056,7 +1157,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 {"mappingMode", T::Integer, static_cast<std::int32_t>(d.mapping)},
                 {"projectionScale", T::Float, d.projectionScale.value},
                 {"projectionSharpness", T::Float, d.blendSharpness.value},
-                {"normalConvention", T::Integer, static_cast<std::int32_t>(d.normalConvention)}}};
+                {"normalConvention", T::Integer, static_cast<std::int32_t>(d.normalConvention)},
+                {"materialChannels", T::UnsignedInteger, channels}}};
+        }
+        std::span<const MaterialParameterDecl> Schema(const std::array<MaterialParameterDecl,15>& values, bool extended)
+        {
+            return std::span(values).first(extended ? values.size() : values.size() - 1);
         }
         template<class T> bool ReadParameter(const MaterialInstance& instance, std::string_view name, T& value)
         {
@@ -1069,7 +1175,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     }
 
     std::expected<void, SceneResourceError>
-    SceneRenderResources::ValidateMaterial(const MaterialAuthoringDesc& d) const
+    SceneRenderResources::ValidateMaterialFactors(const MaterialAuthoringDesc& d)
     {
         const auto finiteRange = [](float v, float lo, float hi) { return std::isfinite(v) && v >= lo && v <= hi; };
         if (d.kind < MaterialKind::Standard || d.kind > MaterialKind::Debug ||
@@ -1082,6 +1188,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             !finiteRange(d.opacity, 0, 1) || !finiteRange(d.alphaCutoff, 0, 1) ||
             !finiteRange(d.projectionScale.value, .001f, 1024) || !finiteRange(d.blendSharpness.value, 1, 8))
             return MaterialFailure("material scalar range");
+        for (auto channel : d.scalarChannels) if (channel > 3) return MaterialFailure("scalar texture channel");
         for (float value : d.baseColor) if (!finiteRange(value, 0, 1)) return MaterialFailure("base color range");
         for (float value : d.emissive) if (!finiteRange(value, 0, 64)) return MaterialFailure("emissive range");
         for (float value : d.dielectricReflectance) if (!finiteRange(value, 0, 1)) return MaterialFailure("reflectance range");
@@ -1094,13 +1201,20 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (d.metallic != defaults.metallic || d.roughness != defaults.roughness ||
                 d.normalStrength != defaults.normalStrength || d.aoStrength != defaults.aoStrength ||
                 d.emissive != defaults.emissive || d.dielectricReflectance != defaults.dielectricReflectance ||
-                d.normalConvention != defaults.normalConvention)
+                d.normalConvention != defaults.normalConvention || d.scalarChannels != defaults.scalarChannels)
                 return MaterialFailure("lit parameters on Unlit or Debug");
             for (std::size_t i = d.kind == MaterialKind::Debug ? 0 : 1; i < d.textures.size(); ++i)
                 if (d.textures[i]) return MaterialFailure("texture role on Unlit or Debug");
         }
         if (d.kind == MaterialKind::Debug && (d.mapping != TextureMappingMode::UV || d.uvTiling != std::array<float, 2>{1, 1}))
             return MaterialFailure("Debug has no texture mapping");
+        return {};
+    }
+
+    std::expected<void, SceneResourceError>
+    SceneRenderResources::ValidateMaterial(const MaterialAuthoringDesc& d) const
+    {
+        if (auto valid=ValidateMaterialFactors(d); !valid) return valid;
         auto access = m_Publication.BeginFrame();
         for (std::size_t i = 0; i < d.textures.size(); ++i)
         {
@@ -1114,7 +1228,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (description.kind != Asset::TextureKind::Image2D || description.usage != Asset::TextureUsage::Sampled ||
                 description.format == Asset::TextureFormat::Depth32Float)
                 return MaterialFailure("surface texture requires a sampled color/data Image2D");
-            if (i && description.colorSpace != Asset::TextureColorSpace::Linear)
+            if (i && i < static_cast<std::size_t>(MaterialTextureSemantic::Emissive) &&
+                description.colorSpace != Asset::TextureColorSpace::Linear)
                 return MaterialFailure("normal and scalar textures require linear data");
         }
         return {};
@@ -1127,10 +1242,11 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             return std::unexpected(SceneResourceError{"material preparation", SceneResourceCode::PublicationBusy});
         if (auto valid = ValidateMaterial(desc); !valid) return std::unexpected(valid.error());
         Asset::MaterialTemplateHandle declaration;
+        const bool extended = UsesExtendedPbr(desc);
         for (std::size_t i = 0; i < m_MaterialWork.templates; ++i)
         {
             const auto& item = m_BuiltinMaterials[i];
-            if (item.kind == desc.kind && item.doubleSided == desc.doubleSided && item.blend == desc.blend)
+            if (item.kind == desc.kind && item.doubleSided == desc.doubleSided && item.blend == desc.blend && item.extendedPbr == extended)
                 declaration = item.declaration;
         }
         if (!declaration)
@@ -1139,8 +1255,9 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 return std::unexpected(SceneResourceError{"built-in material templates", SceneResourceCode::TemplateCapacity});
             const auto family = desc.kind == MaterialKind::Unlit ? 1u : desc.kind == MaterialKind::Debug ? 2u : 0u;
             const auto kind = family == 1 ? SceneMaterialKind::Unlit : family == 2 ? SceneMaterialKind::Helper : SceneMaterialKind::Lit;
-            const auto parameters = AuthoredParameters(MaterialAuthoringDesc{});
-            auto& program = m_BuiltinPrograms[family];
+            const auto defaults = AuthoredParameters(MaterialAuthoringDesc{});
+            const auto parameters = Schema(defaults, extended);
+            auto& program = m_BuiltinPrograms[extended ? 3 : family];
             if (!program)
             {
                 ++m_MaterialWork.programCreations;
@@ -1178,7 +1295,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 if (!found) return std::unexpected(SceneResourceError{"built-in pipeline lease", found.error()});
                 pipeline = *found;
             }
-            std::array<MaterialTextureSlotDecl, 5> slots;
+            std::array<MaterialTextureSlotDecl, std::size(MaterialTextureNames)> storage;
+            auto slots = std::span(storage).first(extended ? storage.size() : storage.size() - 1);
             for (std::size_t i = 0; i < slots.size(); ++i) slots[i] = {MaterialTextureNames[i], false, {}};
             const bool depth = desc.kind == MaterialKind::Standard || desc.kind == MaterialKind::Masked;
             auto materialTemplate = MaterialTemplate::Create({pipeline, parameters, slots, depth, depth});
@@ -1192,7 +1310,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 declaration = *published;
             }
             m_Roles.push_back({pipelineHandle, kind, 1.f, 1.f, true});
-            m_BuiltinMaterials[m_MaterialWork.templates++] = {desc.kind, desc.doubleSided, desc.blend, declaration};
+            m_BuiltinMaterials[m_MaterialWork.templates++] = {desc.kind, desc.doubleSided, desc.blend, declaration, extended};
             rollback.committed = true;
         }
         MaterialTemplateView view;
@@ -1204,7 +1322,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         }
         auto instance = MaterialInstance::Create(view);
         if (!instance) return std::unexpected(SceneResourceError{"built-in instance", instance.error()});
-        for (const auto& parameter : AuthoredParameters(desc))
+        const auto values = AuthoredParameters(desc);
+        for (const auto& parameter : Schema(values, extended))
             if (auto set = instance->SetParameter(parameter.name, parameter.defaultValue); !set)
                 return std::unexpected(SceneResourceError{"material parameter", set.error()});
         for (std::size_t i = 0; i < desc.textures.size(); ++i)
@@ -1252,6 +1371,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             return MaterialFailure("built-in instance schema mismatch");
         d.mapping = static_cast<TextureMappingMode>(mapping);
         d.normalConvention = static_cast<NormalMapConvention>(convention);
+        if (builtin->extendedPbr) {
+            std::uint32_t channels{};
+            if (!ReadParameter(source, "materialChannels", channels)) return MaterialFailure("scalar channel schema");
+            d.useMeshTangents=(channels & (1u<<6))!=0;
+            for (std::size_t i = 0; i < d.scalarChannels.size(); ++i)
+                d.scalarChannels[i] = static_cast<std::uint8_t>((channels >> (2*i)) & 3);
+        }
         const auto slots = source.Declaration()->Textures();
         for (std::size_t i = 0; i < slots.size(); ++i)
             for (std::size_t j = 0; j < d.textures.size(); ++j)
@@ -1276,10 +1402,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if ((*old)->Template() == candidate->Template())
             {
                 auto revised = **old;
-                for (const auto& p : AuthoredParameters(desc))
+                const bool extended = UsesExtendedPbr(desc);
+                const auto values = AuthoredParameters(desc);
+                for (const auto& p : Schema(values, extended))
                     if (auto set = revised.SetParameter(p.name, p.defaultValue); !set)
                         return std::unexpected(SceneResourceError{"material edit parameter", set.error()});
-                for (std::size_t i = 0; i < desc.textures.size(); ++i)
+                const auto slotCount = extended ? desc.textures.size() : desc.textures.size() - 1;
+                for (std::size_t i = 0; i < slotCount; ++i)
                 {
                     auto set = desc.textures[i] ? revised.SetTexture(MaterialTextureNames[i], *desc.textures[i]) :
                         revised.ResetTexture(MaterialTextureNames[i]);
@@ -1299,7 +1428,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     std::expected<bool, SceneResourceError> SceneRenderResources::SetMaterialTexture(
         MaterialHandle handle, MaterialTextureSemantic semantic, std::optional<MaterialTextureValue> value)
     {
-        if (semantic < MaterialTextureSemantic::BaseColor || semantic > MaterialTextureSemantic::AO)
+        if (semantic < MaterialTextureSemantic::BaseColor || semantic > MaterialTextureSemantic::Emissive)
             return MaterialFailure("material texture semantic");
         auto desc = DescribeMaterial(handle);
         if (!desc) return std::unexpected(desc.error());

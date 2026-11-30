@@ -78,51 +78,58 @@ namespace GEngine
                     "Shadow depth storage query does not match the six-image 32-bit allocation",desc.Width,desc.Height});
             return std::uint64_t(width)*height*6*static_cast<unsigned>(bits)/8;
         }
-        std::expected<ShadowTargets,FramebufferError> Allocate(const ShadowQualityDesc& requested,ShadowQuality quality,unsigned resolution)
+        std::expected<ShadowTargets,FramebufferError> Allocate(const ShadowQualityDesc& requested,ShadowQuality quality,unsigned resolution,bool cascade,bool point)
         {
             const auto estimate=12ull*resolution*resolution*4;
             if(estimate>requested.byteBudget)
                 return std::unexpected(FramebufferError{FramebufferErrorCode::Unsupported,
                     "Shadow depth payload exceeds the configured byte budget",resolution,resolution});
-            auto cascade=CascadeShadowFrameBuffer::Create(resolution,resolution,5);
-            const auto cascadeError=glGetError();
-            if(!cascade) return std::unexpected(cascade.error());
-            if(cascadeError!=GL_NO_ERROR) return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,
-                "Driver rejected cascade depth storage",resolution,resolution});
-            auto point=PointShadowFrameBuffer::Create(resolution,resolution);
-            const auto pointError=glGetError();
-            if(!point) return std::unexpected(point.error());
-            if(pointError!=GL_NO_ERROR) return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,
-                "Driver rejected point depth storage",resolution,resolution});
-            auto cascadeBytes=AllocatedDepth(cascade->Buffer());if(!cascadeBytes) return std::unexpected(cascadeBytes.error());
-            auto pointBytes=AllocatedDepth(point->Buffer());if(!pointBytes) return std::unexpected(pointBytes.error());
             ShadowTargets result;
-            result.cascade.reset(new (std::nothrow) CascadeShadowFrameBuffer(std::move(*cascade)));
-            result.point.reset(new (std::nothrow) PointShadowFrameBuffer(std::move(*point)));
-            if(!result.cascade || !result.point) return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
+            result.cascade.reset(new (std::nothrow) CascadeShadowFrameBuffer);
+            result.point.reset(new (std::nothrow) PointShadowFrameBuffer);
+            if(!result.cascade || !result.point)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
                 "Shadow target owner allocation failed",resolution,resolution});
+            auto& memory=result.state.memory;
+            memory.estimatedBytes=estimate;
+            auto admit=[&](auto target,auto& owner,std::uint64_t& bytes)->FramebufferResult {
+                const auto driver=glGetError();
+                if(!target)return std::unexpected(target.error());
+                if(driver!=GL_NO_ERROR)return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,
+                    "Driver rejected shadow depth storage",resolution,resolution});
+                auto actual=AllocatedDepth(target->Buffer());if(!actual)return std::unexpected(actual.error());
+                bytes=*actual;*owner=std::move(*target);
+                return {};
+            };
+            if(cascade){
+                auto ready=admit(CascadeShadowFrameBuffer::Create(resolution,resolution,5),result.cascade,memory.cascadeBytes);
+                if(!ready)return std::unexpected(ready.error());
+            }
+            if(point){
+                auto ready=admit(PointShadowFrameBuffer::Create(resolution,resolution),result.point,memory.pointBytes);
+                if(!ready)return std::unexpected(ready.error());
+            }
             result.state.requested=requested;result.state.effective=quality;result.state.resolution=resolution;
-            result.state.memory={estimate,*cascadeBytes+*pointBytes,*cascadeBytes,*pointBytes,std::nullopt};
+            memory.allocatedDepthBytes=memory.cascadeBytes+memory.pointBytes;
             return result;
         }
         bool CanFallback(FramebufferErrorCode code)
         { return code==FramebufferErrorCode::Unsupported || code==FramebufferErrorCode::Allocation
             || code==FramebufferErrorCode::Storage || code==FramebufferErrorCode::Incomplete; }
     }
-    std::expected<ShadowTargets,FramebufferError> CreateShadowTargets(const ShadowQualityDesc& desc)
+    std::expected<ShadowTargets,FramebufferError> CreateShadowTargets(const ShadowQualityDesc& desc,bool cascade,bool point)
     {
         auto plan=PlanShadowQuality(desc);if(!plan) return std::unexpected(plan.error());
         if(!GLContextThread::IsCurrentOwner()) return std::unexpected(FramebufferError{FramebufferErrorCode::ContextUnavailable,
             "Shadow allocation requires the owning current context"});
         if(glGetError()!=GL_NO_ERROR) return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,
             "Resolve the pending driver error before changing shadow quality"});
-        auto result=Allocate(desc,desc.quality,plan->resolution);
+        auto result=Allocate(desc,desc.quality,plan->resolution,cascade,point);
         if(result || desc.fallback==ShadowFallback::None || !CanFallback(result.error().code)) return result;
         const auto original=result.error();
         for(const auto tier:{ShadowQuality::High,ShadowQuality::Medium,ShadowQuality::Low}) {
             auto lower=desc;lower.quality=tier;const auto candidate=PlanShadowQuality(lower)->resolution;
             if(candidate>=plan->resolution) continue;
-            result=Allocate(desc,tier,candidate);
+            result=Allocate(desc,tier,candidate,cascade,point);
             if(result) {result->state.fallbackReason=original;return result;}
             GENGINE_CORE_WARN("Shadow fallback {} failed: code={}, {}",ShadowQualityLabel(tier),int(result.error().code),result.error().message);
             if(!CanFallback(result.error().code)) break;

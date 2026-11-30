@@ -26,21 +26,8 @@ namespace GEngine
 {
     struct PhysicsTestAccess
     {
-        static RigidBody3D* Create(PhysicsWorld& w) { return w.CreateRigidBody3D(); }
-        static RigidBody3D* Create(PhysicsWorld* w) { return Create(*w); }
-        static void Remove(PhysicsWorld& w, RigidBody3D* b) { w.RemoveRigidBody3D(b); }
-        static void Remove(PhysicsWorld* w, RigidBody3D* b) { Remove(*w, b); }
-        static const auto& Bodies(const PhysicsWorld& w) { return w.GetPhysicsBodies(); }
-        static const auto& Bodies(const PhysicsWorld* w) { return Bodies(*w); }
         static RigidBody3D* Resolve(PhysicsWorld& w, PhysicsBodyHandle h)
         { auto body = w.Resolve(h, "test fixture"); return body ? *body : nullptr; }
-        static PhysicsBodyHandle Handle(const PhysicsWorld& w, const RigidBody3D& b)
-        { return w.HandleOf(b.GetIdentity()); }
-        template<class Entity> static RigidBody3D* Body(const Entity& e)
-        {
-            auto* w = e.GetSceneContext()->GetPhysicsSystem()->GetPhysicsWorld();
-            return w ? Resolve(*w, e.template GetComponent<Component::RigidBody3DComponent>().RuntimeBody) : nullptr;
-        }
     };
 }
 
@@ -70,6 +57,8 @@ namespace
 
 	struct Options
 	{
+		GEngine::PhysicsBackend backend{GEngine::DefaultPhysicsBackend};
+		bool explicitBackend{};
 		std::vector<int> bodyCounts{ 50, 100, 200, 500, 1000, 2000 };
 		int warmupCount{ 2 };
 		int sampleCount{ 5 };
@@ -86,6 +75,9 @@ namespace
 
 	struct Sample
 	{
+		bool jolt{};
+		std::size_t contacts{};
+		double providerMs{};
 		PhysicsProfileSnapshot profile;
 		double externalStepMs{};
 		int measuredSteps{ 1 };
@@ -127,7 +119,11 @@ namespace
 		for (int i = 1; i < argc; ++i)
 		{
 			const std::string argument = argv[i];
-			if (argument.starts_with("--body-counts="))
+			if (argument == "--backend=native" || argument == "--backend=jolt") {
+				options.backend = argument == "--backend=jolt" ? GEngine::PhysicsBackend::Jolt : GEngine::PhysicsBackend::Native;
+				options.explicitBackend = true;
+			}
+			else if (argument.starts_with("--body-counts="))
 			{
 				options.bodyCounts = ParseBodyCounts(argument.substr(14));
 			}
@@ -204,6 +200,12 @@ namespace
 		if (options.physicsRegressionBaseline && (options.spinResistanceLength != 0.0f || options.spinWorkload ||
 			options.rollingResistanceLength != 0.0f || options.rollingWorkload))
 			throw std::invalid_argument("spin resistance option applies to collision/separated samples");
+		if (!options.explicitBackend && (options.physicsRegressionBaseline || options.spinWorkload || options.rollingWorkload ||
+			options.spinResistanceLength || options.rollingResistanceLength || options.solverIterations != GEngine::PhysicsSystem::DefaultSolverIterations))
+			options.backend = GEngine::PhysicsBackend::Native;
+		if (options.backend==GEngine::PhysicsBackend::Jolt && (options.physicsRegressionBaseline || options.spinWorkload || options.rollingWorkload ||
+			options.spinResistanceLength || options.rollingResistanceLength || options.solverIterations != GEngine::PhysicsSystem::DefaultSolverIterations))
+			throw std::invalid_argument("These Native solver workloads require --backend=native.");
 		return options;
 	}
 
@@ -267,6 +269,26 @@ namespace
 		std::uint64_t finalManifoldContactCount{};
 		bool finite{ true };
 	};
+
+	template<class Shape>
+	GEngine::PhysicsBodyHandle RegisterBody(GEngine::PhysicsWorld& world, const Shape& shape, const GEngine::PhysicsBodyDesc& desc)
+	{
+		std::unique_ptr<GEngine::PhysicalShape> owned = std::make_unique<Shape>(shape);
+		auto handle = world.CreateBody(desc, owned);
+		if (!handle) throw std::runtime_error(std::string(handle.error().operation));
+		return *handle;
+	}
+
+	template<class Shape>
+	GEngine::RigidBody3D* RegisterProbe(GEngine::PhysicsWorld& world, const Shape& shape,
+		const GEngine::Vec3f& position, GEngine::Component::BodyType type)
+	{
+		GEngine::PhysicsBodyDesc desc;
+		desc.type = type;
+		desc.position = position;
+		desc.material.restitution = desc.material.friction = 0.5f;
+		return GEngine::PhysicsTestAccess::Resolve(world, RegisterBody(world, shape, desc));
+	}
 
 	void ConfigureProbeBody(GEngine::RigidBody3D& body, GEngine::PhysicalShape& shape,
 		const GEngine::Vec3f& position, GEngine::Component::BodyType type, float inverseMass)
@@ -347,6 +369,8 @@ namespace
 		int stepCount, float dtSeconds)
 	{
 		RegressionResult result;
+		if (system.GetPhysicsWorld()->GetBackend()!=GEngine::PhysicsBackend::Native)
+			throw std::runtime_error("Native regression provider unavailable.");
 		result.scenario = scenario;
 		result.dynamicBodyCount = dynamicBodies.size();
 		const RegressionState initial = CaptureRegressionState(dynamicBodies, gravityMagnitude);
@@ -371,6 +395,8 @@ namespace
 		const auto end = Clock::now();
 
 		const RegressionState finalState = CaptureRegressionState(dynamicBodies, gravityMagnitude);
+		if (system.GetBackendFailure() || system.GetCompletedSteps()!=static_cast<std::uint64_t>(stepCount))
+			throw std::runtime_error("The registered Native regression world did not complete its steps.");
 		const PhysicsProfileSnapshot profile = GEngine::GetPhysicsProfileSnapshot();
 		result.finalEnergy = finalState.mechanicalEnergy;
 		result.finalAngularMomentum = finalState.angularMomentumMagnitude;
@@ -451,12 +477,11 @@ namespace
 		GEngine::ShapeBox floor(MakeFixtureShape<GEngine::ShapeBox>(BoxPoints(GEngine::Vec3f(50.0f, 0.5f, 50.0f))));
 		GEngine::PhysicsSystem system;
 		system.SetSolverIterations(solverIterations);
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		system.SetPhysicsWorld(world);
 
-		GEngine::RigidBody3D* floorBody = ::GEngine::PhysicsTestAccess::Create(world);
-		ConfigureProbeBody(*floorBody, floor, GEngine::Vec3f(0.0f),
-			GEngine::Component::BodyType::Static, 0.0f);
+		RegisterProbe(*world, floor, GEngine::Vec3f(0.0f),
+			GEngine::Component::BodyType::Static);
 
 		std::vector<GEngine::RigidBody3D*> boxes;
 		boxes.reserve(16);
@@ -464,10 +489,9 @@ namespace
 		{
 			for (int x = 0; x < 4; ++x)
 			{
-				GEngine::RigidBody3D* body = ::GEngine::PhysicsTestAccess::Create(world);
-				ConfigureProbeBody(*body, box,
+				auto* body = RegisterProbe(*world, box,
 					GEngine::Vec3f(static_cast<float>(x) * 2.01f, 1.5f + static_cast<float>(y) * 2.0f, 0.0f),
-					GEngine::Component::BodyType::Dynamic, 1.0f);
+					GEngine::Component::BodyType::Dynamic);
 				boxes.push_back(body);
 			}
 		}
@@ -481,15 +505,13 @@ namespace
 		GEngine::ShapeBox floor(MakeFixtureShape<GEngine::ShapeBox>(BoxPoints(GEngine::Vec3f(50.0f, 0.5f, 50.0f))));
 		GEngine::PhysicsSystem system;
 		system.SetSolverIterations(solverIterations);
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		system.SetPhysicsWorld(world);
 
-		GEngine::RigidBody3D* floorBody = ::GEngine::PhysicsTestAccess::Create(world);
-		ConfigureProbeBody(*floorBody, floor, GEngine::Vec3f(0.0f),
-			GEngine::Component::BodyType::Static, 0.0f);
-		GEngine::RigidBody3D* sphereBody = ::GEngine::PhysicsTestAccess::Create(world);
-		ConfigureProbeBody(*sphereBody, sphere, GEngine::Vec3f(0.0f, 10.0f, 0.0f),
-			GEngine::Component::BodyType::Dynamic, 1.0f);
+		RegisterProbe(*world, floor, GEngine::Vec3f(0.0f),
+			GEngine::Component::BodyType::Static);
+		auto* sphereBody = RegisterProbe(*world, sphere, GEngine::Vec3f(0.0f, 10.0f, 0.0f),
+			GEngine::Component::BodyType::Dynamic);
 
 		return RunWorldRegression("single_sphere", system, { sphereBody }, 12.0f, stepCount, dtSeconds);
 	}
@@ -500,12 +522,11 @@ namespace
 		GEngine::ShapeBox floor(MakeFixtureShape<GEngine::ShapeBox>(BoxPoints(GEngine::Vec3f(50.0f, 0.5f, 50.0f))));
 		GEngine::PhysicsSystem system;
 		system.SetSolverIterations(solverIterations);
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		system.SetPhysicsWorld(world);
 
-		GEngine::RigidBody3D* floorBody = ::GEngine::PhysicsTestAccess::Create(world);
-		ConfigureProbeBody(*floorBody, floor, GEngine::Vec3f(0.0f),
-			GEngine::Component::BodyType::Static, 0.0f);
+		RegisterProbe(*world, floor, GEngine::Vec3f(0.0f),
+			GEngine::Component::BodyType::Static);
 
 		std::vector<GEngine::RigidBody3D*> spheres;
 		spheres.reserve(180);
@@ -515,12 +536,11 @@ namespace
 			{
 				for (int z = 0; z < 6; ++z)
 				{
-					GEngine::RigidBody3D* body = ::GEngine::PhysicsTestAccess::Create(world);
-					ConfigureProbeBody(*body, sphere, GEngine::Vec3f(
+					auto* body = RegisterProbe(*world, sphere, GEngine::Vec3f(
 						static_cast<float>(x - 1) * 2.0f,
 						10.0f + static_cast<float>(vertical) * 2.0f,
 						static_cast<float>(z - 1) * 2.0f),
-						GEngine::Component::BodyType::Dynamic, 1.0f);
+						GEngine::Component::BodyType::Dynamic);
 					spheres.push_back(body);
 				}
 			}
@@ -596,37 +616,41 @@ namespace
 	{
 		GEngine::PhysicsSystem system;
 		system.SetSolverIterations(options.solverIterations);
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* world = new GEngine::PhysicsWorld(options.backend, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(world);
+		if (world->GetBackend()!=options.backend || world->GetStepError()) throw std::runtime_error("Requested physics provider unavailable.");
+		const bool jolt=options.backend==GEngine::PhysicsBackend::Jolt;
+		if (jolt && !world->EnableJoltDiagnostics(true)) throw std::runtime_error("Jolt step diagnostics unavailable.");
+		std::vector<GEngine::PhysicsBodyHandle> handles;
+		handles.reserve(bodyCount);
 
 		for (int bodyIndex = 0; bodyIndex < bodyCount; ++bodyIndex)
 		{
-			GEngine::RigidBody3D* body = ::GEngine::PhysicsTestAccess::Create(world);
-			body->SetSpinResistanceLength(options.spinResistanceLength);
-			body->SetRollingResistanceLength(options.rollingResistanceLength);
+			GEngine::PhysicsBodyDesc desc;
+			desc.material.spinResistanceLength = options.spinResistanceLength;
+			desc.material.rollingResistanceLength = options.rollingResistanceLength;
 			const int pairIndex = bodyIndex / 2;
 			const int pairPattern = pairIndex % 4;
 			const bool firstBody = (bodyIndex % 2) == 0;
 			const bool dynamic = pairPattern == 3 || (pairPattern != 2 && firstBody);
 			const float pairOrigin = static_cast<float>(pairIndex) * 10.0f;
 
-			body->m_Shape = &shape;
-			body->Type = dynamic ? GEngine::Component::BodyType::Dynamic : GEngine::Component::BodyType::Static;
-			body->m_InvMass = dynamic ? 1.0f : 0.0f;
+			desc.type = dynamic ? GEngine::Component::BodyType::Dynamic : GEngine::Component::BodyType::Static;
 			if ((options.spinWorkload || options.rollingWorkload) && dynamic) {
 				const float sign = firstBody ? 1.0f : -1.0f;
-				body->m_LinearVelocity = GEngine::Vec3f(sign, 0, 0);
-				body->m_AngularVelocity = GEngine::Vec3f(4 * sign, 0, options.rollingWorkload ? 4 * sign : 0);
+				desc.linearVelocity = GEngine::Vec3f(sign, 0, 0);
+				desc.angularVelocity = GEngine::Vec3f(4 * sign, 0, options.rollingWorkload ? 4 * sign : 0);
 			}
-			body->m_Elasticity = 0.25f;
-			body->m_Friction = 0.5f;
-			body->m_Position = firstBody
+			desc.material.restitution = 0.25f;
+			desc.material.friction = 0.5f;
+			desc.position = firstBody
 				? GEngine::Vec3f(pairOrigin, 0.0f, 0.0f)
 				: GEngine::Vec3f(
 					pairOrigin + (options.steadyStateMeasuredSteps > 0 ? 4.0f : 1.45f), 0.15f, 0.1f);
-			body->m_Orientation = firstBody
+			desc.orientation = firstBody
 				? glm::angleAxis(0.12f, glm::normalize(GEngine::Vec3f(0.3f, 1.0f, 0.2f)))
 				: GEngine::Quat(1.0f, 0.0f, 0.0f, 0.0f);
+			handles.push_back(RegisterBody(*world, shape, desc));
 		}
 
 		for (int step = 0; step < options.steadyStateWarmupSteps; ++step)
@@ -648,15 +672,32 @@ namespace
 			static_cast<double>(measuredSteps);
 		sample.measuredSteps = measuredSteps;
 		sample.profile = GEngine::GetPhysicsProfileSnapshot();
-		for (const GEngine::RigidBody3D* body : ::GEngine::PhysicsTestAccess::Bodies(world))
+		const auto steps = static_cast<std::uint64_t>(options.steadyStateWarmupSteps) + measuredSteps;
+		if (world->GetStepError() || world->GetBodyCount()!=handles.size() || system.GetCompletedSteps()!=steps)
+			throw std::runtime_error("The registered provider did not complete the requested steps.");
+		sample.jolt = jolt;
+		if (jolt) {
+			auto view = world->ReadJoltDiagnostics();
+			if (!view || !view->enabled || view->step!=steps || (!options.steadyStateMeasuredSteps && !view->callbacks))
+				throw std::runtime_error("Missing Jolt step or contact evidence.");
+			sample.contacts = view->callbacks;
+			sample.providerMs = view->updateMilliseconds;
+		} else {
+			for (const auto& island : system.GetContactIslands()) sample.contacts += island.contactPairs.size();
+			if (!options.steadyStateMeasuredSteps && !sample.contacts)
+				throw std::runtime_error("Native reported no contact pairs for overlapping boxes.");
+		}
+		for (const auto handle : handles)
 		{
-			sample.finiteState = sample.finiteState && IsFinite(body->m_Position) &&
-				IsFinite(body->m_LinearVelocity) && IsFinite(body->m_AngularVelocity) &&
-				IsFinite(body->m_Orientation);
-			for (const float value : { body->m_Position.x, body->m_Position.y, body->m_Position.z,
-				body->m_Orientation.w, body->m_Orientation.x, body->m_Orientation.y, body->m_Orientation.z,
-				body->m_LinearVelocity.x, body->m_LinearVelocity.y, body->m_LinearVelocity.z,
-				body->m_AngularVelocity.x, body->m_AngularVelocity.y, body->m_AngularVelocity.z })
+			auto body = world->ReadBody(handle);
+			if (!body) throw std::runtime_error(std::string(body.error().operation));
+			sample.finiteState = sample.finiteState && IsFinite(body->position) &&
+				IsFinite(body->linearVelocity) && IsFinite(body->angularVelocity) &&
+				IsFinite(body->orientation);
+			for (const float value : { body->position.x, body->position.y, body->position.z,
+				body->orientation.w, body->orientation.x, body->orientation.y, body->orientation.z,
+				body->linearVelocity.x, body->linearVelocity.y, body->linearVelocity.z,
+				body->angularVelocity.x, body->angularVelocity.y, body->angularVelocity.z })
 			{
 				sample.finalStateFingerprint ^= std::bit_cast<std::uint32_t>(value);
 				sample.finalStateFingerprint *= 1099511628211ull;
@@ -742,7 +783,7 @@ namespace
 		{
 			return false;
 		}
-		if (!GEngine::IsPhysicsProfilingEnabled())
+		if (sample.jolt || !GEngine::IsPhysicsProfilingEnabled())
 		{
 			return true;
 		}
@@ -859,6 +900,7 @@ int main(int argc, char** argv)
 	try
 	{
 		const Options options = ParseOptions(argc, argv);
+		std::cout << "# backend=" << (options.backend==GEngine::PhysicsBackend::Jolt ? "jolt" : "native") << '\n';
 		// Shape construction and Debug physics diagnostics require both loggers.
 		GEngine::Log::Initialize();
 		if (options.physicsRegressionBaseline)
@@ -872,6 +914,8 @@ int main(int argc, char** argv)
 				? "separated_boxes_steady_state"
 				: "paired_overlapping_boxes") << '\n';
 		std::cout << "# physics_profiling=" << (GEngine::IsPhysicsProfilingEnabled() ? "enabled" : "disabled") << '\n';
+		if (options.backend==GEngine::PhysicsBackend::Jolt || !GEngine::IsPhysicsProfilingEnabled())
+			std::cout << "# Native profile columns are unavailable for this run. Registered sample rows contain provider evidence.\n";
 		std::cout << "# warmup=" << options.warmupCount << "\n# samples=" << options.sampleCount
 			<< "\n# steady_state_warmup_steps=" << options.steadyStateWarmupSteps
 			<< "\n# measured_steps_per_sample=" << std::max(options.steadyStateMeasuredSteps, 1)
@@ -879,7 +923,7 @@ int main(int argc, char** argv)
 			<< "\n# rolling_resistance_length=" << options.rollingResistanceLength
 			<< "\n# spin_workload=" << options.spinWorkload
 			<< "\n# spin_resistance_length=" << options.spinResistanceLength
-			<< "\n# solver_iterations=" << options.solverIterations
+			<< (options.backend==GEngine::PhysicsBackend::Jolt ? "\n# native_solver_iterations_inactive=" : "\n# solver_iterations=") << options.solverIterations
 			<< "\n# dt_seconds=" << std::setprecision(9) << options.dtSeconds << '\n';
 		PrintHeader();
 
@@ -901,6 +945,12 @@ int main(int argc, char** argv)
 			for (int sampleIndex = 0; sampleIndex < options.sampleCount; ++sampleIndex)
 			{
 				samples.push_back(RunSample(shape, bodyCount, options));
+				const auto& observed = samples.back();
+				std::cout << "# registered " << bodyCount << " steps=" << observed.measuredSteps
+					<< (observed.jolt ? " callbacks=" : " contact_pairs=") << observed.contacts
+					<< " external_ms=" << observed.externalStepMs;
+				if (observed.jolt) std::cout << " jolt_update_ms=" << observed.providerMs;
+				std::cout << '\n';
 				if (!ValidateSample(samples.back(), bodyCount, options.steadyStateMeasuredSteps > 0, options.solverIterations))
 				{
 					PrintResult(bodyCount, std::vector<Sample>{ samples.back() });

@@ -20,6 +20,13 @@ namespace GEngine
             ~Timer() { result = std::chrono::duration<double, std::micro>(Clock::now() - start).count(); }
         };
         const Component::VisibilityComponent DefaultVisibility;
+        bool ReserveInspection(FrameCapacity& capacity,const RenderExtractionConfig& config)
+        {
+            if (!config.inspectionLight || !capacity.draws || capacity.directionalLights ||
+                capacity.pointLights || capacity.spotLights) return false;
+            ++capacity.directionalLights;
+            return true;
+        }
         struct Candidate
         {
             const Component::MeshRendererComponent& mesh;
@@ -43,7 +50,7 @@ namespace GEngine
             const LightShadowSettings shadows{light.castShadows,light.spotShadow};
             if (light.kind == Component::RenderLightKind::Point)
                 return PointLightData{entry.entity, entry.revisions.light, position,
-                    color, light.intensity, light.range, shadows};
+                    color, light.intensity, light.range, shadows, light.attenuation};
             const glm::dvec3 axis = -glm::dvec3(entry.world[2]);
             const double length = std::hypot(axis.x, axis.y, axis.z);
             if (!std::isfinite(length) || length == 0)
@@ -54,7 +61,7 @@ namespace GEngine
                 return DirectionalLightData{entry.entity, entry.revisions.light, direction,
                     color, light.intensity, shadows};
             return SpotLightData{entry.entity, entry.revisions.light, position, direction,
-                color, light.intensity, light.range, light.innerConeRadians, light.outerConeRadians, shadows};
+                color, light.intensity, light.range, light.innerConeRadians, light.outerConeRadians, shadows, light.attenuation};
         }
         std::expected<void, FrameError> EmitLight(RenderFrameBuilder& builder, const EntityRenderState& entry)
         {
@@ -197,8 +204,11 @@ namespace GEngine
                     ++capacity.draws;
                 }
             capacity.resources = capacity.draws;
+            const bool inspection=ReserveInspection(capacity,config);
             auto builder = RenderCpu::FrameAccess::Create(capacity,task.Revisions().light,task.CpuDomain(),task.Target(),task.FullTransformChange());
             if (!builder) return std::unexpected(RenderExtractionError{{}, builder.error()});
+            if (inspection) if (auto added=builder->AddLight(*config.inspectionLight);!added)
+                return std::unexpected(RenderExtractionError{config.inspectionLight->entity,added.error()});
             for (const auto& camera : cameras)
                 if (auto added = builder->AddCamera(camera); !added)
                     return std::unexpected(RenderExtractionError{camera.entity, added.error()});
@@ -294,8 +304,11 @@ namespace GEngine
             ++count;
         }
         capacity.draws = capacity.resources = count;
+        const bool inspection=ReserveInspection(capacity,config);
         auto builder = RenderCpu::FrameAccess::Create(capacity,state->revisions.light,state->cpuDomain,state->target,state->fullTransformChange);
         if (!builder) return std::unexpected(RenderExtractionError{{}, builder.error()});
+        if (inspection) if (auto added=builder->AddLight(*config.inspectionLight);!added)
+            return std::unexpected(RenderExtractionError{config.inspectionLight->entity,added.error()});
         for (const auto& camera : cameras)
             if (auto added = builder->AddCamera(camera); !added)
                 return std::unexpected(RenderExtractionError{camera.entity, added.error()});

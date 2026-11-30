@@ -37,7 +37,7 @@ void main(void)
 
     //vec3 actualNormal = normal;
 
-    vec3 actualNormal = mix(normal, vec3(0, 1, 0), u_useFakeLighting);
+    vec3 actualNormal = u_useFakeLighting ? vec3(0, 1, 0) : normal;
 
 
     surfaceNormal = (u_model * vec4(actualNormal, 0.0f)).xyz;

@@ -333,10 +333,11 @@ namespace GEngine
             CachedProgram cache;
         };
         std::expected<CompiledProgram, SceneResourceError> CompileProgram(
-            const Asset::ShaderDescription&, Asset::ShaderVariantKey, const MaterialShaderDescription*);
+            const Asset::ShaderDescription&, Asset::ShaderVariantKey, const MaterialShaderDescription*,
+            std::optional<unsigned> surfaceSlot = {});
         std::expected<Asset::ShaderProgramHandle, SceneResourceError>
             CacheProgram(const Asset::ShaderDescription&, Asset::ShaderVariantKey = {},
-                         const MaterialShaderDescription* = nullptr);
+                         const MaterialShaderDescription* = nullptr, std::optional<unsigned> surfaceSlot = {});
         std::expected<MaterialHandle, SceneResourceError>
             PublishMaterial(const SceneMaterialDesc&, const MaterialShaderDescription*, Asset::ShaderVariantKey);
         std::array<CachedProgram, 64> m_ProgramCache{};

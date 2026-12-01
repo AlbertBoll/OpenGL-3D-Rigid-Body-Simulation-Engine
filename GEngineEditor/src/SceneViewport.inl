@@ -1,0 +1,184 @@
+// ProjectEditorHost's ordinary scene panels. These observation cameras never enter the document.
+namespace
+{
+    enum class ViewDirection { Free, Front, FrontRight, Right, BackRight, Back, BackLeft, Left, FrontLeft, Top, Bottom, Elevated };
+    constexpr std::array directionNames{"Free View","Front","Front Right","Right","Back Right","Back","Back Left","Left","Front Left","Top","Bottom","Elevated Diagonal"};
+    constexpr std::array viewTitles{"Viewport 1###SceneView0","Viewport 2###SceneView1","Viewport 3###SceneView2","Viewport 4###SceneView3"};
+    constexpr std::array layoutNames{"Single View","Two Views","Three Views","Four Views","Custom Docking"};
+    enum class ViewUpdates { Adaptive, OnDemand, AllLive };
+    constexpr std::array updateNames{"Adaptive","On Demand","All Live"};
+    using Projection=Component::CameraProjection;
+    enum class CameraAction { ToggleProjection, RestorePrevious };
+    using CameraCommand = std::variant<ViewDirection, Projection, CameraAction>;
+    enum CameraModifiers : unsigned { CameraShift=1, CameraCtrl=2, CameraAlt=4 };
+    struct CameraBinding {
+        CameraCommand command;
+        SDL_Scancode keypad;
+        unsigned modifiers;
+        SDL_Scancode numberRow;
+        const char* label;
+        unsigned numberRowExtraModifiers{};
+    };
+    constexpr CameraBinding cameraBindings[]{
+        {ViewDirection::Front,      SDL_SCANCODE_KP_1,0,           SDL_SCANCODE_1,"Num 1  /  Ctrl+Alt+1"},
+        {ViewDirection::FrontRight, SDL_SCANCODE_KP_6,0,           SDL_SCANCODE_3,"Num 6  /  Ctrl+Alt+Shift+3",CameraShift},
+        {ViewDirection::Right,      SDL_SCANCODE_KP_3,0,           SDL_SCANCODE_3,"Num 3  /  Ctrl+Alt+3"},
+        {ViewDirection::BackRight,  SDL_SCANCODE_KP_6,CameraCtrl,  SDL_SCANCODE_9,"Ctrl+Num 6  /  Ctrl+Alt+Shift+9",CameraShift},
+        {ViewDirection::Back,       SDL_SCANCODE_KP_1,CameraCtrl,  SDL_SCANCODE_2,"Ctrl+Num 1  /  Ctrl+Alt+2"},
+        {ViewDirection::BackLeft,   SDL_SCANCODE_KP_4,CameraCtrl,  SDL_SCANCODE_7,"Ctrl+Num 4  /  Ctrl+Alt+Shift+7",CameraShift},
+        {ViewDirection::Left,       SDL_SCANCODE_KP_3,CameraCtrl,  SDL_SCANCODE_4,"Ctrl+Num 3  /  Ctrl+Alt+4"},
+        {ViewDirection::FrontLeft,  SDL_SCANCODE_KP_4,0,           SDL_SCANCODE_1,"Num 4  /  Ctrl+Alt+Shift+1",CameraShift},
+        {ViewDirection::Top,        SDL_SCANCODE_KP_7,0,           SDL_SCANCODE_7,"Num 7  /  Ctrl+Alt+7"},
+        {ViewDirection::Bottom,     SDL_SCANCODE_KP_7,CameraCtrl,  SDL_SCANCODE_8,"Ctrl+Num 7  /  Ctrl+Alt+8"},
+        {ViewDirection::Elevated,   SDL_SCANCODE_KP_9,0,           SDL_SCANCODE_9,"Num 9  /  Ctrl+Alt+9"},
+        {CameraAction::ToggleProjection,SDL_SCANCODE_KP_5,0,       SDL_SCANCODE_5,"Num 5  /  Ctrl+Alt+5"},
+        {CameraAction::RestorePrevious, SDL_SCANCODE_KP_0,0,       SDL_SCANCODE_0,"Num 0  /  Ctrl+Alt+0"}
+    };
+
+    const CameraBinding* CameraShortcut(const Manager::InputEvent& event) {
+        using namespace Manager;
+        if(event.kind!=InputKind::KeyDown || event.repeated || event.cleanup ||
+           (event.modifiers & (RightAlt|LeftSuper|RightSuper)))return nullptr;
+        const auto key=static_cast<SDL_Scancode>(event.key);
+        const unsigned mods=((event.modifiers&(LeftShift|RightShift))?CameraShift:0u) |
+                            ((event.modifiers&(LeftControl|RightControl))?CameraCtrl:0u) |
+                            ((event.modifiers&LeftAlt)?CameraAlt:0u);
+        for(const auto& binding:cameraBindings){
+            const unsigned laptop=CameraCtrl|CameraAlt|binding.numberRowExtraModifiers;
+            if((key==binding.keypad && mods==binding.modifiers) || (key==binding.numberRow && mods==laptop))
+                return &binding;
+        }
+        return nullptr;
+    }
+
+    struct CameraBookmark {
+        Vec3f position,pivot;
+        Quat offset;
+        float yaw,pitch,distance;
+        Projection projection;
+        double height;
+    };
+    struct SceneViewport {
+        Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};
+        CameraSnapshotDesc initialLens{};
+        Quat navigationOffset{1,0,0,0};
+        ViewDirection direction=ViewDirection::Free;
+        std::optional<CameraBookmark> freeView;
+        std::optional<CameraSnapshot> snapshot;
+        EntityRenderId view;
+        EntityPickTable picks;
+        EditorViewportLogicalSize logical{};
+        EditorViewportPixelSize pixels{};
+        Vec2f bounds[2]{};
+        std::optional<RenderTarget> color;
+        std::optional<MousePickFrameBuffer> picking;
+        bool visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{};
+        unsigned stableSizeFrames{};
+        ImGuiID dockNode{};
+        std::uint64_t renders{},reuses{},targetSets{};
+        std::size_t draws{},triangles{},dirtyShadows{},selectionBytes{};
+        struct Stamp {
+            std::uint64_t document{},assets{},assignments{},selection{},primary{},transformPreview{},simulation{};
+            unsigned shadowResolution{},samples{};
+            bool grid{},inspection{},sky{};
+            bool operator==(const Stamp&)const=default;
+        } stamp;
+        CameraBookmark Bookmark()const {
+            return {camera.GetPosition(),camera.m_FocalPoint,navigationOffset,camera.GetYaw(),camera.GetPitch(),
+                camera.GetDistance(),initialLens.projection,initialLens.orthographicHeight};
+        }
+        void SetPose(const CameraBookmark& p) {
+            camera.m_Yaw=p.yaw;camera.m_Pitch=p.pitch;camera.m_Position=p.position;camera.m_FocalPoint=p.pivot;
+            camera.SetDistance(p.distance);camera.m_YawDelta=camera.m_PitchDelta=0;camera.m_PositionDelta={};
+            camera.m_CameraMode=Camera::CameraMode::ARCBALL;camera.UpdateView();navigationOffset=p.offset;
+            initialLens.projection=p.projection;initialLens.orthographicHeight=p.height;imageValid=pickValid=false;
+        }
+        void SetDirection(ViewDirection next) {
+            if(next==direction)return;
+            if(next==ViewDirection::Free){
+                if(freeView){SetPose(*freeView);freeView.reset();}
+                direction=next;return;
+            }
+            if(direction==ViewDirection::Free && !freeView)freeView=Bookmark();
+            auto p=Bookmark();
+            p.yaw=next==ViewDirection::Elevated?-glm::quarter_pi<float>():
+                int(next)<=int(ViewDirection::FrontLeft)?-float(int(next)-1)*glm::quarter_pi<float>():0.f;
+            p.pitch=next==ViewDirection::Top?glm::half_pi<float>():next==ViewDirection::Bottom?-glm::half_pi<float>():
+                next==ViewDirection::Elevated?std::asin(1.f/std::sqrt(3.f)):0.f;
+            p.offset=Quat(1,0,0,0);
+            const auto orientation=Quat(Vec3f(-p.pitch,-p.yaw,0));
+            p.position=p.pivot+orientation*Vec3f(0,0,p.distance);
+            SetPose(p);direction=next;
+        }
+        void SetProjection(Projection next) {
+            if(initialLens.projection==next)return;
+            const double span=2.*std::tan(initialLens.verticalFovRadians*.5);
+            if(next==Projection::Orthographic)initialLens.orthographicHeight=std::max(.001,span*camera.GetDistance());
+            else {
+                auto p=Bookmark();p.distance=float(std::clamp(initialLens.orthographicHeight/span,.01,1.e6));
+                p.position=p.pivot-camera.GetForwardDirection()*p.distance;SetPose(p);
+            }
+            initialLens.projection=next;imageValid=pickValid=false;
+        }
+        bool ApplyCameraCommand(CameraCommand command) {
+            if(const auto* look=std::get_if<ViewDirection>(&command)){
+                if(*look==direction)return false;
+                SetDirection(*look);
+            }else if(const auto* lens=std::get_if<Projection>(&command)){
+                if(*lens==initialLens.projection)return false;
+                SetProjection(*lens);
+            }else if(std::get<CameraAction>(command)==CameraAction::ToggleProjection){
+                SetProjection(initialLens.projection==Projection::Orthographic?Projection::Perspective:Projection::Orthographic);
+            }else{
+                if(!freeView)return false;
+                SetPose(*freeView);
+                freeView.reset();
+                direction=ViewDirection::Free;
+            }
+            return true;
+        }
+    };
+
+    bool DrawOrientation(SceneViewport& pane,const ImVec2 origin,const ImVec2 size,bool enabled,bool& preferencesDirty) {
+        if(!pane.snapshot || size.x<E::Px(100) || size.y<E::Px(90))return false;
+        auto& ui=ImGui::GetIO();auto& draw=*ImGui::GetWindowDrawList();
+        const float radius=E::Px(size.x<E::Px(350)?24.f:30.f),hit=E::Px(8);
+        const ImVec2 center{origin.x+size.x-radius-hit-E::Px(7),origin.y+radius+hit+E::Px(5)};
+        const auto rotation=glm::inverse(pane.snapshot->Description().orientation);
+        constexpr std::array names{"+X","-X","+Y","-Y","+Z","-Z"};
+        constexpr std::array directions{ViewDirection::Right,ViewDirection::Left,ViewDirection::Top,ViewDirection::Bottom,ViewDirection::Front,ViewDirection::Back};
+        constexpr std::array colors{IM_COL32(228,113,111,255),IM_COL32(124,191,133,255),IM_COL32(105,157,221,255)};
+        struct Tip { int id;ImVec2 point;double z; };
+        std::array<Tip,6> tips;
+        for(int i=0;i<6;++i){
+            glm::dvec3 axis(0);axis[i/2]=i%2?-1.:1.;
+            const auto v=rotation*axis;
+            tips[i]={i,{center.x+radius*float(v.x),center.y-radius*float(v.y)},v.z};
+        }
+        std::ranges::sort(tips,{},&Tip::z);
+        // Coincident end-on axes share the center. Give the far endpoint a separate hit area.
+        for(auto& t:tips)if(t.z<-.985)t.point.x-=hit*1.8f;
+        const ImRect rect{{center.x-radius-hit,center.y-radius-hit},{center.x+radius+hit,center.y+radius+hit+E::Px(17)}};
+        const bool hovered=enabled && ImGui::IsWindowHovered() && rect.Contains(ui.MousePos);
+        int over=-1;float closest=hit*hit*1.6f;
+        if(hovered)for(const auto& t:tips){
+            const float dx=t.point.x-ui.MousePos.x,dy=t.point.y-ui.MousePos.y,d=dx*dx+dy*dy;
+            if(d<=closest){over=t.id;closest=d;}
+        }
+        for(const auto& t:tips) {
+            const auto color=colors[t.id/2];draw.AddLine(center,t.point,color,E::Px(t.id%2?1.f:1.7f));
+            draw.AddCircleFilled(t.point,hit,over==t.id?D::Ink:IM_COL32(31,36,43,245),14);
+            draw.AddCircle(t.point,hit,color,14,E::Px(1));
+            const auto text=ImGui::CalcTextSize(names[t.id]);const float fs=E::Px(10);
+            const float halfScale=.5f*fs/ImGui::GetFontSize();
+            draw.AddText(ImGui::GetFont(),fs,{t.point.x-text.x*halfScale,t.point.y-text.y*halfScale},color,names[t.id]);
+        }
+        const char* name=directionNames[int(pane.direction)];const float fs=E::Px(11);
+        draw.AddText(ImGui::GetFont(),fs,{center.x-ImGui::CalcTextSize(name).x*.5f*fs/ImGui::GetFontSize(),center.y+radius+hit},D::Ink,name);
+        if(over>=0){
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if(ImGui::IsMouseClicked(0))preferencesDirty|=pane.ApplyCameraCommand(directions[over]);
+        }
+        return hovered;
+    }
+}

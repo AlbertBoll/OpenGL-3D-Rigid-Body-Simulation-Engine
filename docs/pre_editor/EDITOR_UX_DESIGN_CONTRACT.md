@@ -57,6 +57,14 @@ Use one window, context and event loop. The idle browser draws UI and performs z
 
 Preserve user docking choices and migrate only recognized legacy defaults. Respect logical and framebuffer sizes and DPI. Keep controls reachable as the window narrows. Use the Phase 32 hierarchy, property groups and tabbed diagnostics for extensions.
 
+### Scene viewports
+
+Start a fresh workspace in Single View. Keep layout and update controls in the View menu. Each scene panel owns its observation camera, projection and saved Free View. The signed XYZ endpoints follow the camera and stay attached to its upper-right corner. Reserve the active border and transform interaction for one panel. A captured gesture follows the panel where it began. Other visible panels show the same selection and committed edits.
+
+Keep layouts and observation cameras in Editor preferences. Use Adaptive as the initial update policy. Expose On Demand and All Live explicitly. Place redraw counts and target sizes in Diagnostics. A hidden tab suspends scene drawing while retaining its last image.
+
+The Camera View menu lists the keypad and laptop bindings. Both routes use the focused scene camera. Text fields, menus, modal dialogs, navigation and transform gestures retain their keys. Escape dismisses an open main-menu chain in one press and preserves the scene selection. A native title-bar click dismisses the menu and retains its normal window action.
+
 ## Performance tools and Physics ownership
 
 World Settings groups editable Quality Profile and Anti-Aliasing first, with a compact requested/effective sample readback. The profile shares its shadow-quality provider with Shadows. Viewport MSAA admits exact color/depth combinations through transactional framebuffer replacement. Save verified settings through the scene view provider and retain the last valid allocation on failure. Display owns requested VSync, effective swap interval, frame cap, manual limiter state and the persistent Off, Basic and Detailed overlay choice. Basic is the initial mode. [Rendering settings](UI_REFERENCE/36_World_Rendering_Settings.png)
@@ -83,7 +91,7 @@ Place, duplicate and paste allocate display names within each authored parent. K
 
 Hierarchy and Viewport use one selection. In Hierarchy, Shift-click selects a contiguous range of visible authored rows, Ctrl-click toggles a row, and Ctrl+A selects the current filtered and expanded scope. In the Viewport, Shift-click adds a hit and Ctrl-click toggles it. Ctrl+A selects visible-enabled, layer-admitted pickable geometry, models and authored lights with enabled icon display throughout the scene. The Hierarchy and Properties show the resulting group count. Only explicit tool activation opens a Gizmo.
 
-Drag from empty scene pixels in any direction past five logical pixels to draw a clipped translucent blue rectangle. On release, use frontmost pickable pixel coverage and visible authored light icons. A fully covered object contributes no hit. Camera icons and Editor helpers stay outside the rectangle selection. Shift adds the visible set and Ctrl toggles it once per entity. An unmodified marquee replaces the group. Escape cancels the pending rectangle and keeps the starting selection. The rectangle reserves no input over an active handle, numeric field, navigation gesture, modal or asset drop.
+Press anywhere in the scene image to begin a selection gesture. Drag five logical pixels in any direction to show the clipped blue rectangle, including when the press starts on an object. On release, the rectangle selects frontmost pickable geometry and visible authored light icons. Fully covered objects, camera icons and Editor helpers contribute no hit. Shift adds the visible set and Ctrl toggles each hit once. An unmodified marquee replaces the group. Escape cancels the gesture and keeps the starting selection. Active handles, numeric fields, navigation, modals and asset drops retain input priority.
 
 ### Scene placement and snapping
 
@@ -126,13 +134,13 @@ A stationary right-click in the Viewport or Hierarchy opens the shared entity co
 
 ## Gestures and state
 
-The Viewport border shows Inactive, Hovered or Active. Hover alone leaves keyboard focus, selection and the current gesture untouched. The first eligible left-click on the scene image activates the Viewport and picks once at the clicked position. An unmodified empty click activates the Viewport on press and clears selection on release below the marquee threshold. Navigation, drag-and-drop, popups, modals and interactive overlays retain their input ownership.
+The Viewport border shows Inactive, Hovered or Active. Hover alone leaves keyboard focus and selection untouched. An eligible press activates the Viewport. Releasing below the drag threshold picks once at the press position using the initial modifiers. An unmodified empty click clears selection on release.
 
 An accepted scene drop transfers keyboard focus to the Viewport on delivery. Select the created entity when publication succeeds. T, R and S work directly from the drop. During first-use preparation, retain an explicitly requested tool only while the Viewport owns that gesture. A newer click, panel focus transfer, popup or application focus loss retires the pending selection and tool handoff. Escape can cancel an outstanding Viewport placement.
 
 Hierarchy and the Viewport share the entity selection, gold highlight and Properties subject. When Content Browser, World Settings, Performance Profiler or Diagnostics gains interaction focus, cancel any unfinished viewport preview, close its Gizmo and clear the previous scene selection and outline. A Hierarchy action applies the requested selection. A Properties interaction retains the selected entity for editing and closes an incompatible Gizmo. The Gizmo's own numeric field keeps the active selection and Transform session while the user edits.
 
-Draw the gold contour along the visible exterior of selected geometry. An unselected object covering part of a selected surface keeps its own shading at the contact. Preserve the silhouette of visible foreground members in a group, masked cutouts and the existing gold bands across camera movement and MSAA changes. Evaluate coverage at the attachment's sample locations.
+Draw the gold contour along the visible boundary of each selected entity, including where selected surfaces meet. All submeshes of one model share one contour. An unselected foreground object keeps its shading at the contact. Preserve masked cutouts and the existing gold bands across camera movement and MSAA changes. Evaluate coverage at the attachment's sample locations.
 
 The Transform handles and numeric field stay hidden until the user presses T, R or S, or chooses Move, Rotate or Scale on the toolbar with a valid selection. Activation alone leaves the authored Transform and history untouched. A new selection starts with its Gizmo hidden.
 

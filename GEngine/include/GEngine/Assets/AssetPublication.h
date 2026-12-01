@@ -65,6 +65,8 @@ namespace GEngine::Asset
 
         [[nodiscard]] Publication BeginPublication() { return Publication(*this); }
         [[nodiscard]] FrameAccess BeginFrame() { return FrameAccess(*this); }
+        // Owner-thread observation of committed versions across this resource domain.
+        std::uint64_t ContentRevision() const noexcept { return m_ContentRevision; }
 
         // Owner-thread safe-point query. Workers enqueue CPU completions instead
         // of touching this domain; Reading covers extraction AND CPU submission.
@@ -135,5 +137,6 @@ namespace GEngine::Asset
         Phase m_Phase = Phase::Idle;
         std::size_t m_Registries = 0;
         std::size_t m_ReadPins = 0;
+        std::uint64_t m_ContentRevision{};
     };
 }

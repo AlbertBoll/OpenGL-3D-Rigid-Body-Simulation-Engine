@@ -31,6 +31,13 @@ namespace GEngine::Asset
         { return shader.m_Storage ? shader.m_Storage->program : 0; }
         static void RequireBindable(const Shader& shader)
         { AssetDetail::RequireInvariant(shader.IsLinked()); shader.m_Storage->RequireOwner(); }
+        static Shader ShareLinked(const Shader& shader)
+        {
+            RequireBindable(shader);
+            Shader view;
+            view.m_Storage = shader.m_Storage;
+            return view;
+        }
         static const auto& Uniforms(const Shader& shader) { return shader.m_Storage->uniforms; }
         static void BindTexture(Shader& shader, const char* uniform, GLenum target, GLuint name, GLuint unit);
     };

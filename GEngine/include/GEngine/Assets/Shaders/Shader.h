@@ -152,7 +152,9 @@ namespace GEngine::Asset
         }
     private:
         friend struct ShaderBackendAccess;
-        std::unique_ptr<ShaderStorage> m_Storage;
+        // Only the material provider can share a successfully linked native
+        // program. Public owners and unpublished build candidates stay move-only.
+        std::shared_ptr<ShaderStorage> m_Storage;
         int GetUniformLocation(const char* name);
         void FindUniformLocations();
         template<ShaderUniform T> void Set(const char*, const T*, unsigned int);

@@ -1,5 +1,5 @@
 #include "gepch.h"
-#include "Renderer/RenderExtraction.h"
+#include "Renderer/FrameScheduler.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -49,7 +49,7 @@ namespace GEngine
             const auto& light = *entry.light;
             const glm::vec3 color{light.color[0], light.color[1], light.color[2]};
             const glm::vec3 position{entry.world[3]};
-            const LightShadowSettings shadows{light.castShadows,light.spotShadow};
+            const LightShadowSettings shadows{light.castShadows,light.spotShadow,light.shadow};
             const auto layers=entry.cpu.visibilityIntent ? entry.cpu.visibilityIntent->layers : ~0u;
             if (light.kind == Component::RenderLightKind::Point)
                 return PointLightData{entry.entity, entry.revisions.light, position,
@@ -79,6 +79,8 @@ namespace GEngine
                 auto enabled=Contributes(light);
                 if(!enabled || !*enabled || !view)return enabled;
                 using Kind=Component::RenderLightKind;
+                if(!light.shadow.Valid(light.kind))
+                    return std::unexpected(FrameError{FrameErrorCode::InvalidLight,FrameSection::Lights});
                 if(light.kind!=Kind::Directional && (!std::isfinite(light.range) || !(light.range>0) || !light.attenuation.Valid()))
                     return std::unexpected(FrameError{FrameErrorCode::InvalidLightRange,FrameSection::Lights});
                 if(light.kind==Kind::Spot && (!std::isfinite(light.innerConeRadians) || !std::isfinite(light.outerConeRadians) ||
@@ -292,22 +294,9 @@ namespace GEngine
         }
     }
 
-    std::expected<RenderFrame, RenderExtractionError> ExtractRenderFrame(
-        _Scene& scene, const RenderStateResources& resources, RenderExtractionStats& stats,
-        std::span<const FrameCamera> cameras, std::span<const FrameDebugLine> debugLines, RenderExtractionConfig config)
+    static std::expected<RenderFrame,RenderExtractionError> BuildSerialView(_Scene& scene,const SceneRenderState* state,
+        RenderExtractionStats& stats,std::span<const FrameCamera> cameras,std::span<const FrameDebugLine> debugLines,RenderExtractionConfig config)
     {
-        stats = {};
-        if(cameras.size()>1 && std::any_of(cameras.begin(),cameras.end(),[](const auto& c){return c.rangeLimitedLights;}))
-            return std::unexpected(RenderExtractionError{{},FrameError{FrameErrorCode::InvalidCamera,FrameSection::Cameras}});
-        if (config.tasks.workers > RenderTaskFrame::MaxWorkers)
-            return std::unexpected(RenderExtractionError{{}, RenderWorkError{RenderWorkCode::InvalidWorkers, config.tasks.workers}});
-        if (config.tasks.workers) return ExtractTasks(scene, resources, stats, cameras, debugLines, config);
-        auto state = [&] {
-            const Timer timer{stats.preparationMicroseconds};
-            return scene.UpdateRenderState(resources);
-        }();
-        if (!state) return std::unexpected(RenderExtractionError{{}, state.error()});
-
         const Timer timer{stats.extractionMicroseconds};
         auto& ecs = scene.RenderData();
         auto frozen = ecs.BeginExtraction();
@@ -406,5 +395,39 @@ namespace GEngine
         stats.spotLights = frame->SpotLights().size();
         stats.frameStorage = frame->Storage();
         return std::move(*frame);
+    }
+
+    std::expected<RenderFrame, RenderExtractionError> ExtractRenderFrame(
+        _Scene& scene, const RenderStateResources& resources, RenderExtractionStats& stats,
+        std::span<const FrameCamera> cameras, std::span<const FrameDebugLine> debugLines, RenderExtractionConfig config)
+    {
+        stats = {};
+        if(cameras.size()>1 && std::any_of(cameras.begin(),cameras.end(),[](const auto& c){return c.rangeLimitedLights;}))
+            return std::unexpected(RenderExtractionError{{},FrameError{FrameErrorCode::InvalidCamera,FrameSection::Cameras}});
+        if (config.tasks.workers > RenderTaskFrame::MaxWorkers)
+            return std::unexpected(RenderExtractionError{{}, RenderWorkError{RenderWorkCode::InvalidWorkers, config.tasks.workers}});
+        if (config.tasks.workers) return ExtractTasks(scene, resources, stats, cameras, debugLines, config);
+        auto state = [&] {
+            const Timer timer{stats.preparationMicroseconds};
+            return scene.UpdateRenderState(resources);
+        }();
+        if (!state) return std::unexpected(RenderExtractionError{{}, state.error()});
+
+        return BuildSerialView(scene,&*state,stats,cameras,debugLines,config);
+    }
+    std::expected<RenderFrame,RenderExtractionError> SceneViewBatch::Extract(const FrameSceneInput& input,RenderExtractionStats& stats)
+    {
+        stats={};
+        if(input.cameras.size()!=1)
+            return std::unexpected(RenderExtractionError{{},FrameError{FrameErrorCode::InvalidCamera,FrameSection::Cameras}});
+        if(input.extraction.tasks.workers)
+            return std::unexpected(RenderExtractionError{{},RenderWorkError{RenderWorkCode::InvalidWorkers,input.extraction.tasks.workers}});
+        if(!prepared){
+            const Timer timer{stats.preparationMicroseconds};
+            auto rows=scene.UpdateRenderState(resources.ForFrame(access));
+            if(!rows)return std::unexpected(RenderExtractionError{{},rows.error()});
+            prepared.emplace(std::move(*rows));
+        }
+        return BuildSerialView(scene,&*prepared,stats,input.cameras,input.debugLines,input.extraction);
     }
 }

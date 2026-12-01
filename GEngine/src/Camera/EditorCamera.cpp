@@ -579,8 +579,13 @@ namespace GEngine::Camera
 
 		const Vec3f lookAt = m_Position + GetForwardDirection();
 		m_Direction = glm::normalize(lookAt - m_Position);
-		m_Distance = glm::distance(m_Position, m_FocalPoint);
-		m_ViewMatrix = glm::lookAt(m_Position, lookAt, Vec3f{ 0.f, yawSign, 0.f });
+		// Orbit position is reconstructed from this radius. Measuring it back
+		// every idle tick compounds quaternion/float rounding at the poles.
+		if (m_CameraMode != CameraMode::ARCBALL)
+			m_Distance = glm::distance(m_Position, m_FocalPoint);
+		// At an axial pole the conventional world-up look-at has no right vector.
+		const auto up = std::abs(m_Direction.y) > .99999f ? GetUpDirection() : Vec3f{0.f,yawSign,0.f};
+		m_ViewMatrix = glm::lookAt(m_Position, lookAt, up);
 
 		//damping for smooth camera
 		m_YawDelta *= 0.6f;

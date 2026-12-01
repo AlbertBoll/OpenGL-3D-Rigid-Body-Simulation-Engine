@@ -218,6 +218,7 @@ namespace GEngine::Asset
             auto& slot = m_Slots[handle.index];
             slot.nextFree = Handle::NullIndex;
             slot.current = std::move(prepared.m_Candidate.m_Version);
+            ++m_Publication.m_ContentRevision;
             prepared = {};
         }
 
@@ -262,6 +263,7 @@ namespace GEngine::Asset
             auto& slot = m_Slots[index];
             slot.nextFree = Handle::NullIndex;
             slot.current = std::move(version);
+            ++m_Publication.m_ContentRevision;
             ++m_Live;
             return Handle{index, slot.generation, *m_Identity};
         }
@@ -314,6 +316,7 @@ namespace GEngine::Asset
             auto version = std::make_shared<Version>(slot->current->revision + 1, std::forward<Args>(args)...);
             m_Retired.push_back(slot->current); // Failure leaves the published version intact.
             slot->current = std::move(version);
+            ++m_Publication.m_ContentRevision;
             return {};
         }
 
@@ -326,6 +329,7 @@ namespace GEngine::Asset
             m_Retired.push_back(slot->current);
             slot->current.reset();
             --m_Live;
+            ++m_Publication.m_ContentRevision;
             if (slot->generation != m_Limits.maxGeneration)
             {
                 ++slot->generation;

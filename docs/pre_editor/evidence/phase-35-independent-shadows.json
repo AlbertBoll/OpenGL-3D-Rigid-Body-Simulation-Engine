@@ -1,0 +1,1176 @@
+{
+  "schema": 1,
+  "phase": "35",
+  "baseline": "ea0e006f0c1905be15d7e6452e68803c558b02a8",
+  "status": "UNSEALED_TECHNICAL_REVIEW",
+  "F_OWNER": "PENDING",
+  "production": {
+    "GEngine/include/GEngine/Component/RenderComponents.h": "7f3a5cb7ffe103853edae7786cfcc51ecf0e0b2a6bf67ceac38650ca3f5baeaf",
+    "GEngine/include/GEngine/Renderer/RenderFrame.h": "c6866c4863ca8d653839839c90d4a9719719f4dc67e8bb697d4c1557db66143c",
+    "GEngine/src/Renderer/RenderExtraction.cpp": "0d31be0f7361b775761a1853932f6d5dc44fd5c69fc2d77ed79676c2fd0e53ae",
+    "GEngine/src/Scene/RenderState.cpp": "5ea94ca50d1bc5952190bc1046b971b1f46259c250b56b319fac10d8e75657c7",
+    "GEngine/src/Project/SceneDocument.cpp": "f80c4e1e9e1fdc986f2568efdfb23f3aaedc69db2c09ecd8767de9e2de18057b",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "1a5c60ce5e2cada3fb2ebbc0c76fa887f68e97c43760f55f9bbf749f15cad261",
+    "GEngineEditorCore/src/EditorViewport.cpp": "727070bc1af79005313aa9a00ac48b189d94f160fa56e9cd4a999453fbebf089",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "35148e01eaf561f529236e2da6b8a1ee03f6354da4bec3a8b354e5db68a454ce",
+    "GEngine/src/Renderer/ShadowPool.h": "11112679deb1450b55490ff1446413371c64ab3b95bfba37ea377f40aad159ca",
+    "GEngine/src/Renderer/ShadowPool.cpp": "8837702e259fd6044c50fdac794a20d0b56929ea3df5f7349367b748a9c3b5d7",
+    "GEngine/include/GEngine/Core/FrameBuffer.h": "217053d3d63e21fa2cdf53a1e280a0b1738e52e0bc9cf418421745709ccd90e0",
+    "GEngine/src/Core/FrameBuffer.cpp": "3e0d4780e31b01ad5358b11b2970040d21094e6fbb6d370a4be7db18cbdb0934",
+    "GEngine/src/Renderer/GLStateCache.h": "31e45836c515ff3679ab3fe01335edb600443f0b22beda35498529c2e9ff0df2",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "451c11e7f3ca7ef43208eeb9b7ffa1007f380cffe01abe7e3feea5e017bf691b",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "da08ce35f705d4edafa8035a46d280e7bbbfd417bc8e9e7b6ba40c90fac629db",
+    "GEngine/src/Renderer/SubmissionGpuLayout.h": "0102dd2ad975a5bc407ad09e03da6944dde17a73a29f774c83731a1bcfa9cf21",
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "25ad9e57055bfb3b0855f1e71438ee988e3dd1d78e5b316566d45c8275d79e88"
+  },
+  "ordinary_release": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "7924785adc9ac3451aa4e53da4ff3f4a9eec839c4b22b13523114a7e016ac243"
+  },
+  "installed_receiver": {
+    "path": "bin/Release/assets/Shaders/pbr_cascade_shadow.frag",
+    "sha256": "25ad9e57055bfb3b0855f1e71438ee988e3dd1d78e5b316566d45c8275d79e88"
+  },
+  "ordinary_rbs": {
+    "path": "bin/Release/RigidBodySimulation/RigidBodySimulation.exe",
+    "sha256": "f520eb5e05857460cc14a0de567dd8e4e99c9f33521f01720f89a1712efc36d0"
+  },
+  "originally_profiled_release": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "d0bc4d5368a3fb21b19a97ed1f791684aee2b1d4152bdb6f990addab79c75373"
+  },
+  "equivalence": {
+    "GEngineEditor": {
+      "earlier": "d0bc4d5368a3fb21b19a97ed1f791684aee2b1d4152bdb6f990addab79c75373",
+      "delivered": "7924785adc9ac3451aa4e53da4ff3f4a9eec839c4b22b13523114a7e016ac243",
+      "file_size": 7883264,
+      "same_text_sha256": "6264b6fff7ec9d29c108bf2c556aaea8b207b25680a380db0a3c23c2af29881f",
+      "different_offsets": [
+        320,
+        321,
+        6939764,
+        6939765
+      ],
+      "all_differences_confined_to_PE_COFF_or_debug_timestamps": true
+    },
+    "RigidBodySimulation": {
+      "earlier": "17fd69b02b573294acd8ddf00dc35c72c237dcf96a4c2285f5e019a52335ae01",
+      "delivered": "f520eb5e05857460cc14a0de567dd8e4e99c9f33521f01720f89a1712efc36d0",
+      "file_size": 7670784,
+      "same_text_sha256": "48bea23d974ed6df90bba8b6ed57c4ce84135dd4bd5899b1aa40440e005c20b0",
+      "different_offsets": [
+        312,
+        313,
+        6887300,
+        6887301
+      ],
+      "all_differences_confined_to_PE_COFF_or_debug_timestamps": true
+    }
+  },
+  "builds": {
+    "before_runtime_shader_finalization": {
+      "release-04": {
+        "log": {
+          "path": "logs/pre_editor/phase-35/shadows-01/release-04.log",
+          "sha256": "793a02b3db155bd1caef62093f392609453eb8fd1f7a3307504e221597b47cb0"
+        },
+        "warnings": 0,
+        "external": 0,
+        "actionable_first_party": 0,
+        "errors": 0,
+        "exit": 0
+      },
+      "debug-01": {
+        "log": {
+          "path": "logs/pre_editor/phase-35/shadows-01/debug-01.log",
+          "sha256": "fade0234505c82377b15665df353027bae2010f9be0dfd4c62764393facf2eb8"
+        },
+        "warnings": 1044,
+        "external": 1044,
+        "actionable_first_party": 0,
+        "errors": 0,
+        "exit": 0
+      }
+    },
+    "final": {
+      "release-07": {
+        "exit": 0,
+        "log": {
+          "path": "logs/pre_editor/phase-35/shadows-01/release-07.log",
+          "sha256": "793a02b3db155bd1caef62093f392609453eb8fd1f7a3307504e221597b47cb0"
+        },
+        "errors": 0,
+        "warnings": 0,
+        "external": 0,
+        "actionable_first_party": 0,
+        "seconds": 23.28
+      },
+      "debug-04": {
+        "exit": 0,
+        "log": {
+          "path": "logs/pre_editor/phase-35/shadows-01/debug-04.log",
+          "sha256": "d8a973c6e8237c54a605839987d523e08f66107f51ca44e1ff251a9f045b7f39"
+        },
+        "errors": 0,
+        "warnings": 0,
+        "external": 0,
+        "actionable_first_party": 0,
+        "seconds": 21.31
+      }
+    },
+    "actionable_first_party": 0,
+    "errors": 0
+  },
+  "review_scene": {
+    "project": "RenderingShowcase",
+    "asset": "Assets/Scenes/Shadow Contact.gescene",
+    "id": "bbadfe6ecca1f9f1",
+    "sha256": "94ea5550d5be9a02f0760261afe59167337f02a12c70da07434047a67c6f075e"
+  },
+  "profile": {
+    "max_directionals": 2,
+    "max_points": 2,
+    "directional_cascades": 5,
+    "point_faces": 6,
+    "update_projections_max": 22,
+    "resident_entries_per_pool": 32,
+    "default_project_budget_MiB": 3072,
+    "logical_four_high_maps_MiB": 1536,
+    "inherited": "9 Directional and 20 Point PCF comparisons",
+    "optional": "8+12 Directional PCSS, 12-texel radius cap. 8 Point taps, 6-texel cap."
+  },
+  "authoring": "Nine frozen component and property rows. The ordinary Editor reopened the edited lights, showed effective 2048/1024 maps, and restored two Point owners on Undo.",
+  "depth": {
+    "non_background_texels": [
+      4199,
+      4430,
+      124437,
+      126701
+    ],
+    "moved_point_dirty_masks": [
+      0,
+      0,
+      0,
+      63
+    ],
+    "after_tint_dirty_masks": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "second_camera_dirty_masks": [
+      31,
+      31,
+      0,
+      0
+    ],
+    "return_camera_dirty_masks": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "moved_caster_masks": [
+      31,
+      31,
+      26,
+      1
+    ],
+    "original_scene_candidates_per_owner": [
+      29,
+      29,
+      29,
+      29
+    ],
+    "moved_caster_submitted": [
+      29,
+      29,
+      29,
+      5
+    ],
+    "deleted_light_retained_depth_unchanged": true,
+    "restored_light_received_new_page": true
+  },
+  "motion": {
+    "frames_per_mode": 120,
+    "size": [
+      1920,
+      1080
+    ],
+    "msaa": 16,
+    "regions": 5,
+    "pixels_compared": 735000,
+    "paired_changed_pixels": 0,
+    "max_perpendicular_contact_edge_drift_px": 0.5739,
+    "pcf_pcss_edge_widths": {
+      "0": {
+        "usable_scanlines": 9,
+        "pcf_px": 3.95,
+        "pcss_px": 4.29
+      },
+      "0.25": {
+        "usable_scanlines": 0,
+        "pcf_px": null,
+        "pcss_px": null
+      },
+      "0.75": {
+        "usable_scanlines": 5,
+        "pcf_px": 2.21,
+        "pcss_px": 5.5
+      },
+      "1.5": {
+        "usable_scanlines": 13,
+        "pcf_px": 3.17,
+        "pcss_px": 14.3
+      }
+    }
+  },
+  "map_generation": {
+    "attempted": 180,
+    "complete": 180,
+    "all_cached_before": 59,
+    "per_type_cpu_ms": {
+      "directional-shadow": {
+        "p50": 0.1964,
+        "p95": 0.3411,
+        "p99": 0.4634,
+        "max": 0.4666
+      },
+      "point-shadow": {
+        "p50": 0.1062,
+        "p95": 0.1443,
+        "p99": 0.1866,
+        "max": 0.2152
+      },
+      "spot-shadow": {
+        "p50": 0.0891,
+        "p95": 0.1144,
+        "p99": 0.1359,
+        "max": 0.1593
+      }
+    },
+    "per_type_gpu_ms": {
+      "directional-shadow": {
+        "p50": 0.1362,
+        "p95": 0.1423,
+        "p99": 0.1495,
+        "max": 0.1669
+      },
+      "point-shadow": {
+        "p50": 0.6625,
+        "p95": 1.0086,
+        "p99": 1.0772,
+        "max": 1.0854
+      },
+      "spot-shadow": {
+        "p50": 0.0287,
+        "p95": 0.0328,
+        "p99": 0.3656,
+        "max": 0.3871
+      }
+    },
+    "per_type_draws": {
+      "directional-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      },
+      "point-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      },
+      "spot-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      }
+    },
+    "per_type_caster_items": {
+      "directional-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      },
+      "point-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      },
+      "spot-shadow": {
+        "p50": 26.0,
+        "p95": 26.0,
+        "p99": 26.0,
+        "max": 26.0
+      }
+    },
+    "summed_dirty_gpu_ms": {
+      "p50": 0.8284,
+      "p95": 1.1786,
+      "p99": 1.2411,
+      "max": 1.2503
+    },
+    "cold_first_gpu_ms": {
+      "directional-shadow": 0.31846399999999997,
+      "point-shadow": 1097.513984,
+      "spot-shadow": 0.069632
+    }
+  },
+  "warm_runtime": {
+    "warehouse-published": {
+      "cached": {
+        "fps": 152.33,
+        "frame_ms": {
+          "p50": 5.9617,
+          "p95": 10.1253,
+          "p99": 12.0184,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.1283,
+          "p95": 3.3556,
+          "p99": 3.457,
+          "max": 3.5758
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2606,
+          "p95": 0.4178,
+          "p99": 0.5387,
+          "max": 0.8488
+        },
+        "present_cpu_ms": {
+          "p50": 0.8601,
+          "p95": 8.6327,
+          "p99": 9.1936,
+          "max": 10.0122
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      },
+      "camera-motion": {
+        "fps": 149.16,
+        "frame_ms": {
+          "p50": 5.9878,
+          "p95": 10.1418,
+          "p99": 12.0123,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.1529,
+          "p95": 3.3905,
+          "p99": 3.5052,
+          "max": 3.5912
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2644,
+          "p95": 0.4148,
+          "p99": 0.4863,
+          "max": 0.5556
+        },
+        "present_cpu_ms": {
+          "p50": 2.1512,
+          "p95": 8.6522,
+          "p99": 9.169,
+          "max": 9.8613
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      }
+    },
+    "warehouse-equal-work": {
+      "cached": {
+        "fps": 140.78,
+        "frame_ms": {
+          "p50": 5.9992,
+          "p95": 12.0837,
+          "p99": 12.1566,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.8226,
+          "p95": 4.0468,
+          "p99": 4.224,
+          "max": 4.4063
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2477,
+          "p95": 0.43,
+          "p99": 0.562,
+          "max": 0.8227
+        },
+        "present_cpu_ms": {
+          "p50": 3.5744,
+          "p95": 10.048,
+          "p99": 10.58,
+          "max": 11.1941
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      },
+      "camera-motion": {
+        "fps": 138.48,
+        "frame_ms": {
+          "p50": 5.0372,
+          "p95": 12.0941,
+          "p99": 12.2001,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.8195,
+          "p95": 4.1021,
+          "p99": 4.2301,
+          "max": 4.4687
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2515,
+          "p95": 0.3995,
+          "p99": 0.5006,
+          "max": 0.6095
+        },
+        "present_cpu_ms": {
+          "p50": 1.5072,
+          "p95": 10.0588,
+          "p99": 10.6594,
+          "max": 11.2094
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      }
+    },
+    "candidate-warehouse": {
+      "cached": {
+        "fps": 130.21,
+        "frame_ms": {
+          "p50": 6.0093,
+          "p95": 14.0543,
+          "p99": 14.1036,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 4.7022,
+          "p95": 5.1702,
+          "p99": 5.3637,
+          "max": 5.5818
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2586,
+          "p95": 0.4273,
+          "p99": 0.5489,
+          "max": 0.6728
+        },
+        "present_cpu_ms": {
+          "p50": 3.9857,
+          "p95": 11.9463,
+          "p99": 12.4586,
+          "max": 12.8027
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      },
+      "camera-motion": {
+        "fps": 116.18,
+        "frame_ms": {
+          "p50": 7.9974,
+          "p95": 15.978,
+          "p99": 17.993,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 4.9428,
+          "p95": 5.4743,
+          "p99": 5.762,
+          "max": 6.2147
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2764,
+          "p95": 0.5873,
+          "p99": 0.7726,
+          "max": 1.1221
+        },
+        "present_cpu_ms": {
+          "p50": 3.999,
+          "p95": 12.449,
+          "p99": 14.233,
+          "max": 14.8682
+        },
+        "map_frames": 350,
+        "map_gpu_ms": {
+          "p50": 1.0803,
+          "p95": 1.7869,
+          "p99": 2.0183,
+          "max": 2.1944
+        },
+        "draws_p50": 70.0
+      }
+    },
+    "installed-equal": {
+      "cached": {
+        "fps": 143.52,
+        "frame_ms": {
+          "p50": 7.8274,
+          "p95": 10.8205,
+          "p99": 12.0775,
+          "coverage": 0.99767
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.0116,
+          "p95": 3.3997,
+          "p99": 3.4724,
+          "max": 3.585
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.3068,
+          "p95": 0.9958,
+          "p99": 1.3284,
+          "max": 1.4868
+        },
+        "present_cpu_ms": {
+          "p50": 1.7146,
+          "p95": 8.8292,
+          "p99": 9.6017,
+          "max": 10.2845
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      },
+      "camera-motion": {
+        "fps": 149.82,
+        "frame_ms": {
+          "p50": 5.448,
+          "p95": 10.138,
+          "p99": 12.0604,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 3.2666,
+          "p95": 3.4816,
+          "p99": 3.5901,
+          "max": 3.966
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2417,
+          "p95": 0.3873,
+          "p99": 0.4986,
+          "max": 0.5533
+        },
+        "present_cpu_ms": {
+          "p50": 0.8768,
+          "p95": 9.0601,
+          "p99": 9.8013,
+          "max": 10.4927
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      }
+    },
+    "installed-warehouse": {
+      "cached": {
+        "fps": 126.85,
+        "frame_ms": {
+          "p50": 7.9647,
+          "p95": 12.1888,
+          "p99": 14.025,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 4.1001,
+          "p95": 4.4206,
+          "p99": 4.5261,
+          "max": 4.7094
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.3036,
+          "p95": 0.6201,
+          "p99": 0.9068,
+          "max": 1.2214
+        },
+        "present_cpu_ms": {
+          "p50": 2.163,
+          "p95": 10.6829,
+          "p99": 11.1825,
+          "max": 11.9835
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 70.0
+      },
+      "camera-motion": {
+        "fps": 130.85,
+        "frame_ms": {
+          "p50": 6.03,
+          "p95": 14.0156,
+          "p99": 16.0326,
+          "coverage": 1.0
+        },
+        "opaque_gpu_ms": {
+          "p50": 4.564,
+          "p95": 5.0545,
+          "p99": 5.2562,
+          "max": 5.4815
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2168,
+          "p95": 0.3053,
+          "p99": 0.4145,
+          "max": 0.5553
+        },
+        "present_cpu_ms": {
+          "p50": 3.9758,
+          "p95": 11.5853,
+          "p99": 12.7895,
+          "max": 14.4255
+        },
+        "map_frames": 364,
+        "map_gpu_ms": {
+          "p50": 1.0547,
+          "p95": 1.8924,
+          "p99": 2.0204,
+          "max": 2.0582
+        },
+        "draws_p50": 70.0
+      }
+    },
+    "control-village": {
+      "cached": {
+        "fps": 243.64,
+        "frame_ms": {
+          "p50": 3.994,
+          "p95": 7.7308,
+          "p99": 8.0535,
+          "coverage": 0.96849
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.6922,
+          "p95": 0.7025,
+          "p99": 0.7076,
+          "max": 0.7137
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.252,
+          "p95": 0.5343,
+          "p99": 0.8283,
+          "max": 1.6129
+        },
+        "present_cpu_ms": {
+          "p50": 0.7697,
+          "p95": 5.6654,
+          "p99": 6.1263,
+          "max": 7.0211
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 49.0
+      },
+      "camera-motion": {
+        "fps": 212.42,
+        "frame_ms": {
+          "p50": 4.0358,
+          "p95": 8.0503,
+          "p99": 8.1125,
+          "coverage": 0.99574
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.8151,
+          "p95": 1.1305,
+          "p99": 1.1438,
+          "max": 1.3189
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1956,
+          "p95": 0.2901,
+          "p99": 0.338,
+          "max": 0.4202
+        },
+        "present_cpu_ms": {
+          "p50": 1.5092,
+          "p95": 6.2908,
+          "p99": 7.0885,
+          "max": 7.7156
+        },
+        "map_frames": 881,
+        "map_gpu_ms": {
+          "p50": 0.3502,
+          "p95": 0.3564,
+          "p99": 0.3604,
+          "max": 0.6564
+        },
+        "draws_p50": 49.0
+      }
+    },
+    "installed-village": {
+      "cached": {
+        "fps": 238.15,
+        "frame_ms": {
+          "p50": 3.9954,
+          "p95": 8.0006,
+          "p99": 8.0647,
+          "coverage": 0.94258
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.7905,
+          "p95": 0.8069,
+          "p99": 0.8131,
+          "max": 1.1192
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2355,
+          "p95": 0.3725,
+          "p99": 0.4497,
+          "max": 0.7803
+        },
+        "present_cpu_ms": {
+          "p50": 3.0534,
+          "p95": 5.7741,
+          "p99": 6.0991,
+          "max": 6.7071
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 49.0
+      },
+      "camera-motion": {
+        "fps": 218.34,
+        "frame_ms": {
+          "p50": 4.0431,
+          "p95": 7.999,
+          "p99": 8.1001,
+          "coverage": 0.98546
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.9011,
+          "p95": 1.2155,
+          "p99": 1.2524,
+          "max": 1.4756
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2379,
+          "p95": 0.5201,
+          "p99": 0.7228,
+          "max": 0.981
+        },
+        "present_cpu_ms": {
+          "p50": 1.9288,
+          "p95": 5.8351,
+          "p99": 6.1436,
+          "max": 7.2097
+        },
+        "map_frames": 455,
+        "map_gpu_ms": {
+          "p50": 0.1628,
+          "p95": 0.3686,
+          "p99": 0.4147,
+          "max": 0.6758
+        },
+        "draws_p50": 49.0
+      }
+    },
+    "installed-pokemon": {
+      "cached": {
+        "fps": 234.07,
+        "frame_ms": {
+          "p50": 4.0114,
+          "p95": 6.5975,
+          "p99": 8.0797,
+          "coverage": 0.92017
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.7035,
+          "p95": 0.7188,
+          "p99": 0.726,
+          "max": 1.0445
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1983,
+          "p95": 0.5444,
+          "p99": 0.7647,
+          "max": 4.3524
+        },
+        "present_cpu_ms": {
+          "p50": 2.3545,
+          "p95": 5.9783,
+          "p99": 6.5931,
+          "max": 6.9924
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 23.0
+      },
+      "camera-motion": {
+        "fps": 244.73,
+        "frame_ms": {
+          "p50": 3.9858,
+          "p95": 7.9998,
+          "p99": 8.0551,
+          "coverage": 0.94265
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.7219,
+          "p95": 1.196,
+          "p99": 1.2196,
+          "max": 1.3957
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1451,
+          "p95": 0.2625,
+          "p99": 0.3861,
+          "max": 0.5291
+        },
+        "present_cpu_ms": {
+          "p50": 2.4841,
+          "p95": 6.0812,
+          "p99": 6.5048,
+          "max": 7.2833
+        },
+        "map_frames": 440,
+        "map_gpu_ms": {
+          "p50": 0.0963,
+          "p95": 0.2611,
+          "p99": 0.2693,
+          "max": 0.2724
+        },
+        "draws_p50": 23.0
+      }
+    },
+    "installed-contact": {
+      "cached": {
+        "fps": 224.31,
+        "frame_ms": {
+          "p50": 4.0826,
+          "p95": 8.0144,
+          "p99": 8.1376,
+          "coverage": 0.86914
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.98,
+          "p95": 1.3394,
+          "p99": 1.364,
+          "max": 1.6056
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2364,
+          "p95": 0.6262,
+          "p99": 0.8903,
+          "max": 1.3484
+        },
+        "present_cpu_ms": {
+          "p50": 0.0561,
+          "p95": 5.7708,
+          "p99": 6.4067,
+          "max": 7.9389
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 19.0
+      },
+      "camera-motion": {
+        "fps": 240.6,
+        "frame_ms": {
+          "p50": 3.9799,
+          "p95": 8.0157,
+          "p99": 8.0799,
+          "coverage": 0.91207
+        },
+        "opaque_gpu_ms": {
+          "p50": 1.0373,
+          "p95": 1.537,
+          "p99": 1.6251,
+          "max": 1.7203
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.0982,
+          "p95": 0.1995,
+          "p99": 0.2904,
+          "max": 0.4193
+        },
+        "present_cpu_ms": {
+          "p50": 2.8278,
+          "p95": 6.0084,
+          "p99": 6.4634,
+          "max": 6.8935
+        },
+        "map_frames": 608,
+        "map_gpu_ms": {
+          "p50": 0.0584,
+          "p95": 0.1874,
+          "p99": 0.1956,
+          "max": 0.4188
+        },
+        "draws_p50": 19.0
+      }
+    },
+    "installed-pcf": {
+      "cached": {
+        "fps": 214.49,
+        "frame_ms": {
+          "p50": 4.8917,
+          "p95": 8.0321,
+          "p99": 8.1764,
+          "coverage": 0.8958
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.98,
+          "p95": 1.3343,
+          "p99": 1.3588,
+          "max": 1.3937
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2744,
+          "p95": 0.693,
+          "p99": 0.8777,
+          "max": 1.6807
+        },
+        "present_cpu_ms": {
+          "p50": 0.9689,
+          "p95": 5.8166,
+          "p99": 6.4955,
+          "max": 7.6621
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 19.0
+      },
+      "camera-motion": {
+        "fps": 239.6,
+        "frame_ms": {
+          "p50": 3.9676,
+          "p95": 8.0159,
+          "p99": 8.0791,
+          "coverage": 0.94518
+        },
+        "opaque_gpu_ms": {
+          "p50": 1.0281,
+          "p95": 1.4193,
+          "p99": 1.5831,
+          "max": 1.664
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1084,
+          "p95": 0.2007,
+          "p99": 0.2986,
+          "max": 0.3939
+        },
+        "present_cpu_ms": {
+          "p50": 1.5686,
+          "p95": 5.9655,
+          "p99": 6.4435,
+          "max": 7.1518
+        },
+        "map_frames": 601,
+        "map_gpu_ms": {
+          "p50": 0.0604,
+          "p95": 0.1843,
+          "p99": 0.1915,
+          "max": 0.4239
+        },
+        "draws_p50": 19.0
+      }
+    },
+    "installed-pcss": {
+      "cached": {
+        "fps": 240.11,
+        "frame_ms": {
+          "p50": 3.9649,
+          "p95": 8.0405,
+          "p99": 8.1549,
+          "coverage": 0.74583
+        },
+        "opaque_gpu_ms": {
+          "p50": 1.0332,
+          "p95": 1.4152,
+          "p99": 1.4418,
+          "max": 1.6067
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.242,
+          "p95": 0.4374,
+          "p99": 0.5901,
+          "max": 0.808
+        },
+        "present_cpu_ms": {
+          "p50": 0.0364,
+          "p95": 0.0477,
+          "p99": 0.105,
+          "max": 0.2699
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 19.0
+      },
+      "camera-motion": {
+        "fps": 234.72,
+        "frame_ms": {
+          "p50": 3.9852,
+          "p95": 8.0495,
+          "p99": 8.1943,
+          "coverage": 0.84216
+        },
+        "opaque_gpu_ms": {
+          "p50": 1.0557,
+          "p95": 1.4838,
+          "p99": 1.6742,
+          "max": 1.8668
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1877,
+          "p95": 0.3298,
+          "p99": 0.4815,
+          "max": 0.7965
+        },
+        "present_cpu_ms": {
+          "p50": 0.0421,
+          "p95": 5.8366,
+          "p99": 6.1053,
+          "max": 6.9927
+        },
+        "map_frames": 604,
+        "map_gpu_ms": {
+          "p50": 0.0573,
+          "p95": 0.1802,
+          "p99": 0.1884,
+          "max": 0.4076
+        },
+        "draws_p50": 19.0
+      }
+    },
+    "installed-point": {
+      "cached": {
+        "fps": 239.58,
+        "frame_ms": {
+          "p50": 3.9935,
+          "p95": 8.0152,
+          "p99": 8.0568,
+          "coverage": 0.72981
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.9636,
+          "p95": 1.3128,
+          "p99": 1.3435,
+          "max": 1.5217
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.2275,
+          "p95": 0.5437,
+          "p99": 0.6945,
+          "max": 1.1964
+        },
+        "present_cpu_ms": {
+          "p50": 0.0372,
+          "p95": 0.0706,
+          "p99": 3.7961,
+          "max": 6.028
+        },
+        "map_frames": 0,
+        "map_gpu_ms": {},
+        "draws_p50": 19.0
+      },
+      "camera-motion": {
+        "fps": 219.61,
+        "frame_ms": {
+          "p50": 4.1314,
+          "p95": 8.0131,
+          "p99": 8.1755,
+          "coverage": 0.95889
+        },
+        "opaque_gpu_ms": {
+          "p50": 0.9708,
+          "p95": 1.3558,
+          "p99": 1.4899,
+          "max": 1.5247
+        },
+        "opaque_cpu_ms": {
+          "p50": 0.1238,
+          "p95": 0.3784,
+          "p99": 0.6118,
+          "max": 0.8913
+        },
+        "present_cpu_ms": {
+          "p50": 2.6107,
+          "p95": 6.0373,
+          "p99": 6.758,
+          "max": 7.9951
+        },
+        "map_frames": 586,
+        "map_gpu_ms": {
+          "p50": 0.0584,
+          "p95": 0.1761,
+          "p99": 0.1843,
+          "max": 0.1946
+        },
+        "draws_p50": 19.0
+      }
+    }
+  },
+  "cold_preserved_warehouse_ms": {
+    "warehouse-published": {
+      "cpu_ms": 416.6842,
+      "gpu_ms": 408.3456
+    },
+    "warehouse-legacy-receiver": {
+      "cpu_ms": 405.3221,
+      "gpu_ms": 208.4669
+    },
+    "warehouse-equal-work": {
+      "cpu_ms": 1706.3674,
+      "gpu_ms": 850.8989
+    },
+    "warehouse-bounded-equal": {
+      "cpu_ms": 970.5444,
+      "gpu_ms": 493.4615
+    },
+    "installed-equal": {
+      "cpu_ms": 980.7592,
+      "gpu_ms": 504.277
+    },
+    "first-use-equal": {
+      "cpu_ms": 843.8976,
+      "gpu_ms": 413.0232
+    }
+  },
+  "performance_gate": {
+    "id": "P35-01",
+    "result": "FAIL",
+    "metric": "First opaque pass CPU time, same ordinary executable, 15 direct lights and Spot shadow only",
+    "legacy_receiver_ms": 405.322,
+    "installed_receiver_ms": 980.759,
+    "increase_ms": 575.437,
+    "identical_other_installed_assets": 278,
+    "cold_inner_driver_stage": "UNVERIFIED",
+    "owner_disposition": "PENDING",
+    "formal_performance_qualification": "SUSPENDED",
+    "OD-11": "INCONCLUSIVE",
+    "stable_165_fps": "UNESTABLISHED"
+  },
+  "other_limits": [
+    "Point source-radius mode is PCF. Independent Spot ownership, perspective filtering and mixed six-owner evidence belong to subsequent named phases.",
+    "Large scenes were the installed Warehouse and Village. Maximum high-poly caster workloads and a separate GPU-only UI time were not qualified.",
+    "The 0.25 m contact scan was obscured. On one sampled Point face boundary there was no occluded receiver."
+  ],
+  "local_evidence": {
+    "depth-verification.json": "6dde849af3c8adb4ca3e2e95cfbcc56ef8e42006a3679f5d7218e15e5e8030e1",
+    "installed-dirty-cost-1080p.json": "79f2f25b52170fc07a41d0c4bc8affeaf6a276c08422694a1d9dee6307ce138b",
+    "installed-costs.json": "aa26dba67712532c738085bf6e7d65c5cae4088c92edc9f3213b22df1932528c",
+    "installed-image-comparison.json": "d48dbc5ffd7b9048e6ecba4cf61f084e0cf2c9d9dc4b3a4f491ac64e0d7aee63",
+    "point-face-edges.json": "a75d8453d1c41d75dc7209b6cd598ba2ba0fc1689f51e19923263bb1eb46b010",
+    "contact-edge-widths.json": "22d6dcac9b4e099dcafad181ef855ea188967298ab9312221cb0176e86f085af",
+    "contact-edge-distance.json": "7cdd1040372e57e61ebc79c877f91446327dd887f8b37e20e7def095e4527497",
+    "motion-comparison.json": "1df37bb77e4f9c345142dcb02f7e71a47d46a5261d2776df98f8022740fb0236",
+    "cold-first-use-result.json": "2625c181d35561ef6b0091a1eed2aef2bdbafdcaf083b899fc9d48aeee85da56",
+    "delivery-builds.json": "3258384744b0c2c2dca1ce3fdbaffd8228cabf671256641f03ebb2700b4ce2f3",
+    "matrix-delivery.json": "7965e2b97e1f81b1b67834c789d344ef51a93f9fd210e9dcd24b70ef3bd5b993",
+    "rbs-delivery/smoke.json": "3c6a859634c8aadbf68b0289e71f9a7c48f3e7802412c72742266080e5fdd942",
+    "delivery-code.json": "b5836f4b1c9cc33bde9702f2ab64e6d4490c48a33301f7936d309df23efcb2a9"
+  }
+}

@@ -15,6 +15,7 @@
 
 namespace GEngine
 {
+    namespace { thread_local const Window* scheduledWindow{}; }
     std::string DescribeScheduleError(const ScheduleError& error)
     {
         return std::format("frame stage={}: ", int(error.stage)) + std::visit([](const auto& cause)->std::string {
@@ -79,21 +80,96 @@ namespace GEngine
         }
         return result;
     }
+    ScheduleResult FrameScheduler::DrawView(const RenderContext& context,const FrameSceneInput* scene,ScheduledFrameStats& stats,SceneViewBatch* batch)
+    {
+        if(scheduledWindow!=&context.window || (scene && context.color!=&scene->targets.color))
+            return std::unexpected(ScheduleError{FrameStage::FreezeFrameInputs,ScheduleCode::InvalidInput});
+        auto& timings=context.window.Timings();
+        if (context.visible && scene)
+        {
+            if(batch && (&batch->resources!=&scene->resources || &batch->scene!=&scene->scene))
+                return std::unexpected(ScheduleError{FrameStage::FreezeFrameInputs,ScheduleCode::InvalidInput});
+            if (!batch && !scene->resources.Publication().CanPublish())
+                return std::unexpected(ScheduleError{FrameStage::FreezeFrameInputs,ScheduleCode::FrameActive});
+            stats.trace.Stage(FrameStage::FreezeFrameInputs);
+            const auto submit=[&](const Asset::AssetPublication::FrameAccess& access)->ScheduleResult {
+            stats.trace.Stage(FrameStage::BuildRenderFrame);
+            // This entry prepares and freezes ECS before any builder work; its
+            // serial and optional worker paths share the pinned resource domain.
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            const auto auditExtract=FrameSpike::recording?FrameSpike::Now():0;
+#endif
+            auto frame=batch?batch->Extract(*scene,stats.extraction):ExtractRenderFrame(scene->scene,scene->resources.ForFrame(access),stats.extraction,scene->cameras,scene->debugLines,scene->extraction);
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+            if(auditExtract)FrameSpike::Add(FrameSpike::Extraction,FrameSpike::Now()-auditExtract);
+            if(FrameSpike::recording&&!scene->cameras.empty()){const auto& c=scene->cameras.front();FrameSpike::Camera(c.worldPosition.x,c.worldPosition.y,c.worldPosition.z,&c.view[0][0]);}
+#endif
+            if (!frame) return std::unexpected(ScheduleError{FrameStage::BuildRenderFrame,frame.error()});
+            auto targets=scene->targets;
+            // A synchronous replacement can grow the role table. Borrow its
+            // current storage only after publication has completed.
+            targets.pipelines=scene->resources.Pipelines();
+            if (scene->observeFrame) scene->observeFrame(scene->observationContext,*frame);
+            auto submitted=[&] {
+#ifdef GENGINE_FRAME_SPIKE_AUDIT
+                FrameSpike::Scope auditSubmission(FrameSpike::Submission);
+#endif
+#ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
+                PassTiming::Scope measured(timings,RenderPass::QualificationSubmission,TimingCounts::Unavailable,false);
+#endif
+                auto result=scene->submission.Submit(*frame,targets,scene->picks);
+#ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
+                if(result) measured.Complete();
+#endif
+                return result;
+            }();
+            if (!submitted) return std::unexpected(ScheduleError{FrameStage::Pass,submitted.error()});
+            stats.submission=std::move(*submitted);
+            for (auto event:stats.submission.trace.Events()) stats.trace.Pass(event.contract);
+            return {};
+            };
+            if(auto result=batch?submit(batch->access):submit(scene->resources.Publication().BeginFrame());!result)return result;
+        }
+        else if (context.visible && context.legacyScene.invoke)
+        {
+            PassTiming::Scope timing(timings,RenderPass::LegacyScene,TimingCounts::EngineCalls);
+            stats.trace.Pass(DescribeBoundary(RenderPass::LegacyScene,context));
+            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::LegacyScene,context));
+            auto legacy=context.legacyScene();
+            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::Present,context));
+            if(!legacy) return std::unexpected(legacy.error());
+            timing.Complete();
+        }
+        if (context.visible && scene && scene->targets.pickingEnabled)
+            if (auto picked=scene->pickingReadback(); !picked) return std::unexpected(picked.error());
+        if (context.visible && context.color)
+        {
+            PassTiming::Scope timing(timings,RenderPass::Resolve);
+            stats.trace.Pass(DescribeBoundary(RenderPass::Resolve,context));
+            // Resolve owns its blit bindings; no cache survives the operation.
+            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::Resolve,context));
+            if(context.color->IsMultiSampled())
+                if(auto result=context.color->BindAndBlitToScreen(); !result)
+                    return std::unexpected(ScheduleError{FrameStage::Pass,result.error()});
+            context.color->UnBind();
+            timing.Complete();
+        }
+        return {};
+    }
     std::expected<ScheduledFrameStats, ScheduleError> FrameScheduler::Render(
         const RenderContext& context, const FrameSceneInput* scene)
     {
         if (!GLContextThread::IsCurrentOwner() || !context.window.IsCurrent())
             return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::Context});
-        static thread_local bool active=false;
-        if(active) return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::FrameActive});
+        if(scheduledWindow) return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::FrameActive});
         if ((scene && context.legacyScene.invoke) || (scene && context.color != &scene->targets.color))
             return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::InvalidInput});
         if(scene && !scene->resources.Publication().CanPublish())
             return std::unexpected(ScheduleError{FrameStage::UpdateFrameResources,ScheduleCode::FrameActive});
         if(context.uploads && scene && &context.uploads->Publication() != &scene->resources.Publication())
             return std::unexpected(ScheduleError{FrameStage::UpdateFrameResources,ScheduleCode::InvalidInput});
-        active=true;
-        struct EndFrame { bool& active; ~EndFrame() { active=false; } } end{active};
+        scheduledWindow=&context.window;
+        struct EndFrame { ~EndFrame() { scheduledWindow=nullptr; } } end;
         auto& timings=context.window.Timings();
         if(auto begun=timings.BeginFrame();!begun)
             return std::unexpected(ScheduleError{FrameStage::BeginFrame,PlatformError{PlatformErrorCode::Initialization,"pass timing",std::format("timing code={}",int(begun.error()))}});
@@ -142,70 +218,8 @@ namespace GEngine
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
         if(auditResources)FrameSpike::Add(FrameSpike::Resources,FrameSpike::Now()-auditResources);
 #endif
-        if (context.visible && scene)
-        {
-            if (!scene->resources.Publication().CanPublish())
-                return std::unexpected(ScheduleError{FrameStage::FreezeFrameInputs,ScheduleCode::FrameActive});
-            stats.trace.Stage(FrameStage::FreezeFrameInputs);
-            auto access=scene->resources.Publication().BeginFrame();
-            stats.trace.Stage(FrameStage::BuildRenderFrame);
-            // This entry prepares and freezes ECS before any builder work; its
-            // serial and optional worker paths share the pinned resource domain.
-#ifdef GENGINE_FRAME_SPIKE_AUDIT
-            const auto auditExtract=FrameSpike::recording?FrameSpike::Now():0;
-#endif
-            auto frame=ExtractRenderFrame(scene->scene,scene->resources.ForFrame(access),stats.extraction,scene->cameras,scene->debugLines,scene->extraction);
-#ifdef GENGINE_FRAME_SPIKE_AUDIT
-            if(auditExtract)FrameSpike::Add(FrameSpike::Extraction,FrameSpike::Now()-auditExtract);
-            if(FrameSpike::recording&&!scene->cameras.empty()){const auto& c=scene->cameras.front();FrameSpike::Camera(c.worldPosition.x,c.worldPosition.y,c.worldPosition.z,&c.view[0][0]);}
-#endif
-            if (!frame) return std::unexpected(ScheduleError{FrameStage::BuildRenderFrame,frame.error()});
-            auto targets=scene->targets;
-            // A synchronous replacement can grow the role table. Borrow its
-            // current storage only after publication has completed.
-            targets.pipelines=scene->resources.Pipelines();
-            if (scene->observeFrame) scene->observeFrame(scene->observationContext,*frame);
-            auto submitted=[&] {
-#ifdef GENGINE_FRAME_SPIKE_AUDIT
-                FrameSpike::Scope auditSubmission(FrameSpike::Submission);
-#endif
-#ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
-                PassTiming::Scope measured(timings,RenderPass::QualificationSubmission,TimingCounts::Unavailable,false);
-#endif
-                auto result=scene->submission.Submit(*frame,targets,scene->picks);
-#ifdef GENGINE_PHASE24_OUTLINE_QUALIFICATION
-                if(result) measured.Complete();
-#endif
-                return result;
-            }();
-            if (!submitted) return std::unexpected(ScheduleError{FrameStage::Pass,submitted.error()});
-            stats.submission=std::move(*submitted);
-            for (auto event:stats.submission.trace.Events()) stats.trace.Pass(event.contract);
-        }
-        else if (context.visible && context.legacyScene.invoke)
-        {
-            PassTiming::Scope timing(timings,RenderPass::LegacyScene,TimingCounts::EngineCalls);
-            stats.trace.Pass(DescribeBoundary(RenderPass::LegacyScene,context));
-            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::LegacyScene,context));
-            auto legacy=context.legacyScene();
-            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::Present,context));
-            if(!legacy) return std::unexpected(legacy.error());
-            timing.Complete();
-        }
-        if (context.visible && scene && scene->targets.pickingEnabled)
-            if (auto picked=scene->pickingReadback(); !picked) return std::unexpected(picked.error());
-        if (context.visible && context.color)
-        {
-            PassTiming::Scope timing(timings,RenderPass::Resolve);
-            stats.trace.Pass(DescribeBoundary(RenderPass::Resolve,context));
-            // Resolve owns its blit bindings; no cache survives the operation.
-            RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::Resolve,context));
-            if(context.color->IsMultiSampled())
-                if(auto result=context.color->BindAndBlitToScreen(); !result)
-                    return std::unexpected(ScheduleError{FrameStage::Pass,result.error()});
-            context.color->UnBind();
-            timing.Complete();
-        }
+        if(auto drawn=DrawView(context,scene,stats);!drawn)return std::unexpected(drawn.error());
+        if(context.sceneViews.invoke)if(auto extra=context.sceneViews();!extra)return std::unexpected(extra.error());
         // The entire scene is finished before entering any external UI backend.
         // Window IDs give deterministic traversal of the legacy unordered owner map.
         auto& windows=context.windows.GetWindows();

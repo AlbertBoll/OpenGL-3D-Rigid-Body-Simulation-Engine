@@ -29,8 +29,9 @@ namespace GEngine
         GLenum PixelType(Format f)
         { return f == Format::RGBA8 ? GL_UNSIGNED_BYTE : f == Format::RedInteger ? GL_INT
             : f == Format::Depth24Stencil8 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT; }
+        bool IsArray(FramebufferKind kind) { return kind == FramebufferKind::Array || kind == FramebufferKind::CubeArray; }
         GLenum Target(const FrameBufferSpecification& d)
-        { return d.Kind == FramebufferKind::Cube ? GL_TEXTURE_CUBE_MAP : d.Kind == FramebufferKind::Array
+        { return d.Kind == FramebufferKind::CubeArray ? GL_TEXTURE_CUBE_MAP_ARRAY : d.Kind == FramebufferKind::Cube ? GL_TEXTURE_CUBE_MAP : d.Kind == FramebufferKind::Array
             ? GL_TEXTURE_2D_ARRAY : d.Samples > 1 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D; }
         GLenum Binding(FramebufferBinding b)
         {
@@ -52,7 +53,7 @@ namespace GEngine
             {
                 glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read); glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
                 glGetIntegerv(GL_RENDERBUFFER_BINDING, &renderbuffer);
-                glGetIntegerv(t == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_BINDING_CUBE_MAP : t == GL_TEXTURE_2D_ARRAY
+                glGetIntegerv(t == GL_TEXTURE_CUBE_MAP_ARRAY ? GL_TEXTURE_BINDING_CUBE_MAP_ARRAY : t == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_BINDING_CUBE_MAP : t == GL_TEXTURE_2D_ARRAY
                     ? GL_TEXTURE_BINDING_2D_ARRAY : t == GL_TEXTURE_2D_MULTISAMPLE ? GL_TEXTURE_BINDING_2D_MULTISAMPLE : GL_TEXTURE_BINDING_2D, &texture);
             }
             ~Bindings()
@@ -151,9 +152,10 @@ namespace GEngine
     {
         if (!d.Samples || !d.Layers || d.Width > 8192 || d.Height > 8192
             || d.Samples > 64 || d.ColorCount > d.Colors.size()
-            || (d.Kind != FramebufferKind::Image2D && d.Kind != FramebufferKind::Cube && d.Kind != FramebufferKind::Array)
+            || (d.Kind != FramebufferKind::Image2D && d.Kind != FramebufferKind::Cube && !IsArray(d.Kind))
             || (d.Kind != FramebufferKind::Image2D && (d.ColorCount || d.Samples != 1 || d.DepthRenderbuffer))
             || (d.Kind == FramebufferKind::Cube && ((d.Width && d.Height && d.Width != d.Height) || d.Layers != 6))
+            || (d.Kind == FramebufferKind::CubeArray && (d.Width != d.Height || d.Layers % 6 != 0))
             || (d.Kind == FramebufferKind::Image2D && d.Layers != 1)
             || (d.Depth != Format::None && d.Depth != Format::Depth24 && d.Depth != Format::Depth24Stencil8 && d.Depth != Format::Depth32Float)
             || (d.DepthRenderbuffer && d.Depth == Format::None) || (!d.ColorCount && d.Depth == Format::None))
@@ -172,11 +174,11 @@ namespace GEngine
         if (!GLContextThread::IsCurrentOwner())
             return std::unexpected(Error(FramebufferErrorCode::ContextUnavailable, "Framebuffer creation requires a current owning context", d));
         GLint limit = 0, layers = 0, draws = 0, colors = 0, rboLimit = 0;
-        glGetIntegerv(d.Kind == FramebufferKind::Cube ? GL_MAX_CUBE_MAP_TEXTURE_SIZE : GL_MAX_TEXTURE_SIZE, &limit);
+        glGetIntegerv(d.Kind == FramebufferKind::Cube || d.Kind == FramebufferKind::CubeArray ? GL_MAX_CUBE_MAP_TEXTURE_SIZE : GL_MAX_TEXTURE_SIZE, &limit);
         glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &layers); glGetIntegerv(GL_MAX_DRAW_BUFFERS, &draws);
         glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &colors); glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &rboLimit);
         if (d.Width > static_cast<unsigned>(limit) || d.Height > static_cast<unsigned>(limit)
-            || (d.Kind == FramebufferKind::Array && d.Layers > static_cast<unsigned>(layers))
+            || (IsArray(d.Kind) && d.Layers > static_cast<unsigned>(layers))
             || d.ColorCount > static_cast<unsigned>((std::min)(draws, colors))
             || (d.DepthRenderbuffer && (d.Width > static_cast<unsigned>(rboLimit) || d.Height > static_cast<unsigned>(rboLimit))))
             return std::unexpected(Error(FramebufferErrorCode::Unsupported, "Framebuffer exceeds context limits", d));
@@ -208,7 +210,7 @@ namespace GEngine
             if (!name) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Attachment name allocation failed", d));
             glBindTexture(target, name);
             if (d.Samples > 1) glTexImage2DMultisample(target, d.Samples, Internal(format), d.Width, d.Height, GL_TRUE);
-            else if (d.Kind == FramebufferKind::Array)
+            else if (IsArray(d.Kind))
                 glTexImage3D(target, 0, Internal(format), d.Width, d.Height, d.Layers, 0, External(format), PixelType(format), nullptr);
             else for (unsigned face = 0; face < (d.Kind == FramebufferKind::Cube ? 6u : 1u); ++face)
                 glTexImage2D(d.Kind == FramebufferKind::Cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : target,
@@ -219,7 +221,7 @@ namespace GEngine
                 glTexParameteri(target, GL_TEXTURE_MIN_FILTER, filter); glTexParameteri(target, GL_TEXTURE_MAG_FILTER, filter);
                 glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0); glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, 0);
                 for (const auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
-                    glTexParameteri(target, axis, d.Kind == FramebufferKind::Image2D ? GL_CLAMP_TO_EDGE : GL_CLAMP_TO_BORDER);
+                    glTexParameteri(target, axis, d.Kind == FramebufferKind::Image2D || d.Kind == FramebufferKind::CubeArray ? GL_CLAMP_TO_EDGE : GL_CLAMP_TO_BORDER);
                 if (d.Kind != FramebufferKind::Image2D)
                 { const float border[]{1, 1, 1, 1}; glTexParameterfv(target, GL_TEXTURE_BORDER_COLOR, border); }
             }
@@ -229,11 +231,11 @@ namespace GEngine
                 GLint width = 0, height = 0, depth = 0, formatValue = 0, samples = 0;
                 glGetTexLevelParameteriv(q, 0, GL_TEXTURE_WIDTH, &width); glGetTexLevelParameteriv(q, 0, GL_TEXTURE_HEIGHT, &height);
                 glGetTexLevelParameteriv(q, 0, GL_TEXTURE_INTERNAL_FORMAT, &formatValue);
-                if (d.Kind == FramebufferKind::Array) glGetTexLevelParameteriv(q, 0, GL_TEXTURE_DEPTH, &depth);
+                if (IsArray(d.Kind)) glGetTexLevelParameteriv(q, 0, GL_TEXTURE_DEPTH, &depth);
                 if (d.Samples > 1) glGetTexLevelParameteriv(q, 0, GL_TEXTURE_SAMPLES, &samples);
                 if (width != static_cast<GLint>(d.Width) || height != static_cast<GLint>(d.Height)
                     || formatValue != static_cast<GLint>(Internal(format))
-                    || (d.Kind == FramebufferKind::Array && depth != static_cast<GLint>(d.Layers))
+                    || (IsArray(d.Kind) && depth != static_cast<GLint>(d.Layers))
                     || (d.Samples > 1 && samples != static_cast<GLint>(d.Samples)))
                     return std::unexpected(Error(FramebufferErrorCode::Storage, "Attachment storage was not allocated as described", d));
             }

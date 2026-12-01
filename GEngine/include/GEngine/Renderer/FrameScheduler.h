@@ -32,6 +32,7 @@ namespace GEngine
         FrameCallback legacyScene;     // Isolated compatibility draw body, no resolve/UI/present.
         FrameCallback editorUI;        // UI authoring only; native backend calls stay in Window.
         Asset::AsyncUploadQueue* uploads{}; // Optional generic queue, drained before updateResources.
+        FrameCallback sceneViews; // Additional scene work on this owner before UI and presentation.
     };
     struct FrameSceneInput
     {
@@ -59,6 +60,21 @@ namespace GEngine
         FrameSubmissionStats submission;
         RenderExtractionStats extraction;
     };
+    // The graphics owner keeps one publication read and one semantic snapshot
+    // across consecutive serial Editor views. Destruction releases the rows first.
+    class SceneViewBatch final
+    {
+    public:
+        SceneViewBatch(_Scene& source,SceneRenderResources& domain)
+            : scene(source),resources(domain),access(domain.Publication().BeginFrame()) {}
+    private:
+        friend class FrameScheduler;
+        std::expected<RenderFrame,RenderExtractionError> Extract(const FrameSceneInput&,RenderExtractionStats&);
+        _Scene& scene;
+        SceneRenderResources& resources;
+        Asset::AssetPublication::FrameAccess access;
+        std::optional<SceneRenderState> prepared;
+    };
     // Owns the full serial frame boundary. Resource access and frame leases remain
     // alive through submission, then retire before UI can author the next frame.
     // Extraction freezes ECS before either serial or parallel builder work. The
@@ -68,6 +84,8 @@ namespace GEngine
     public:
         [[nodiscard]] static std::expected<ScheduledFrameStats, ScheduleError> Render(
             const RenderContext&, const FrameSceneInput* scene = nullptr);
+        // Invoked synchronously within the current scheduler frame; no update, UI or present.
+        static ScheduleResult DrawView(const RenderContext&, const FrameSceneInput*, ScheduledFrameStats&,SceneViewBatch* = nullptr);
         static RenderPassDesc DescribeBoundary(RenderPass, const RenderContext&);
     };
 }

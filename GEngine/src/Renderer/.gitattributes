@@ -1,0 +1,2 @@
+# This source uses CRLF in both its Git blob and its Windows working copy.
+FrameScheduler.cpp whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

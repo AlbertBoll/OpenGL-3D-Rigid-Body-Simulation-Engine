@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <unordered_map>
 #include <memory>
 #include "Assets/Shaders/Shader.h"
@@ -6,7 +7,7 @@
 //using namespace GEngine::Asset;
 //class GEngine::Asset::Shader;
 
-namespace GEngine { class EngineContext; }
+namespace GEngine { class EngineContext; class SceneRenderResources; }
 
 namespace GEngine::Manager
 {
@@ -85,8 +86,13 @@ namespace GEngine::Manager
 
 	private:
         friend class ::GEngine::EngineContext;
+        friend class ::GEngine::SceneRenderResources;
         ShaderManager() = default;
         static std::expected<ShaderManager*, ShaderError> Current();
+        // Basic/extended material schemas, each with opaque or alpha coverage.
+        // Scene registries publish their own exact generations of these programs.
+        struct SurfaceProgram { std::string identity; Shader shader; };
+        std::array<SurfaceProgram, 4> m_SurfacePrograms;
 		ShaderHashMap m_ShaderMap;
 	};
 

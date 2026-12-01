@@ -311,21 +311,180 @@ float spotWeight(float cosine, float innerCos, float outerCos, float relativeDis
     return cone * weight;
 }
 
-float directVisibility(uint kind, bool shadowOwner)
+#ifdef GENGINE_VIEW_LIGHTS
+layout(binding=12) uniform sampler2DArray geDirectionalPage0;
+layout(binding=13) uniform sampler2DArray geDirectionalPage1;
+layout(binding=14) uniform samplerCubeArray gePointPages[2];
+
+const vec2 geShadowDisk[12]=vec2[12](
+    vec2(.18,.16),vec2(-.31,.12),vec2(.08,-.43),vec2(.49,.23),
+    vec2(-.16,.59),vec2(-.52,-.36),vec2(.65,-.31),vec2(-.72,.29),
+    vec2(.27,.78),vec2(-.28,-.82),vec2(.84,.42),vec2(.49,-.83));
+
+float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
 {
-    if (shadowOwner) {
-        if (kind == 0u && (!frameLights || frameDirectionalShadows))
-            return 1.0 - CascadeShadowCalculation(fs_in.FragPos);
-        if (kind == 1u && (!frameLights || framePointShadows))
-            return 1.0 - ShadowCalculation(fs_in.FragPos);
-        if (kind == 2u) return SpotVisibility(fs_in.FragPos);
+    mat4 matrix=geOwnerCascades[int(owner)*5+layer];
+    vec3 p=(matrix*vec4(fs_in.FragPos,1)).xyz*.5+.5;
+    if(any(lessThan(p,vec3(0))) || any(greaterThan(p,vec3(1))))return 1.0;
+    vec4 settings=geOwnerFilters[owner];
+    float texel=settings.z;
+    mat3 axes=transpose(mat3(matrix));
+    vec2 scale=vec2(length(axes[0]),length(axes[1]));
+    float depthScale=length(axes[2]);
+    float cosine=clamp(dot(unitOr(fs_in.Normal,vec3(0,1,0)),geOwnerVectors[owner].xyz),0.,1.);
+    float slope=sqrt(max(0.,1.-cosine*cosine))/max(cosine,.1);
+    // Phase 33's receiver bias in normalized orthographic depth.
+    float bias=max(4.*1.1920929e-7,depthScale*length(texel/scale)*(.25+1.5*slope));
+    float receiver=p.z-bias;
+    // Pool pages have one mip. Select it explicitly on divergent receiver edges.
+    vec3 at=vec3(p.xy,float(layer));
+    if(settings.x<1.5){
+        if(settings.x>.5 && all(greaterThan(p.xy,vec2(1.5*texel))) && all(lessThan(p.xy,vec2(1.-1.5*texel)))){
+            // Four gathers cover the same nine depth comparisons as the reference PCF.
+            vec2 origin=floor(p.xy/texel)*texel;
+            vec4 a=step(vec4(receiver),textureGather(page,vec3(origin,float(layer))));
+            vec4 b=step(vec4(receiver),textureGather(page,vec3(origin+vec2(texel,0),float(layer))));
+            vec4 c=step(vec4(receiver),textureGather(page,vec3(origin+vec2(0,texel),float(layer))));
+            vec4 d=step(vec4(receiver),textureGather(page,vec3(origin+texel,float(layer))));
+            return (dot(a,vec4(1))+b.y+b.z+c.x+c.y+d.y)/9.;
+        }
+        float lit=0.;
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)
+            lit+=step(receiver,textureLod(page,at+vec3(vec2(x,y)*texel,0),0.0).r);
+        return lit/9.;
     }
-    return 1.0;
+    float tangent=settings.y;
+    if(tangent<=0.)return step(receiver,textureLod(page,at,0.0).r);
+    // Orthographic z is affine. Convert the normalized depth difference to
+    // metres before projecting a world-space penumbra into this cascade.
+    float metresPerDepth=2./max(depthScale,1e-12);
+    vec2 uvPerMetre=.5*scale;
+    vec2 search=min(vec2(12.*texel),max(p.z,0.)*metresPerDepth*tangent*uvPerMetre);
+    float total=0.,count=0.;
+    for(int i=0;i<8;++i){
+        float d=textureLod(page,vec3(p.xy+geShadowDisk[i]*search,at.z),0.0).r;
+        if(d<receiver){total+=d;count+=1.;}
+    }
+    if(count==0.)return step(receiver,textureLod(page,at,0.0).r);
+    vec2 radius=min(vec2(12.*texel),max(0.,p.z-total/count)*metresPerDepth*tangent*uvPerMetre);
+    float lit=0.;
+    for(int i=0;i<12;++i)lit+=step(receiver,textureLod(page,vec3(p.xy+geShadowDisk[i]*radius,at.z),0.0).r);
+    return lit/12.;
+}
+
+float geDirectionalVisibility(sampler2DArray page,uint owner)
+{
+    float depth=-(u_view*vec4(fs_in.FragPos,1.)).z;
+    int layer=0;
+    while(layer<4 && depth>=geSplits[layer].x)++layer;
+    float blend = 0.0;
+    if (layer < 4) {
+        float nearDepth = layer == 0 ? geSplits[1].w : geSplits[layer-1].x;
+        float end = geSplits[layer].x;
+        blend = smoothstep(mix(nearDepth, end, .9), end, depth);
+    }
+    float visibility = 1.0;
+    int last = layer + int(blend > 0.0);
+    for (int sampleLayer = layer; sampleLayer <= last; ++sampleLayer) {
+        float value = geCascadeVisibility(page, owner, sampleLayer);
+        visibility = sampleLayer == layer ? value : mix(visibility, value, blend);
+    }
+    return visibility;
+}
+
+float gePointVisibility(samplerCubeArray page,uint owner)
+{
+    vec3 delta=fs_in.FragPos-geOwnerVectors[owner].xyz;
+    float dist=length(delta);
+    if(dist<=1e-6)return 1.;
+    vec3 ray=delta/dist;
+    vec4 settings=geOwnerFilters[owner];
+    float worldTexel=2.*max(max(abs(delta.x),abs(delta.y)),abs(delta.z))*settings.z;
+    float cosine=clamp(dot(unitOr(fs_in.Normal,vec3(0,1,0)),-ray),0.,1.);
+    float slope=sqrt(max(0.,1.-cosine*cosine))/max(cosine,.05);
+    float receiver=(dist-worldTexel*(1.2+4.5*slope))/settings.w;
+    float lit=0.;
+    if(settings.x<.5){
+        for(int i=0;i<20;++i)lit+=step(receiver,textureLod(page,vec4(delta+gridSamplingDisk[i]*(1.5*worldTexel),0),0.0).r);
+        return lit/20.;
+    }
+    // Offset in 3D ray space so every tap may cross into its adjacent face.
+    vec3 axis=abs(ray.y)<.9?vec3(0,1,0):vec3(1,0,0);
+    vec3 right=normalize(cross(ray,axis)),up=cross(ray,right);
+    float radius=min(settings.y,6.*worldTexel);
+    for(int i=0;i<8;++i){
+        vec3 d=delta+radius*(geShadowDisk[i].x*right+geShadowDisk[i].y*up);
+        lit+=step(receiver,textureLod(page,vec4(d,0),0.0).r);
+    }
+    return lit/8.;
+}
+
+flat in uint geSurfaceLayers;
+vec4 geSurfaceShadow = vec4(1.0);
+
+bool geCanShadowSurface(uint ordinal, bool directional, vec3 normal)
+{
+    if (ordinal == 0xffffffffu) return false;
+    // The uniform path already admits only unrestricted lights. Its
+    // single-instance draws do not upload a per-draw receiver layer mask.
+    if (geSplits[0].z == 0.0) return true;
+    GEngineLight light = geLightRecords[ordinal];
+    if ((light.meta.y & geSurfaceLayers) == 0u) return false;
+    if (directional) return dot(normal, -light.directionOuterCos.xyz) > 0.0;
+    vec3 delta = light.positionRange.xyz - fs_in.FragPos;
+    float distance = length(delta);
+    return distance > 0.0 && distance < light.positionRange.w && dot(normal, delta / distance) > 0.0;
+}
+
+void gePrepareSurfaceShadows(vec3 normal)
+{
+    if (geSplits[1].z == 0.0 || !geReceiveShadows) return;
+    if (geCanShadowSurface(geShadowOwners.x,true,normal)) geSurfaceShadow.x=geDirectionalVisibility(geDirectionalPage0,0u);
+    if (geCanShadowSurface(geShadowOwners.y,true,normal)) geSurfaceShadow.y=geDirectionalVisibility(geDirectionalPage1,1u);
+    // Each slot selects its radial page and its own projection settings.
+    uint pointCount = geShadowOwners.w != 0xffffffffu ? 2u : uint(geShadowOwners.z != 0xffffffffu);
+    for (uint slot = 0u; slot < pointCount; ++slot) {
+        uint owner = 2u + slot;
+        if (geCanShadowSurface(geShadowOwners[owner], false, normal))
+            geSurfaceShadow[owner] = gePointVisibility(gePointPages[slot], owner);
+    }
+}
+#endif
+
+// Resolve primary shadow bindings once per fragment, outside the per-light BRDF.
+vec3 primaryVisibility = vec3(1.0);
+void preparePrimaryShadows(vec3 normal)
+{
+    if ((!frameLights || frameDirectionalShadows) && dot(normal,lightDir)>0.0)
+        primaryVisibility.x = 1.0 - CascadeShadowCalculation(fs_in.FragPos);
+    if ((!frameLights || framePointShadows) && dot(normal, lightPos-fs_in.FragPos)>0.0)
+        primaryVisibility.y = 1.0 - ShadowCalculation(fs_in.FragPos);
+    if (frameSpotShadows) {
+        vec3 delta=spotPosition-fs_in.FragPos;
+        float dist=length(delta);
+        if (dist>0.0001 && dist<spotRange && dot(normal,delta)>0.0 &&
+            dot(-delta/dist,spotDirection)>=spotOuterCos)
+            primaryVisibility.z=SpotVisibility(fs_in.FragPos);
+    }
+}
+float directVisibility(uint kind, bool primaryOwner, uint ordinal)
+{
+#ifdef GENGINE_VIEW_LIGHTS
+    // Independent records use their view ordinal. Legacy submissions leave all
+    // four ordinals invalid and use the original single-owner visibility below.
+    if (kind < 2u) {
+        uvec2 owners = kind == 0u ? geShadowOwners.xy : geShadowOwners.zw;
+        vec2 visibility = kind == 0u ? geSurfaceShadow.xy : geSurfaceShadow.zw;
+        if (ordinal == owners.x) return visibility.x;
+        if (ordinal == owners.y) return visibility.y;
+    }
+#endif
+    return primaryOwner ? primaryVisibility[kind] : 1.0;
 }
 
 vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 direction,
                  float innerCos, float outerCos, vec3 radiance, vec2 shape,
-                 uint angularMode, bool finiteWindow, bool shadowOwner)
+                 uint angularMode, bool finiteWindow, bool shadowOwner, uint ordinal)
 {
     vec3 delta = position - fs_in.FragPos;
     float d = length(delta);
@@ -338,12 +497,10 @@ vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 di
                                      shape, angularMode, finiteWindow)
                         : finiteRangeWindow(relative, shape);
     if (weight <= 0.0) return vec3(0);
-    return directBRDF(s, L) * radiance * ((80.0 / d) * weight * directVisibility(kind, shadowOwner));
+    return directBRDF(s, L) * radiance * ((80.0 / d) * weight * directVisibility(kind, shadowOwner, ordinal));
 }
 
 #ifdef GENGINE_VIEW_LIGHTS
-flat in uint geSurfaceLayers;
-
 vec3 viewLocal(DirectSurface s, uint index)
 {
     GEngineLight light = geLightRecords[index];
@@ -354,7 +511,7 @@ vec3 viewLocal(DirectSurface s, uint index)
     bool owner = kind == 1u ? index == geLightCounts.x : index == uint(geSplits[0].y);
     return localDirect(s, kind, light.positionRange.xyz, light.positionRange.w, light.directionOuterCos.xyz,
         light.radianceInnerCos.w, light.directionOuterCos.w, light.radianceInnerCos.xyz,
-        shape, light.meta.x >> 24u, true, owner);
+        shape, light.meta.x >> 24u, true, owner, index);
 }
 
 vec3 viewDirect(DirectSurface s)
@@ -365,24 +522,22 @@ vec3 viewDirect(DirectSurface s)
         GEngineLight light = geLightRecords[i];
         vec3 L = -light.directionOuterCos.xyz;
         if ((geSurfaceLayers & light.meta.y) != 0u && dot(s.N, L) > 0.0)
-            sum += directBRDF(s, L) * light.radianceInnerCos.xyz * directVisibility(0u, i == 0u);
+            sum += directBRDF(s, L) * light.radianceInnerCos.xyz * directVisibility(0u, i == 0u, i);
     }
     uint words = geLightCounts.w;
-    if (words == 0u) {
-        for (uint i = 0u; i < geLightCounts.y; ++i) sum += viewLocal(s, dirs + i);
-    } else {
-        uvec2 pixel = uvec2(gl_FragCoord.xy) - geLightViewport.xy;
-        if (all(lessThan(pixel, geLightViewport.zw))) {
-            uvec2 tile = pixel / 16u;
-            uint firstWord = (tile.y * geLightCounts.z + tile.x) * words;
-            for (uint w = 0u; w < words; ++w) {
-                uint bits = geTileMasks[firstWord + w];
-                while (bits != 0u) {
-                    uint index = dirs + 32u * w + uint(findLSB(bits));
-                    sum += viewLocal(s, index);
-                    bits &= bits - 1u;
-                }
-            }
+    uvec2 pixel = uvec2(gl_FragCoord.xy) - geLightViewport.xy;
+    if (words != 0u && any(greaterThanEqual(pixel, geLightViewport.zw))) return sum;
+    uvec2 tile = pixel / 16u;
+    uint firstWord = (tile.y * geLightCounts.z + tile.x) * words;
+    // Sparse views have at most eight local lights. The implicit first word
+    // enumerates them in the same order as each stored tile mask.
+    uint sparseMask = (1u << (geLightCounts.y & 31u)) - 1u;
+    for (uint w = 0u; w < max(1u,words); ++w) {
+        uint bits = words == 0u ? sparseMask : geTileMasks[firstWord+w];
+        while (bits != 0u) {
+            uint index = dirs + 32u*w + uint(findLSB(bits));
+            sum += viewLocal(s,index);
+            bits &= bits - 1u;
         }
     }
     return sum;
@@ -393,13 +548,21 @@ vec3 uniformDirect(DirectSurface s)
 {
     vec3 sum = vec3(0);
     if ((!frameLights || frameDirectional) && dot(s.N, lightDir) > 0.0)
-        sum += directBRDF(s, lightDir) * directionallightColor * directVisibility(0u, true);
-    if (!frameLights || framePoint)
-        sum += localDirect(s, 1u, lightPos, pointShadowfarPlane, vec3(0), 0.0, 0.0, pointlightColor,
-            GENGINE_POINT_FALLOFF, 0u, GENGINE_PUNCTUAL_INV_RANGES.x > 0.0, true);
-    if (frameLights && frameSpot)
-        sum += localDirect(s, 2u, spotPosition, spotRange, spotDirection, spotInnerCos, spotOuterCos, spotColor,
-            GENGINE_SPOT_FALLOFF, uint(GENGINE_ANGULAR_FALLOFF), GENGINE_PUNCTUAL_INV_RANGES.y > 0.0, true);
+        sum += directBRDF(s, lightDir) * directionallightColor * directVisibility(0u, true, 0u);
+    // Both punctual uniforms use the same BRDF. The mask retains Point-before-Spot
+    // accumulation in single-light and packed views without duplicating that kernel.
+    uint punctual = uint(!frameLights || framePoint) | (uint(frameLights && frameSpot) << 1u);
+    while (punctual != 0u) {
+        bool spot = (punctual & 1u) == 0u;
+        sum += localDirect(s, spot ? 2u : 1u, spot ? spotPosition : lightPos,
+            spot ? spotRange : pointShadowfarPlane, spot ? spotDirection : vec3(0),
+            spot ? spotInnerCos : 0.0, spot ? spotOuterCos : 0.0,
+            spot ? spotColor : pointlightColor, spot ? GENGINE_SPOT_FALLOFF : GENGINE_POINT_FALLOFF,
+            spot ? uint(GENGINE_ANGULAR_FALLOFF) : 0u,
+            spot ? GENGINE_PUNCTUAL_INV_RANGES.y > 0.0 : GENGINE_PUNCTUAL_INV_RANGES.x > 0.0,
+            true, spot ? 0u : uint(frameDirectional));
+        punctual &= punctual - 1u;
+    }
     return sum;
 }
 
@@ -432,10 +595,13 @@ void main()
     vec3 N = getNormalFromMap(uvs);
 #endif
     DirectSurface surface = directSurface(N, unitOr(viewPos - fs_in.FragPos, N), albedo, metallic, roughness);
+    preparePrimaryShadows(surface.N);
     vec3 color = 0.05 * albedo * ao;
 #ifdef GENGINE_VIEW_LIGHTS
-    if (geSplits[0].z != 0.0) color += viewDirect(surface);
-    else
+    if (any(notEqual(geShadowOwners, uvec4(0xffffffffu)))) gePrepareSurfaceShadows(surface.N);
+    if (geSplits[0].z != 0.0) {
+        color += viewDirect(surface);
+    } else
 #endif
         color += uniformDirect(surface);
 

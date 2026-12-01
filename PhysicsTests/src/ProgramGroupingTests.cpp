@@ -47,7 +47,7 @@ namespace
     };
     struct ProgramNameTag
     {
-        using Type = std::unique_ptr<Asset::ShaderStorage> Asset::Shader::*;
+        using Type = std::shared_ptr<Asset::ShaderStorage> Asset::Shader::*;
         friend Type GroupingMember(ProgramNameTag);
     };
     template struct GroupingMemberAccess<ProgramNameTag, &Asset::Shader::m_Storage>;
@@ -60,7 +60,7 @@ namespace
         void Set(unsigned int name)
         {
             auto& storage = shader.*GroupingMember(ProgramNameTag{});
-            if (!storage) storage = std::make_unique<Asset::ShaderStorage>();
+            if (!storage) storage = std::make_shared<Asset::ShaderStorage>();
             storage->program = name;
         }
     };

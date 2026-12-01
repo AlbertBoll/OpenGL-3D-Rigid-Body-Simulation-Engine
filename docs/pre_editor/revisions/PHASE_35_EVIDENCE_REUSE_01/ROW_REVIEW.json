@@ -1,0 +1,491 @@
+{
+  "schema": 1,
+  "phase": "35",
+  "scope": "Owner-authorized historical authoring evidence only",
+  "groups": {
+    "shadows": {
+      "original_matrix": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/matrix-current.json",
+        "sha256": "d29c6754feaade481f4cb0237af880bdd810df4632c83d806884be4837ffdae0"
+      },
+      "row_ids": [
+        "directional-cast",
+        "directional-quality",
+        "directional-filter",
+        "directional-size",
+        "point-cast",
+        "point-quality",
+        "point-filter",
+        "point-size",
+        "active-shadow-owners"
+      ],
+      "changed_inputs": {
+        "GEngine/src/Renderer/FrameSubmission.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/editor-selection-01/baseline/source/GEngine/src/Renderer/FrameSubmission.cpp",
+            "sha256": "451c11e7f3ca7ef43208eeb9b7ffa1007f380cffe01abe7e3feea5e017bf691b"
+          },
+          "final": "0087147920ab8b11f0fd4812bd128569f3b78c1e9b181629192ef710ec336350"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/editor-selection-01/baseline/source/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "35148e01eaf561f529236e2da6b8a1ee03f6354da4bec3a8b354e5db68a454ce"
+          },
+          "final": "26bbe651c757fd6b507c69c21adc804e37026d8267861e958720c7f3af986ae3"
+        },
+        "GEngine/include/GEngine/Renderer/FrameSubmission.h": {
+          "archive": {
+            "path": "runtime/tmp/phase35/editor-selection-01/baseline/source/GEngine/include/GEngine/Renderer/FrameSubmission.h",
+            "sha256": "da08ce35f705d4edafa8035a46d280e7bbbfd417bc8e9e7b6ba40c90fac629db"
+          },
+          "final": "35f2d37bdc412f8f449688372e5d21abf8055083ea2418cd40d455a8b90e0eec"
+        },
+        "GEngine/src/Renderer/RenderExtraction.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/first-draw-01/before/source/GEngine/src/Renderer/RenderExtraction.cpp",
+            "sha256": "0d31be0f7361b775761a1853932f6d5dc44fd5c69fc2d77ed79676c2fd0e53ae"
+          },
+          "final": "904d0aba0033196da9153e260b66b0e01a5f636f276c463bf097cb54fe0c2045"
+        },
+        "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+          "archive": {
+            "path": "runtime/tmp/phase35/editor-selection-01/baseline/source/GEngine/src/Renderer/SubmissionGpuLayout.h",
+            "sha256": "0102dd2ad975a5bc407ad09e03da6944dde17a73a29f774c83731a1bcfa9cf21"
+          },
+          "final": "cb3f9539bd6d8074c99d24c01508591cfed4f03c196132c7a3f80655c4ee0f08"
+        },
+        "GEngine/src/Renderer/ShadowPool.h": {
+          "archive": {
+            "path": "runtime/tmp/phase35/first-draw-01/before/source/GEngine/src/Renderer/ShadowPool.h",
+            "sha256": "11112679deb1450b55490ff1446413371c64ab3b95bfba37ea377f40aad159ca"
+          },
+          "final": "c5cb395eca4720790ad97f17241266156afc8494e0f74775b7cf944f12b24100"
+        },
+        "GEngine/src/Renderer/ShadowPool.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/first-draw-01/before/source/GEngine/src/Renderer/ShadowPool.cpp",
+            "sha256": "8837702e259fd6044c50fdac794a20d0b56929ea3df5f7349367b748a9c3b5d7"
+          },
+          "final": "6dddd6e18151cba89ce759f4aa14f0bba450ed041be6ca511962ca078d9e2cc6"
+        }
+      },
+      "intervening_changes": "The original Inspector bindings, light component, SceneDocument setter, extraction of authored shadow settings and PBR receiver agree. Later selection data uses a separate instance word. Multi-view extraction shares one scene preparation, keys Directional fits and retirement by view, and retains light-specific radial depth. The later Shadow Contact session exercised two owners of each kind, 792 cached two-view presentations and a single Directional update after moving the second camera.",
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-35/multi-viewport-01/closure.json",
+          "sha256": "c7a6dbb9380fd5585b2ff62587d18e2b7ac2aede1d803c4eaa031d4db706be86"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/multi-viewport-01/mv-shadow-pair/shadow-updates.json",
+          "sha256": "102175ef18b787f592cf28676be47b4d4245fc0b05408a634fad78409616b179"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/pilot-layout-01/review.json",
+          "sha256": "ca30853f1bcd75df3973ed8110c10e520a5faf2aa1009cde1ebe1da3ba3cb06e"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/publication-01/owner-acceptance.json",
+          "sha256": "b6cddfe155ca8b7b26153c5b15675ca0586c00f77dfac8fc34a395a44dfccc80"
+        }
+      ]
+    },
+    "workspace": {
+      "original_matrix": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/matrix-review.json",
+        "sha256": "3052436164b0ef98e6a556e4e8491f887843dc036214a8fd73e64b3405d4891c"
+      },
+      "row_ids": [
+        "viewport-gesture",
+        "selected-boundaries",
+        "view-layout",
+        "view-policy",
+        "view-edit"
+      ],
+      "changed_inputs": {
+        "GEngineEditor/src/ProjectEditorHost.h": {
+          "archive": {
+            "path": "runtime/tmp/phase35/final-ui-01/before/GEngineEditor/src/ProjectEditorHost.h",
+            "sha256": "f51e99a820a81d0eaa463f505be598d359e9860c46b2ee591526cb90b58bbfe4"
+          },
+          "final": "2d6b233c2115f6487bd0a9673469d975227d927a9c6688872c29f0c98c2eab83"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/final-ui-01/before/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "25731b9458938407263e47fe0ffc50b17c5be3d83768005c23387d6672597838"
+          },
+          "final": "26bbe651c757fd6b507c69c21adc804e37026d8267861e958720c7f3af986ae3"
+        },
+        "GEngineEditor/src/SceneViewport.inl": {
+          "archive": {
+            "path": "runtime/tmp/phase35/final-ui-01/before/GEngineEditor/src/SceneViewport.inl",
+            "sha256": "a745a68a7c9a2ed4d5e35d44a5c497ca642c78a91f711a9d859635fb92676809"
+          },
+          "final": "5b50d6576e2df6ebda7d76770233f0369bb54f17cf8b01a90d936aae5b195da8"
+        },
+        "GEngineEditor/src/SceneViewportWorkspace.inl": {
+          "archive": {
+            "path": "runtime/tmp/phase35/final-ui-01/before/GEngineEditor/src/SceneViewportWorkspace.inl",
+            "sha256": "d72c440eebca2a6a45bff42512d2b7ce0c9af6360674b8e895bbbadaf470948c"
+          },
+          "final": "8078b1b4cd609de967b483b683ac3831af89daded1d08fae5b8b7a9e5bd05248"
+        }
+      },
+      "intervening_changes": "The later edits added menu dismissal, focused physical keys and the compact pilot control. The accepted render, geometry, camera, scene, transform and simulation providers match their multi-viewport delivery. The final Gallery pilot exercised Four Views and a splitter resize.",
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+          "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/pilot-layout-01/review.json",
+          "sha256": "ca30853f1bcd75df3973ed8110c10e520a5faf2aa1009cde1ebe1da3ba3cb06e"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/pilot-layout-01/pilot-delivery/view-results.json",
+          "sha256": "4d564805e9b5f4be9e3ad25a7a66e743260cadca12415ef392725f081768fa36"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/publication-01/owner-acceptance.json",
+          "sha256": "b6cddfe155ca8b7b26153c5b15675ca0586c00f77dfac8fc34a395a44dfccc80"
+        }
+      ]
+    },
+    "input": {
+      "original_matrix": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/matrix-review.json",
+        "sha256": "3454c1ad1249262698274164fcc27d82fd57f24bf936aadd084f667a4533aaf7"
+      },
+      "row_ids": [
+        "view-direction",
+        "view-projection",
+        "view-gizmo",
+        "menu-dismiss",
+        "camera-keys"
+      ],
+      "changed_inputs": {
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase35/pilot-layout-01/before/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "c6b02e83f769126316417836c06c31b55c05bf71587be942496a5c1d8a2f464a"
+          },
+          "final": "26bbe651c757fd6b507c69c21adc804e37026d8267861e958720c7f3af986ae3"
+        },
+        "GEngineEditor/src/SceneViewportWorkspace.inl": {
+          "archive": {
+            "path": "runtime/tmp/phase35/pilot-layout-01/before/GEngineEditor/src/SceneViewportWorkspace.inl",
+            "sha256": "56af20e307c52d3ce86170057877066a4985e89b85ddf80ebabb9ced5c6d975f"
+          },
+          "final": "8078b1b4cd609de967b483b683ac3831af89daded1d08fae5b8b7a9e5bd05248"
+        }
+      },
+      "intervening_changes": "The intervening host edits affect pilot lifecycle, toolbar placement and a diagnostic tooltip. The key dispatch and main-menu dismissal code are byte-identical across this change. CameraToolbar wraps the existing menu items with pilot ownership and keeps their camera commands. The directional action table and lightweight orientation gizmo source are identical.",
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-35/final-ui-01/ui-delivery/visible-readback.json",
+          "sha256": "1d87e1e51152faf55bb59902701c48dec66eeb2dad7e13b06af63adfacd30f00"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/final-ui-01/ui-delivery/commands.json",
+          "sha256": "1ea7f34336a155b1c7a81d6f94d44e8f17efba9bca15ba72128e88645fe23e08"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/pilot-layout-01/review.json",
+          "sha256": "ca30853f1bcd75df3973ed8110c10e520a5faf2aa1009cde1ebe1da3ba3cb06e"
+        },
+        {
+          "path": "logs/pre_editor/phase-35/publication-01/owner-acceptance.json",
+          "sha256": "b6cddfe155ca8b7b26153c5b15675ca0586c00f77dfac8fc34a395a44dfccc80"
+        }
+      ]
+    }
+  },
+  "rows": {
+    "directional-cast": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-directional.json",
+        "sha256": "ab36f093008387b80fcb028240f8c083c8a90478443309d8709f0ec402ff73e3"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-directional.json",
+        "sha256": "b9ba14fda8dcebd89582a0683d39722fb3ba1bccd7d124925c10b58855910b34"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": false,
+      "impact": "The authored Cast Shadow flag reaches the same setter and immutable light record. The later two-camera shadow run exercises independent Directional ownership.",
+      "exception": "The historical Sun toggle and Undo supply the per-property readback."
+    },
+    "directional-quality": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-directional.json",
+        "sha256": "ab36f093008387b80fcb028240f8c083c8a90478443309d8709f0ec402ff73e3"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-directional.json",
+        "sha256": "b9ba14fda8dcebd89582a0683d39722fb3ba1bccd7d124925c10b58855910b34"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": "2048 px per cascade",
+      "impact": "The unchanged quality field selects the same requested cascade resolution. The later per-view retire path affects page lifetime, while allocation still uses the requested resolution and byte limit.",
+      "exception": "The 2048-pixel Medium readback belongs to the recorded shadow delivery."
+    },
+    "directional-filter": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-directional.json",
+        "sha256": "ab36f093008387b80fcb028240f8c083c8a90478443309d8709f0ec402ff73e3"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-directional.json",
+        "sha256": "b9ba14fda8dcebd89582a0683d39722fb3ba1bccd7d124925c10b58855910b34"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": "ContactHardening",
+      "impact": "The filter field and profile or contact-hardening branch still feed the same receiver program. The downstream changes isolate view-specific shadow state.",
+      "exception": "The filter edit and receiver images come from their original sessions."
+    },
+    "directional-size": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-directional.json",
+        "sha256": "ab36f093008387b80fcb028240f8c083c8a90478443309d8709f0ec402ff73e3"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-directional.json",
+        "sha256": "b9ba14fda8dcebd89582a0683d39722fb3ba1bccd7d124925c10b58855910b34"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": 4.0,
+      "impact": "The Source Angle control remains gated by Directional contact hardening. The authored angle, serialization and projection-aware receiver retain their reviewed sources.",
+      "exception": "The recorded four-degree edit supplies the numeric readback."
+    },
+    "point-cast": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-point.json",
+        "sha256": "94f2c612b5c731bac91c62ae89615894f0314b3c8edbc872fec78c5e32fba2a2"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-point.json",
+        "sha256": "241758ddffe4bed977506c6c7f863fafb25c529029693fdc9f1c0ec178a182ae"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": false,
+      "impact": "The authored Point flag and submission predicate remain connected. Later camera closure retires Directional pages by view and preserves Point pages.",
+      "exception": "The individual flag and Undo were observed in the shadow sessions."
+    },
+    "point-quality": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-point.json",
+        "sha256": "94f2c612b5c731bac91c62ae89615894f0314b3c8edbc872fec78c5e32fba2a2"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-point.json",
+        "sha256": "241758ddffe4bed977506c6c7f863fafb25c529029693fdc9f1c0ec178a182ae"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": "1024 px per face",
+      "impact": "Point resolution still follows the authored tier through the same cube allocation, with radial origin, range and generation checked per light.",
+      "exception": "The historical 1024-pixel face readback supplies the quality evidence."
+    },
+    "point-filter": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-point.json",
+        "sha256": "94f2c612b5c731bac91c62ae89615894f0314b3c8edbc872fec78c5e32fba2a2"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-point.json",
+        "sha256": "241758ddffe4bed977506c6c7f863fafb25c529029693fdc9f1c0ec178a182ae"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": "PCF",
+      "impact": "The same Point filter binding selects PCF and retains the recorded receiver and cube-face taps. Multi-view changes add no filter choice.",
+      "exception": "PCF selection was observed on the original executable."
+    },
+    "point-size": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-point.json",
+        "sha256": "94f2c612b5c731bac91c62ae89615894f0314b3c8edbc872fec78c5e32fba2a2"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-point.json",
+        "sha256": "241758ddffe4bed977506c6c7f863fafb25c529029693fdc9f1c0ec178a182ae"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": 0.20000000298023224,
+      "impact": "The source-radius field remains editable in Point PCF mode and uses the same field, units, persistence and filter path.",
+      "exception": "The 0.20 m provider readback belongs to the historical Point edit."
+    },
+    "active-shadow-owners": {
+      "group": "shadows",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/first-draw-01/observed-active.json",
+        "sha256": "7ce498f2236f79ce48f3b13af2090d3f4a400da5aace32eb890fa768daea61de"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/shadows-observed-active.json",
+        "sha256": "3c20fce4e96985621439efd1958136dcbaa9bf2b3210e5f0609f7a1f3beb66b9"
+      },
+      "observed_executable_sha256": "c5f9f9b51730beeb05618ce98eb807923ba9291127833bd866607140509235eb",
+      "readback": "2 Directionals / 2 Points; 2 / 1 while Point - warm was unchecked, and 2 / 2 after Undo",
+      "impact": "The active-view frame stats still publish light identity, resolution, layers and dirty count. The later two-camera run corroborates cache independence and camera-specific Directional regeneration.",
+      "exception": "The exact 2/2, 2/1 and Undo-to-2/2 owner counts belong to the original readback. Later pass counts measure scopes, not an equivalent owner-toggle repetition."
+    },
+    "viewport-gesture": {
+      "group": "workspace",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/editor-interactions.json",
+        "sha256": "fe949e4bb257c3c3524e47c26c5b65497e7dd753d64b7e9a8fb7dd47710c07cd"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/workspace-editor-interactions.json",
+        "sha256": "4b36f68858e636701594b1cd3c27fa6c696402c78c709b3928d16bce64b84845"
+      },
+      "observed_executable_sha256": "703bacecc98c152d412d3a21c7774b005d673f5dd0d696bb004df9b071dd08ba",
+      "readback": "Properties displayed seven committed selections.",
+      "impact": "The later menu and toolbar can own pointer events before scene input. The established object-start marquee still defers the click and commits the same selection collection.",
+      "exception": "The seven-entity marquee was observed in the multi-viewport delivery."
+    },
+    "selected-boundaries": {
+      "group": "workspace",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/editor-interactions.json",
+        "sha256": "fe949e4bb257c3c3524e47c26c5b65497e7dd753d64b7e9a8fb7dd47710c07cd"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/workspace-editor-interactions.json",
+        "sha256": "4b36f68858e636701594b1cd3c27fa6c696402c78c709b3928d16bce64b84845"
+      },
+      "observed_executable_sha256": "703bacecc98c152d412d3a21c7774b005d673f5dd0d696bb004df9b071dd08ba",
+      "readback": "Both visible character contours appeared across the four panels.",
+      "impact": "The renderer and selection shaders match the multi-viewport observation. Later changes add UI routing and only refresh the pilot image at pilot transitions.",
+      "exception": "Adjacent characters and the individual outlines were observed in the multi-viewport delivery."
+    },
+    "view-layout": {
+      "group": "workspace",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/editor-interactions.json",
+        "sha256": "fe949e4bb257c3c3524e47c26c5b65497e7dd753d64b7e9a8fb7dd47710c07cd"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/workspace-editor-interactions.json",
+        "sha256": "4b36f68858e636701594b1cd3c27fa6c696402c78c709b3928d16bce64b84845"
+      },
+      "observed_executable_sha256": "703bacecc98c152d412d3a21c7774b005d673f5dd0d696bb004df9b071dd08ba",
+      "readback": "Four views. Docking Viewport 4 onto Viewport 2 left three visible; floating restored four.",
+      "impact": "The dock operations and per-pane lifecycle continue to own the same central workspace. The pilot delivery independently recorded four stationary panes and the narrowed Top pane.",
+      "exception": "The floating, tabbed and restored docking sequence remains attributed to its earlier capture."
+    },
+    "view-policy": {
+      "group": "workspace",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/editor-interactions.json",
+        "sha256": "fe949e4bb257c3c3524e47c26c5b65497e7dd753d64b7e9a8fb7dd47710c07cd"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/workspace-editor-interactions.json",
+        "sha256": "4b36f68858e636701594b1cd3c27fa6c696402c78c709b3928d16bce64b84845"
+      },
+      "observed_executable_sha256": "703bacecc98c152d412d3a21c7774b005d673f5dd0d696bb004df9b071dd08ba",
+      "readback": "Four opaque submissions each live frame, zero in settled On Demand.",
+      "impact": "The scheduler and per-view dirty state retain the same cached/All Live scheduling path. The final stationary On Demand pilot produced 622 presentations with zero scene draws.",
+      "exception": "The four simultaneous All Live submissions are historical. Timing dispositions stay separate."
+    },
+    "view-edit": {
+      "group": "workspace",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/multi-viewport-01/editor-interactions.json",
+        "sha256": "fe949e4bb257c3c3524e47c26c5b65497e7dd753d64b7e9a8fb7dd47710c07cd"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/workspace-editor-interactions.json",
+        "sha256": "4b36f68858e636701594b1cd3c27fa6c696402c78c709b3928d16bce64b84845"
+      },
+      "observed_executable_sha256": "703bacecc98c152d412d3a21c7774b005d673f5dd0d696bb004df9b071dd08ba",
+      "readback": "Properties X 1.50 m and the same moved Pikachu in the other cameras. One Undo restored the pose.",
+      "impact": "The shared document, transform proposal, commit, Undo and gizmo path agree with the multi-viewport source. Pilot navigation remains gated to its active pane.",
+      "exception": "The 1.50 m edit and single Undo were observed on the multi-viewport executable."
+    },
+    "view-direction": {
+      "group": "input",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+        "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/input-review.json",
+        "sha256": "1cc33ce1220ce28bc43c8a8953110f47493147d8ecf9d27c7cdff9edf117dac9"
+      },
+      "observed_executable_sha256": "2ac9bacd762a8b05e10591ce1dba3a84456b7c742b5d7943e1bbf287a56f949b",
+      "readback": "Each direction matched its reviewed toolbar glyphs. Top was selected from the menu and Restore returned to Free View.",
+      "impact": "The action table, preset math and Restore logic match. The pilot toolbar preserves the dropdown commands and disables them during piloting.",
+      "exception": "Directional coverage comes from the recorded keypad and menu session."
+    },
+    "view-projection": {
+      "group": "input",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+        "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/input-review.json",
+        "sha256": "1cc33ce1220ce28bc43c8a8953110f47493147d8ecf9d27c7cdff9edf117dac9"
+      },
+      "observed_executable_sha256": "2ac9bacd762a8b05e10591ce1dba3a84456b7c742b5d7943e1bbf287a56f949b",
+      "readback": "The lens changed to Orthographic once and restored to Perspective.",
+      "impact": "Projection changes still enter ApplyCameraCommand once. The pilot control adds an ownership guard and leaves projection dispatch and repeat suppression intact.",
+      "exception": "The recorded Perspective/Orthographic transitions and repeated-key check remain historical."
+    },
+    "view-gizmo": {
+      "group": "input",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+        "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/input-review.json",
+        "sha256": "1cc33ce1220ce28bc43c8a8953110f47493147d8ecf9d27c7cdff9edf117dac9"
+      },
+      "observed_executable_sha256": "2ac9bacd762a8b05e10591ce1dba3a84456b7c742b5d7943e1bbf287a56f949b",
+      "readback": "Bottom appeared in the camera selector and the scene rendered from below.",
+      "impact": "The orientation endpoint hit tests and camera commands match the captured source. The moved toolbar keeps its own distinct input area.",
+      "exception": "Top-to-Bottom endpoint selection was observed in the earlier ordinary Editor."
+    },
+    "menu-dismiss": {
+      "group": "input",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+        "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/input-review.json",
+        "sha256": "1cc33ce1220ce28bc43c8a8953110f47493147d8ecf9d27c7cdff9edf117dac9"
+      },
+      "observed_executable_sha256": "2ac9bacd762a8b05e10591ce1dba3a84456b7c742b5d7943e1bbf287a56f949b",
+      "readback": "The visible main menu closed or switched as requested. The same Charizard Properties row survived dismissal. A subsequent viewport click selected Lucario.",
+      "impact": "The caption watch, Escape path, same-header toggle, popup transfer and focus handling match the earlier source. Pilot Escape still checks popup ownership.",
+      "exception": "The native caption and preservation of the selected character were observed in the menu delivery."
+    },
+    "camera-keys": {
+      "group": "input",
+      "original_observation": {
+        "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+        "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+      },
+      "historical_envelope": {
+        "path": "logs/pre_editor/phase-35/publication-02/input-review.json",
+        "sha256": "1cc33ce1220ce28bc43c8a8953110f47493147d8ecf9d27c7cdff9edf117dac9"
+      },
+      "observed_executable_sha256": "2ac9bacd762a8b05e10591ce1dba3a84456b7c742b5d7943e1bbf287a56f949b",
+      "readback": "All 13 visible results matched in both verified Num Lock states and on the number row. Three auxiliary image regions were identical after the active camera changed.",
+      "impact": "The physical key table, single-key dispatch and capture guards match. The pilot state continues to suppress camera shortcuts while active.",
+      "exception": "Both Num Lock states, laptop alternatives and inactive camera images belong to the recorded input session."
+    }
+  }
+}

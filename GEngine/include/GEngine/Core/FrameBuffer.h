@@ -9,7 +9,7 @@
 namespace GEngine
 {
     enum class FramebufferFormat { None, RGBA8, RedInteger, Depth24, Depth24Stencil8, Depth32Float };
-    enum class FramebufferKind { Image2D, Cube, Array };
+    enum class FramebufferKind { Image2D, Cube, Array, CubeArray };
     enum class FramebufferBinding { ReadDraw, Read, Draw };
     enum class FramebufferErrorCode { InvalidDescription, Unsupported, Allocation, Storage, Incomplete,
         InvalidAttachment, InvalidCoordinates, InvalidOperation, InvalidView, ContextUnavailable };

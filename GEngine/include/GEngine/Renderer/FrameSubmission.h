@@ -151,13 +151,29 @@ namespace GEngine
         bool smoothPunctualFalloff{}; // Authored light ranges control illumination independently of shadow intent.
         void* shadowOwner{};
         FramebufferResult (*ensureShadows)(void*,bool cascade,bool point){};
-        unsigned SelectionClass(EntityRenderId entity) const noexcept
+        // Zero selects the existing caller-owned depth targets. Project views
+        // supply their effective world profile and full live-generation ceiling.
+        unsigned projectShadowResolution{};
+        std::uint64_t shadowByteBudget{}, externalShadowBytes{};
+        bool retainShadowDepth{}; // A consumer retaining this submission's depth and matrices.
+        // Sorted draw IDs can belong to the same authored model. Zero is unselected.
+        // A nonzero revision covers the selected set and its authored mapping,
+        // including one model with several parts. Zero opts out of coverage reuse.
+        std::span<const std::uint16_t> selectedOwners;
+        std::uint64_t selectedOwnersRevision{};
+        EntityRenderId auxiliaryView{}; // Optional transient owner of independent picking and outline history.
+        unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;
-            if (entity == selectedEntity) return 1;
+            if (entity == selectedEntity && (!owner || selectedOwners.empty())) return 1;
             if(sortedSelection){
-                if(std::binary_search(selectedEntities.begin(),selectedEntities.end(),entity))return 2;
+                const auto slot=std::lower_bound(selectedEntities.begin(),selectedEntities.end(),entity);
+                if(slot!=selectedEntities.end() && *slot==entity){
+                    if(owner && !selectedOwners.empty())*owner=selectedOwners[slot-selectedEntities.begin()];
+                    return entity==selectedEntity?1:2;
+                }
             }else for (const auto selected : selectedEntities) if (entity == selected) return 2;
+            if (entity == selectedEntity) return 1;
             if (entity == hoveredEntity) return 3;
             return 0;
         }
@@ -178,7 +194,19 @@ namespace GEngine
     };
     struct FrameSubmissionStats
     {
+        struct OwnedShadow
+        {
+            EntityRenderId light, view;
+            FramebufferStorageHandle generation;
+            std::array<glm::mat4,6> matrices{};
+            unsigned layers{}, dirtyMask{}, resolution{};
+            ShadowVisibilityStats visibility;
+            std::shared_ptr<const FrameBuffer> retainedDepth;
+        };
+        std::array<OwnedShadow,4> ownedShadows;
+        std::uint64_t shadowPoolBytes{};
         struct Lighting {
+            unsigned shadowDirections{},shadowPoints{};
             std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
             bool tiled{},recordsReused{},assignmentReused{},materialsReused{};
         } lighting;
@@ -229,6 +257,7 @@ namespace GEngine
         void InvalidatePassContents() noexcept;
         // Release only value caches for retired secondary directional targets.
         void RetireCameraCaches() noexcept;
+        void RetireEditorView(EntityRenderId) noexcept;
         unsigned AllocatedSpotShadowWidth() const noexcept;
         std::expected<void, SubmissionError> PrepareSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
         std::expected<bool, SubmissionError> AdvanceSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);

@@ -1,0 +1,24 @@
+# Phase 35 approval with documented exceptions
+
+The Owner accepted the final ordinary Release Editor, SHA-256 `de9c2ce8d3aac44749844932d64f5088988b6996459b9dd21a6f3c58d43f283d`. Phase 35 closes against the published Phase 34 parent `ea0e006f0c1905be15d7e6452e68803c558b02a8`. The disposition is **APPROVED_WITH_DOCUMENTED_EXCEPTIONS**. [Owner decision](evidence/phase-35-owner-approval-02.json)
+
+## Delivered scope
+
+The Editor supports independent Directional and Point shadow owners, stable cascades, conservative caster culling, cached shadow maps, optimized PCF and opt-in Directional contact hardening. The graphics-context program cache removed the large excess first-draw cost in the measured Warehouse workload. Selection supports object-start marquee and distinct visible entity outlines. Docked and floating scene views share one document and simulation, support directional and orthographic inspection, and retain independent camera and render state. The final revisions corrected menu dismissal, viewport shortcuts and the Pilot Camera toolbar. The PhysicsTests fixes preserve the production Shader and Jolt ownership contracts. [First draw](PHASE_35_FIRST_DRAW_REVIEW.md) · [Selection and tests](PHASE_35_SELECTION_AND_PHYSICSTESTS_REVIEW.md) · [Multi-viewport cameras](PHASE_35_MULTI_VIEWPORT_CAMERA_REVIEW.md) · [Editor shortcuts](PHASE_35_FINAL_UI_CORRECTIONS_REVIEW.md) · [Pilot Camera](PHASE_35_PILOT_CAMERA_LAYOUT_REVIEW.md)
+
+## Evidence reuse
+
+The Phase 35 amendment admits historical authoring evidence for 19 specified rows. All 13 changed file revisions across the three source comparisons have byte-identical retained copies. The standard component verifier checks the original host, historical source bytes, provider values and screenshots. The amendment also verifies the frozen sources, the intervening change and subsequent acceptance evidence for each row. Pilot Camera uses the ordinary final-binary check. [Amendment](revisions/PHASE_35_EVIDENCE_REUSE_01/AMENDMENT.md) · [Individual decisions and exceptions](revisions/PHASE_35_EVIDENCE_REUSE_01/ROW_REVIEW.json)
+
+| Rows | Original observation | Subsequent evidence and limit |
+| --- | --- | --- |
+| 9 shadow controls and owner readbacks | First-draw delivery, `c5f9f9b5…`, with its recorded earlier per-control observations | Later two-camera Shadow Contact rendered 792 cached presentations with zero shadow updates. Moving the second camera updated one Directional scope and zero Point scopes. The original control edits, resolutions and owner counts retain their historical attribution. |
+| 5 selection, docking, scheduling and edit rows | Multi-viewport delivery, `703bacec…` | Later menu and pilot changes affect input ownership and toolbar layout. The final pilot session exercised four views, splitter resizing and 622 stationary cached presentations. The seven-entity marquee, contours, floating layout, All Live counts and shared transform/Undo are earlier observations. |
+| 5 directional, projection, gizmo, menu and shortcut rows | Menu and shortcut delivery, `2ac9bacd…` | The pilot changes guard the camera controls during piloting. The preserved action table, native menu handler and key dispatch retain the earlier observations. The two keyboard lock states and camera endpoint were exercised in the menu delivery. |
+| 1 Pilot Camera row | Final Editor, `de9c2ce8…` | The ordinary Gallery session recorded stable image rectangles and framebuffer identities in Single View and both narrow Four View layouts. |
+
+The initial publication block remains part of the record. Closure changed governance and publication metadata only. The scheduler's existing CRLF convention is explicit for that one file and the standard whitespace checks remain enabled. The published selection review uses an equivalent Markdown hard break on line 5. The original report bytes are retained at SHA-256 `9506e5c8583136e80b0bc5eed0d7b7e602b1c04b76d94fe151d69ad3156c2075`. Replacing that line's final backslash with its original two spaces reconstructs the exact review. Both representations preserve the observations and values. [Initial publication review](PHASE_35_PUBLICATION_REVIEW_01.md) · [Selection performance review](PHASE_35_SELECTION_PERFORMANCE_CLOSURE.md)
+
+## Performance disposition
+
+Strict single-view performance, whole-frame selection performance and OD-11 remain **INCONCLUSIVE**. Formal performance qualification remains **SUSPENDED**. The consolidated system-wide performance audit owns these residuals. The original P35-01 measurements and the later first-draw and thermally matched results retain their original binaries and timing conditions. The final Editor's affected Release build recorded zero warnings and errors. Debug recorded zero errors and 290 bundled spdlog/fmt C4996 warnings. Approval reused the recorded results without another build, test, benchmark or visual session.

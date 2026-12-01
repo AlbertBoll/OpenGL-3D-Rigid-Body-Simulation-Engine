@@ -124,7 +124,7 @@ namespace GEngine::Asset
         if (!SDL_GL_GetCurrentContext()) return Failure(ShaderErrorCode::ContextUnavailable, stage, sourceLabel, "No current shader context");
         if (!m_Storage)
         {
-            m_Storage = std::make_unique<ShaderStorage>();
+            m_Storage = std::make_shared<ShaderStorage>();
             m_Storage->context = SDL_GL_GetCurrentContext();
             m_Storage->currentContext = SDL_GL_GetCurrentContext;
             m_Storage->thread = std::this_thread::get_id();

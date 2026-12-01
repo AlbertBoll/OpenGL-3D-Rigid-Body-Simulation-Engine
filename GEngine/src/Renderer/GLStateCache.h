@@ -24,7 +24,7 @@ namespace GEngine::RenderBackend
             }
         };
         template<class... T> using Values = Value<std::tuple<T...>>;
-        struct Unit { std::array<Value<GLuint>, 4> textures; Value<GLuint> sampler; };
+        struct Unit { std::array<Value<GLuint>, 5> textures; Value<GLuint> sampler; };
         struct State
         {
             Value<GLuint> program, vao, draw, read, activeTexture, uniformBuffer;
@@ -98,12 +98,12 @@ namespace GEngine::RenderBackend
         {
             Set(state.activeTexture,unit,[&] { glActiveTexture(GL_TEXTURE0+unit); });
             const auto slot = target==GL_TEXTURE_2D ? 0u : target==GL_TEXTURE_CUBE_MAP ? 1u
-                : target==GL_TEXTURE_2D_ARRAY ? 2u : target==GL_TEXTURE_2D_MULTISAMPLE ? 3u : 4u;
-            if (unit < state.units.size() && slot < 4)
+                : target==GL_TEXTURE_2D_ARRAY ? 2u : target==GL_TEXTURE_2D_MULTISAMPLE ? 3u : target==GL_TEXTURE_CUBE_MAP_ARRAY ? 4u : 5u;
+            if (unit < state.units.size() && slot < 5)
                 Set(state.units[unit].textures[slot],name,[&] { glBindTexture(target,name); });
             else {
                 constexpr GLenum bindings[]{GL_TEXTURE_BINDING_2D,GL_TEXTURE_BINDING_CUBE_MAP,
-                    GL_TEXTURE_BINDING_2D_ARRAY,GL_TEXTURE_BINDING_2D_MULTISAMPLE};
+                    GL_TEXTURE_BINDING_2D_ARRAY,GL_TEXTURE_BINDING_2D_MULTISAMPLE,GL_TEXTURE_BINDING_CUBE_MAP_ARRAY};
                 RequireInvariant(slot<std::size(bindings));
                 GLint current{};glGetIntegerv(bindings[slot],&current);
                 if(static_cast<GLuint>(current)!=name) glBindTexture(target,name);

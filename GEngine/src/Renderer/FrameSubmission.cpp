@@ -13,6 +13,7 @@
 #include "GLPassState.h"
 #include "DrawOrdering.h"
 #include "ShadowCulling.h"
+#include "ShadowPool.h"
 #include "SubmissionUploads.h"
 #include "LightAssignment.h"
 #include <format>
@@ -206,7 +207,8 @@ namespace GEngine
         {
             const bool selection=pass==RenderPass::SelectionMask, spot=pass==RenderPass::SpotShadow;
             const bool picking=pass==RenderPass::Picking || selection, point=pass==RenderPass::PointShadow;
-            const std::string vertex=std::string(R"(#version 450 core
+            const bool ownerIds=pass==RenderPass::Picking && multiSelection;
+            std::string vertex=std::string(R"(#version 450 core
 layout(location=0) in vec3 position;
 layout(location=1) in vec2 uv;
 layout(location=2) in vec3 normal;
@@ -220,10 +222,13 @@ uniform int u_EntityID;
 void main() { geShadowMask=geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].identity1[geShadowKind] : geShadowLayers;
 gePickingPixel=geInstanced ? int(geInstances[geInstanceBase+uint(gl_InstanceID)].identity1.y) : u_EntityID;
 vertexUV=uv; vertexLocalPosition=position; vertexLocalNormal=normal; gl_Position=)") + (picking?"u_projection*u_view*":spot?"geSpotMatrix*":"") + "u_model*vec4(position,1.0); }";
+            if(ownerIds)RenderBackend::ReplaceAll(vertex,".identity1.y)",".identity1.w)");
             const std::string geometry=point?R"(#version 450 core
 layout(triangles) in;
 layout(triangle_strip,max_vertices=18) out;
 uniform mat4 shadowMatrices[6];
+uniform bool geOwnedDepth;
+uniform mat4 geDepthMatrices[6];
 in vec2 vertexUV[];
 in vec3 vertexLocalPosition[], vertexLocalNormal[];
 flat in uint geShadowMask[];
@@ -234,12 +239,14 @@ void main() { for(int face=0;face<6;++face) {
   if((geShadowMask[0] & (1u<<uint(face)))==0u) continue;
   for(int i=0;i<3;++i) { gl_Layer=face; FragPos=gl_in[i].gl_Position;
     fragmentUV=vertexUV[i]; fragmentLocalPosition=vertexLocalPosition[i]; fragmentLocalNormal=vertexLocalNormal[i];
-    gl_Position=shadowMatrices[face]*FragPos; EmitVertex(); }
+    gl_Position=(geOwnedDepth?geDepthMatrices[face]:shadowMatrices[face])*FragPos; EmitVertex(); }
   EndPrimitive(); } }
 )":R"(#version 450 core
 layout(triangles,invocations=5) in;
 layout(triangle_strip,max_vertices=3) out;
 layout(std140,binding=0) uniform LightSpaceMatrices { mat4 lightSpaceMatrices[16]; };
+uniform bool geOwnedDepth;
+uniform mat4 geDepthMatrices[6];
 in vec2 vertexUV[];
 in vec3 vertexLocalPosition[], vertexLocalNormal[];
 flat in uint geShadowMask[];
@@ -248,7 +255,7 @@ out vec3 fragmentLocalPosition, fragmentLocalNormal;
 void main() { if((geShadowMask[0] & (1u<<uint(gl_InvocationID)))==0u) return;
 for(int i=0;i<3;++i) { gl_Layer=gl_InvocationID;
   fragmentUV=vertexUV[i]; fragmentLocalPosition=vertexLocalPosition[i]; fragmentLocalNormal=vertexLocalNormal[i];
-  gl_Position=lightSpaceMatrices[gl_InvocationID]*gl_in[i].gl_Position;
+  gl_Position=(geOwnedDepth?geDepthMatrices[gl_InvocationID]:lightSpaceMatrices[gl_InvocationID])*gl_in[i].gl_Position;
   EmitVertex(); } EndPrimitive(); }
 )";
             std::string fragment="#version 450 core\n";
@@ -256,7 +263,7 @@ for(int i=0;i<3;++i) { gl_Layer=gl_InvocationID;
             if(picking) fragment+=selection?"layout(location=0) out vec2 selectedCoverage;\n":"layout(location=0) out int pixel;\n";
             fragment+=(picking || spot)?"in vec3 vertexLocalPosition, vertexLocalNormal;\n#define fragmentLocalPosition vertexLocalPosition\n#define fragmentLocalNormal vertexLocalNormal\n":
                 "in vec3 fragmentLocalPosition, fragmentLocalNormal;\n";
-            if(point) fragment+="in vec4 FragPos; uniform vec3 lightPos; uniform float far_plane;\n";
+            if(point) fragment+="in vec4 FragPos; uniform vec3 lightPos; uniform float far_plane; uniform bool geOwnedDepth; uniform vec4 geDepthOriginRange;\n";
             fragment+=R"(
 uniform bool frameMasked;
 uniform sampler2D frameCoverage;
@@ -278,10 +285,13 @@ void main() {
                     fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=hoverCoverage?vec4(0,0,1,1.0-gl_FragCoord.z):vec4(1,1.0-gl_FragCoord.z,0,0);";
                 } else fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=vec2(1.0,1.0-gl_FragCoord.z);";
             }
-            else if(picking) fragment+="pixel=gePickingPixel;";
-            if(point) fragment+="gl_FragDepth=length(FragPos.xyz-lightPos)/far_plane;";
+            else if(picking) {
+                if(ownerIds)fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard;";
+                fragment+="pixel=gePickingPixel;";
+            }
+            if(point) fragment+="gl_FragDepth=geOwnedDepth?length(FragPos.xyz-geDepthOriginRange.xyz)/geDepthOriginRange.w:length(FragPos.xyz-lightPos)/far_plane;";
             fragment+="}";
-            if(selection) {
+            if(selection || ownerIds) {
                 // Transparent surfaces do not write scene depth, so retain the
                 // selected-only path but honor their actual nonzero base alpha.
                 RenderBackend::ReplaceAll(fragment,"if(frameMasked)","if(frameMasked || frameAlphaMode==2)");
@@ -323,7 +333,8 @@ void main() {
         std::expected<glm::mat4, SubmissionError> LightMatrix(const FrameCamera& camera,
                                                               const FrameSubmissionDesc& desc,
                                                               glm::vec3 direction, double nearPlane,
-                                                              double farPlane)
+                                                              double farPlane,unsigned resolution=0,
+                                                              std::span<const RenderDetail::ShadowCasterInput> casters={})
         {
             std::array<glm::vec4, 8> corners;
             if (const auto* snapshot = camera.Snapshot())
@@ -356,6 +367,37 @@ void main() {
             for (const auto& corner : corners)
                 center += glm::vec3(corner);
             center /= 8.f;
+            if(resolution){
+                const auto up=std::abs(direction.y)>.99f?glm::vec3(0,0,1):glm::vec3(0,1,0);
+                const auto basis=glm::lookAt(glm::vec3(0),-direction,up);
+                float radius=0.f;
+                for(const auto& p:corners)radius=std::max(radius,glm::distance(glm::vec3(p),center));
+                // A rotation-invariant bounding sphere, padded for the largest
+                // admitted kernel, leaves room for snapping and cascade overlap.
+                radius=std::ceil(radius*16.f)/16.f;
+                const float extent=radius/(1.f-std::min(.5f,28.f/float(resolution)));
+                const float texel=2.f*extent/float(resolution);
+                if(!(texel>0.f) || !std::isfinite(texel))return Error("cascade texel scale",Code::InvalidShadowSettings);
+                const auto c=glm::vec3(basis*glm::vec4(center,1));
+                const auto xy=resolution>2?glm::round(glm::vec2(c)/texel)*texel:glm::vec2(c);
+                float lo=c.z-radius,hi=c.z+radius;
+                for(const auto& caster:casters){
+                    if(!RenderDetail::CullableShadowBounds(caster.bounds)){
+                        lo=std::min(lo,c.z-10.f*radius);hi=std::max(hi,c.z+10.f*radius);continue;
+                    }
+                    const glm::vec3 a(glm::make_vec3(caster.bounds.minimum.data()));
+                    const glm::vec3 b(glm::make_vec3(caster.bounds.maximum.data()));
+                    const auto midpoint=glm::vec3(basis*glm::vec4((a+b)*.5f,1));
+                    const auto half=(b-a)*.5f;
+                    const glm::mat3 axes(glm::abs(glm::vec3(basis[0])),glm::abs(glm::vec3(basis[1])),glm::abs(glm::vec3(basis[2])));
+                    const auto spread=axes*half;
+                    if(glm::any(glm::greaterThan(glm::abs(glm::vec2(midpoint)-xy),glm::vec2(extent)+glm::vec2(spread))))continue;
+                    lo=std::min(lo,midpoint.z-spread.z);hi=std::max(hi,midpoint.z+spread.z);
+                }
+                const float depthStep=std::max(texel,.125f);
+                lo=std::floor(lo/depthStep)*depthStep-depthStep;hi=std::ceil(hi/depthStep)*depthStep+depthStep;
+                return glm::ortho(xy.x-extent,xy.x+extent,xy.y-extent,xy.y+extent,-hi,-lo)*basis;
+            }
             const auto view = glm::lookAt(center + direction, center, glm::vec3(0,1,0));
             glm::vec3 lo((std::numeric_limits<float>::max)()), hi((std::numeric_limits<float>::lowest)());
             for (const auto& p : corners) { const glm::vec3 v(view*p); lo = glm::min(lo,v); hi = glm::max(hi,v); }
@@ -417,12 +459,114 @@ void main() {
             int pixel = -1;
             std::array<unsigned,2> shadowMasks{};
             unsigned selectionClass{};
+            unsigned outlineOwner{};
         };
+        std::expected<void,SubmissionError> PrepareProjectShadows(RenderDetail::ShadowPool& pool,
+            const RenderFrame& frame,const FrameSubmissionDesc& desc,const PreparedDraw* draws,
+            std::span<const std::size_t> casters,std::span<const std::size_t> visible,
+            const RenderBackend::MaterialBatch& materials,double cameraNear,double cameraFar,std::uint64_t externalBytes)
+        {
+            pool.Begin();
+            unsigned receiverLayers=0;
+            for(auto index:visible)if(draws[index].draw->receiveShadows && draws[index].role->kind==SceneMaterialKind::Lit)
+                receiverLayers|=draws[index].draw->layers;
+            if(!receiverLayers){pool.FinishCasters();return pool.CheckBudget(desc.shadowByteBudget,externalBytes);}
+            pool.casters.reserve(casters.size());
+            for(auto index:casters){
+                const auto& prepared=draws[index];const auto& draw=*prepared.draw;
+                const auto& resources=*prepared.resources;const auto& material=resources.Material();
+                auto& caster=pool.casters.emplace_back();
+                auto& key=caster.key;key.entity=draw.entity;key.world=draw.worldTransform;
+                key.submesh={draw.submesh.firstElement,draw.submesh.elementCount,draw.submesh.materialSlot};
+                key.layers=draw.layers;key.mesh=resources.Mesh().Identity();key.meshRevision=resources.Mesh().Revision();
+                key.cullFaces=material.Pipeline().Description().cull!=CullMode::None;
+                caster.ordinal=index;
+                const auto casterIndex=pool.casters.size()-1;
+                const auto* prior=casterIndex<pool.priorCasters.size()?&pool.priorCasters[casterIndex]:nullptr;
+                caster.bounds=prior && prior->key.mesh==key.mesh && prior->key.meshRevision==key.meshRevision &&
+                    prior->key.world==key.world ? prior->bounds : TransformBounds(resources.Mesh()->Bounds(),key.world);
+                if(material.Pipeline().Alpha()==AlphaMode::Masked){
+                    std::copy_n(materials.words.get()+std::size_t(materials.offsets[draw.resources])*4,key.coverage.size(),key.coverage.begin());
+                    key.coverage[3]=0;key.coverage[7]&=1u;
+                    const auto slots=material.Source()->Declaration()->Textures();
+                    for(std::size_t i=0;i<slots.size();++i)if(slots[i].declaration.name=="albedoMap"){
+                        const auto& binding=material.Textures()[i];
+                        if(binding.texture){key.alphaImage=binding.texture.Identity();key.imageRevision=binding.texture.Revision();}
+                        if(binding.sampler){key.alphaSampler=binding.sampler.Identity();key.samplerRevision=binding.sampler.Revision();}
+                        break;
+                    }
+                }
+            }
+            pool.FinishCasters();
+            const auto& camera=frame.Cameras().front();
+            auto addKind=[&](auto sources,unsigned firstSlot,unsigned ordinalBase)->std::expected<void,SubmissionError>{
+                using Light=std::remove_cv_t<typename decltype(sources)::element_type>;
+                constexpr bool point=std::is_same_v<Light,PointLightData>;
+                unsigned admitted=0;
+                for(unsigned index=0;index<sources.size();++index){
+                    const auto& light=sources[index];
+                    if(!light.shadows.castShadows || !(light.layers&receiverLayers))continue;
+                    if constexpr(point){
+                        const bool potential=std::ranges::any_of(visible,[&](std::size_t i){
+                            const auto& d=draws[i];return d.draw->receiveShadows && d.role->kind==SceneMaterialKind::Lit &&
+                                (d.draw->layers&light.layers) && RenderDetail::TestShadowRange(
+                                    TransformBounds(d.resources->Mesh()->Bounds(),d.draw->worldTransform),
+                                    {light.position,light.range})!=BoundsVisibility::Outside;
+                        });
+                        if(!potential)continue;
+                    }
+                    if(admitted==2)return std::unexpected(SubmissionError{std::format(
+                        "View {}: light {} exceeds the two simultaneous {} shadow owners. Disable Cast Shadow on one light.",
+                        camera.entity.index,light.entity.index,point?"Point":"Directional"),Code::InvalidShadowSettings});
+                    RenderDetail::ShadowProjection p;p.point=point;p.light=light.entity;p.record=ordinalBase+index;
+                    p.receiverLayers=light.layers;p.appearance=light.shadows.appearance;
+                    const auto quality=p.appearance.quality;
+                    p.resolution=quality==Component::LightShadowQuality::World?desc.projectShadowResolution:
+                        quality==Component::LightShadowQuality::Low?1024u:quality==Component::LightShadowQuality::Medium?2048u:4096u;
+                    if constexpr(point){
+                        p.layers=6;p.position=light.position;p.range=light.range;
+                        if(p.range<=desc.pointNear)return Error("Point shadow near plane exceeds its range",Code::InvalidShadowSettings);
+                        p.matrix=PointMatrices(p.position,desc.pointNear,p.range,1.f);
+                    }else{
+                        p.layers=5;p.view=camera.entity;p.direction=-light.direction;
+                        RenderDetail::ShadowPool::Fit key{p.light,p.view,p.direction,camera.view,camera.projection,cameraNear,cameraFar};
+                        std::copy_n(desc.cascadeSplits.begin(),key.splits.size(),key.splits.begin());
+                        key.resolution=p.resolution;key.casters=pool.casterRevision;
+                        if(key==pool.fits[admitted])p.matrix=pool.fittedMatrices[admitted];
+                        else for(unsigned n=0;n<p.layers;++n){
+                            const double start=n?desc.cascadeSplits[n-1]:cameraNear;
+                            const double prior=n>1?desc.cascadeSplits[n-2]:cameraNear;
+                            const double nearEdge=n?std::max(cameraNear,start-.1*(start-prior)):cameraNear;
+                            const double farEdge=n+1==p.layers?cameraFar:desc.cascadeSplits[n];
+                            auto fit=LightMatrix(camera,desc,p.direction,nearEdge,farEdge,p.resolution,pool.casters);
+                            if(!fit)return std::unexpected(fit.error());
+                            p.matrix[n]=*fit;
+                        }
+                        pool.fits[admitted]=key;pool.fittedMatrices[admitted]=p.matrix;
+                    }
+                    if(auto ready=pool.Prepare(firstSlot+admitted,p,desc.shadowByteBudget,externalBytes,desc.shadowCullingEnabled);!ready)return ready;
+                    ++admitted;
+                }
+                return {};
+            };
+            if(auto r=addKind(frame.DirectionalLights(),0,0);!r)return r;
+            if(auto r=addKind(frame.PointLights(),2,static_cast<unsigned>(frame.DirectionalLights().size()));!r)return r;
+            return pool.CheckBudget(desc.shadowByteBudget,externalBytes);
+        }
         struct InstanceGroup { std::size_t index{}, count=1; unsigned base{}; };
         // Private context-owned scratch. No borrowed depth ownership and no
         // allocation on the empty-selection path. Capacity survives deselection.
         struct SelectionScratch
         {
+            struct CoverageKey {
+                FramebufferStorageHandle target;
+                std::uint64_t selection{},picking{};
+                EntityRenderId primary,hover;
+                std::array<unsigned,4> rectangle{};
+                glm::vec2 pixelsPerDip{};
+                bool operator==(const CoverageKey&) const = default;
+            };
+            std::optional<CoverageKey> coverageKey;
             GLuint mask{}, depth{}, stencil{}, resolved{}, occupiedTiles{}, maskFbo{}, resolvedFbo{}, vao{};
             unsigned width{},height{},samples{}; GLenum depthFormat{};
             bool sharedVisibility=false, multi=false;
@@ -488,7 +632,7 @@ void main() {
                 swap(occupiedTiles,next.occupiedTiles);
                 swap(maskFbo,next.maskFbo);swap(resolvedFbo,next.resolvedFbo);swap(vao,next.vao);
                 swap(width,next.width);swap(height,next.height);swap(samples,next.samples);swap(depthFormat,next.depthFormat);
-                swap(sharedVisibility,next.sharedVisibility);swap(multi,next.multi);++allocations;
+                swap(sharedVisibility,next.sharedVisibility);swap(multi,next.multi);++allocations;coverageKey.reset();
                 return {};
             }
         };
@@ -500,17 +644,21 @@ void main() {
                 fragment+=std::string("uniform ")+(multisample?"usampler2DMS":"usampler2D")+" selectedStencil;\n";
                 fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedDepth;\n";
             } else fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedSamples,selectedDepth;\n";
+            if(shared && multi)fragment+="uniform bool resolveOwners;\n";
             fragment+="uniform int sampleCount;\nlayout(location=0) out ";
             fragment+=multi?"vec4 selectedCoverage;\n":"vec2 selectedCoverage;\n";
             fragment+=R"(
 void main() {
   ivec2 p=ivec2(gl_FragCoord.xy);
   vec2 count=vec2(0),nearest=vec2(0);
-  for(int s=0;s<sampleCount;++s) {
 )";
+            if(shared && multi)fragment+="  uint visibleOwner=0u;\n";
+            fragment+="  for(int s=0;s<sampleCount;++s) {\n";
             if(shared) {
-                fragment+="uint kind=texelFetch(selectedStencil,p,"+std::string(sample)+").r&"+(multi?"3u":"1u")+";\n";
+                if(multi)fragment+="uint stencil=texelFetch(selectedStencil,p,"+std::string(sample)+").r;\nuint kind=stencil&3u;\n";
+                else fragment+="uint kind=texelFetch(selectedStencil,p,"+std::string(sample)+").r&1u;\n";
                 fragment+="float reversedDepth=1.0-texelFetch(selectedDepth,p,"+std::string(sample)+").r;\n";
+                if(multi)fragment+="if(resolveOwners && (kind&1u)!=0u && (count.x==0.0 || reversedDepth>nearest.x)) visibleOwner=stencil>>4u;\n";
                 fragment+=R"(    if((kind&1u)!=0u) {count.x+=1.0;nearest.x=max(nearest.x,reversedDepth);}
     if((kind&2u)!=0u) {count.y+=1.0;nearest.y=max(nearest.y,reversedDepth);}
 )";
@@ -530,6 +678,8 @@ void main() {
   vec4 resolved=vec4(count.x/float(sampleCount),1.0-nearest.x,
                      count.y/float(sampleCount),1.0-nearest.y);
 )";
+            // Only the no-hover path lends the unused hover depth channel to ownership.
+            if(shared && multi)fragment+="if(resolveOwners)resolved.a=float(visibleOwner);\n";
             fragment+=multi?"selectedCoverage=resolved;\n}":"selectedCoverage=resolved.rg;\n}";
             constexpr std::string_view vertex=R"(#version 450 core
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1); })";
@@ -546,23 +696,70 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             // coverage of selection and hover. No filtered/thresholded mask.
             constexpr std::string_view compute=R"(#version 450 core
 layout(local_size_x=8,local_size_y=8) in;
-uniform sampler2D selectedMask;
+layout(binding=0) uniform sampler2D selectedMask;
+layout(binding=1) uniform isampler2D identityImage;
 uniform ivec2 regionSize;
 layout(r8ui,binding=0) writeonly uniform uimage2D occupiedTiles;
+layout(rgba8,binding=1) writeonly uniform image2D ownerEdges;
+layout(std430,binding=5) readonly buffer SelectionOwners { uint owners[]; };
+uniform bool writeOwnerEdges;
+uniform ivec2 imageOrigin;
+uniform vec2 pixelsPerDip;
+// Negative reads the resolved stencil owner, zero reads a rasterized owner,
+// and positive sizes translate a picking ID to its authored owner.
+uniform int lookupSize;
 shared uint occupied;
+uint owner(ivec2 p){
+    if(any(lessThan(p,ivec2(0)))||any(greaterThanEqual(p,regionSize)))return 0u;
+    if(lookupSize<0)return uint(texelFetch(selectedMask,p,0).a);
+    int id=texelFetch(identityImage,imageOrigin+p,0).r;
+    if(lookupSize==0)return uint(max(id,0));
+    if(id<0 || id>=lookupSize)return 0u;
+    return owners[id];
+}
+vec2 boundary(ivec2 p,vec2 center){
+    if(center.x==0.0)return vec2(0);
+    uint own=owner(p);
+    if(own==0u)return vec2(0);
+    // The visible front owner contours onto its selected neighbour. Equal-depth
+    // contacts use the stable authored order and produce a single band.
+    ivec2 radius=ivec2(ceil(3.45*pixelsPerDip));
+    float nearest=4.0;
+    for(int y=-radius.y;y<=radius.y;++y)for(int x=-radius.x;x<=radius.x;++x){
+        ivec2 d=ivec2(x,y),q=p+d;
+        float distance=length(vec2(d)/pixelsPerDip);
+        if(distance>=nearest || distance>3.45)continue;
+        uint other=owner(q);
+        if(other==0u || other==own)continue;
+        vec2 visible=texelFetch(selectedMask,q,0).rg;
+        if(visible.x==0.0 || visible.y>center.y+5.960465e-8 ||
+           (abs(visible.y-center.y)<=5.960465e-8 && other>own))continue;
+        // Avoid bridging an unselected or occluded strip between close silhouettes.
+        bool connected=true;
+        int steps=max(abs(x),abs(y));
+        for(int i=1;i<steps;++i){
+            ivec2 along=p+ivec2(round(vec2(d)*float(i)/float(steps)));
+            uint id=owner(along);
+            if((id!=own && id!=other)||texelFetch(selectedMask,along,0).r==0.0){connected=false;break;}
+        }
+        if(connected)nearest=distance;
+    }
+    return vec2(1.0-smoothstep(1.7,2.7,nearest),0.45*(1.0-smoothstep(2.45,3.45,nearest)));
+}
 void main() {
-  if(gl_LocalInvocationIndex==0u) occupied=0u;
-  barrier();
-  ivec2 p=ivec2(gl_GlobalInvocationID.xy);
-  if(all(lessThan(p,regionSize))) {
-    vec4 c=texelFetch(selectedMask,p,0);
-    uint classes=(c.r>0.0?1u:0u)|(c.b>0.0?2u:0u);
-    if(classes!=0u) atomicOr(occupied,classes);
-  }
-  barrier();
-  if(gl_LocalInvocationIndex==0u) imageStore(occupiedTiles,ivec2(gl_WorkGroupID.xy),uvec4(occupied));
+    if(gl_LocalInvocationIndex==0u)occupied=0u;
+    barrier();
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(all(lessThan(p,regionSize))){
+        vec4 c=texelFetch(selectedMask,p,0);
+        uint classes=(c.r>0.0?1u:0u)|(c.b>0.0?2u:0u);
+        if(classes!=0u)atomicOr(occupied,classes);
+        if(writeOwnerEdges)imageStore(ownerEdges,p,vec4(boundary(p,c.rg),0,1));
+    }
+    barrier();
+    if(gl_LocalInvocationIndex==0u)imageStore(occupiedTiles,ivec2(gl_WorkGroupID.xy),uvec4(occupied));
 })";
-            const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,compute,"selection exact tile occupancy"}};
+            const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,compute,"selection tile occupancy and boundaries"}};
             auto result=Asset::CreateShaderProgram(stages);
             if(!result)return std::unexpected(SubmissionError{"selection tile shader",result.error()});
             return std::move(*result);
@@ -600,7 +797,8 @@ vec4 coverage(ivec2 p) {
   return texelFetch(selectedMask,p,0);
 }
 #ifdef MULTIPLE_CLASSES
-uniform bool layeredSelection;
+uniform int selectionLayers; // 0 primary or hover, 1 shared silhouette, 2 authored boundaries
+layout(binding=4) uniform sampler2D ownerEdges;
 float layerDepth(ivec2 p) {
 #ifdef SHARED_VISIBILITY
   return texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
@@ -622,6 +820,23 @@ void main() {
   ivec2 p=ivec2(gl_FragCoord.xy)-regionOrigin;
   vec4 centerCoverage=coverage(p);
   float center=centerCoverage.r;
+#ifdef MULTIPLE_CLASSES
+  if(selectionLayers==2){
+#ifdef SHARED_VISIBILITY
+    bool selectedHere=(texelFetch(selectedStencil,p,SAMPLE_INDEX).r&1u)!=0u;
+#else
+    vec2 surface=texelFetch(selectedSamples,p,SAMPLE_INDEX).rg;
+    bool selectedHere=surface.r>0.0 && surface.g+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
+#endif
+    if(selectedHere){
+      vec2 e=texelFetch(ownerEdges,p,0).rg;
+      float under=e.g*(1.0-e.r),alpha=e.r+under;
+      if(alpha==0.0)discard;
+      color=vec4((vec3(1.0,0.72,0.08)*e.r+vec3(0.025)*under)/alpha,alpha);
+      return;
+    }
+  }
+#endif
   if(center>=0.9999) discard;
   uint candidates=3u;
   bool behindSelectedProjection=false;
@@ -638,7 +853,7 @@ void main() {
   if(behindSelectedProjection && footprint.g+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r)discard;
 #endif
 #ifdef MULTIPLE_CLASSES
-  if(behindSelectedProjection && !layeredSelection)candidates&=~1u;
+  if(behindSelectedProjection && selectionLayers==0)candidates&=~1u;
 #else
   if(behindSelectedProjection)candidates&=~1u;
 #endif
@@ -756,10 +971,9 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             std::unique_ptr<InstanceGroup[]> groups;
             std::unique_ptr<RenderBackend::PackedInstance[]> instances;
             std::size_t groupCount{}, instanceCount{}, capacity{};
-            static std::expected<InstancePlan,SubmissionError> Create(std::size_t draws,std::size_t byteLimit,bool enabled,bool spot=false)
+            static std::expected<InstancePlan,SubmissionError> Create(std::size_t draws,std::size_t byteLimit,bool enabled,std::size_t partitions)
             {
                 constexpr auto maximum=(std::numeric_limits<std::size_t>::max)();
-                const std::size_t partitions=spot?5:4;
                 if(draws>maximum/partitions/sizeof(InstanceGroup)) return Error("instance group capacity",Code::InvalidDraw);
                 InstancePlan result;
                 result.groups.reset(new(std::nothrow) InstanceGroup[draws*partitions]);
@@ -791,7 +1005,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                         const auto id=draw.entity;
                         packed.identity0={id.index,static_cast<unsigned>(id.generation),static_cast<unsigned>(id.generation>>32),static_cast<unsigned>(id.registry)};
                         packed.identity1={static_cast<unsigned>(id.registry>>32),std::bit_cast<unsigned>(prepared.pixel),
-                            colorInstances?draw.layers:prepared.shadowMasks[0],prepared.shadowMasks[1]};
+                            colorInstances?draw.layers:prepared.shadowMasks[0],colorInstances?prepared.outlineOwner:prepared.shadowMasks[1]};
                     }
                     i+=count;
                 }
@@ -820,6 +1034,40 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                     a=ends[i]; b=next.ends[i];
                 }
                 return reasons;
+            }
+        };
+        struct SelectionOwnerEdges
+        {
+            enum class Source { Picking, VisibleStencil, SelectedGeometry };
+            FrameBuffer edges, fallbackIds;
+            FramebufferStorageHandle colorStorage{};
+            RenderBackend::UploadBuffer lookup;
+            std::vector<unsigned> owners;
+            PassInputs sceneInputs,workInputs;
+            std::uint64_t revision{},pickGeneration{};
+            std::size_t allocations{};
+            EntityRenderId primary{},hover{};
+            PassViewport region{};
+            glm::vec2 scale{};
+            Source source=Source::SelectedGeometry;
+            bool valid{};
+
+            std::expected<void,SubmissionError> Fit(FrameBuffer& buffer,FramebufferFormat format,
+                                                   bool depth,unsigned w,unsigned h)
+            {
+                if(buffer && buffer.Description().Width>=w && buffer.Description().Height>=h)return {};
+                FrameBufferSpecification d;
+                d.Width=std::max(w,buffer.Description().Width);d.Height=std::max(h,buffer.Description().Height);
+                d.ColorCount=1;d.Colors[0]=format;d.Depth=depth?FramebufferFormat::Depth24:FramebufferFormat::None;
+                d.DepthRenderbuffer=depth;
+                auto next=FrameBuffer::Create(d);
+                if(!next)return std::unexpected(SubmissionError{"selection boundary target",next.error()});
+                buffer=std::move(*next);++allocations;return {};
+            }
+            std::size_t Bytes() const noexcept
+            {
+                const auto pixels=[](const FrameBuffer& f){return f?std::size_t(f.Description().Width)*f.Description().Height:0;};
+                return 4*pixels(edges)+8*pixels(fallbackIds)+owners.size()*sizeof(unsigned);
             }
         };
         struct InputWriter
@@ -936,13 +1184,13 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             return result;
         }
         std::expected<void, SubmissionError> Draw(const PreparedDraw& draw, const Shader& shader,
-            InstanceGroup group, FrameSubmissionStats& stats)
+            InstanceGroup group, FrameSubmissionStats& stats, bool ownerIds=false)
         {
             Uniform(shader,"geInstanced",group.count>1);
             if(group.count>1) Uniform(shader,"geInstanceBase",group.base);
             else {
                 Uniform(shader,"u_model",draw.draw->worldTransform);
-                Uniform(shader,"u_EntityID",draw.pixel);
+                Uniform(shader,"u_EntityID",ownerIds?int(draw.outlineOwner):draw.pixel);
             }
             const auto primitive = draw.role->kind == SceneMaterialKind::Helper ? MeshPrimitive::Lines : MeshPrimitive::Triangles;
             if(primitive==MeshPrimitive::Lines) State::Get().LineWidth(draw.role->lineWidth);
@@ -962,10 +1210,20 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         GLuint backgroundVao{};
         FrameBuffer spotTarget;
         PassInputs spotScratch;
-        struct SelectionVariant { Shader mask, resolve, composite; SelectionScratch scratch; };
-        Shader selectionTiles;
-        PassInputs projectedInputs,projectedWork;
-        std::vector<std::size_t> projectedDraws;
+        struct SelectionVariant { Shader mask, resolve, composite; };
+        Shader selectionTiles,ownerRaster;
+        struct ViewHistory {
+            SelectionOwnerEdges ownerEdges;
+            std::uint64_t pickGeneration{};
+            PassInputs picking,projectedInputs,projectedWork;
+            std::vector<std::size_t> projectedDraws;
+            std::array<SelectionScratch,8> scratch;
+            void Invalidate() {
+                projectedInputs.valid=false;ownerEdges.valid=false;picking.valid=false;
+                for(auto& item:scratch)item.coverageKey.reset();
+            }
+        } primary;
+        std::map<EntityRenderId,ViewHistory> auxiliary;
         std::array<SelectionVariant,8> selectionVariants;
         RenderBackend::UploadBuffer frameUpload, materialUpload, instanceUpload;
         RenderBackend::UploadBuffer lightUpload,tileUpload;
@@ -978,6 +1236,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         GLuint debugVao{};
         std::size_t materialLimit{};
         RenderBackend::PackedFrame lastFrame;
+        RenderDetail::ShadowPool pool;
+        bool projectShadowBindings{};
         std::array<PassInputs,4> inputs;
         std::array<ShadowVisibilityStats,3> shadowVisibility;
         struct CameraDepthCache { PassInputs inputs; decltype(RenderBackend::PackedFrame::cascades) matrices{}; ShadowVisibilityStats stats; };
@@ -1021,6 +1281,10 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             if(!mask) return std::unexpected(mask.error());
             selection->mask=std::move(*mask);
             return false;
+        }
+        if(multiSelection && !storage.ownerRaster.IsLinked()){
+            auto shader=CoverageProgram(RenderPass::Picking,true);if(!shader)return std::unexpected(shader.error());
+            storage.ownerRaster=std::move(*shader);return false;
         }
         if(!selection->resolve.IsLinked()){
             auto resolve=SelectionVisibilityProgram(ms,multiSelection,sharedSelection);
@@ -1072,13 +1336,25 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if(!m_Storage)return;
         GLContextThread::RequireOwner(m_Storage->owner,"retire camera caches");
         m_Storage->cameraDepths.clear();m_Storage->activeCameraDepth={};m_Storage->inputs[0]={};
+        m_Storage->pool.RetireViews();
         m_Storage->recentLightViews={};m_Storage->residentLights.reset();
+    }
+    void FrameSubmission::RetireEditorView(EntityRenderId id) noexcept
+    {
+        if(!m_Storage || !id)return;
+        GLContextThread::RequireOwner(m_Storage->owner,"retire Editor viewport");
+        m_Storage->auxiliary.erase(id);
+        for(auto& lights:m_Storage->recentLightViews)if(lights && lights->view==id)lights.reset();
+        if(m_Storage->residentLights && m_Storage->residentLights->view==id)m_Storage->residentLights.reset();
+        m_Storage->pool.RetireView(id);
     }
     void FrameSubmission::InvalidatePassContents() noexcept
     {
         if(m_Storage) {
             GLContextThread::RequireOwner(m_Storage->owner,"invalidate pass contents");
-            m_Storage->projectedInputs.valid=false;
+            m_Storage->primary.Invalidate();
+            for(auto& [id,view]:m_Storage->auxiliary)view.Invalidate();
+            m_Storage->pool.Invalidate();
             for(auto& inputs:m_Storage->inputs) inputs.pending=inputs.pending | PassDirtyReason::ExternalWrite;
             for(auto& [key,value]:m_Storage->cameraDepths)value.inputs.pending=value.inputs.pending|PassDirtyReason::ExternalWrite;
         }
@@ -1164,6 +1440,10 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE,&frameLimit);
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&materialLimit);
         GLint bindings{},fragmentBlocks{};
+        GLint fragmentUnits{},combinedUnits{},framebufferLayers{};
+        glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&fragmentUnits);glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&combinedUnits);
+        glGetIntegerv(GL_MAX_FRAMEBUFFER_LAYERS,&framebufferLayers);
+        storage.projectShadowBindings=fragmentUnits>=16 && combinedUnits>=16 && framebufferLayers>=6;
         glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
         glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragmentBlocks);
         storage.viewBlocksSupported=bindings>int(RenderBackend::LightTileBinding) && fragmentBlocks>=3 &&
@@ -1251,7 +1531,10 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if (!m_Storage || !GLContextThread::IsCurrentOwner() || SDL_GL_GetCurrentContext()!=m_Storage->context)
             return Error("submit",Code::Context);
         if(!m_Storage->materialLimit)return Error("incomplete submission preparation",Code::UnsupportedPipeline);
-        if(desc.ensureShadows){
+        const bool projectShadows=desc.projectShadowResolution!=0;
+        if(projectShadows && !m_Storage->projectShadowBindings)
+            return Error("Independent shadows require sixteen fragment samplers and six framebuffer layers",Code::InvalidShadowSettings);
+        if(desc.ensureShadows && !projectShadows){
             const bool cascade=!frame.DirectionalLights().empty() && frame.DirectionalLights()[0].shadows.castShadows;
             const bool point=!frame.PointLights().empty() && frame.PointLights()[0].shadows.castShadows;
             if((cascade && !desc.cascadeShadow) || (point && !desc.pointShadow)){
@@ -1274,15 +1557,24 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         }
         std::optional<PassTiming::Scope> submissionTiming;
         if(desc.measureSubmission) submissionTiming.emplace(RenderPass::QualificationSubmission);
+        auto* viewHistory=&m_Storage->primary;
+        if(desc.auxiliaryView){
+            try {viewHistory=&m_Storage->auxiliary.try_emplace(desc.auxiliaryView).first->second;}
+            catch(const std::bad_alloc&){return Error("Editor viewport history",Code::Allocation);}
+        }
+        auto& history=*viewHistory;
         struct FailedSubmission
         {
-            Storage& storage; bool success=false;
+            Storage& storage; Storage::ViewHistory& history; bool success=false,ownsDepthWrites=false;
             ~FailedSubmission() {
                 if(success)return;
-                storage.projectedInputs.valid=false;
+                if(ownsDepthWrites)storage.pool.Invalidate();
+                history.Invalidate();
                 for(auto& inputs:storage.inputs)inputs.pending=inputs.pending | PassDirtyReason::RetryAfterFailure;
             }
-        } transaction{*m_Storage};
+        } transaction{*m_Storage,history};
+        if(!desc.selectedOwners.empty() && (!desc.sortedSelection || desc.selectedOwners.size()!=desc.selectedEntities.size()))
+            return Error("invalid selection owner mapping",Code::InvalidDraw);
         if(desc.selectedEntities.size()>FrameSubmissionDesc::SelectionCapacity)
             return Error("selection identity capacity exceeded",Code::InvalidDraw);
         if (frame.Cameras().size()!=1) return Error("submission camera count",Code::InvalidCamera);
@@ -1312,8 +1604,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         const auto& target=desc.color.Description().Storage;
         const auto* directional=frame.DirectionalLights().empty()?nullptr:&frame.DirectionalLights()[0];
         const auto* point=frame.PointLights().empty()?nullptr:&frame.PointLights()[0];
-        const bool directionalShadow=directional && directional->shadows.castShadows;
-        const bool pointShadow=point && point->shadows.castShadows;
+        const bool directionalShadow=!projectShadows && directional && directional->shadows.castShadows;
+        const bool pointShadow=!projectShadows && point && point->shadows.castShadows;
         const auto& pickTarget=desc.picking.Buffer().Description();
         if (!desc.color || (desc.pickingEnabled && (!desc.picking || pickTarget.Width!=target.Width || pickTarget.Height!=target.Height))
             || (directionalShadow && !desc.cascadeShadow) || (pointShadow && !desc.pointShadow)
@@ -1355,6 +1647,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             if(!role) return Error("unregistered scene pipeline",Code::UnsupportedPipeline);
             if(draw.resources>=frame.Resources().size()) return Error("draw resources",Code::InvalidDraw);
             const auto& resources=frame.Resources()[draw.resources];
+            if(projectShadows && resources.Material().Textures().size()+3>12)
+                return Error("Material texture bindings overlap the reserved shadow units",Code::InvalidShadowSettings);
             const auto& pipeline=resources.Material().Pipeline().Description();
             if(role->typedMaterial) {
                 const auto& instance=*resources.Material().Source();
@@ -1398,7 +1692,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 if(!coverage) return Error("alpha material needs albedoMap coverage",Code::UnsupportedPipeline);
             }
             auto& prepared=draws[index]; prepared={&draw,&resources,role};
-            prepared.selectionClass=desc.SelectionClass(draw.entity);
+            prepared.selectionClass=desc.SelectionClass(draw.entity,&prepared.outlineOwner);
             bool found=false;
             const auto ranges=resources.Mesh()->Submeshes();
             for(std::size_t i=0;i<ranges.size();++i)
@@ -1444,12 +1738,12 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         constexpr RenderPass cachedPasses[]{RenderPass::DirectionalShadow,RenderPass::PointShadow,RenderPass::Picking,RenderPass::SpotShadow};
         const bool requested[]{directionalShadow,pointShadow,desc.pickingEnabled,spotShadow};
         for(std::size_t i=0;i<candidateInputs.size();++i) {
-            if(i==3 && !spotShadow){stats.decisions[i].pass=RenderPass::SpotShadow;continue;}
+            if((i==3 && !spotShadow) || (projectShadows && i<2)){stats.decisions[i].pass=cachedPasses[i];continue;}
             auto captured=CaptureInputs(cachedPasses[i],frame,desc,draws.get(),*visibility,m_Storage->spotTarget,pickCoverage,
                 i==3?std::move(m_Storage->spotScratch):PassInputs{});
             if(!captured) return std::unexpected(captured.error());
             candidateInputs[i]=std::move(*captured);
-            const auto reasons=m_Storage->inputs[i].Changes(candidateInputs[i]);
+            const auto reasons=(i==2?history.picking:m_Storage->inputs[i]).Changes(candidateInputs[i]);
             stats.decisions[i]={cachedPasses[i],reasons,requested[i],requested[i] && reasons!=PassDirtyReason::None};
         }
         std::array<glm::mat4,5> cascadeMatrices;
@@ -1514,7 +1808,24 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         RenderDetail::SortLocality(opaque,frame.Draws());
         RenderDetail::SortLocality(masked,frame.Draws());
         RenderDetail::SortTransparent(transparent,frame.Draws(),camera);
-        auto instancePlan=InstancePlan::Create(count,m_Storage->materialLimit,desc.instancingEnabled,spotShadow);
+        stats.lighting.materialsReused=m_Storage->materials && m_Storage->materials->Matches(frame,desc.pipelines);
+        if(!stats.lighting.materialsReused){
+            auto next=RenderBackend::MaterialBatch::Pack(frame,desc.pipelines,m_Storage->materialLimit);
+            if(!next)return std::unexpected(next.error());
+            m_Storage->materials=std::move(*next);m_Storage->materialPending=true;
+        }
+        auto& materialBatch=m_Storage->materials;
+        auto& pool=m_Storage->pool;
+        if(projectShadows){
+            const auto spotEdge=std::uint64_t(AllocatedSpotShadowWidth());
+            if(auto ready=PrepareProjectShadows(pool,frame,desc,draws.get(),casters,mainVisible,*materialBatch,
+                cameraNear,cameraFar,desc.externalShadowBytes+4*spotEdge*spotEdge);!ready)return std::unexpected(ready.error());
+        }
+        unsigned partitions=2u+unsigned(stats.decisions[3].executed);
+        if(projectShadows){
+            for(const auto& job:pool.work)partitions+=unsigned(job.dirtyMask!=0);
+        }else partitions+=unsigned(stats.decisions[0].executed)+unsigned(stats.decisions[1].executed);
+        auto instancePlan=InstancePlan::Create(count,m_Storage->materialLimit,desc.instancingEnabled,partitions);
         if(!instancePlan) return std::unexpected(instancePlan.error());
         const auto* stencilSelected=desc.color.Description().Storage.Depth==FramebufferFormat::Depth24Stencil8
             && (desc.selectedEntity || !desc.selectedEntities.empty() || desc.hoveredEntity) ? &desc : nullptr;
@@ -1546,18 +1857,30 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 ?shadowLists[light]->Union():std::span<const std::size_t>{},draws.get());
         const auto pickingGroups=instancePlan->Append(stats.decisions[2].executed
             ?pickCoverage:std::span<const std::size_t>{},draws.get());
-        stats.lighting.materialsReused=m_Storage->materials && m_Storage->materials->Matches(frame,desc.pipelines);
-        if(!stats.lighting.materialsReused){
-            auto next=RenderBackend::MaterialBatch::Pack(frame,desc.pipelines,m_Storage->materialLimit);
-            if(!next)return std::unexpected(next.error());
-            m_Storage->materials=std::move(*next);m_Storage->materialPending=true;
+        std::array<std::span<const InstanceGroup>,4> ownedGroups;
+        if(projectShadows){
+            for(unsigned slot=0;slot<pool.work.size();++slot){
+                const auto& job=pool.work[slot];
+                for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[slot/2]=job.masks[i];
+                ownedGroups[slot]=instancePlan->Append(job.draws,draws.get());
+            }
         }
-        auto& materialBatch=m_Storage->materials;
         RenderBackend::PackedFrame packedFrame;
         if(directionalShadow) packedFrame.cascades=m_Storage->lastFrame.cascades;
         if(pointShadow) packedFrame.pointMatrices=m_Storage->lastFrame.pointMatrices;
         const auto matrixWords=[](const glm::mat4& value) { RenderBackend::MatrixWords words;std::copy_n(glm::value_ptr(value),16,words.begin());return words; };
         const auto lane=[](glm::vec3 value) { return RenderBackend::FloatLane{value.x,value.y,value.z,0}; };
+        if(projectShadows){
+            packedFrame.splits[1][2]=1.f;
+            packedFrame.splits[1][3]=static_cast<float>(cameraNear);
+            for(unsigned slot=0;slot<pool.work.size();++slot)if(const auto& job=pool.work[slot];job.depth){
+                const auto& p=job.projection;packedFrame.shadowOwners[slot]=p.record;
+                packedFrame.ownerVectors[slot]=lane(p.point?p.position:p.direction);
+                packedFrame.ownerFilters[slot]={float(p.appearance.filter),p.point?p.appearance.sourceRadius:
+                    std::tan(glm::radians(.5f*p.appearance.sourceAngleDegrees)),1.f/float(p.resolution),p.range};
+                if(!p.point)for(unsigned i=0;i<p.layers;++i)packedFrame.ownerCascades[slot*5+i]=matrixWords(p.matrix[i]);
+            }
+        }
         packedFrame.view=matrixWords(camera.view);packedFrame.projection=matrixWords(camera.projection);
         packedFrame.skyView=matrixWords(glm::mat4(glm::mat3(camera.view)));
         packedFrame.viewPosition=lane(camera.worldPosition);packedFrame.lightDirection=lane(lightDirection);packedFrame.lightPosition=lane(position);
@@ -1621,10 +1944,31 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         State state; // Ends before restore and every external scheduler boundary.
         auto& storage=*m_Storage;
         bool sharedSelection=false, multiSelection=false,hasUnselectedDepthWriter=false;
+        unsigned firstOwner=0;
+        bool distinctOwners=false,usePickOwners=desc.pickingEnabled;
+        bool stencilOwners=false;
+        int largestSelectedPixel=-1;
         Storage::SelectionVariant* selection=nullptr;
+        SelectionScratch* selectionScratch=nullptr;
         if(desc.selectedEntity || !desc.selectedEntities.empty() || desc.hoveredEntity) {
             for(auto i:mainVisible) {
                 const auto classification=draws[i].selectionClass;
+                if(desc.selectedOwnersRevision || !desc.selectedOwners.empty()){
+                    const auto& d=draws[i];
+                    if(d.outlineOwner){
+                        if(!firstOwner)firstOwner=d.outlineOwner;
+                        distinctOwners|=d.outlineOwner!=firstOwner;
+                        largestSelectedPixel=std::max(largestSelectedPixel,d.pixel);
+                        usePickOwners&=d.pixel>=0;
+                    }
+                    // Ordinary picking and outline masks deliberately differ for blended alpha.
+                    if(d.role->kind!=SceneMaterialKind::Sky){
+                        const auto& pipeline=d.resources->Material().Pipeline();
+                        usePickOwners&=pipeline.Depth().write && pipeline.Alpha()!=AlphaMode::Transparent &&
+                            (d.draw->pickable || (desc.solidPickOcclusion && d.role->kind!=SceneMaterialKind::Helper &&
+                                                  d.role->kind!=SceneMaterialKind::PointLight));
+                    }
+                }
                 if(classification==1) ++stats.selectionActiveDraws;
                 if(classification==2) {++stats.selectionSecondaryDraws;multiSelection=true;}
                 if(classification==3) {++stats.selectionHoverDraws;multiSelection=true;}
@@ -1646,7 +1990,28 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                     if(draw.selectionClass)sharedSelection&=writesDepth;
                     else hasUnselectedDepthWriter|=writesDepth;
                 }
-                selection=&storage.selectionVariants[(multiSelection?4:0)+(sharedSelection?2:0)+(ms?1:0)];
+                if(!desc.pickingEnabled && sharedSelection && distinctOwners && !stats.selectionHoverDraws) {
+                    // Bits 0..3 retain visible and projected selection/hover. During navigation,
+                    // the material draw can stamp a small owner into bits 4..7 at each winning
+                    // sample. Keep the full-ID path if a batch needs multiple stencil references.
+                    const auto canStampDraw=[&](std::size_t i) {
+                        const auto& d=draws[i];
+                        if(d.role->kind==SceneMaterialKind::Sky)return true;
+                        const auto& p=d.resources->Material().Pipeline();
+                        return d.outlineOwner<=15 && p.Depth().write && p.Alpha()!=AlphaMode::Transparent;
+                    };
+                    const auto oneOwnerPerBatch=[&](const InstanceGroup& group) {
+                        const auto& first=draws[group.index];
+                        if(!first.selectionClass || group.count==1)return true;
+                        const auto owner=first.outlineOwner;
+                        const auto instances=std::span(instancePlan->instances.get()+group.base,group.count);
+                        return std::ranges::all_of(instances,[owner](const auto& instance){return instance.identity1[3]==owner;});
+                    };
+                    stencilOwners=std::ranges::all_of(mainVisible,canStampDraw) &&
+                        std::ranges::all_of(opaqueGroups,oneOwnerPerBatch) && std::ranges::all_of(maskedGroups,oneOwnerPerBatch);
+                }
+                const auto variant=(multiSelection?4:0)+(sharedSelection?2:0)+(ms?1:0);
+                selection=&storage.selectionVariants[variant];selectionScratch=&history.scratch[variant];
                 if(auto ready=PrepareSelectionPrograms(ms,sharedSelection,multiSelection);!ready)
                     return std::unexpected(ready.error());
                 const auto format=target.Depth==FramebufferFormat::Depth24Stencil8?GL_DEPTH24_STENCIL8:
@@ -1655,15 +2020,15 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 if(!format) return Error("selection requires scene depth",Code::InvalidTarget);
                 const auto w=(std::min)(target.Width,(stats.selectionRegion.width+63u)&~63u);
                 const auto h=(std::min)(target.Height,(stats.selectionRegion.height+63u)&~63u);
-                if(auto prepared=selection->scratch.Ensure(w,h,target.Samples,format,sharedSelection,multiSelection);!prepared)
+                if(auto prepared=selectionScratch->Ensure(w,h,target.Samples,format,sharedSelection,multiSelection);!prepared)
                     return std::unexpected(prepared.error());
             }
         }
         stats.selectionSharedVisibility=selection && sharedSelection;
-        if(selection) stats.selectionCurrentScratchBytes=selection->scratch.Bytes();
-        for(const auto& variant:storage.selectionVariants) {
-            stats.selectionScratchBytes+=variant.scratch.Bytes();
-            stats.selectionScratchAllocations+=variant.scratch.allocations;
+        if(selection) stats.selectionCurrentScratchBytes=selectionScratch->Bytes();
+        for(const auto& scratch:history.scratch) {
+            stats.selectionScratchBytes+=scratch.Bytes();
+            stats.selectionScratchAllocations+=scratch.allocations;
         }
         if (!frame.DebugLines().empty())
         {
@@ -1804,7 +2169,7 @@ void main(){ color=lineColor; }
         if(stats.decisions[0].executed)
         {
             PassTiming::Scope timing(RenderPass::DirectionalShadow);
-            BindProgram(storage.cascade); desc.cascadeShadow.Bind(); begin(RenderPass::DirectionalShadow);
+            BindProgram(storage.cascade);Uniform(storage.cascade,"geOwnedDepth",0); desc.cascadeShadow.Bind(); begin(RenderPass::DirectionalShadow);
             if(auto result=shadowDraws(storage.cascade,0);!result) return std::unexpected(result.error());
             timing.Complete();
         }
@@ -1819,7 +2184,7 @@ void main(){ color=lineColor; }
                 pointDiagnosticProgram=Asset::ShaderBackendAccess::Program(storage.point);
             }
             PointGpuCaptureBegin();
-            BindProgram(storage.point); desc.pointShadow.Bind(); begin(RenderPass::PointShadow);
+            BindProgram(storage.point);Uniform(storage.point,"geOwnedDepth",0); desc.pointShadow.Bind(); begin(RenderPass::PointShadow);
             if(auto result=shadowDraws(storage.point,1);!result) return std::unexpected(result.error());
             PointGpuCaptureEnd();
             if(pointDiagnosticActive) {
@@ -1828,6 +2193,74 @@ void main(){ color=lineColor; }
                 pointDiagnosticActive=0;
             }
             timing.Complete();
+        }
+        struct ShadowTextureBindings
+        {
+            std::array<GLint,4> textures{},samplers{};
+            GLint active{};
+            ShadowTextureBindings(const RenderDetail::ShadowPool& pool)
+            {
+                glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+                for(unsigned slot=0;slot<4;++slot){
+                    const unsigned unit=12+slot;
+                    const GLenum target=slot<2?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_CUBE_MAP_ARRAY;
+                    glGetIntegeri_v(slot<2?GL_TEXTURE_BINDING_2D_ARRAY:GL_TEXTURE_BINDING_CUBE_MAP_ARRAY,unit,&textures[slot]);
+                    glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&samplers[slot]);
+                    const auto* page=pool.work[slot].depth;
+                    State::Get().Texture(unit,target,page?FramebufferDetail::Backend::Depth(*page):0);
+                    State::Get().Sampler(unit,0);
+                }
+            }
+            ~ShadowTextureBindings()
+            {
+                for(unsigned slot=0;slot<4;++slot){
+                    glActiveTexture(GL_TEXTURE0+12+slot);
+                    glBindTexture(slot<2?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_CUBE_MAP_ARRAY,textures[slot]);
+                    glBindSampler(12+slot,samplers[slot]);
+                }
+                glActiveTexture(active);
+            }
+        };
+        std::optional<ShadowTextureBindings> ownedBindings;
+        if(projectShadows){
+            for(unsigned kind=0;kind<2;++kind){
+                const auto pass=kind?RenderPass::PointShadow:RenderPass::DirectionalShadow;
+                const auto& shader=kind?storage.point:storage.cascade;
+                std::optional<PassTiming::Scope> timing;
+                for(unsigned slot=kind*2;slot<kind*2+2;++slot){
+                    auto& job=pool.work[slot];if(!job.depth || !job.dirtyMask)continue;
+                    if(!timing)timing.emplace(pass);
+                    transaction.ownsDepthWrites=true;
+                    BindProgram(shader);Uniform(shader,"geOwnedDepth",1);
+                    glUniformMatrix4fv(Location(shader,"geDepthMatrices[0]"),job.projection.layers,GL_FALSE,
+                        glm::value_ptr(job.projection.matrix.front()));
+                    if(kind)glUniform4f(Location(shader,"geDepthOriginRange"),job.projection.position.x,
+                        job.projection.position.y,job.projection.position.z,job.projection.range);
+                    auto contract=DescribePass(pass,desc);
+                    contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
+                    job.depth->Bind();contract.depthLoad=PassLoad::Load;stats.trace.Pass(contract);Apply(contract);
+                    const GLuint fbo=FramebufferDetail::Backend::Name(*job.depth),texture=FramebufferDetail::Backend::Depth(*job.depth);
+                    constexpr GLfloat clear=1.f;
+                    for(unsigned layer=0;layer<job.projection.layers;++layer)if(job.dirtyMask&(1u<<layer)){
+                        glNamedFramebufferTextureLayer(fbo,GL_DEPTH_ATTACHMENT,texture,0,layer);
+                        glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
+                    }
+                    glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,texture,0);
+                    Uniform(shader,"geShadowKind",kind+2);
+                    for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[kind]=job.masks[i];
+                    RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
+                    for(auto group:ownedGroups[slot]){
+                        const auto& prepared=draws[group.index];
+                        Uniform(shader,"geShadowLayers",prepared.shadowMasks[kind]);
+                        if(auto r=coverage(prepared,shader);!r)return std::unexpected(r.error());
+                        Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
+                        if(auto r=Draw(prepared,shader,group,stats);!r)return std::unexpected(r.error());
+                        stats.shadowDraws+=group.count;
+                    }
+                }
+                if(timing)timing->Complete();
+            }
+            ownedBindings.emplace(pool);
         }
         if(stats.decisions[3].executed)
         {
@@ -1838,6 +2271,7 @@ void main(){ color=lineColor; }
         }
         if(stats.decisions[2].executed)
         {
+            ++history.pickGeneration;
             PassTiming::Scope timing(RenderPass::Picking);
             BindProgram(storage.pick); desc.picking.Bind(); begin(RenderPass::Picking);
             RenderCounters::RecordPass(RenderCounters::Pass::Picking);
@@ -1934,11 +2368,11 @@ void main(){ color=lineColor; }
                 // The material's own discard, depth test and MSAA rasterization
                 // decide visibility. Mixed color batches isolate the selected
                 // entity; picking and shadow batching are unchanged.
-                Toggle(GL_STENCIL_TEST,true);state.StencilMask(multiSelection?3u:1u);
-                // Public classes retain active/secondary/hover identity. Stencil
-                // ownership is independent: selected bit1, transient hover bit2.
+                const unsigned mask=stencilOwners?0xf3u:(multiSelection?3u:1u);
+                Toggle(GL_STENCIL_TEST,true);state.StencilMask(mask);
                 const unsigned coverageClass=prepared.selectionClass==3?2u:prepared.selectionClass?1u:0u;
-                glStencilFunc(GL_ALWAYS,coverageClass,multiSelection?3u:1u);
+                const unsigned reference=coverageClass|(stencilOwners?prepared.outlineOwner<<4:0u);
+                glStencilFunc(GL_ALWAYS,reference,mask);
                 glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
             }
             if(auto result=Draw(prepared,shader,group,stats);!result) return result;
@@ -1966,22 +2400,22 @@ void main(){ color=lineColor; }
             if(!hasUnselectedDepthWriter && !classesCanOcclude){
                 // A lone selected model, including all its submeshes, needs only the
                 // ordinary visible stencil even while the camera or its transform moves.
-                storage.projectedInputs.valid=false;
+                history.projectedInputs.valid=false;
                 state.StencilMask(15u);glClearBufferiv(GL_STENCIL,0,&clear);
             }else{
-                auto& indices=storage.projectedDraws;
+                auto& indices=history.projectedDraws;
                 indices.clear();
                 try {
                     for(auto i:mainVisible)if(draws[i].selectionClass && draws[i].role->kind!=SceneMaterialKind::Sky)indices.push_back(i);
                 }catch(const std::bad_alloc&){return Error("selection projection inputs",Code::Allocation);}
                 auto key=CaptureInputs(RenderPass::SelectionMask,frame,desc,draws.get(),*visibility,storage.spotTarget,
-                                       indices,std::move(storage.projectedWork));
+                                       indices,std::move(history.projectedWork));
                 if(!key)return std::unexpected(key.error());
-                const bool redraw=storage.projectedInputs.Changes(*key)!=PassDirtyReason::None;
+                const bool redraw=history.projectedInputs.Changes(*key)!=PassDirtyReason::None;
                 state.StencilMask(redraw?15u:3u);
                 glClearBufferiv(GL_STENCIL,0,&clear);
                 if(redraw){
-                    storage.projectedInputs.valid=false;
+                    history.projectedInputs.valid=false;
                     // The scissor is the padded selection region, but rasterization uses exactly
                     // the same full-frame viewport, culling, sample locations and cutouts as color.
                     state.Viewport(0,0,target.Width,target.Height);
@@ -2000,9 +2434,9 @@ void main(){ color=lineColor; }
                         if(auto drawn=stamp(group);!drawn)return std::unexpected(drawn.error());
                     for(auto i:indices)if(draws[i].role->kind==SceneMaterialKind::Helper || draws[i].role->kind==SceneMaterialKind::PointLight)
                         if(auto drawn=stamp({i});!drawn)return std::unexpected(drawn.error());
-                    storage.projectedWork=std::move(storage.projectedInputs);
-                    storage.projectedInputs=std::move(*key);
-                }else storage.projectedWork=std::move(*key);
+                    history.projectedWork=std::move(history.projectedInputs);
+                    history.projectedInputs=std::move(*key);
+                }else history.projectedWork=std::move(*key);
             }
             timing.Complete();
         }
@@ -2068,19 +2502,39 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
         }
         if(stats.selectionRegion.width && stats.selectionRegion.height) {
             PassTiming::Scope total(RenderPass::SelectionTotal);
-            const auto& region=stats.selectionRegion;const auto& scratch=selection->scratch;
+            const auto& region=stats.selectionRegion;auto& scratch=*selectionScratch;
             // Measured small selections cost less than dispatching the occupancy
             // reduction. This threshold changes work only, never coverage.
             const bool useOccupiedTiles=std::uint64_t(region.width)*region.height>=128*128;
             const auto& target=desc.color.Description().Storage;
+            auto& edge=history.ownerEdges;
+            const bool canRetainCoverage=sharedSelection && usePickOwners && desc.solidPickOcclusion && desc.selectedOwnersRevision;
+            usePickOwners&=largestSelectedPixel>=0 && largestSelectedPixel<65536;
+            using OwnerSource=SelectionOwnerEdges::Source;
+            const auto source=usePickOwners?OwnerSource::Picking:
+                stencilOwners?OwnerSource::VisibleStencil:OwnerSource::SelectedGeometry;
+            const bool sameOwners=distinctOwners && edge.valid && desc.selectedOwnersRevision &&
+                edge.source==source && edge.revision==desc.selectedOwnersRevision &&
+                edge.primary==desc.selectedEntity && edge.hover==desc.hoveredEntity &&
+                edge.colorStorage==desc.color.Buffer().StorageIdentity() && edge.scale==desc.selectionPixelsPerDip &&
+                edge.region.x==region.x && edge.region.y==region.y &&
+                edge.region.width==region.width && edge.region.height==region.height;
+            // A valid solid picking image covers every depth writer, camera and
+            // alpha input in this view. Each scratch retains only its last write.
+            const SelectionScratch::CoverageKey coverageKey{desc.color.Buffer().StorageIdentity(),
+                desc.selectedOwnersRevision,history.pickGeneration,desc.selectedEntity,desc.hoveredEntity,
+                {region.x,region.y,region.width,region.height},desc.selectionPixelsPerDip};
+            const bool reuseCoverage=canRetainCoverage && scratch.coverageKey==coverageKey &&
+                (!distinctOwners || (usePickOwners && sameOwners && edge.pickGeneration==history.pickGeneration));
             const auto selectionPass=[&](RenderPass pass) {
                 auto contract=DescribePass(pass,desc);
                 if(pass==RenderPass::SelectionMask)contract.depthTest=false;
                 contract.scissor=true;contract.viewport=region;
                 stats.trace.Pass(contract);++stats.selectionPasses;Apply(contract);
             };
-            {
+            if(!reuseCoverage){
                 PassTiming::Scope timing(RenderPass::SelectionDepth);
+                scratch.coverageKey.reset();
                 selectionPass(RenderPass::SelectionDepth);
                 state.Scissor(0,0,region.width,region.height);
                 glBlitNamedFramebuffer(FramebufferDetail::Backend::Name(desc.color.Buffer()),scratch.maskFbo,
@@ -2113,7 +2567,7 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                 }
                 timing.Complete();
             }
-            {
+            if(!reuseCoverage){
                 PassTiming::Scope timing(RenderPass::SelectionResolve);
                 selectionPass(RenderPass::SelectionResolve);state.Scissor(0,0,region.width,region.height);
                 {
@@ -2125,6 +2579,7 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                     if(sharedSelection) {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
                         Uniform(shader,"selectedStencil",0);Uniform(shader,"selectedDepth",1);
+                        if(multiSelection)Uniform(shader,"resolveOwners",stencilOwners);
                     } else {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
                         Uniform(shader,"selectedSamples",0);Uniform(shader,"selectedDepth",1);
@@ -2133,17 +2588,93 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                     state.VertexArray(scratch.vao);glDrawArrays(GL_TRIANGLES,0,3);
                     ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;++stats.submittedTriangles;PassTiming::Submitted(1,1);
                 }
-                if(useOccupiedTiles) {
-                BindProgram(storage.selectionTiles);
-                state.Texture(0,GL_TEXTURE_2D,scratch.resolved);state.Sampler(0,0);
-                Uniform(storage.selectionTiles,"selectedMask",0);
-                glUniform2i(Location(storage.selectionTiles,"regionSize"),region.width,region.height);
-                glBindImageTexture(0,scratch.occupiedTiles,0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
-                glDispatchCompute((region.width+7)/8,(region.height+7)/8,1);
-                // GPU ordering only; no CPU readback, fence wait or glFinish.
-                glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-                glBindImageTexture(0,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
+                const FrameBuffer* ownerIds=nullptr;
+                bool writeEdges=false;
+                if(distinctOwners){
+                    bool dirty=!sameOwners;
+                    if(usePickOwners)dirty|=edge.pickGeneration!=history.pickGeneration;
+                    else {
+                        auto key=CaptureInputs(RenderPass::SelectionMask,frame,desc,draws.get(),*visibility,
+                                               storage.spotTarget,mainVisible,std::move(edge.workInputs));
+                        if(!key)return std::unexpected(key.error());
+                        dirty|=edge.sceneInputs.Changes(*key)!=PassDirtyReason::None;
+                        edge.workInputs=std::move(edge.sceneInputs);edge.sceneInputs=std::move(*key);
+                    }
+                    if(dirty){
+                        edge.valid=false;
+                        if(auto fit=edge.Fit(edge.edges,FramebufferFormat::RGBA8,false,scratch.width,scratch.height);!fit)return std::unexpected(fit.error());
+                        if(usePickOwners){
+                            ownerIds=&desc.picking.Buffer();
+                            try {edge.owners.assign(size_t(largestSelectedPixel)+1,0);}
+                            catch(const std::bad_alloc&){return Error("selection owner lookup",Code::Allocation);}
+                            for(auto i:mainVisible)if(draws[i].outlineOwner)
+                                edge.owners[draws[i].pixel]=draws[i].outlineOwner;
+                            auto uploaded=edge.lookup.Update(std::as_bytes(std::span(edge.owners)),GL_DYNAMIC_DRAW);
+                            if(!uploaded)return std::unexpected(uploaded.error());
+                        }else if(!stencilOwners){
+                            // Blending, mixed batches and larger owner IDs require exact selected geometry.
+                            if(auto fit=edge.Fit(edge.fallbackIds,FramebufferFormat::RedInteger,true,scratch.width,scratch.height);!fit)return std::unexpected(fit.error());
+                            ownerIds=&edge.fallbackIds;
+                            state.Framebuffer(GL_FRAMEBUFFER,FramebufferDetail::Backend::Name(*ownerIds));
+                            state.Viewport(-GLint(region.x),-GLint(region.y),target.Width,target.Height);
+                            state.Scissor(0,0,region.width,region.height);
+                            Toggle(GL_BLEND,false);Toggle(GL_STENCIL_TEST,false);Toggle(GL_DEPTH_TEST,true);
+                            state.DepthMask(GL_TRUE);state.DepthFunc(GL_LESS);
+                            constexpr GLint none=0;constexpr GLfloat farDepth=1.f;
+                            glClearBufferiv(GL_COLOR,0,&none);glClearBufferfv(GL_DEPTH,0,&farDepth);
+                            BindProgram(storage.ownerRaster);
+                            auto stamp=[&](InstanceGroup group)->std::expected<void,SubmissionError>{
+                                const auto& d=draws[group.index];
+                                if(!d.outlineOwner || d.role->kind==SceneMaterialKind::Sky)return {};
+                                if(auto ready=coverage(d,storage.ownerRaster,true);!ready)return ready;
+                                Toggle(GL_CULL_FACE,d.resources->Material().Pipeline().Description().cull!=CullMode::None);
+                                if(auto draw=Draw(d,storage.ownerRaster,group,stats,true);!draw)return draw;
+                                ++stats.selectionDrawCalls;return {};
+                            };
+                            if(stencilSelected){
+                                for(auto groups:{opaqueGroups,maskedGroups})for(auto group:groups)
+                                    if(auto drawn=stamp(group);!drawn)return std::unexpected(drawn.error());
+                                for(auto i:transparent)if(auto drawn=stamp({i});!drawn)return std::unexpected(drawn.error());
+                                for(auto i:mainVisible)if(draws[i].role->kind==SceneMaterialKind::Helper || draws[i].role->kind==SceneMaterialKind::PointLight)
+                                    if(auto drawn=stamp({i});!drawn)return std::unexpected(drawn.error());
+                            }else for(auto i:mainVisible)
+                                if(auto drawn=stamp({i});!drawn)return std::unexpected(drawn.error());
+                        }
+                        writeEdges=true;
+                        edge.region=region;edge.scale=desc.selectionPixelsPerDip;edge.revision=desc.selectedOwnersRevision;
+                        edge.colorStorage=desc.color.Buffer().StorageIdentity();
+                        edge.primary=desc.selectedEntity;edge.hover=desc.hoveredEntity;
+                        edge.pickGeneration=history.pickGeneration;edge.source=source;edge.valid=true;
+                    }
                 }
+                if(useOccupiedTiles || writeEdges){
+                    const auto& tiles=storage.selectionTiles;
+                    BindProgram(tiles);
+                    state.Texture(0,GL_TEXTURE_2D,scratch.resolved);state.Sampler(0,0);
+                    glUniform2i(Location(tiles,"regionSize"),region.width,region.height);
+                    Uniform(tiles,"writeOwnerEdges",writeEdges);
+                    RenderBackend::UploadBindings::Binding previous{};
+                    if(writeEdges){
+                        if(usePickOwners){
+                            previous=RenderBackend::UploadBindings::Capture(GL_SHADER_STORAGE_BUFFER_BINDING,GL_SHADER_STORAGE_BUFFER_START,GL_SHADER_STORAGE_BUFFER_SIZE,5);
+                            glBindBufferBase(GL_SHADER_STORAGE_BUFFER,5,edge.lookup.Name());
+                        }
+                        if(ownerIds){state.Texture(1,GL_TEXTURE_2D,FramebufferDetail::Backend::Color(*ownerIds));state.Sampler(1,0);}
+                        Uniform(tiles,"lookupSize",stencilOwners?-1:usePickOwners?int(edge.owners.size()):0);
+                        glUniform2i(Location(tiles,"imageOrigin"),usePickOwners?region.x:0,usePickOwners?region.y:0);
+                        glUniform2f(Location(tiles,"pixelsPerDip"),desc.selectionPixelsPerDip.x,desc.selectionPixelsPerDip.y);
+                        glBindImageTexture(1,FramebufferDetail::Backend::Color(edge.edges),0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
+                    }
+                    glBindImageTexture(0,scratch.occupiedTiles,0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
+                    glDispatchCompute((region.width+7)/8,(region.height+7)/8,1);
+                    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+                    glBindImageTexture(0,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_R8UI);
+                    if(writeEdges){
+                        glBindImageTexture(1,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
+                        if(usePickOwners)RenderBackend::UploadBindings::Restore(GL_SHADER_STORAGE_BUFFER,5,previous);
+                    }
+                }
+                if(canRetainCoverage)scratch.coverageKey=coverageKey;
                 timing.Complete();
             }
             {
@@ -2158,7 +2689,13 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                 state.Texture(3,GL_TEXTURE_2D,scratch.occupiedTiles);state.Sampler(3,0);
                 Uniform(shader,"occupiedTiles",3);
                 Uniform(shader,"useOccupiedTiles",int(useOccupiedTiles));
-                if(multiSelection)Uniform(shader,"layeredSelection",int(stats.selectionSecondaryDraws!=0));
+                if(multiSelection){
+                    Uniform(shader,"selectionLayers",distinctOwners?2:int(stats.selectionSecondaryDraws!=0));
+                    if(distinctOwners){
+                        state.Texture(4,GL_TEXTURE_2D,FramebufferDetail::Backend::Color(history.ownerEdges.edges));
+                        state.Sampler(4,0);
+                    }
+                }
                 Uniform(shader,"selectedMask",0);Uniform(shader,"sceneDepth",1);
                 if(!sharedSelection) {
                     state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.mask);state.Sampler(2,0);
@@ -2174,7 +2711,7 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                 state.VertexArray(scratch.vao);
                 state.BlendEquation(GL_FUNC_ADD,GL_FUNC_ADD);
                 state.BlendFunction(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ZERO,GL_ONE);
-                if(sharedSelection) {
+                if(sharedSelection && !distinctOwners) {
                     // Reject each actually covered scene sample, including edge
                     // samples. The composite can never alter selected PBR color.
                     Toggle(GL_STENCIL_TEST,true);state.StencilMask(0u);
@@ -2188,6 +2725,9 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
             if(sharedSelection) Toggle(GL_STENCIL_TEST,false);
             total.Complete();
         }
+        if(distinctOwners)stats.selectionCurrentScratchBytes+=history.ownerEdges.Bytes();
+        stats.selectionScratchBytes+=history.ownerEdges.Bytes();
+        stats.selectionScratchAllocations+=history.ownerEdges.allocations;
         State::Get().DepthFunc(GL_LESS); State::Get().DepthMask(GL_TRUE); State::Get().ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); Toggle(GL_BLEND,false);
         if(const auto error=glGetError();error!=GL_NO_ERROR)
             return std::unexpected(SubmissionError{std::format("frame submission: driver diagnostic 0x{:x}",error),Code::Driver});
@@ -2198,11 +2738,22 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
         for(std::size_t i=0;i<candidateInputs.size();++i)
             if(stats.decisions[i].executed) {
                 if(i==3)m_Storage->spotScratch=std::move(storage.inputs[i]);
-                storage.inputs[i]=std::move(candidateInputs[i]);
+                (i==2?history.picking:storage.inputs[i])=std::move(candidateInputs[i]);
                 if(i!=2) storage.shadowVisibility[i==3?2:i]=stats.shadowVisibility[i==3?2:i];
             }
         // Keep the double-buffered Spot signature even on exact cache hits.
         if(spotShadow && !stats.decisions[3].executed)storage.spotScratch=std::move(candidateInputs[3]);
+        if(projectShadows){
+            for(unsigned slot=0;slot<pool.work.size();++slot)if(pool.work[slot].depth){
+                pool.Commit(slot,stats.ownedShadows[slot],desc.retainShadowDepth);
+                if(slot<2)++stats.lighting.shadowDirections;else ++stats.lighting.shadowPoints;
+                auto& decision=stats.decisions[slot/2];
+                decision.requested=true;decision.executed|=stats.ownedShadows[slot].dirtyMask!=0;
+                if(stats.ownedShadows[slot].dirtyMask)decision.reasons=PassDirtyReason::ShadowSettings;
+                if(!stats.shadowVisibility[slot/2].light)stats.shadowVisibility[slot/2]=stats.ownedShadows[slot].visibility;
+            }
+            stats.shadowPoolBytes=pool.Bytes();
+        }
         transaction.success=true;
         if(submissionTiming) submissionTiming->Complete();
         return stats;

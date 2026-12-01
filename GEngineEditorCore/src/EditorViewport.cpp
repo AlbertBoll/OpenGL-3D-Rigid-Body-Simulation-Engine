@@ -397,6 +397,7 @@ namespace GEngine::EditorCore
     {
         using Kind=::GEngine::Component::RenderLightKind;
         if(light.kind!=Kind::Directional && light.kind!=Kind::Point && light.kind!=Kind::Spot)return "Invalid light type.";
+        if(!light.shadow.Valid(light.kind))return "Choose a supported shadow filter and a valid source size.";
         for(float c:light.color)if(!std::isfinite(c)||c<0 || c>1)return "Linear color channels must be between 0 and 1.";
         if(!std::isfinite(light.intensity)||light.intensity<0)return "Intensity must be finite and nonnegative.";
         if(!std::isfinite(light.range)||light.range<=0)return "Light range must be positive.";

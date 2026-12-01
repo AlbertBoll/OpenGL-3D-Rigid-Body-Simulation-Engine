@@ -51,9 +51,13 @@ namespace GEngine
     struct PassTiming::Storage
     {
         struct Slot { std::array<GLuint,2> queries{}; PassTimingSample sample; bool pending = false; };
-        std::array<Slot,PoolCapacity> slots;
-        std::array<PassTimingSample,FrameCapacity> current;
-        std::array<PassTimingSample,PoolCapacity> collected;
+        // Four scene submissions may share a presentation. Only measured work can
+        // request extra GPU queries; the ordinary single-view pool stays unchanged.
+        static constexpr std::size_t Views=4;
+        std::array<Slot,PoolCapacity*Views> slots;
+        std::array<PassTimingSample,FrameCapacity*Views> current;
+        std::array<PassTimingSample,PoolCapacity*Views> collected;
+        std::size_t allocated=PoolCapacity,previousCount{};
         std::size_t count{}, collectedCount{};
         std::uint64_t frame{};
         SDL_GLContext context = SDL_GL_GetCurrentContext();
@@ -130,7 +134,7 @@ namespace GEngine
             next->supported=next->bits>0 && next->bits<=64;
             if(glGetError()!=GL_NO_ERROR) return std::unexpected(TimingError::Driver);
         }
-        if(next->supported) for(auto& slot:next->slots) {
+        if(next->supported) for(auto& slot:std::span(next->slots).first(next->allocated)) {
             glGenQueries(2,slot.queries.data());
             if(glGetError()!=GL_NO_ERROR || !slot.queries[0] || !slot.queries[1])
                 return std::unexpected(TimingError::Driver);
@@ -151,8 +155,8 @@ namespace GEngine
             return std::unexpected(TimingError::Context);
         if(s.active) return std::unexpected(TimingError::FrameActive);
         if(!s.healthy) return std::unexpected(TimingError::Output);
-        ++s.frame; s.count=0; s.collectedCount=0;
-        for(auto& slot:s.slots) {
+        ++s.frame;s.previousCount=s.count;s.count=0;s.collectedCount=0;
+        for(auto& slot:std::span(s.slots).first(s.allocated)) {
             if(!slot.pending || s.frame-slot.sample.frame<CollectionDelay) continue;
             GLint beginReady{},endReady{};
             glGetQueryObjectiv(slot.queries[0],GL_QUERY_RESULT_AVAILABLE,&beginReady);
@@ -206,9 +210,16 @@ namespace GEngine
         record.drawsKnown=record.itemsKnown || (counts==TimingCounts::EngineCalls && RenderCounters::Enabled);
         if(counts==TimingCounts::EngineCalls) initialDraws=RenderCounters::Current().frame.draws;
         record.gpu=!gpu?GpuTiming::NotMeasured:!s.supported?GpuTiming::Unsupported:GpuTiming::PoolExhausted;
-        if(gpu && s.supported) for(std::size_t i=0;i<s.slots.size();++i) if(!s.slots[i].pending) {
-            slot=i; s.slots[i].pending=true; record.gpu=GpuTiming::Pending;
-            glQueryCounter(s.slots[i].queries[0],GL_TIMESTAMP); break;
+        if(gpu && s.supported) {
+            std::size_t i=0;while(i<s.allocated && s.slots[i].pending)++i;
+            if(i==s.allocated && i<s.slots.size() && std::max(s.previousCount,s.count)>FrameCapacity){
+                auto& ids=s.slots[i].queries;glGenQueries(2,ids.data());
+                if(ids[0] && ids[1])++s.allocated;
+            }
+            if(i<s.allocated){
+                slot=i;s.slots[i].pending=true;record.gpu=GpuTiming::Pending;
+                glQueryCounter(s.slots[i].queries[0],GL_TIMESTAMP);
+            }
         }
         start=std::chrono::steady_clock::now();
     }
@@ -220,13 +231,13 @@ namespace GEngine
         GLContextThread::RequireOwner(s.thread,"pass timing end");
         // CPU-only UI/error cleanup can finish after a context switch failed.
         // Query commands still require their exact creating context.
-        if(slot<PoolCapacity) s.RequireContext();
+        if(s.current[sample].gpu==GpuTiming::Pending) s.RequireContext();
         Asset::AssetDetail::RequireInvariant(scope==this);
         auto& record=s.current[sample]; record.completed=completed;
         record.cpuNanoseconds=std::chrono::duration_cast<std::chrono::nanoseconds>(end-start).count();
         if(counts==TimingCounts::EngineCalls && record.drawsKnown)
             record.submittedDraws=RenderCounters::Current().frame.draws-initialDraws;
-        if(slot<PoolCapacity) {
+        if(record.gpu==GpuTiming::Pending) {
             glQueryCounter(s.slots[slot].queries[1],GL_TIMESTAMP);
             s.slots[slot].sample=record;
         }

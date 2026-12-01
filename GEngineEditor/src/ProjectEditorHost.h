@@ -12,7 +12,7 @@
 #include <vector>
 
 struct ImVec2;
-namespace GEngine { struct EditorTransformValue; }
+namespace GEngine { struct EditorTransformValue; struct RenderContext; class SceneViewBatch; }
 namespace GEngine::Project { class SceneDocument; struct SceneAssetRef; struct StarterCollection; }
 namespace GEngine::Asset {class AsyncUploadQueue;}
 namespace GEngine::Editor
@@ -113,6 +113,17 @@ namespace GEngine::Editor
         struct Session;
         void Request(OpenRequest request);
         void DrawProject();
+        void RenderSceneViewport(unsigned,RenderContext&,bool,SceneViewBatch* = nullptr);
+        void RenderSceneViews();
+        void UpdateSceneOutline();
+        void ApplyViewLayout(int);
+        void CloseViewport(unsigned);
+        void SaveViewWorkspace();
+        void LoadViewWorkspace();
+        void ViewportMenu();
+        void CameraToolbar(unsigned slot, bool compact);
+        RenderTarget* ViewColor(unsigned);
+        MousePickFrameBuffer* ViewPicking(unsigned);
         void DrawAppearance();
         void SaveDisplay();
         void DrawDisplay();
@@ -121,8 +132,8 @@ namespace GEngine::Editor
         bool WantsDetailedMetrics() const;
         void SetTimingActive(bool);
         void ReadSlowMetrics();
-        bool DrawGizmo(ImVec2 origin, ImVec2 size);
-        std::uint64_t DrawSceneGuides(ImVec2 origin, ImVec2 size);
+        bool DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size);
+        std::uint64_t DrawSceneGuides(unsigned slot,ImVec2 origin, ImVec2 size);
         void DrawProperties();
         void DrawGroupProperties();
         void DrawSimulationImpulse();

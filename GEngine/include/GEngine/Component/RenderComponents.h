@@ -51,6 +51,23 @@ namespace GEngine
         };
 
         enum class RenderLightKind { Directional, Point, Spot };
+        enum class LightShadowQuality : std::uint8_t { World, Low, Medium, High };
+        enum class LightShadowFilter : std::uint8_t { Profile, Pcf, ContactHardening };
+        struct ShadowAppearance
+        {
+            LightShadowQuality quality = LightShadowQuality::World;
+            LightShadowFilter filter = LightShadowFilter::Profile;
+            float sourceAngleDegrees = .53f; // Full angular diameter.
+            float sourceRadius = .05f;       // Metres.
+            constexpr bool Valid(RenderLightKind kind) const noexcept
+            {
+                return quality <= LightShadowQuality::High && filter <= LightShadowFilter::ContactHardening
+                    && (filter != LightShadowFilter::ContactHardening || kind == RenderLightKind::Directional)
+                    && sourceAngleDegrees >= 0.f && sourceAngleDegrees <= 20.f
+                    && sourceRadius >= 0.f && sourceRadius <= 100.f;
+            }
+            bool operator==(const ShadowAppearance&) const = default;
+        };
         enum class DistanceFalloff : std::uint8_t { Current, Smooth, Linear, Quadratic };
         enum class AngularFalloff : std::uint8_t { Current, Linear, Quadratic };
 
@@ -86,6 +103,7 @@ namespace GEngine
             bool castShadows = false;
             SpotShadowSettings spotShadow;
             LightAttenuation attenuation;
+            ShadowAppearance shadow;
             bool operator==(const RenderLightComponent&) const = default;
         };
 

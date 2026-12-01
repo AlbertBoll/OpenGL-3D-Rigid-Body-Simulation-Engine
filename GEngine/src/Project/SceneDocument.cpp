@@ -88,6 +88,15 @@ namespace GEngine::Project
             using K=Component::RenderLightKind;
             f.choice("kind",v.kind,{"Directional","Point","Spot"},true);
             f.vector("color",v.color,3);f.num("intensity",v.intensity);f.boolean("castShadows",v.castShadows);
+            if(v.kind!=K::Spot && (f.src || v.shadow!=Component::ShadowAppearance{})){
+                f.object("shadow",[&](Fields& fields){
+                    fields.choice("quality",v.shadow.quality,{"World","Low","Medium","High"});
+                    fields.choice("filter",v.shadow.filter,{"Profile","PCF","ContactHardening"});
+                    if(v.kind==K::Directional)fields.num("sourceAngleDegrees",v.shadow.sourceAngleDegrees);
+                    else fields.num("sourceRadius",v.shadow.sourceRadius);
+                    if(!v.shadow.Valid(v.kind))fields.fail("Invalid light shadow settings.");
+                },false);
+            }
             if(v.kind!=K::Directional){
                 f.num("range",v.range);
                 auto& a=v.attenuation;

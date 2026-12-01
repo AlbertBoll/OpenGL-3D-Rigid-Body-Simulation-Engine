@@ -46,7 +46,8 @@ bool geLocalAssigned(uvec2 pixel,uint localIndex) {
         // Full shared identity: slot, generation low/high, domain low/high.
         // The separately encoded signed picking pixel is not an entity identity.
         // Independent color and shadow instance lists share the stride. Color uses
-        // identity1.z for receiver membership. Shadow lists use zw for caster masks.
+        // identity1.z for receiver layers and w for the selected authoring root.
+        // Shadow lists use zw for caster masks.
         std::array<std::uint32_t,4> identity0{}, identity1{};
     };
     static_assert(sizeof(PackedInstance)==96 && offsetof(PackedInstance,identity0)==64
@@ -70,13 +71,18 @@ uniform uint geInstanceBase;
         FloatLane spotPosition{}, spotDirection{}, spotColor{};
         MatrixWords spotMatrix{};
         FloatLane spotShadow{};
+        std::array<std::uint32_t,4> shadowOwners{UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
+        std::array<MatrixWords,10> ownerCascades{};
+        std::array<FloatLane,4> ownerVectors{},ownerFilters{};
     };
     static_assert(std::is_standard_layout_v<PackedFrame> && alignof(PackedFrame)==16);
     static_assert(sizeof(MatrixWords)==64 && sizeof(FloatLane)==16);
     static_assert(offsetof(PackedFrame,cascades)==192 && offsetof(PackedFrame,pointMatrices)==1216);
     static_assert(offsetof(PackedFrame,viewPosition)==1600 && offsetof(PackedFrame,lights)==1696);
     static_assert(offsetof(PackedFrame,splits)==1712 && offsetof(PackedFrame,spotPosition)==1968
-        && offsetof(PackedFrame,spotDirection)==1984 && offsetof(PackedFrame,spotColor)==2000 && offsetof(PackedFrame,spotMatrix)==2016 && offsetof(PackedFrame,spotShadow)==2080 && sizeof(PackedFrame)==2096);
+        && offsetof(PackedFrame,spotDirection)==1984 && offsetof(PackedFrame,spotColor)==2000 && offsetof(PackedFrame,spotMatrix)==2016 && offsetof(PackedFrame,spotShadow)==2080);
+    static_assert(offsetof(PackedFrame,shadowOwners)==2096 && offsetof(PackedFrame,ownerCascades)==2112
+        && offsetof(PackedFrame,ownerVectors)==2752 && offsetof(PackedFrame,ownerFilters)==2816 && sizeof(PackedFrame)==2880);
 
     inline constexpr const char* FrameBlock=R"(
 layout(std140,binding=1) uniform GEngineFrame {
@@ -88,6 +94,9 @@ layout(std140,binding=1) uniform GEngineFrame {
     vec4 geSpotPosition, geSpotDirection, geSpotColor;
     mat4 geSpotMatrix;
     vec4 geSpotShadow;
+    uvec4 geShadowOwners;
+    mat4 geOwnerCascades[10];
+    vec4 geOwnerVectors[4],geOwnerFilters[4];
 };
 uniform bool geReceiveShadows;
 )";

@@ -918,7 +918,7 @@ namespace
 	{
 		GEngine::ShapeSphere sphere(MakeFixtureShape<GEngine::ShapeSphere>(1.0f));
 		GEngine::PhysicsSystem system;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(world);
 
 		GEngine::RigidBody3D* bodyA = ::GEngine::PhysicsTestAccess::Create(world);
@@ -965,7 +965,7 @@ namespace
 			"removing a body without a manifold preserves unrelated manifolds");
 
 		GEngine::PhysicsSystem oppositeSystem;
-		auto* oppositeWorld = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* oppositeWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		oppositeSystem.SetPhysicsWorld(oppositeWorld);
 		GEngine::RigidBody3D* oppositeA = ::GEngine::PhysicsTestAccess::Create(oppositeWorld);
 		GEngine::RigidBody3D* oppositeB = ::GEngine::PhysicsTestAccess::Create(oppositeWorld);
@@ -985,7 +985,7 @@ namespace
 	{
 		GEngine::ShapeSphere sphere(MakeFixtureShape<GEngine::ShapeSphere>(1.0f));
 		GEngine::PhysicsSystem system;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(world);
 
 		GEngine::RigidBody3D* sharedBody = ::GEngine::PhysicsTestAccess::Create(world);
@@ -1030,7 +1030,7 @@ namespace
 	{
 		GEngine::ShapeSphere sphere(MakeFixtureShape<GEngine::ShapeSphere>(1.0f));
 		GEngine::PhysicsSystem system;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(world);
 
 		GEngine::RigidBody3D* removedBody = ::GEngine::PhysicsTestAccess::Create(world);
@@ -1624,7 +1624,7 @@ namespace
 		GEngine::ShapeSphere sphere(MakeFixtureShape<GEngine::ShapeSphere>(1.0f));
 		GEngine::PhysicsSystem system;
 
-		auto* firstWorld = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* firstWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(firstWorld);
 		PopulateCollidingWorld(system, *firstWorld, sphere, 0.0f);
 		system.OnExit();
@@ -1636,7 +1636,7 @@ namespace
 		Expect(system.GetPhysicsWorld() == nullptr && HasResetTransientState(system),
 			"repeated physics stop and a stopped update are safe no-ops");
 
-		auto* secondWorld = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* secondWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(secondWorld);
 		PopulateCollidingWorld(system, *secondWorld, sphere, 10.0f);
 		system.SetPhysicsWorld(secondWorld);
@@ -1644,7 +1644,7 @@ namespace
 			GetManifolds(system).m_Manifolds.size() == 1,
 			"setting the active world again preserves the live world and its state");
 
-		auto* replacementWorld = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+		auto* replacementWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 		system.SetPhysicsWorld(replacementWorld);
 		Expect(system.GetPhysicsWorld() == replacementWorld && HasResetTransientState(system),
 			"world replacement releases prior ownership and clears all prior-world state");
@@ -1660,7 +1660,7 @@ namespace
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 		ShapeBox box(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(1.0f, 2.0f, 3.0f))));
 		PhysicsSystem system;
-		auto* world = new PhysicsWorld(Vec3f(0.0f));
+		auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0.0f));
 		system.SetPhysicsWorld(world);
 		for (float x : { 0.0f, 2.0f, 20.0f, 22.0f })
 			ConfigureSphereBody(*::GEngine::PhysicsTestAccess::Create(world), sphere, Vec3f(x, 0.0f, 0.0f));
@@ -1761,6 +1761,7 @@ namespace
 		using namespace GEngine;
 		using namespace GEngine::Component;
 		_Scene scene;
+		Expect(scene.ConfigurePhysicsBackend(GEngine::PhysicsBackend::Native).has_value(), "native scene fixture backend is available");
 		const BodyType types[] = { BodyType::Static, BodyType::Kinematic, BodyType::Dynamic };
 		std::vector<_Entity> entities;
 		for (int i = 0; i < 3; ++i)
@@ -1866,7 +1867,7 @@ namespace
 		scene.Update(Timestep(0.0f));
 		Expect(replacement->m_Position == Vec3f(200.0f),
 			"stale bridge generation cannot edit or publish a replacement body");
-		scene.GetPhysicsSystem()->SetPhysicsWorld(new PhysicsWorld(Vec3f(0.0f)));
+		scene.GetPhysicsSystem()->SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Native, Vec3f(0.0f)));
 		scene.Update(Timestep(0.0f));
 		Expect(::GEngine::PhysicsTestAccess::Bodies(scene.GetPhysicsSystem()->GetPhysicsWorld()).empty(),
 			"world replacement leaves old scene pose bridges inert until restart");
@@ -1877,7 +1878,7 @@ namespace
 		std::vector<std::unique_ptr<GEngine::PhysicalShape>>& shapes)
 	{
 		using namespace GEngine;
-		auto* world = new PhysicsWorld(Vec3f(0, -12, 0));
+		auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0, -12, 0));
 		system.SetPhysicsWorld(world);
 		std::istringstream input(Phase32ExactBoxWorld);
 		std::size_t count = 0; input >> count;
@@ -2001,7 +2002,7 @@ namespace
 		StartRuntimeChecked([&] { return scene.OnRuntimeStart(); }); scene.Update(Timestep(dt / 2));
 		Expect(scene.GetPhysicsTiming().totalSteps == 0 && scene.GetPhysicsTiming().pendingSeconds == dt / 2,
 			"restart has no stale catch-up debt");
-		scene.GetPhysicsSystem()->SetPhysicsWorld(new PhysicsWorld()); scene.Update(Timestep(dt / 2));
+		scene.GetPhysicsSystem()->SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Native)); scene.Update(Timestep(dt / 2));
 		Expect(scene.GetPhysicsTiming().totalSteps == 0 && scene.GetPhysicsTiming().pendingSeconds == dt / 2,
 			"a different runtime world starts a fresh clock");
 		scene.GetPhysicsSystem()->OnExit(); scene.Update(Timestep(dt));
@@ -2031,7 +2032,9 @@ namespace
 	void TestPausedScenePoseSynchronization()
 	{
 		using namespace GEngine; using namespace GEngine::Component;
-		_Scene scene; auto entity = SceneOperationChecked([&] { return scene.CreateEntity("paused pose edit"); });
+		_Scene scene;
+		Expect(scene.ConfigurePhysicsBackend(PhysicsBackend::Native).has_value(), "native scene fixture backend is available");
+		auto entity = SceneOperationChecked([&] { return scene.CreateEntity("paused pose edit"); });
 		entity.AddOrReplaceComponent<RigidBody3DComponent>().Type = BodyType::Dynamic;
 		entity.AddOrReplaceComponent<SphereFixture3DComponent>(); StartRuntimeChecked([&] { return scene.OnRuntimeStart(); });
 		auto* body = ::GEngine::PhysicsTestAccess::Body(entity);
@@ -2067,6 +2070,7 @@ namespace
 	{
 		{
 			GEngine::_Scene scene;
+			Expect(scene.ConfigurePhysicsBackend(GEngine::PhysicsBackend::Native).has_value(), "native scene fixture backend is available");
 			GEngine::_Entity bodyEntityA = SceneOperationChecked([&] { return scene.CreateEntity("runtime sphere A"); });
 			GEngine::_Entity bodyEntityB = SceneOperationChecked([&] { return scene.CreateEntity("runtime sphere B"); });
 			bodyEntityA.AddOrReplaceComponent<GEngine::Component::RigidBody3DComponent>().Type =
@@ -2563,7 +2567,7 @@ namespace
 						auto corners = BoxPoints(Vec3f(scale));
 						for (Vec3f& corner : corners) corner += modelOffset;
 						ShapeBox box(MakeFixtureShape<ShapeBox>(corners));
-						PhysicsWorld world(Vec3f(0));
+						PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 						auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 						auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 						const int u = (axis + 1) % 3, v = (axis + 2) % 3;
@@ -2625,7 +2629,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeBox box(MakeFixtureShape<ShapeBox>(UnitBoxPoints()));
-		PhysicsWorld world(Vec3f(0));
+		PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 		auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 		auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureBoxBody(*a, box, Vec3f(0), Quat(1, 0, 0, 0));
@@ -2747,7 +2751,7 @@ namespace
 					ShapeBox box(MakeFixtureShape<ShapeBox>(UnitBoxPoints()));
 					ShapeBox floor(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(floorWidth, 0.5f, floorWidth))));
 					PhysicsSystem system;
-					auto* world = new PhysicsWorld(Vec3f(0.0f));
+					auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0.0f));
 					system.SetPhysicsWorld(world);
 					RigidBody3D* first = ::GEngine::PhysicsTestAccess::Create(world);
 					RigidBody3D* second = ::GEngine::PhysicsTestAccess::Create(world);
@@ -2810,7 +2814,7 @@ namespace
 					ShapeBox floor(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(5, 0.5f, 5))));
 					PhysicsSystem system;
 					system.SetSolverIterations(iterations);
-					auto* world = new PhysicsWorld(Vec3f(0, -12, 0));
+					auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0, -12, 0));
 					system.SetPhysicsWorld(world);
 					auto* first = ::GEngine::PhysicsTestAccess::Create(world);
 					auto* second = ::GEngine::PhysicsTestAccess::Create(world);
@@ -2911,7 +2915,7 @@ namespace
 
 		for (int mutation = 0; mutation < 4; ++mutation) {
 			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f)), replacement(MakeFixtureShape<ShapeSphere>(1.0f));
-			PhysicsWorld world(Vec3f(0));
+			PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 			auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureSphereBody(*a, sphere, Vec3f(0));
@@ -3024,7 +3028,7 @@ namespace
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 		PhysicsSystem system;
-		auto* world = new PhysicsWorld(Vec3f(0));
+		auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));
 		system.SetPhysicsWorld(world);
 		auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 		auto* b = ::GEngine::PhysicsTestAccess::Create(world);
@@ -3059,7 +3063,7 @@ namespace
 		for (float scale : { 0.001f, 1.0f, 1000.0f }) {
 			for (float yaw : { 0.0f, glm::quarter_pi<float>() }) {
 				ShapeBox box(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(scale))));
-				PhysicsWorld world(Vec3f(0));
+				PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 				auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 				auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 				ConfigureBoxBody(*a, box, Vec3f(0), Quat(1, 0, 0, 0));
@@ -3142,7 +3146,7 @@ namespace
 		using namespace GEngine;
 		for (bool reversed : { false, true }) {
 			ShapeBox box(MakeFixtureShape<ShapeBox>(UnitBoxPoints()));
-			PhysicsWorld world(Vec3f(0));
+			PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 			auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureBoxBody(*a, box, Vec3f(0), Quat(1, 0, 0, 0));
@@ -3197,7 +3201,7 @@ namespace
 			std::vector<Vec3f> reference;
 			for (bool permuted : { false, true }) {
 				ShapeBox box(MakeFixtureShape<ShapeBox>(UnitBoxPoints()));
-				PhysicsWorld world(Vec3f(0));
+				PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 				auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 				auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 				ConfigureBoxBody(*a, box, Vec3f(0), Quat(1,0,0,0));
@@ -3258,7 +3262,7 @@ namespace
 
 		SolverChainFixture()
 		{
-			auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+			auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 			system.SetPhysicsWorld(world);
 			for (int i = 0; i < 3; ++i)
 			{
@@ -3336,8 +3340,8 @@ namespace
 		Expect(system.SetSolverIterations(1) && system.GetSolverIterations() == 1,
 			"lower solver bound is accepted");
 		system.SetSolverIterations(4);
-		system.SetPhysicsWorld(new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f)));
-		system.SetPhysicsWorld(new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f)));
+		system.SetPhysicsWorld(new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f)));
+		system.SetPhysicsWorld(new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f)));
 		GEngine::ResetPhysicsProfile();
 		system.Update(GEngine::Timestep(1.0f / 120.0f));
 		Expect(system.GetSolverIterations() == 4 &&
@@ -3473,7 +3477,7 @@ namespace
 		{
 			PhysicsSystem system;
 			system.SetSolverIterations(iterations);
-			auto* world = new PhysicsWorld(Vec3f(0.0f));
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0.0f));
 			system.SetPhysicsWorld(world);
 			auto* support = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* body = ::GEngine::PhysicsTestAccess::Create(world);
@@ -3509,7 +3513,7 @@ namespace
 		for (int repeat = 0; repeat < 2; ++repeat)
 		{
 			PhysicsSystem system;
-			auto* world = new PhysicsWorld(Vec3f(0.0f));
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0.0f));
 			system.SetPhysicsWorld(world);
 			auto* support = ::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureBoxBody(*support, floor, Vec3f(0.0f), Quat(1, 0, 0, 0));
@@ -3639,7 +3643,7 @@ namespace
 		GEngine::ShapeBox box(MakeFixtureShape<GEngine::ShapeBox>(UnitBoxPoints()));
 		GEngine::ShapeBox floor(MakeFixtureShape<GEngine::ShapeBox>(BoxPoints(GEngine::Vec3f(5.0f, 0.5f, 5.0f))));
 		GEngine::PhysicsSystem physics;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		physics.SetPhysicsWorld(world);
 
 		GEngine::RigidBody3D* floorBody = ::GEngine::PhysicsTestAccess::Create(world);
@@ -4532,7 +4536,7 @@ namespace
 			// Match the established audit single-sphere floor geometry.
 			GEngine::ShapeBox floor(MakeFixtureShape<GEngine::ShapeBox>(BoxPoints(GEngine::Vec3f(50.0f, 0.5f, 50.0f))));
 			GEngine::PhysicsSystem system;
-			auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+			auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 			system.SetPhysicsWorld(world);
 			auto* first = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* second = ::GEngine::PhysicsTestAccess::Create(world);
@@ -4839,7 +4843,7 @@ namespace
 		for(int rate : {60,120}) {
 			for(bool enabled : {false,true}) {
 				ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));ShapeBox floor(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(30,0.5f,30))));
-				PhysicsSystem system;auto*world=new PhysicsWorld();system.SetPhysicsWorld(world);system.SetSleepingEnabled(false);
+				PhysicsSystem system;auto*world=new PhysicsWorld(PhysicsBackend::Native);system.SetPhysicsWorld(world);system.SetSleepingEnabled(false);
 				auto*support=::GEngine::PhysicsTestAccess::Create(world);auto*body=::GEngine::PhysicsTestAccess::Create(world);
 				ConfigureBoxBody(*support,floor,Vec3f(0),Quat(1,0,0,0));support->SetBodyTypeAndInverseMass(BodyType::Static,0);
 				ConfigureSphereBody(*body,sphere,Vec3f(0,1.5f,0));
@@ -4869,7 +4873,7 @@ namespace
 				if(enabled) stopping[index]=stop;
 			}
 			++index;
-			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));PhysicsSystem system;auto*world=new PhysicsWorld(Vec3f(0));system.SetPhysicsWorld(world);
+			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));PhysicsSystem system;auto*world=new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));system.SetPhysicsWorld(world);
 			auto*body=::GEngine::PhysicsTestAccess::Create(world);auto*reference=::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureSphereBody(*body,sphere,Vec3f(0,20,0));ConfigureSphereBody(*reference,sphere,Vec3f(100,20,0));
 			body->SetRollingResistanceLength(0.05f);
@@ -4885,7 +4889,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsSystem system; auto* world=new PhysicsWorld(); system.SetPhysicsWorld(world);
+		PhysicsSystem system; auto* world=new PhysicsWorld(PhysicsBackend::Native); system.SetPhysicsWorld(world);
 		auto* support=::GEngine::PhysicsTestAccess::Create(world); auto* body=::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureSphereBody(*support,sphere,Vec3f(0)); support->SetBodyTypeAndInverseMass(BodyType::Static,0);
 		ConfigureSphereBody(*body,sphere,Vec3f(0,2,0));
@@ -5025,7 +5029,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsSystem system; auto* world=new PhysicsWorld(); system.SetPhysicsWorld(world);
+		PhysicsSystem system; auto* world=new PhysicsWorld(PhysicsBackend::Native); system.SetPhysicsWorld(world);
 		auto* support=::GEngine::PhysicsTestAccess::Create(world); auto* body=::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureSphereBody(*support,sphere,Vec3f(0)); support->SetBodyTypeAndInverseMass(BodyType::Static,0);
 		ConfigureSphereBody(*body,sphere,Vec3f(0,2,0));
@@ -5063,7 +5067,7 @@ namespace
 		for(int rate : {60,120}) {
 			for(bool enabled : {false,true}) {
 				ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f)); ShapeBox floor(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(20,0.5f,20))));
-				PhysicsSystem system; auto* world=new PhysicsWorld(); system.SetPhysicsWorld(world);
+				PhysicsSystem system; auto* world=new PhysicsWorld(PhysicsBackend::Native); system.SetPhysicsWorld(world);
 				system.SetSleepingEnabled(false); // Measure physical decay before sleep truncation.
 				auto* support=::GEngine::PhysicsTestAccess::Create(world); auto* body=::GEngine::PhysicsTestAccess::Create(world);
 				ConfigureBoxBody(*support,floor,Vec3f(0),Quat(1,0,0,0));
@@ -5096,7 +5100,7 @@ namespace
 				if(enabled) stopped[rateIndex]=stop;
 			}
 			++rateIndex;
-			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));PhysicsSystem system;auto* world=new PhysicsWorld(Vec3f(0));system.SetPhysicsWorld(world);
+			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));PhysicsSystem system;auto* world=new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));system.SetPhysicsWorld(world);
 			auto* body=::GEngine::PhysicsTestAccess::Create(world);ConfigureSphereBody(*body,sphere,Vec3f(0,20,0));
 			body->SetSpinResistanceLength(1);body->m_AngularVelocity=Vec3f(1,4,2);
 			auto* reference=::GEngine::PhysicsTestAccess::Create(world);ConfigureSphereBody(*reference,sphere,Vec3f(100,20,0));
@@ -5319,7 +5323,7 @@ namespace
 		for (const bool permuted : { false, true })
 		for (const int rate : { 60, 120 })
 		{
-			PhysicsWorld world(Vec3f(0));
+			PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 			auto* a = ::GEngine::PhysicsTestAccess::Create(world); auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 			const Quat rotation = glm::angleAxis(0.37f, glm::normalize(Vec3f(1, 2, 3)));
 			const Vec3f up = rotation * Vec3f(0, 1, 0);
@@ -5432,7 +5436,7 @@ namespace
 		for (const int rate : { 60, 120 }) {
 			std::vector<std::unique_ptr<PhysicalShape>> shapes;
 			PhysicsSystem system;
-			auto* world = new PhysicsWorld(Vec3f(0, -12, 0));
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0, -12, 0));
 			system.SetPhysicsWorld(world);
 			std::istringstream input(Phase32ExactBoxWorld);
 			std::size_t count = 0; input >> count;
@@ -5569,7 +5573,7 @@ namespace
 	{
 		GEngine::ShapeSphere sphere(MakeFixtureShape<GEngine::ShapeSphere>(1.0f));
 		GEngine::PhysicsSystem system;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		system.SetPhysicsWorld(world);
 
 		GEngine::RigidBody3D* dynamicBody = ::GEngine::PhysicsTestAccess::Create(world);
@@ -5642,7 +5646,7 @@ namespace
 		}
 
 		GEngine::PhysicsSystem system;
-		auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f, -12.0f, 0.0f));
+		auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f, -12.0f, 0.0f));
 		system.SetPhysicsWorld(world);
 		int index = 0;
 		for (const auto type : { BodyType::Static, BodyType::Kinematic, BodyType::Dynamic })
@@ -5829,6 +5833,14 @@ namespace
 			b.m_Position = Vec3f(scenario == 0 ? 1.0f : 4.0f, 0, 0);
 			a.m_LinearVelocity = Vec3f(scenario == 2 ? -10.0f : 10.0f, 0, 0);
 			a.m_AngularVelocity = scenario == 2 ? Vec3f(0) : Vec3f(0.7f, 1.1f, 1.6f);
+			if (scenario == 3 && shape != 0)
+			{
+				// The rotating body's furthest vertex stays below x = 3.70 throughout
+				// 0.19 s (initial COM offset + translation + circumradius). The wall
+				// starts at x = 4. Spin makes CA advance a local pose before the miss.
+				b.m_Position.x = 5.0f;
+				a.m_AngularVelocity = Vec3f(0, 0, 16);
+			}
 			a.m_Orientation = glm::angleAxis(0.2f, Math::NormalizeOr(Vec3f(1, 2, 3)));
 			if (cache != 0)
 			{
@@ -5864,8 +5876,16 @@ namespace
 			// Rotating generic approaches can exhaust the existing CA/GJK convergence policy.
 			// Exercise their output and purity without imposing a new collision acceptance rule.
 			const bool rotatingApproach = shape != 0 && scenario == 1 && entry != 2;
-			if (!rotatingApproach) Expect(hit == (scenario == 0 || (scenario == 1 && entry != 2)),
-				"prediction fixtures distinguish overlap, analytic future hit, separating miss, and short-horizon miss");
+			if (!rotatingApproach)
+			{
+				const bool expectedHit = scenario == 0 || (scenario == 1 && entry != 2);
+				if (hit != expectedHit)
+					std::cerr << "Prediction fixture shape=" << shape << " cache=" << cache
+						<< " scenario=" << scenario << " entry=" << entry << " hit=" << hit
+						<< " toi=" << first.timeOfImpact << '\n';
+				Expect(hit == expectedHit,
+					"prediction fixtures distinguish overlap, analytic future hit, separating miss, and short-horizon miss");
+			}
 			if (rotatingApproach && cache == 0 && entry == 0)
 				std::cout << "ROTATING_PREDICTION shape=" << shape << " hit=" << hit
 					<< " separation=" << first.separationDistance << '\n';
@@ -6007,7 +6027,7 @@ namespace
 		std::array<GEngine::RigidBody3D*, 3> bodies{};
 		explicit ToiWorldFixture(bool reversed)
 		{
-			auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+			auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 			system.SetPhysicsWorld(world);
 			for (int i = 0; i < 3; ++i)
 			{
@@ -6449,8 +6469,8 @@ namespace
 		GEngine::PhysicsSystem control, candidate;
 		control.SetSleepingEnabled(false);
 		candidate.SetSleepingEnabled(false);
-		auto* controlWorld = new GEngine::PhysicsWorld();
-		auto* candidateWorld = new GEngine::PhysicsWorld();
+		auto* controlWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native);
+		auto* candidateWorld = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native);
 		control.SetPhysicsWorld(controlWorld);
 		candidate.SetPhysicsWorld(candidateWorld);
 		for (auto* world : { controlWorld, candidateWorld })
@@ -6514,7 +6534,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsWorld world(Vec3f(0));
+		PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 		std::vector<RigidBody3D*> bodies;
 		for (int i = 0; i < 8; ++i)
 		{
@@ -6571,7 +6591,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsWorld world(Vec3f(0));
+		PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 		constexpr int count = 32, dynamicCount = 24;
 		std::vector<RigidBody3D*> bodies;
 		for (int i = 0; i < count; ++i)
@@ -6639,7 +6659,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsWorld world(Vec3f(0));
+		PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 		for (int i = 0; i < 2048; ++i)
 		{
 			auto* body = ::GEngine::PhysicsTestAccess::Create(world);
@@ -6681,7 +6701,7 @@ namespace
 
 		// Non-contiguous live slots force binary lookup. Same-slot foreign bodies
 		// also prevent dense indexing and must remain distinct by generation.
-		PhysicsWorld foreign(Vec3f(0));
+		PhysicsWorld foreign(PhysicsBackend::Native, Vec3f(0));
 		auto* foreignA = ::GEngine::PhysicsTestAccess::Create(foreign);
 		auto* foreignB = ::GEngine::PhysicsTestAccess::Create(foreign);
 		ConfigureSphereBody(*foreignA, sphere, Vec3f(0));
@@ -6702,7 +6722,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsWorld world(Vec3f(0));
+		PhysicsWorld world(PhysicsBackend::Native, Vec3f(0));
 		auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 		auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureSphereBody(*a, sphere, Vec3f(0));
@@ -6719,7 +6739,7 @@ namespace
 		Expect(graph.size() == 2 && graph[0].dynamicBodies == std::vector<RigidBodyIdentity>{replacement->GetIdentity()} &&
 			graph[1].dynamicBodies == std::vector<RigidBodyIdentity>{b->GetIdentity()} && graph[0].contactPairs.empty() && graph[1].contactPairs.empty(),
 			"stale manifold stamps cannot bind a reused slot; graph reads no deleted body pointer");
-		PhysicsWorld foreign(Vec3f(0));
+		PhysicsWorld foreign(PhysicsBackend::Native, Vec3f(0));
 		for (int i = 0; i < 2; ++i) ConfigureSphereBody(*::GEngine::PhysicsTestAccess::Create(foreign), sphere, Vec3f(0));
 		const auto foreignGraph = BuildContactIslands(::GEngine::PhysicsTestAccess::Bodies(foreign), stale.m_Manifolds);
 		Expect(foreignGraph.size() == 2 && foreignGraph[0].contactPairs.empty() && foreignGraph[1].contactPairs.empty(),
@@ -6736,7 +6756,7 @@ namespace
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 		PhysicsSystem system;
 		Expect(system.GetContactIslands().empty(), "new system has no island snapshot");
-		auto* world = new PhysicsWorld(Vec3f(0));
+		auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));
 		system.SetPhysicsWorld(world);
 		for (float x : {0.0f, 2.0f, 4.0f, 20.0f})
 			ConfigureSphereBody(*::GEngine::PhysicsTestAccess::Create(world), sphere, Vec3f(x,0,0));
@@ -6775,7 +6795,7 @@ namespace
 		Expect(system.GetContactIslands().size() == 3, "body-type changes are reflected on the next update");
 		system.SetPhysicsWorld(world);
 		Expect(system.GetContactIslands().size() == 3, "same-world assignment preserves the current snapshot");
-		system.SetPhysicsWorld(new PhysicsWorld(Vec3f(0)));
+		system.SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)));
 		Expect(system.GetContactIslands().empty(), "world replacement clears prior island identities");
 		system.Update(Timestep(1.0f/120));
 		Expect(system.GetContactIslands().empty(), "empty worlds produce no islands");
@@ -6784,7 +6804,7 @@ namespace
 		Expect(system.GetContactIslands().empty(), "repeated shutdown and worldless updates preserve an empty snapshot");
 
 		// Predicted future collisions do not supply resting graph edges.
-		auto* movingWorld = new PhysicsWorld(Vec3f(0));
+		auto* movingWorld = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));
 		system.SetPhysicsWorld(movingWorld);
 		auto* a = ::GEngine::PhysicsTestAccess::Create(movingWorld);
 		auto* b = ::GEngine::PhysicsTestAccess::Create(movingWorld);
@@ -6806,7 +6826,7 @@ namespace
 		Expect(empty.GetNumContacts()==0, "sleep activity guards preserve safe no-op operations on an empty manifold");
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 		PhysicsSystem system;
-		auto* world = new PhysicsWorld(Vec3f(0));
+		auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0));
 		system.SetPhysicsWorld(world);
 		auto* a = ::GEngine::PhysicsTestAccess::Create(world);
 		auto* b = ::GEngine::PhysicsTestAccess::Create(world);
@@ -6836,7 +6856,7 @@ namespace
 		for (int mutation = 0; mutation < 13; ++mutation) {
 			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 			PhysicsSystem system;
-			auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 			auto* a = ::GEngine::PhysicsTestAccess::Create(world); auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* distant = ::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureSphereBody(*a, sphere, Vec3f(0)); ConfigureSphereBody(*b, sphere, Vec3f(2,0,0));
@@ -6864,7 +6884,7 @@ namespace
 		}
 		for (int mutation = 0; mutation < 6; ++mutation) {
 			ShapeSphere boundaryShape(MakeFixtureShape<ShapeSphere>(1.0f)), sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-			PhysicsSystem system; auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+			PhysicsSystem system; auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 			auto* boundary = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* a = ::GEngine::PhysicsTestAccess::Create(world); auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 			ConfigureSphereBody(*boundary, boundaryShape, Vec3f(0));
@@ -6889,7 +6909,7 @@ namespace
 	{
 		using namespace GEngine;
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
-		PhysicsSystem system; auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+		PhysicsSystem system; auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 		auto* a = ::GEngine::PhysicsTestAccess::Create(world); auto* b = ::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureSphereBody(*a, sphere, Vec3f(0)); ConfigureSphereBody(*b, sphere, Vec3f(2,0,0));
 		a->SetSleepSettings({0.05f,0.02f,0.1}); b->SetSleepSettings({0.05f,0.02f,0.75});
@@ -6918,11 +6938,11 @@ namespace
 		system.SetSleepingEnabled(false);
 		for (int tick = 0; tick < 40; ++tick) system.Update(Timestep(1.0f/60));
 		Expect(!fresh->IsSleeping() && fresh->GetInactiveSeconds() == 0, "disabling sleep restores active reference bookkeeping");
-		system.SetPhysicsWorld(new PhysicsWorld(Vec3f(0)));
+		system.SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)));
 		Expect(system.GetContactIslands().empty() && !system.IsSleepingEnabled(), "world replacement clears sleep graph state and retains system policy");
 		system.OnExit(); system.OnExit(); system.Update(Timestep(1.0f/60));
 
-		PhysicsSystem penetrated; auto* overlap = new PhysicsWorld(Vec3f(0)); penetrated.SetPhysicsWorld(overlap);
+		PhysicsSystem penetrated; auto* overlap = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); penetrated.SetPhysicsWorld(overlap);
 		auto* fixed = ::GEngine::PhysicsTestAccess::Create(overlap); auto* moving = ::GEngine::PhysicsTestAccess::Create(overlap);
 		ConfigureSphereBody(*fixed, sphere, Vec3f(0)); fixed->SetBodyTypeAndInverseMass(BodyType::Static, 0);
 		ConfigureSphereBody(*moving, sphere, Vec3f(1,0,0)); moving->SetSleepSettings({0.05f,0.02f,0.001});
@@ -6943,7 +6963,7 @@ namespace
 				mutable int queries{};
 				bool IsValid() const override { ++queries; return ShapeSphere::IsValid(); }
 			} shape;
-			PhysicsSystem system; auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+			PhysicsSystem system; auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 			auto* body = ::GEngine::PhysicsTestAccess::Create(world); ConfigureSphereBody(*body, shape, Vec3f(0));
 			for (int tick=0;tick<3;++tick) system.Update(Timestep(1.0f/60));
 			shape.queries=0;
@@ -6957,7 +6977,7 @@ namespace
 		// and even a below-threshold public mutation must restart its dwell.
 		{
 			ShapeSphere shape(MakeFixtureShape<ShapeSphere>(1.0f));
-			PhysicsSystem system; auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+			PhysicsSystem system; auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 			auto* body = ::GEngine::PhysicsTestAccess::Create(world); ConfigureSphereBody(*body, shape, Vec3f(0));
 			system.Update(Timestep(1.0f/60));
 			RigidBody3D reference = *body;
@@ -6983,7 +7003,7 @@ namespace
 		ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(1.0f));
 		PhysicsSystem first, second;
 		for (auto* system : {&first,&second}) {
-			auto* world = new PhysicsWorld(Vec3f(0)); system->SetPhysicsWorld(world);
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system->SetPhysicsWorld(world);
 			for (int i=0;i<4;++i) ConfigureSphereBody(*::GEngine::PhysicsTestAccess::Create(world),sphere,Vec3f(i*2.0f,0,0));
 		}
 		bool exact = true, slept = false;
@@ -7005,7 +7025,7 @@ namespace
 		}
 		Expect(exact && slept,"repeated creation order and wake inputs preserve exact physical, timer and sleep state");
 
-		PhysicsSystem supported; auto* world=new PhysicsWorld(); supported.SetPhysicsWorld(world);
+		PhysicsSystem supported; auto* world=new PhysicsWorld(PhysicsBackend::Native); supported.SetPhysicsWorld(world);
 		auto* support=::GEngine::PhysicsTestAccess::Create(world); auto* body=::GEngine::PhysicsTestAccess::Create(world);
 		ConfigureSphereBody(*support,sphere,Vec3f(0)); support->SetBodyTypeAndInverseMass(BodyType::Static,0);
 		ConfigureSphereBody(*body,sphere,Vec3f(0,2,0));
@@ -7020,7 +7040,7 @@ namespace
 		Expect(body->m_Position.y<position.y && body->m_LinearVelocity.y<0,
 			"a sleeper falls immediately after support removal");
 
-		PhysicsSystem driven; auto* movingWorld=new PhysicsWorld(Vec3f(0)); driven.SetPhysicsWorld(movingWorld);
+		PhysicsSystem driven; auto* movingWorld=new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); driven.SetPhysicsWorld(movingWorld);
 		auto* kinematic=::GEngine::PhysicsTestAccess::Create(movingWorld); auto* dynamic=::GEngine::PhysicsTestAccess::Create(movingWorld);
 		ConfigureSphereBody(*kinematic,sphere,Vec3f(0)); kinematic->SetBodyTypeAndInverseMass(BodyType::Kinematic,0);
 		ConfigureSphereBody(*dynamic,sphere,Vec3f(2,0,0));
@@ -7149,7 +7169,7 @@ namespace
 		for (const auto type : { BodyType::Static, BodyType::Kinematic })
 		{
 			GEngine::PhysicsSystem system;
-			auto* world = new GEngine::PhysicsWorld(GEngine::Vec3f(0.0f));
+			auto* world = new GEngine::PhysicsWorld(GEngine::PhysicsBackend::Native, GEngine::Vec3f(0.0f));
 			system.SetPhysicsWorld(world);
 			auto* dynamic = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* driver = ::GEngine::PhysicsTestAccess::Create(world);
@@ -7512,9 +7532,15 @@ namespace
 			b.m_Orientation = glm::angleAxis(-angle, glm::normalize(Vec3f(3, -2, 1)));
 			b.m_Position = Vec3f(0, 30, 0);
 			a.m_AngularVelocity = Vec3f(2, -3, 4); b.m_AngularVelocity = Vec3f(-4, 1, 3);
+			// A miss clears its contact payload. Establish the initial separating
+			// direction independently of the angular-speed call being observed.
+			Vec3f witnessA{}, witnessB{};
+			GJK_ClosestPoints(&a, &b, witnessA, witnessB);
+			Expect(Finite(witnessA) && Finite(witnessB) && glm::length(witnessB - witnessA) > 0,
+				"angular frame fixture has distinct finite closest points");
+			const Vec3f worldDirection = glm::normalize(witnessB - witnessA);
 			contact_t contact{};
 			Expect(!Collision::ConservativeAdvance(&a, &b, 1.0e-4f, contact), "short angular frame fixture stays separated");
-			const Vec3f worldDirection = glm::normalize(contact.ptOnB_WorldSpace - contact.ptOnA_WorldSpace);
 			for (int side = 0; side < 2; ++side)
 			{
 				auto& shape = side == 0 ? shapeA : shapeB;
@@ -7545,7 +7571,7 @@ namespace
 			ShapeBox rod(MakeFixtureShape<ShapeBox>(BoxPoints(Vec3f(4, 0.15f, 0.15f))));
 			ShapeSphere sphere(MakeFixtureShape<ShapeSphere>(0.25f));
 			PhysicsSystem system;
-			auto* world = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(world);
+			auto* world = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(world);
 			auto* first = ::GEngine::PhysicsTestAccess::Create(world); auto* second = ::GEngine::PhysicsTestAccess::Create(world);
 			auto* a = reversed ? second : first; auto* b = reversed ? first : second;
 			const Quat orientation = glm::angleAxis(angle, Vec3f(0, 0, 1));
@@ -8094,7 +8120,7 @@ namespace
         for (auto type : {Component::BodyType::Static, Component::BodyType::Kinematic, Component::BodyType::Dynamic})
         {
             PhysicsSystem system;
-            auto* simulation = new PhysicsWorld(Vec3f(0)); system.SetPhysicsWorld(simulation);
+            auto* simulation = new PhysicsWorld(PhysicsBackend::Native, Vec3f(0)); system.SetPhysicsWorld(simulation);
             desc.type = type; desc.position = Vec3f(0); desc.linearVelocity = Vec3f(2,0,0);
             shape = std::make_unique<ShapeSphere>(); auto body = simulation->CreateBody(desc, shape);
             Expect(bool(body), "typed body type fixture creation"); if (!body) continue;

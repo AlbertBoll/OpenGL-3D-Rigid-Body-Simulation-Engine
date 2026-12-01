@@ -205,7 +205,7 @@ namespace GEngine
                 &&SameFloat(a->range,b->range)&&SameFloat(a->innerConeRadians,b->innerConeRadians)
                 &&SameFloat(a->outerConeRadians,b->outerConeRadians)&&a->castShadows==b->castShadows
                 &&a->spotShadow.resolution==b->spotShadow.resolution&&SameFloat(a->spotShadow.bias,b->spotShadow.bias)
-                &&a->spotShadow.pcfRadius==b->spotShadow.pcfRadius
+                &&a->spotShadow.pcfRadius==b->spotShadow.pcfRadius && a->shadow==b->shadow
                 &&a->attenuation.distance==b->attenuation.distance && a->attenuation.angular==b->attenuation.angular
                 &&SameFloat(a->attenuation.fadeStart,b->attenuation.fadeStart);
         }

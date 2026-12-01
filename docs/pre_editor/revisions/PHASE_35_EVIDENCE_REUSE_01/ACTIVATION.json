@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "35",
+  "stage": "ready",
+  "status": "ACTIVE_OWNER_AUTHORIZED",
+  "authority": "Owner instruction AUTHORIZE PHASE 35 GOVERNANCE AMENDMENT AND COMPLETE PUBLICATION",
+  "executable_sha256": "de9c2ce8d3aac44749844932d64f5088988b6996459b9dd21a6f3c58d43f283d",
+  "base_activation": {
+    "path": "docs/pre_editor/active/EDITOR_COMPONENT_EXPOSURE_AUTHORING_02/ACTIVATION.json",
+    "sha256": "0d661626c3dd65f9bbd06a125913d0b6f0ae77dc82d433c0bd422e450cddbd35"
+  },
+  "previous_selector": {
+    "path": "logs/pre_editor/phase-35/publication-02/previous-selector.json",
+    "sha256": "c7a6e9306cf5f20a91a6bd1a827011e7432e45cbb2addd6850116eab9ce469c2"
+  },
+  "verifier": {
+    "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/verify.py",
+    "sha256": "07b33478b30f12dbe67ea20bb98a42bb8498730ea5651c18d2186ae6503a9f01"
+  },
+  "contracts": [
+    {
+      "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/AMENDMENT.md",
+      "sha256": "f38da02f25596f1c2a15cb5dadbe23ac2b8f3324b48230915c8403bc1c630baa"
+    },
+    {
+      "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/.gitattributes",
+      "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+    }
+  ],
+  "assessment": {
+    "path": "logs/pre_editor/phase-35/pilot-layout-01/assessment-review.json",
+    "sha256": "5770af0d06a9bd4bb2f9f28c9abbd91e799bf2d6b37f2360345b1b3dae677334"
+  },
+  "matrix": {
+    "path": "logs/pre_editor/phase-35/publication-02/matrix.json",
+    "sha256": "8fbec679d3fa723ab395a625b82635d175fb5273c2eb6237a7c852fbaa5191e8"
+  },
+  "row_review": {
+    "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/ROW_REVIEW.json",
+    "sha256": "ea37701ff48a62541266205fc1b0007c4fd1525fe9949ff24c2800939b1e7e5c"
+  },
+  "owner": {
+    "path": "logs/pre_editor/phase-35/publication-01/owner-acceptance.json",
+    "sha256": "b6cddfe155ca8b7b26153c5b15675ca0586c00f77dfac8fc34a395a44dfccc80"
+  },
+  "original_block": {
+    "path": "logs/pre_editor/phase-35/publication-01/component-result.json",
+    "sha256": "a6c22aa6299805c6a9faabbb332412f7d17ccf7dbae77949a2b6b04a4ee88057"
+  },
+  "other_phases": "Original active version 02 only",
+  "F_OWNER": "PASS"
+}

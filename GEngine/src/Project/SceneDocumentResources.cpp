@@ -137,6 +137,7 @@ namespace GEngine::Project
         {
             using Kind=Component::RenderLightKind;
             if(v.kind!=Kind::Directional&&v.kind!=Kind::Point&&v.kind!=Kind::Spot)return "Unknown light kind.";
+            if(!v.shadow.Valid(v.kind))return "Choose a supported shadow filter and a valid source size.";
             for(auto c:v.color)if(!std::isfinite(c)||c<0||c>1)return "Light color must be finite linear RGB in [0,1].";
             if(!std::isfinite(v.intensity)||v.intensity<0)return "Light strength must be finite and nonnegative.";
             if(v.kind!=Kind::Directional&&(!std::isfinite(v.range)||v.range<=0))return "Local-light range must be finite and positive.";

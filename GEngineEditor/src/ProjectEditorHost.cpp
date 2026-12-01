@@ -23,6 +23,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glad/glad.h>
 #include <sdl2/SDL.h>
+#include <sdl2/SDL_syswm.h>
 #include <glm/gtx/quaternion.hpp>
 #include <imgui/imgui.h>
 #include <imgui/imgui_stdlib.h>
@@ -31,12 +32,15 @@
 #include <imguizmo/ImGuizmo.h>
 #include <chrono>
 #include <fstream>
+#include <iomanip>
 #include <cstdio>
 #include <Windows.h>
 #include <psapi.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <bit>
+#include <atomic>
+#include <variant>
 
 namespace GEngine::Editor
 {
@@ -402,6 +406,7 @@ namespace GEngine::Editor
             ImRect viewport;
             ImVec2 start{};
             std::uint64_t revision{};
+            std::uint64_t pressedGuide{};
             SelectionOp operation=SelectionOp::Replace;
             bool dragged{},iconOverflow{};
             std::vector<int> pixels;
@@ -505,18 +510,119 @@ namespace GEngine::Editor
         }
     }
 
-    struct ProjectEditorHost::Session
+    #include "SceneViewport.inl"
+
+    namespace {
+        struct MainMenuInput {
+            ImGuiID clickedHeader{};
+            bool watching{};
+            Uint32 windowId{};
+            HWND nativeWindow{};
+            Uint8 previousSyswmState{};
+            std::atomic_bool nativeDismiss{};
+
+            static bool OwnsPopupChain() {
+                const auto& stack=ImGui::GetCurrentContext()->OpenPopupStack;
+                if(stack.empty())return false;
+                const auto* root=stack[0].Window;
+                if(!root || !root->ParentWindow || std::strcmp(root->ParentWindow->Name,"##MainMenuBar")!=0)return false;
+                return std::all_of(stack.begin(),stack.end(),[](const ImGuiPopupData& item){
+                    return item.Window && (item.Window->Flags & ImGuiWindowFlags_ChildMenu);
+                });
+            }
+            static int SDLCALL ObserveWindow(void* data,SDL_Event* event) {
+                auto& self=*static_cast<MainMenuInput*>(data);
+                if(event->type==SDL_WINDOWEVENT && event->window.windowID==self.windowId &&
+                   event->window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+                    self.nativeDismiss.store(true,std::memory_order_relaxed);
+                if(event->type!=SDL_SYSWMEVENT)return 0;
+                const auto* msg=event->syswm.msg;
+                if(msg && msg->subsystem==SDL_SYSWM_WINDOWS && msg->msg.win.hwnd==self.nativeWindow){
+                    switch(msg->msg.win.msg){
+                    case WM_NCLBUTTONDOWN: case WM_NCLBUTTONDBLCLK:
+                    case WM_NCRBUTTONDOWN: case WM_NCMBUTTONDOWN:
+                        self.nativeDismiss.store(true,std::memory_order_relaxed);
+                    }
+                }
+                return 0; // SDL event watches never consume native window actions.
+            }
+            void UpdateWatch(bool open,Uint32 ownerId) {
+                if(watching==open)return;
+                watching=open;
+                if(open){
+                    windowId=ownerId;
+                    SDL_SysWMinfo info{};
+                    SDL_VERSION(&info.version);
+                    if(auto* window=SDL_GetWindowFromID(windowId);window && SDL_GetWindowWMInfo(window,&info) && info.subsystem==SDL_SYSWM_WINDOWS){
+                        nativeWindow=info.info.win.window;
+                        previousSyswmState=SDL_EventState(SDL_SYSWMEVENT,SDL_QUERY);
+                        if(previousSyswmState!=SDL_ENABLE)SDL_EventState(SDL_SYSWMEVENT,SDL_ENABLE);
+                    }
+                    SDL_AddEventWatch(ObserveWindow,this);
+                }else{
+                    SDL_DelEventWatch(ObserveWindow,this);
+                    if(nativeWindow && previousSyswmState!=SDL_ENABLE)SDL_EventState(SDL_SYSWMEVENT,previousSyswmState);
+                    nativeWindow=nullptr;
+                    nativeDismiss.store(false,std::memory_order_relaxed);
+                }
+            }
+            ~MainMenuInput(){UpdateWatch(false,0);}
+            bool ConsumeDismissal() {
+                if(!watching)return false;
+                const bool dismiss=nativeDismiss.exchange(false,std::memory_order_relaxed) || ImGui::IsKeyPressed(ImGuiKey_Escape,false);
+                if(dismiss && OwnsPopupChain())ImGui::ClosePopupToLevel(0,true);
+                return dismiss || ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2);
+            }
+            bool BeginHeader(const char* label) {
+                if(!ImGui::IsMouseClicked(0))return D::BeginMenu(label);
+                auto& context=*ImGui::GetCurrentContext();
+                auto* bar=context.CurrentWindow;
+                const ImGuiID id=bar->GetID(label);
+                const bool wasOpen=ImGui::IsPopupOpen(id,ImGuiPopupFlags_None);
+                const bool opened=D::BeginMenu(label);
+                if(context.HoveredWindow==bar){
+                    const auto& item=opened?context.CurrentWindowStack.back().ParentLastItemDataBackup:context.LastItemData;
+                    if(item.ID==id && item.Rect.Contains(context.IO.MousePos)){
+                        const bool switched=clickedHeader && clickedHeader!=id;
+                        clickedHeader=id;
+                        // Hover can switch siblings before their mouse-down. Adopt this header
+                        // on its first click, retaining the native second-click toggle.
+                        if(switched && wasOpen && !opened){
+                            ImGui::OpenPopup(id);
+                            return D::BeginMenu(label);
+                        }
+                    }
+                }
+                return opened;
+            }
+        };
+    }
+
+    struct ProjectEditorHost::Session : SceneViewport
     {
         std::unique_ptr<SceneDocument> document;
+        MainMenuInput mainMenu;
         ProjectContent content;
         std::array<bool,VisualNames.size()> installedVisuals{};
         FrameSubmission submission;
-        EntityPickTable picks;
-        EntityRenderId view;
-        Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};
-        CameraSnapshotDesc initialLens{};
-        Quat navigationOffset{1,0,0,0};
-        std::optional<CameraSnapshot> snapshot;
+        std::array<std::unique_ptr<SceneViewport>,3> auxiliary;
+        unsigned pendingClose{},openViews=1,activeView{},routeView{},nextAux{},renderedViews{},cachedViews{};
+        unsigned scenePreparations{},simulationUpdates{};
+        int dockNewSlot=-1;
+        ImGuiID dockBeside{};
+        int layout{},requestedLayout=-1,maximized=-1;
+        bool rebuildDocks{},preferencesDirty{};
+        ViewUpdates updates=ViewUpdates::Adaptive;
+        std::optional<E::PerformanceFrame> multiMetrics;
+        std::uint64_t liveRevision{};
+        std::uint64_t transformPreviewRevision{};
+        bool hasTransformPreview{};
+        SceneViewport& Pane(unsigned slot){return slot?*auxiliary[slot-1]:static_cast<SceneViewport&>(*this);}
+        const char* PanelName(unsigned slot)const {
+            if(maximized==int(slot))return "Scene View###MaximizedSceneView";
+            return layout || openViews!=1?viewTitles[slot]:"Viewport";
+        }
+        bool Captured()const {return dragging || marquee.owner || rightPending || GetInputManager()->PointerCapture()==Manager::InputLayer::View;}
         E::EntitySelection selection;
         MarqueeGesture marquee;
         struct GroupInspector {
@@ -561,6 +667,9 @@ namespace GEngine::Editor
             HideGizmo();content.ClearSelection();SyncSelection();
         }
         std::vector<EntityRenderId> lastOutlined,outline;
+        std::vector<std::pair<EntityRenderId,std::uint16_t>> outlineParts;
+        std::vector<std::uint16_t> outlineOwners;
+        std::uint64_t outlineOwnersRevision{};
         std::uint64_t outlineRevision{};
         std::unordered_map<std::uint64_t,std::uint64_t> modelDrawRoots;
         std::vector<EntityRenderId> hierarchyOrder;
@@ -659,6 +768,9 @@ namespace GEngine::Editor
         std::array<bool,SceneViewSettings::SampleLevels.size()> admittedSamples{};
         unsigned shadowMapLimit{};
         std::array<unsigned,3> sampledShadowSizes{};
+        struct ShadowReadback {EntityRenderId light;unsigned resolution{},projections{},updated{};};
+        std::array<ShadowReadback,4> shadowReadback{};
+        std::uint64_t shadowPayload{};
         FrameSubmissionStats::Lighting viewLighting{};
         std::string lightCapacityMessage;
         int cascadeBoundary{},draggedBoundary=-1;
@@ -749,13 +861,20 @@ namespace GEngine::Editor
             EndGesture();
             gizmoActive=false;
         }
+        void ClearTransformPreview()
+        {
+            if (hasTransformPreview && document->Scene().PreviewEditorTransforms({})) {
+                hasTransformPreview=false;
+                ++transformPreviewRevision;
+            }
+        }
         void EndGesture(bool commit=false)
         {
             const auto& number=gesture.number;
             if (number.fieldId && ImGui::GetActiveID()==number.fieldId) ImGui::ClearActiveID();
             if (ImGuizmo::IsUsing()) ImGuizmo::Enable(false);
             if (dragging) {
-                (void)document->Scene().PreviewEditorTransforms({});
+                ClearTransformPreview();
                 if (commit && gesture.dirty && !gesture.invalid)
                     Accepted(document->SetTransforms(gesture.proposal.Span(),gesture.individualAncestors.empty()?
                         EditorTransformHierarchy::Roots:EditorTransformHierarchy::AuthoredLocal),message);
@@ -971,6 +1090,8 @@ namespace GEngine::Editor
             if (!document->Scene().PreviewEditorTransforms(g.proposal.Span())) {
                 message="The selected transform could not be previewed.";g.invalid=true;return;
             }
+            hasTransformPreview=true;
+            ++transformPreviewRevision;
             ClearPlacementIssue();
             g.gizmo=matrix;g.invalid=false;if(constrained)lastValid=g.proposal.edits;
         }
@@ -982,7 +1103,7 @@ namespace GEngine::Editor
             const bool scale=operation==E::TransformTool::Scale;
             g.number.staged=value;
             if (value==(scale ? 1.f : 0.f)) {
-                (void)document->Scene().PreviewEditorTransforms({});
+                ClearTransformPreview();
                 g.gizmo=g.origin;g.dirty=g.invalid=false;lastValid.clear();ClearPlacementIssue();
                 return;
             }
@@ -1009,8 +1130,9 @@ namespace GEngine::Editor
 
         Session(std::unique_ptr<SceneDocument> doc, FrameSubmission submit, EntityRenderId identity,ThumbnailService&& worker,
             ProjectContent::LibraryResult library)
-            : document(std::move(doc)), content(*document,std::move(worker),std::move(library)), submission(std::move(submit)), view(identity)
+            : document(std::move(doc)), content(*document,std::move(worker),std::move(library)), submission(std::move(submit))
         {
+            view=identity;
             for (std::size_t i=0;i<installedVisuals.size();++i) installedVisuals[i]=InstalledVisualAvailable(static_cast<InstalledVisual>(i));
             for(int i=-24;i<=24;++i){
                 const float p=float(i);
@@ -1037,6 +1159,7 @@ namespace GEngine::Editor
         }
     };
 
+#include "SceneViewportWorkspace.inl"
 #include "SceneOpening.inl"
 
     ProjectEditorHost::ProjectEditorHost(fs::path settings, std::optional<fs::path> direct)
@@ -1044,7 +1167,7 @@ namespace GEngine::Editor
     {
         if (direct) Request({std::move(*direct), {}});
     }
-    ProjectEditorHost::~ProjectEditorHost() = default;
+    ProjectEditorHost::~ProjectEditorHost() {if(session)SaveViewWorkspace();}
 
     ApplicationInitializationResult ProjectEditorHost::Initialize(const std::initializer_list<WindowProperties>& properties)
     {
@@ -1095,14 +1218,36 @@ namespace GEngine::Editor
             const auto& event=delivery.event;
             auto& input=*GetInputManager();
             const bool captured=input.PointerCapture()==Manager::InputLayer::View;
+            if(!s.openViews)return;
+            const bool key=event.kind==Manager::InputKind::KeyDown || event.kind==Manager::InputKind::KeyUp;
+            const unsigned slot=s.Captured() || key || s.pilot?s.activeView:s.routeView;auto& pane=s.Pane(slot);
             const bool eligible=!s.content.AssetWorkspaceActive() && !progress && !showingBrowser && !confirmClose && !s.dragging &&
-                (captured || (s.viewportFocused && s.viewportHovered && !ImGui::GetIO().WantTextInput));
+                (captured || (pane.visible && (key?pane.focused:pane.hovered) && !pane.overlayHovered && !ImGui::GetIO().WantTextInput));
             if (!eligible && !event.cleanup){
                 if(event.kind==Manager::InputKind::ButtonUp && event.button==GENGINE_BUTTON_RIGHT)s.rightPending=false;
                 return;
             }
-            auto& nav=s.pilot ? s.pilot->navigator : s.camera;
+            auto& nav=s.pilot ? s.pilot->navigator : pane.camera;
             using K=Manager::InputKind;
+            if(event.kind==K::KeyDown && !event.repeated && eligible && !s.pilot && !s.Captured()){
+                if(const auto* binding=CameraShortcut(event)){
+                    const auto& ui=*ImGui::GetCurrentContext();
+                    const bool numberOwnsKey=s.gizmoActive && !(event.modifiers&(Manager::LeftControl|Manager::RightControl|Manager::LeftAlt));
+                    const bool pendingFocusChange=std::any_of(ui.InputEventsQueue.begin(),ui.InputEventsQueue.end(),[](const ImGuiInputEvent& queued){
+                        return (queued.Type==ImGuiInputEventType_MouseButton && queued.MouseButton.Down) ||
+                               (queued.Type==ImGuiInputEventType_Focus && !queued.AppFocused.Focused);
+                    });
+                    if(!numberOwnsKey && !s.gesture.number.editing && !s.transformPending && !s.content.AwaitingViewportDrop() &&
+                       !ui.ActiveId && !ui.IO.WantTextInput && !ui.DragDropActive && !ui.MovingWindow && !ui.NavWindowingTarget &&
+                       ui.OpenPopupStack.empty() && ui.NavLayer==ImGuiNavLayer_Main && !pendingFocusChange &&
+                       ui.NavWindow==ImGui::FindWindowByName(s.PanelName(slot))){
+                        s.preferencesDirty|=pane.ApplyCameraCommand(binding->command);
+                        delivery.Handle();
+                        return;
+                    }
+                }
+            }
+            if(eligible && !s.Captured() && (event.kind==K::ButtonDown || event.kind==K::Wheel))s.activeView=slot;
             if(event.cleanup || event.kind==K::Cancel || event.kind==K::FocusLost){
                 s.rightPending=s.rightMenu=false;
             }else if(!s.pilot && eligible && event.kind==K::ButtonDown && event.button==GENGINE_BUTTON_RIGHT && !event.modifiers){
@@ -1122,8 +1267,12 @@ namespace GEngine::Editor
             if(eligible && event.kind==Manager::InputKind::Wheel){
                 int x{},y{};SDL_GetMouseState(&x,&y);
                 const auto origin=ImGui::GetMainViewport()->Pos;
-                if(captured || (x+origin.x>=m_ViewportBounds[0].x && y+origin.y>=m_ViewportBounds[0].y &&
-                    x+origin.x<m_ViewportBounds[1].x && y+origin.y<m_ViewportBounds[1].y))nav.OnMouseScroll(event.wheelY);
+                const auto oldDistance=nav.GetDistance();
+                if(captured || (x+origin.x>=pane.bounds[0].x && y+origin.y>=pane.bounds[0].y &&
+                    x+origin.x<pane.bounds[1].x && y+origin.y<pane.bounds[1].y)){nav.OnMouseScroll(event.wheelY);
+                    if(!s.pilot && pane.initialLens.projection==Projection::Orthographic && oldDistance>0)
+                        pane.initialLens.orthographicHeight=std::clamp(pane.initialLens.orthographicHeight*nav.GetDistance()/oldDistance,.001,1.e7);
+                }
             }
             if (event.kind!=Manager::InputKind::Motion && event.kind!=Manager::InputKind::Wheel)
                 ImGui_ImplSDL2_SetViewNavigation(input.PointerCapture()==Manager::InputLayer::View);
@@ -1190,7 +1339,11 @@ namespace GEngine::Editor
             return;
         }
         if (std::exchange(closeRequested,false)) CloseProject();
-        if (session) ApplyQueuedImpulse();
+        if (session) {
+            const unsigned closing=std::exchange(session->pendingClose,0u);
+            for(unsigned i=0;closing && i<4;++i)if(closing&(1u<<i))CloseViewport(i);
+            ApplyQueuedImpulse();
+        }
         if (session && !progress && !showingBrowser) session->content.PollImports(session->mode==E::EditorMode::Edit);
         const bool profiling=session && !progress && !showingBrowser && WantsDetailedMetrics();
         SetTimingActive(profiling);
@@ -1218,10 +1371,13 @@ namespace GEngine::Editor
             }
             session->physicsMs=session->stepMs=-1;
         }
+        if(session)session->simulationUpdates=0;
+        if(session && session->playback==E::SimulationState::Running)++session->liveRevision;
         if (session && session->playback == E::SimulationState::Running) {
             auto& scene=session->document->Scene();
             const auto start=profiling?Clock::now():Clock::time_point{};
             scene.Update(ts);
+            ++session->simulationUpdates;
             if(profiling) {
                 session->physicsMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
                 if(scene.GetPhysicsTiming().stepsLastUpdate)if(auto* world=scene.GetPhysicsSystem()->GetPhysicsWorld())
@@ -1407,23 +1563,15 @@ namespace GEngine::Editor
                 }
             }
             next.document->BindSpotShadowTarget(prepareSpot);
-            auto prepareLight=[this](Component::RenderLightKind kind)->Result<void>{
-                auto result=EnsureProjectShadows(kind==Component::RenderLightKind::Directional,kind==Component::RenderLightKind::Point);
-                if(!result)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},std::string(result.error().message)});
-                return {};
-            };
-            for(const auto& e:next.document->Entities()){
-                if(e.light && e.lightEnabled && e.light->intensity>0 && e.light->castShadows && e.light->kind!=Component::RenderLightKind::Spot)
-                    if(auto ready=prepareLight(e.light->kind);!ready){fail(ready.error().detail);return;}
-            }
-            next.document->BindLightShadowTarget(prepareLight);
             next.document->BindViewportSamples([this](unsigned samples)->Result<void>{
                 if(auto result=m_RenderTarget->SetSamples(samples);!result)
                     return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},std::string(result.error().message)});
                 return {};
             });
             next.focusOpenedScene=!opening->sceneUri.empty();
+            if(session)SaveViewWorkspace();
             session=std::move(pendingSession);
+            LoadViewWorkspace();
             browser.Remember(pendingDescriptor->file);
             showingBrowser = false;
             layoutPrepared = false;
@@ -1440,17 +1588,27 @@ namespace GEngine::Editor
         if (!session || showingBrowser || progress || confirmClose || session->content.AssetWorkspaceActive()) return;
         auto& s=*session;
         if (s.pilot && s.pilot->revision!=s.document->Revision()) s.pilot.reset();
-        auto& nav=s.pilot ? s.pilot->navigator : s.camera;
+        if(!s.openViews)return;
+        auto& pane=s.Pane(s.activeView);
+        auto& nav=s.pilot ? s.pilot->navigator : pane.camera;
         if (s.viewportFocused || GetInputManager()->PointerCapture()==Manager::InputLayer::View) {
+            const float yaw=nav.GetYaw(),pitch=nav.GetPitch(),distance=nav.GetDistance();
             nav.OnUpdate(ts);
             nav.UpdateView();
+            if(!s.pilot){
+                if(nav.GetYaw()!=yaw || nav.GetPitch()!=pitch)pane.direction=ViewDirection::Free;
+                if(pane.initialLens.projection==Projection::Orthographic && distance>0 && nav.GetDistance()!=distance)
+                    pane.initialLens.orthographicHeight=std::clamp(pane.initialLens.orthographicHeight*nav.GetDistance()/distance,.001,1.e7);
+            }
         }
     }
 
     void ProjectEditorHost::Render()
     {
         const bool workspace=session && !showingBrowser && !progress && session->content.AssetWorkspaceActive();
-        const bool sceneVisible = session && !workspace && !showingBrowser && !progress && HasVisibleViewport();
+        const bool multi=session && (session->openViews!=1 || session->updates==ViewUpdates::OnDemand);
+        const bool canDraw=session && !workspace && !showingBrowser && !progress;
+        const bool sceneVisible=canDraw && !multi && HasVisibleViewport() && session->visible;
         RenderContext context{*m_Window,*GetWindowManager(),sceneVisible ? m_RenderTarget.get() : nullptr,sceneVisible};
         context.editorUI = {this,[](void* user) -> ScheduleResult {
             static_cast<ProjectEditorHost*>(user)->ImGuiRender();
@@ -1460,6 +1618,16 @@ namespace GEngine::Editor
             if (!result) FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Renderer",
                 std::to_string(int(result.error().stage)),"project frame",{},DescribeScheduleError(result.error())});
         };
+        if(canDraw && multi){
+            UpdateSceneOutline();
+            context.uploads=session->content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
+                session->Captured() || session->mode!=E::EditorMode::Edit);
+            context.sceneViews={this,[](void* user)->ScheduleResult{static_cast<ProjectEditorHost*>(user)->RenderSceneViews();return {};}};
+            session->multiMetrics.reset();
+            check(FrameScheduler::Render(context));
+            if(session->multiMetrics)session->performance.Submit(*session->multiMetrics,m_Window->Timings());
+            return;
+        }
         if (!sceneVisible) {
             if(progress && preparing)context.uploads=preparing->worker.Queue();
             if(progress && pendingSession)context.uploads=pendingSession->content.PendingUploads();
@@ -1469,80 +1637,112 @@ namespace GEngine::Editor
             return;
         }
         auto& s = *session;
-        auto& scene = s.document->Scene();
         const bool deferThumbnails=s.mode!=E::EditorMode::Edit || s.dragging || s.marquee.owner ||
             GetInputManager()->PointerCapture()==Manager::InputLayer::View ||
             (s.viewportHovered && ImGui::GetIO().MouseWheel!=0.f);
         context.uploads=s.content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
                                                  deferThumbnails);
-        if (!scene.ValidateEditorViewIdentity(s.view)) {
+        UpdateSceneOutline();
+        s.renderedViews=1;s.cachedViews=0;
+        RenderSceneViewport(0,context,true);
+    }
+
+    void ProjectEditorHost::UpdateSceneOutline()
+    {
+        auto& s=*session;auto& scene=s.document->Scene();
+        const auto selected=s.document->Resolve(s.selected).value_or(EntityRenderId{});
+        s.selection.Prune(scene.RenderData());
+        if (selected && !s.selection.Contains(selected)) s.selection.Select(scene.RenderData(),selected,false);
+        if (s.outlineRevision!=s.document->Revision() || s.lastOutlined!=s.selection.sorted) {
+            s.lastOutlined=s.selection.sorted;s.outlineRevision=s.document->Revision();s.outline.clear();
+            s.outlineParts.clear();s.outlineOwners.clear();++s.outlineOwnersRevision;
+            std::uint16_t owner=0;
+            for (const auto id:s.selection.sorted) {
+                ++owner;
+                auto live=scene.RenderData().Resolve(id);if (!live) continue;
+                const auto* model=s.document->ModelBinding(_Entity{*live,&scene}.GetUUID());
+                if (!model) {s.outlineParts.emplace_back(id,owner);continue;}
+                for (const auto& draw:model->draws)
+                    if (auto child=s.document->Resolve(draw.entity)) s.outlineParts.emplace_back(*child,owner);
+            }
+            if (s.outlineParts.size()>FrameSubmissionDesc::SelectionCapacity) {
+                s.message=std::format("The selection contains {} drawable parts. The outline supports {}.",s.outlineParts.size(),FrameSubmissionDesc::SelectionCapacity);
+            } else {
+                std::ranges::sort(s.outlineParts);
+                for(const auto& [part,root]:s.outlineParts){
+                    s.outline.push_back(part);
+                    if(owner>1)s.outlineOwners.push_back(root);
+                }
+            }
+        }
+    }
+
+    void ProjectEditorHost::RenderSceneViewport(unsigned slot,RenderContext& context,bool frameOwner,SceneViewBatch* batch)
+    {
+        auto& s=*session;auto& pane=s.Pane(slot);auto& scene=s.document->Scene();
+        auto* color=ViewColor(slot);auto* picking=ViewPicking(slot);
+        const bool piloting=s.pilot && slot==s.activeView;
+        const auto check=[&](const auto& result){if(!result)FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Renderer",{},"project view",{},DescribeScheduleError(result.error())});};
+        if (!scene.ValidateEditorViewIdentity(pane.view)) {
             auto view = scene.CreateEditorViewIdentity();
             if (!view) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Scene",{},"Create Editor view",{},"Scene identity unavailable"}); return; }
-            s.view = *view;
-            s.submission.InvalidatePassContents();
+            if(pane.view){
+                if(slot)s.submission.RetireEditorView(pane.view);else s.submission.InvalidatePassContents();
+            }
+            pane.view = *view;
         }
-        CameraSnapshotDesc desc=s.pilot ? s.pilot->view : s.initialLens;
-        const auto& nav=s.pilot ? s.pilot->navigator : s.camera;
+        CameraSnapshotDesc desc=piloting ? s.pilot->view : pane.initialLens;
+        const auto& nav=piloting ? s.pilot->navigator : pane.camera;
         desc.position=nav.GetPosition();
-        desc.orientation=glm::normalize(nav.GetOrientation()*(s.pilot ? s.pilot->orientationOffset:s.navigationOffset));
+        desc.orientation=glm::normalize(nav.GetOrientation()*(piloting ? s.pilot->orientationOffset:pane.navigationOffset));
         desc.visibleLayers &= s.document->ViewSettings().visibleLayers;
-        desc.viewport.logicalOrigin = m_ViewportBounds[0];
-        desc.viewport.logicalSize = {m_EditorLogicalSize.Width,m_EditorLogicalSize.Height};
-        desc.viewport.pixelSize = {m_RenderTarget->GetWidth(),m_RenderTarget->GetHeight()};
+        desc.viewport.logicalOrigin = pane.bounds[0];
+        desc.viewport.logicalSize = {pane.logical.Width,pane.logical.Height};
+        desc.viewport.pixelSize = {color->GetWidth(),color->GetHeight()};
         auto snapshot = CameraSnapshot::Create(desc);
         if (!snapshot) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Camera",{},"Editor viewport",{},"Invalid viewport pose or dimensions"}); return; }
-        s.snapshot = *snapshot;
-        auto camera = FrameCamera::FromSnapshot(s.view,*snapshot);
+        pane.snapshot = *snapshot;
+        pane.pickValid=false;
+        auto camera = FrameCamera::FromSnapshot(pane.view,*snapshot);
         s.submission.PrepareProjectLightView(camera);
         const auto authored=s.document->ViewSettings().cascadeSplits;
         const auto splits=E::CameraCascadeSplits(authored,.1,1000,desc.nearPlane,desc.farPlane).value_or(authored);
-        FrameSubmissionDesc targets{*m_RenderTarget,*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
+        FrameSubmissionDesc targets{*color,*picking,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
             {},splits,float(desc.verticalFovRadians),float(camera.viewportWidth)/camera.viewportHeight,
             float(desc.nearPlane),float(desc.farPlane),.1f,100.f};
         static constexpr glm::vec4 workspaceBackground{.147f,.160f,.184f,1.f};
         const auto& settings=s.document->ViewSettings();
         const glm::vec4 authoredClear(settings.background==BackgroundType::Gradient?settings.gradientBottom:settings.backgroundColor,1.f);
         targets.texelScaledPointShadows=true;
-        targets.shadowOwner=this;
-        targets.ensureShadows=[](void* host,bool cascade,bool point){
-            return static_cast<ProjectEditorHost*>(host)->EnsureProjectShadows(cascade,point);
-        };
+        targets.projectShadowResolution=GetShadowQuality().resolution;
+        targets.shadowByteBudget=settings.shadows.byteBudget;
+        targets.externalShadowBytes=GetShadowQuality().memory.allocatedDepthBytes;
         targets.smoothPunctualFalloff=true;
         targets.skyDegrees=settings.skyDegrees;targets.skyIntensity=settings.skyIntensity;targets.projectSkySrgb=s.authoredProjectSky;
         targets.hideSkybox=settings.background!=BackgroundType::Skybox;
         if(settings.background==BackgroundType::Solid || settings.background==BackgroundType::Gradient)targets.backgroundColor=&authoredClear;
-        else if(!s.pilot && s.mode==E::EditorMode::Edit)targets.backgroundColor=&workspaceBackground;
+        else if(!piloting && s.mode==E::EditorMode::Edit)targets.backgroundColor=&workspaceBackground;
         if(settings.background==BackgroundType::Gradient)targets.gradientTop=&settings.gradientTop;
         targets.selectedEntity = s.document->Resolve(s.selected).value_or(EntityRenderId{});
-        s.selection.Prune(scene.RenderData());
-        if (targets.selectedEntity && !s.selection.Contains(targets.selectedEntity)) s.selection.Select(scene.RenderData(),targets.selectedEntity,false);
         targets.selectionPixelsPerDip=glm::vec2(glm::dvec2(desc.viewport.pixelSize)/desc.viewport.logicalSize);
-        if (s.outlineRevision!=s.document->Revision() || s.lastOutlined!=s.selection.sorted) {
-            s.lastOutlined=s.selection.sorted;s.outlineRevision=s.document->Revision();s.outline.clear();
-            for (const auto id:s.selection.sorted) {
-                auto live=scene.RenderData().Resolve(id);if (!live) continue;
-                const auto* model=s.document->ModelBinding(_Entity{*live,&scene}.GetUUID());
-                if (!model) {s.outline.push_back(id);continue;}
-                for (const auto& draw:model->draws)
-                    if (auto child=s.document->Resolve(draw.entity)) s.outline.push_back(*child);
-            }
-            if (s.outline.size()>FrameSubmissionDesc::SelectionCapacity) {
-                s.message=std::format("The selection contains {} drawable parts. The outline supports {}.",s.outline.size(),FrameSubmissionDesc::SelectionCapacity);
-                s.outline.clear();
-            } else std::ranges::sort(s.outline);
-        }
         targets.selectedEntities=s.outline;
+        targets.selectedOwners=s.outlineOwners;
+        targets.selectedOwnersRevision=s.outlineOwnersRevision;
         targets.sortedSelection=true;targets.solidPickOcclusion=true;
         // Navigation owns the pointer until release. The first interactive frame
         // checks the current camera against the last rendered picking image.
-        targets.pickingEnabled=GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
-        FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,s.picks,{&camera,1}};
-        const DirectionalLightData inspection{s.view,1,glm::normalize(Vec3f(-.6f,-.95f,-.75f)),Vec3f(1),1.85f};
-        if(!s.pilot && s.mode==E::EditorMode::Edit){
+        targets.auxiliaryView=slot?pane.view:EntityRenderId{};
+        targets.pickingEnabled=slot!=s.activeView || GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
+        FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,pane.picks,{&camera,1}};
+        if(targets.pickingEnabled)input.pickingReadback={&pane,[](void* p)->ScheduleResult {
+            static_cast<SceneViewport*>(p)->pickValid=true;return {};
+        }};
+        const DirectionalLightData inspection{pane.view,1,glm::normalize(Vec3f(-.6f,-.95f,-.75f)),Vec3f(1),1.85f};
+        if(!piloting && s.mode==E::EditorMode::Edit){
             if(s.inspection)input.extraction.inspectionLight=&inspection;
             if(s.showGrid)input.debugLines=s.grid;
         }
-        const bool detailed=s.measuring;
+        const bool detailed=s.measuring && slot==s.activeView;
         std::optional<E::PerformanceFrame> snapshotMetrics;
         if(detailed){
             ReadSlowMetrics();auto& f=snapshotMetrics.emplace();
@@ -1570,18 +1770,30 @@ namespace GEngine::Editor
                 if(stride<0)return -1;
                 return std::int64_t(storage.Width)*storage.Height*storage.Samples*storage.Layers*stride;
             };
-            const auto& source=m_RenderTarget->Buffer(),&resolve=m_RenderTarget->Buffer(RenderTargetSurface::Resolved);
+            const auto& source=color->Buffer(),&resolve=color->Buffer(RenderTargetSurface::Resolved);
             f.viewportBytes=payload(source.Description());
             if(&source!=&resolve && f.viewportBytes>=0){
                 const auto extra=payload(resolve.Description());f.viewportBytes=extra<0?-1:f.viewportBytes+extra;
             }
-            f.msaa=m_RenderTarget->GetSamples();f.availableVram=s.availableVram;f.processBytes=s.workingSet;
+            f.msaa=color->GetSamples();f.availableVram=s.availableVram;f.processBytes=s.workingSet;
             f.textureUploads=s.document->MaterialAssets().uploads;f.meshUploads=s.document->Resources().AuthoredMeshUploads();
             s.content.ReadThumbnailStats(f.thumbs,f.thumbGenerations,f.adoptions);
         }
         input.targets.measureSubmission=detailed && m_Window->Timings().Enabled();
-        const auto result=FrameScheduler::Render(context,&input);
+        const auto result=[&]()->std::expected<ScheduledFrameStats,ScheduleError>{
+            if(frameOwner)return FrameScheduler::Render(context,&input);
+            ScheduledFrameStats stats;
+            if(auto draw=FrameScheduler::DrawView(context,&input,stats,batch);!draw)return std::unexpected(draw.error());
+            return stats;
+        }();
         if(!result){
+            if(const auto* submission=std::get_if<SubmissionError>(&result.error().cause);submission &&
+               ((std::get_if<SubmissionCode>(&submission->cause) && std::get<SubmissionCode>(submission->cause)==SubmissionCode::InvalidShadowSettings) ||
+                std::holds_alternative<FramebufferError>(submission->cause))){
+                s.lightCapacityMessage="Viewport retained. "+DescribeSubmissionError(*submission);
+                RenderContext ui{*m_Window,*GetWindowManager(),nullptr,false};ui.editorUI=context.editorUI;
+                if(frameOwner)check(FrameScheduler::Render(ui));return;
+            }
             const auto* extraction=std::get_if<RenderExtractionError>(&result.error().cause);
             const auto* cause=extraction?std::get_if<FrameError>(&extraction->cause):nullptr;
             if(cause && cause->section==FrameSection::Lights &&
@@ -1591,28 +1803,45 @@ namespace GEngine::Editor
                         cause->element,MaxFrameLights,extraction->entity.index,extraction->entity.generation,extraction->entity.registry):
                     "The view exceeds the tile storage budget. Reduce the viewport size or number of local lights.";
                 RenderContext ui{*m_Window,*GetWindowManager(),nullptr,false};ui.editorUI=context.editorUI;
-                check(FrameScheduler::Render(ui));return;
+                if(frameOwner)check(FrameScheduler::Render(ui));return;
             }
         }
         check(result);
         if(result){
+            if(batch && result->extraction.preparationMicroseconds>0)++s.scenePreparations;
+            pane.imageValid=true;pane.pickValid=targets.pickingEnabled;++pane.renders;
+            pane.draws=result->submission.submittedDrawCalls;pane.triangles=result->submission.submittedTriangles;
+            pane.selectionBytes=result->submission.selectionScratchBytes;pane.dirtyShadows=0;
+            for(const auto& sh:result->submission.ownedShadows)pane.dirtyShadows+=sh.dirtyMask!=0;
+            pane.dirtyShadows+=result->submission.decisions[3].executed;
+        }
+        if(result && slot==s.activeView){
             s.viewLighting=result->submission.lighting;s.lightCapacityMessage.clear();
+            s.shadowPayload=result->submission.shadowPoolBytes;
+            for(std::size_t i=0;i<s.shadowReadback.size();++i){
+                const auto& owner=result->submission.ownedShadows[i];
+                s.shadowReadback[i]={owner.light,owner.resolution,owner.layers,static_cast<unsigned>(std::popcount(owner.dirtyMask))};
+            }
             const auto& passes=result->submission.decisions;
-            s.sampledShadowSizes={passes[0].requested?m_CascadeShadowFrameBuffer->Buffer().Description().Width:0u,
-                passes[1].requested?m_PointShadowFrameBuffer->Buffer().Description().Width:0u,
+            s.sampledShadowSizes={result->submission.ownedShadows[0].resolution,result->submission.ownedShadows[2].resolution,
                 passes[3].requested?s.submission.AllocatedSpotShadowWidth():0u};
         }
         if(!snapshotMetrics || !result)return;
         auto& f=*snapshotMetrics;const auto& sub=result->submission;const auto& extract=result->extraction;
+        f.shadowBytes+=sub.shadowPoolBytes;
         f.extraction=(extract.preparationMicroseconds+extract.extractionMicroseconds)*.001;
         f.draws=sub.submittedDrawCalls;f.instances=sub.submittedInstances;f.triangles=sub.submittedTriangles;
         f.visible=sub.visibility.visible;f.authoredLights=extract.lightCandidates;
         f.lights=extract.directionalLights+extract.pointLights+extract.spotLights;
         f.shadowDraws=sub.shadowDraws;f.selectionBytes=sub.selectionCurrentScratchBytes;
-        for(const auto& decision:sub.decisions)if(decision.pass!=RenderPass::Picking && decision.requested){
+        for(const auto& owner:sub.ownedShadows)if(owner.light){
+            if(owner.dirtyMask)++f.dirtyShadows;else ++f.reusedShadows;
+        }
+        for(const auto& decision:sub.decisions)if(decision.pass==RenderPass::SpotShadow && decision.requested){
             if(decision.executed)++f.dirtyShadows;else ++f.reusedShadows;
         }
-        s.performance.Submit(f,m_Window->Timings());
+        if(frameOwner)s.performance.Submit(f,m_Window->Timings());
+        else s.multiMetrics=f;
     }
 
     void ProjectEditorHost::ReadSlowMetrics()
@@ -1692,12 +1921,13 @@ namespace GEngine::Editor
         const auto snapshot=doc.Scene().SnapshotSceneCamera(*id,doc.Resources().ForFrame(access),{});
         if (!snapshot) {s.message="Invalid camera projection or pose.";return;}
         const auto view=snapshot->Description();
-        Session::Pilot pilot{s.selected,doc.Revision(),s.camera,view,parent,glm::normalize(glm::quat_cast(axes)),{}};
+        Session::Pilot pilot{s.selected,doc.Revision(),s.Pane(s.activeView).camera,view,parent,glm::normalize(glm::quat_cast(axes)),{}};
         auto& nav=pilot.navigator;
         pilot.orientationOffset=SetNavigationPose(nav,view);
         Manager::InputEvent cancel{};cancel.kind=Manager::InputKind::Cancel;
         if (!nav.OnViewInput(cancel,false)) return;
         s.pilot=std::move(pilot);
+        s.Pane(s.activeView).imageValid=false; // Pilot mode changes the grid and inspection lighting even at the same pose.
     }
 
     void ProjectEditorHost::FinishPilot(bool commit)
@@ -1716,10 +1946,12 @@ namespace GEngine::Editor
             if (!Accepted(s.document->SetTransform(p.target,value),s.message)) return;
         }
         s.pilot.reset();
+        s.Pane(s.activeView).imageValid=false;
     }
 
     void ProjectEditorHost::CloseProject()
     {
+        if(session)SaveViewWorkspace();
         SetTimingActive(false);
         if (session) session->HideGizmo();
         session.reset();
@@ -1789,7 +2021,7 @@ namespace GEngine::Editor
         }
     }
 
-    bool ProjectEditorHost::DrawGizmo(ImVec2 origin, ImVec2 size)
+    bool ProjectEditorHost::DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size)
     {
         auto& s=*session;
         auto& doc=*s.document;
@@ -1817,13 +2049,13 @@ namespace GEngine::Editor
         const auto key=[](ImGuiKey k){return ImGui::IsKeyPressed(k,false);};
         const bool navigation=GetInputManager()->PointerCapture()==Manager::InputLayer::View;
         const bool unmodified=!io.KeyCtrl && !io.KeyAlt && !io.KeySuper;
-        const bool hotkeys=s.viewportFocused && unmodified && !navigation && !io.WantTextInput;
+        const bool hotkeys=s.Pane(slot).focused && unmodified && !navigation && !io.WantTextInput;
         const auto tool=s.tool==ImGuizmo::SCALE ? E::TransformTool::Scale :
             s.tool==ImGuizmo::ROTATE ? E::TransformTool::Rotate : E::TransformTool::Translate;
         const bool scale=tool==E::TransformTool::Scale;
         const bool move=tool==E::TransformTool::Translate;
         const char* unit=move ? "m" : scale ? "factor" : "deg";
-        const auto layout=PlaceGizmoField(origin,size,s.snapshot->Projection()*s.snapshot->View()*(s.dragging?g.origin:pivot)[3],
+        const auto layout=PlaceGizmoField(origin,size,s.Pane(slot).snapshot->Projection()*s.Pane(slot).snapshot->View()*(s.dragging?g.origin:pivot)[3],
             tool==E::TransformTool::Rotate,unit);
         const bool visible=layout.panel.GetWidth()>0 && !layout.panel.IsInverted();
         const bool overField=visible && ctx.HoveredWindow==ImGui::GetCurrentWindow() && layout.panel.Contains(io.MousePos);
@@ -1854,26 +2086,26 @@ namespace GEngine::Editor
             if (axis>=0) beginNumber(axis);
         }
 
-        ImGuizmo::SetOrthographic(s.snapshot->Description().projection==Component::CameraProjection::Orthographic);
+        ImGuizmo::SetOrthographic(s.Pane(slot).snapshot->Description().projection==Component::CameraProjection::Orthographic);
         ImGuizmo::SetDrawlist();ImGuizmo::SetRect(origin.x,origin.y,size.x,size.y);
         bool handleOwnsPress=false;
         if (n.editing) {
             // Keep the preview handles visible. Native text editing exclusively owns input.
             auto presentation=g.gizmo;
             ImGuizmo::Enable(false);
-            ImGuizmo::Manipulate(glm::value_ptr(s.snapshot->View()),glm::value_ptr(s.snapshot->Projection()),
+            ImGuizmo::Manipulate(glm::value_ptr(s.Pane(slot).snapshot->View()),glm::value_ptr(s.Pane(slot).snapshot->Projection()),
                 s.tool,s.localAxes ? ImGuizmo::LOCAL:ImGuizmo::WORLD,glm::value_ptr(presentation));
         } else {
             auto next=s.dragging ? s.rawHandle : pivot;
             const bool wasUsing=ImGuizmo::IsUsing();
             const int previousAxis=int(ImGuizmo::GetActiveAxis());
-            const bool allowHandle=wasUsing || (!navigation && !io.KeyAlt && (!click || (s.viewportHovered && !overField)));
+            const bool allowHandle=wasUsing || (!navigation && !io.KeyAlt && (!click || (s.Pane(slot).hovered && !overField)));
             ImGuizmo::Enable(allowHandle);
             ImGuizmo::SetValueLabelRenderer(visible ? +[](ImDrawList& list,ImVec2 at,const char* label,ImVec2 lo,ImVec2 hi) {
                 // A plane or screen drag has no single editable axis value.
                 if (ImGuizmo::GetActiveAxis()==ImGuizmo::AxisHandle::None) D::GizmoValueLabel(list,at,label,lo,hi);
             } : D::GizmoValueLabel);
-            const bool changed=ImGuizmo::Manipulate(glm::value_ptr(s.snapshot->View()),glm::value_ptr(s.snapshot->Projection()),
+            const bool changed=ImGuizmo::Manipulate(glm::value_ptr(s.Pane(slot).snapshot->View()),glm::value_ptr(s.Pane(slot).snapshot->Projection()),
                 s.tool,s.localAxes ? ImGuizmo::LOCAL:ImGuizmo::WORLD,glm::value_ptr(next));
             ImGuizmo::SetValueLabelRenderer(nullptr);
             const bool usingHandle=ImGuizmo::IsUsing();
@@ -1893,7 +2125,7 @@ namespace GEngine::Editor
                             else if(s.movePlane>=0 && s.movePlane<3) {
                                 first=Vec3f(g.origin[(s.movePlane+1)%3]);second=Vec3f(g.origin[(s.movePlane+2)%3]);
                             } else {
-                                const auto camera=glm::inverse(s.snapshot->View());
+                                const auto camera=glm::inverse(s.Pane(slot).snapshot->View());
                                 first=Vec3f(camera[0]);second=Vec3f(camera[1]);
                             }
                             next[3]=glm::vec4(E::SnapTranslation(Vec3f(g.origin[3]),Vec3f(next[3]),first,second,
@@ -1918,8 +2150,8 @@ namespace GEngine::Editor
                             for(int a=0;a<3;++a)if(axis==3 || a==axis)next[a]*=factor;
                         }
                         std::optional<CameraRay> ray;
-                        if(move && placement.surface)if(auto cursorRay=s.snapshot->PixelToRay({(io.MousePos.x-origin.x)*m_RenderTarget->GetWidth()/size.x,
-                            (io.MousePos.y-origin.y)*m_RenderTarget->GetHeight()/size.y}))ray=*cursorRay;
+                        if(move && placement.surface)if(auto cursorRay=s.Pane(slot).snapshot->PixelToRay({(io.MousePos.x-origin.x)*ViewColor(slot)->GetWidth()/size.x,
+                            (io.MousePos.y-origin.y)*ViewColor(slot)->GetHeight()/size.y}))ray=*cursorRay;
                         s.PreviewTransform(tool,next,factor,axis,ray);
                     }
                     if (!ImGui::IsMouseDown(0)) s.EndGesture(true);
@@ -2053,9 +2285,9 @@ namespace GEngine::Editor
         return handleOwnsPress || overField;
     }
 
-    std::uint64_t ProjectEditorHost::DrawSceneGuides(ImVec2 origin,ImVec2 size)
+    std::uint64_t ProjectEditorHost::DrawSceneGuides(unsigned slot,ImVec2 origin,ImVec2 size)
     {
-        auto& s=*session;auto& doc=*s.document;const auto& camera=*s.snapshot;
+        auto& s=*session;auto& doc=*s.document;const auto& camera=*s.Pane(slot).snapshot;
         if(!display.lightIcons && !display.cameraIcons && !display.selectedBounds && !display.allBounds && display.colliderMode==0 && !s.localPreview)return 0;
         auto& draw=*ImGui::GetWindowDrawList();
         draw.PushClipRect(origin,{origin.x+size.x,origin.y+size.y},true);
@@ -2146,7 +2378,7 @@ namespace GEngine::Editor
             auto glyph=!e.light?D::Icon::Camera:kind==K::Directional?D::Icon::Sun:kind==K::Spot?D::Icon::Spotlight:D::Icon::Lights;
             paint(point,glyph,tint,false);
             const float dx=mouse.x-point.x,dy=mouse.y-point.y;const double depth=c.z/c.w;
-            if(s.viewportHovered && dx*dx+dy*dy<=iconSize*iconSize*.31f && (depth<nearest||(depth==nearest&&id<hit))){
+            if(s.Pane(slot).hovered && dx*dx+dy*dy<=iconSize*iconSize*.31f && (depth<nearest||(depth==nearest&&id<hit))){
                 nearest=depth;hit=id;hoverPos=point;hoverIcon=glyph;hoverSelected=selected;
             }
         }
@@ -2264,7 +2496,7 @@ namespace GEngine::Editor
         // Hover alone has no effect. The numeric field lives inside the viewport image.
         if (s.gizmoActive) {
             const auto& ctx=*ImGui::GetCurrentContext();
-            const auto* view=ImGui::FindWindowByName("Viewport");
+            const auto* view=ImGui::FindWindowByName(s.PanelName(s.activeView));
             const auto mouse=ctx.IO.MousePos;
             const bool inView=ctx.HoveredWindow==view && mouse.x>=m_ViewportBounds[0].x && mouse.y>=m_ViewportBounds[0].y &&
                 mouse.x<m_ViewportBounds[1].x && mouse.y<m_ViewportBounds[1].y;
@@ -2332,19 +2564,22 @@ namespace GEngine::Editor
             }
             s.indexedSearch=s.hierarchySearch;s.hierarchyRevision=doc.Revision();
         }
-        const auto select = [&](std::uint64_t id,bool modifiers=false,bool hierarchy=false) {
+        const auto select = [&](std::uint64_t id,bool modifiers=false,bool hierarchy=false,
+                                std::optional<SelectionOp> gestureOperation={}) {
             if (s.pilot || s.content.Dirty()) return;
             s.HideGizmo();
             s.content.ClearSelection();
             if (const auto item=doc.Resolve(id)) {
                 auto& ecs=doc.Scene().RenderData();
                 const auto& io=ImGui::GetIO();
+                const bool toggle=gestureOperation ? *gestureOperation==SelectionOp::Toggle : modifiers && io.KeyCtrl;
+                const bool add=gestureOperation ? *gestureOperation==SelectionOp::Add : modifiers && io.KeyShift && !io.KeyCtrl;
                 bool ok;
                 if(hierarchy && modifiers && io.KeyShift)ok=s.selection.SelectRange(ecs,s.hierarchyOrder,*item,io.KeyCtrl);
-                else if(modifiers && io.KeyShift && !io.KeyCtrl){
+                else if(add){
                     ok=s.selection.SelectSet(ecs,{&*item,1},SelectionOp::Add);
                     if(ok)s.selection.anchor=*item;
-                }else ok=s.selection.Select(ecs,*item,modifiers && io.KeyCtrl);
+                }else ok=s.selection.Select(ecs,*item,toggle);
                 if(!ok)s.message="The selection changed or exceeds the 4,096-entity limit.";
                 s.SyncSelection(ok?id:0);return;
             } else {
@@ -2354,8 +2589,9 @@ namespace GEngine::Editor
             s.selected=0;
         };
         const auto& context=*ImGui::GetCurrentContext();
-        auto* view=ImGui::FindWindowByName("Viewport");
-        const bool popup=ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId|ImGuiPopupFlags_AnyPopupLevel);
+        auto* view=ImGui::FindWindowByName(s.PanelName(s.activeView));
+        const bool menuInput=s.mainMenu.ConsumeDismissal();
+        const bool popup=menuInput || ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId|ImGuiPopupFlags_AnyPopupLevel);
         const bool waitingForDrop=s.content.AwaitingViewportDrop();
         // Delivery owns the destination immediately. Subsequent input can supersede that
         // gesture even before a first-use model has finished copying or uploading.
@@ -2369,10 +2605,10 @@ namespace GEngine::Editor
         const auto placed=s.content.CompletePlacement(editing && !s.dragging && !s.replay && !confirmClose,
                                                      keepDrop,cancelDrop,s.message);
         if(placed)select(placed);
-        const bool canActivate=editing && display.transform && s.snapshot && doc.Resolve(s.selected).has_value();
+        const bool canActivate=editing && display.transform && s.openViews && s.Pane(s.activeView).snapshot && doc.Resolve(s.selected).has_value();
         const auto activate=[&](ImGuizmo::OPERATION tool) {
             s.ActivateGizmo(tool);
-            ImGui::SetWindowFocus("Viewport");
+            ImGui::SetWindowFocus(s.PanelName(s.activeView));
         };
         if(!s.content.AwaitingViewportDrop()){
             if(placed && canActivate && s.deferredDropTool)activate(*s.deferredDropTool);
@@ -2389,7 +2625,7 @@ namespace GEngine::Editor
             else if (s.selected) select(0);
         } else if (shortcuts && !s.marquee.owner && (canActivate || (display.transform && s.content.AwaitingViewportDrop())) && !s.dragging && !ImGui::IsAnyItemActive() && !context.IO.WantTextInput &&
                    !context.IO.KeyCtrl && !context.IO.KeyAlt && !context.IO.KeySuper &&
-                   (context.NavWindow==ImGui::FindWindowByName("Viewport") || context.NavWindow==ImGui::FindWindowByName("Hierarchy"))) {
+                   (context.NavWindow==view || context.NavWindow==ImGui::FindWindowByName("Hierarchy"))) {
             const auto requestTool=[&](ImGuizmo::OPERATION tool){
                 if(s.content.AwaitingViewportDrop())s.deferredDropTool=tool;
                 else activate(tool);
@@ -2400,7 +2636,7 @@ namespace GEngine::Editor
         }
         if (D::BeginMainMenuBar()) {
             D::Label("GEngine",D::Type::Semibold);ImGui::Separator();
-            if (D::BeginMenu("File")) {
+            if (s.mainMenu.BeginHeader("File")) {
                 if (D::MenuItem("Project Browser",nullptr,false,editing,D::Icon::Open)) showingBrowser=true;
                 if (D::MenuItem("Save", "Ctrl+S",false,editing,D::Icon::Save)) Save();
                 if (D::MenuItem("Reopen project",nullptr,false,editing,D::Icon::Reset))Request({doc.Project().file,{}});
@@ -2411,7 +2647,7 @@ namespace GEngine::Editor
                 }
                 ImGui::EndMenu();
             }
-            if (D::BeginMenu("Edit")) {
+            if (s.mainMenu.BeginHeader("Edit")) {
                 if (D::MenuItem("Undo","Ctrl+Z",false,historyAvailable,D::Icon::Undo)) replay(false);
                 if (D::MenuItem("Redo","Ctrl+Y",false,historyAvailable,D::Icon::Redo)) replay(true);
                 D::MenuSeparator();
@@ -2419,7 +2655,8 @@ namespace GEngine::Editor
                 if(D::AppearanceMenu())openAppearance=true;
                 ImGui::EndMenu();
             }
-            if(D::BeginMenu("View")){
+            if(s.mainMenu.BeginHeader("View")){
+                ViewportMenu();
                 if(D::MenuItem("Model Editor",nullptr,false,editing && s.content.HasModelDocument(),D::Icon::Models))s.content.ResumeModelWorkspace();
                 if(D::MenuItem("Material Editor",nullptr,false,editing && s.content.HasMaterialDocument(),D::Icon::Materials))s.content.ResumeMaterialWorkspace();
                 if(D::MenuItem("Import Assets",nullptr,false,editing && !s.content.Dirty(),D::Icon::Open))s.content.ResumeImportWorkspace();
@@ -2691,16 +2928,16 @@ namespace GEngine::Editor
                 if(auto* e=doc.Find(s.contextEntity)){s.message.clear();s.renameEntity=e->id;s.renameText=e->name;
                     ImGui::SetWindowFocus("Hierarchy");ImGui::OpenPopup("Rename entity");}
             }else if(command==Command::Focus){
-                if(s.snapshot && s.selection.count){
+                if(s.Pane(s.activeView).snapshot && s.selection.count){
                     s.MeasureSelection();
-                    auto v=s.snapshot->Description();
+                    auto v=s.Pane(s.activeView).snapshot->Description();
                     const double aspect=std::max(.01,double(v.viewport.pixelSize.x)/std::max(1u,v.viewport.pixelSize.y));
                     const double fov=std::atan(std::tan(v.verticalFovRadians*.5)*std::min(1.,aspect));
                     const double distance=std::max(1.,1.12*s.extent.radius/std::sin(fov));
                     if(v.projection==Component::CameraProjection::Orthographic)
-                        s.initialLens.orthographicHeight=std::max(1.,2.24*s.extent.radius/std::min(1.,aspect));
+                        s.Pane(s.activeView).initialLens.orthographicHeight=std::max(1.,2.24*s.extent.radius/std::min(1.,aspect));
                     v.position=glm::dvec3(s.extent.frameCenter)-v.orientation*glm::dvec3(0,0,-distance);
-                    s.navigationOffset=SetNavigationPose(s.camera,v);
+                    s.Pane(s.activeView).navigationOffset=SetNavigationPose(s.Pane(s.activeView).camera,v);
                 }
             }
         }
@@ -2713,18 +2950,32 @@ namespace GEngine::Editor
             ImGui::EndPopup();
         }
         ImGui::End();
-        const bool viewportVisible=ImGui::Begin("Viewport",nullptr,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+        if(s.requestedLayout>=0)ApplyViewLayout(std::exchange(s.requestedLayout,-1));
+        const auto drawPane=[&](unsigned slot){
+        auto& pane=s.Pane(slot);auto* target=ViewColor(slot);auto* pick=ViewPicking(slot);
+        bool keep=true;
+        auto flags=ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoFocusOnAppearing;
+        if(s.maximized==int(slot)){
+            ImGui::SetNextWindowPos(sceneWork.Min);ImGui::SetNextWindowSize(sceneWork.GetSize());
+            flags|=ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove;
+        }
+        const bool viewportVisible=ImGui::Begin(s.PanelName(slot),&keep,flags);
+        const auto nextDock=ImGui::GetWindowDockID();
+        if(s.maximized<0 && s.layout && pane.dockNode && pane.dockNode!=nextDock && ImGui::IsMouseReleased(0)){
+            s.layout=4;s.preferencesDirty=true;
+        }
+        pane.dockNode=nextDock;
+        if(viewportVisible && ImGui::IsWindowFocused() && !s.Captured() && !s.pilot &&
+           (ImGui::IsMouseClicked(0)||ImGui::IsMouseClicked(1)||ImGui::IsMouseClicked(2)))s.activeView=slot;
         if (viewportVisible) {
-            if (s.pilot) {
-                if (D::Button("Commit camera")) FinishPilot(true);
-                ImGui::SameLine();
-                if (D::Button("Cancel") || (!popup && !s.independentEscapeOwner && ImGui::IsKeyPressed(ImGuiKey_Escape,false))) FinishPilot(false);
-            }
+            if (s.pilot && slot==s.activeView && !popup && !s.independentEscapeOwner && ImGui::IsKeyPressed(ImGuiKey_Escape,false))
+                FinishPilot(false);
+            const float width=ImGui::GetWindowWidth();
+            const bool compact=width<E::Px(870);
+            CameraToolbar(slot,compact); ImGui::SameLine();
+            if(compact && ImGui::SmallButton("Options"))ImGui::OpenPopup("View options");
+            if(!compact || ImGui::BeginPopup("View options")){
             ImGui::BeginDisabled(!editing);
-            const float width=ImGui::GetContentRegionAvail().x;
-            const char* title=s.pilot?"Pilot camera":"Perspective";
-            const char* caption=s.pilot?"Camera view":"Editor view";
-            if(width>E::Px(540)){D::Label(title);if(width>E::Px(1080)){ImGui::SameLine();ImGui::TextDisabled("%s",caption);}ImGui::SameLine();}
             constexpr const char* pivots[]{"Median Point","Bounding Box Center","Active Entity","Individual Origins"};
             ImGui::SetNextItemWidth(std::min(E::Px(158),ImGui::GetContentRegionAvail().x));
             if(ImGui::BeginCombo("##TransformPivot",pivots[display.pivotMode])){
@@ -2752,53 +3003,67 @@ namespace GEngine::Editor
                 ImGui::EndPopup();
             }
             DrawPlacementToolbar();
-            const auto* entity=doc.Find(s.selected);
-            if (entity && entity->camera && !entity->body) {
-                if(ImGui::GetItemRectMax().x+ImGui::CalcTextSize("Pilot Camera").x+E::Px(22)<ImGui::GetWindowPos().x+ImGui::GetWindowContentRegionMax().x)ImGui::SameLine();
-                if(D::Button("Pilot Camera"))BeginPilot();
-            }
             ImGui::EndDisabled();
+            if(compact)ImGui::EndPopup();
+            }
         }
         const ImVec2 available=ImGui::GetContentRegionAvail();
         const bool hasArea=viewportVisible && available.x>0 && available.y>0;
-        if (auto scale=UI::CurrentViewportFramebufferScale();scale && (!selectInitialContentTab || HasVisibleViewport())) {
-            const EditorViewportLogicalSize extent=hasArea ? EditorViewportLogicalSize{available.x,available.y} : EditorViewportLogicalSize{};
-            if(auto size=SetEditorViewport(extent,*scale); !size) s.message=size.error().message;
+        if(hasArea && !pane.visible)pane.imageValid=pane.pickValid=false;
+        pane.visible=hasArea;pane.overlayHovered=false;
+        if(auto scale=UI::CurrentViewportFramebufferScale();scale && (!selectInitialContentTab || HasVisibleViewport() || slot)){
+            const EditorViewportLogicalSize extent=hasArea?EditorViewportLogicalSize{available.x,available.y}:EditorViewportLogicalSize{};
+            if(auto pixels=ToFramebufferPixels(extent,*scale)){
+                if(pixels->Width!=pane.pixels.Width || pixels->Height!=pane.pixels.Height){
+                    pane.stableSizeFrames=0;pane.pickValid=false;
+                    if(pixels->Width && pixels->Height)pane.camera.SetViewportSize(extent.Width,extent.Height);
+                }else pane.stableSizeFrames=std::min(2u,pane.stableSizeFrames+1);
+                pane.logical=extent;pane.pixels=*pixels;
+            }
+            if(!slot && (pane.stableSizeFrames>=2 || !ImGui::IsMouseDown(0)))
+                if(auto size=SetEditorViewport(extent,*scale);!size)s.message=size.error().message;
         }
-        s.viewportFocused=hasArea && ImGui::IsWindowFocused();
-        s.viewportHovered=false;
-        if(s.marquee.owner && (!hasArea || !s.viewportFocused || popup || s.pilot || context.IO.AppFocusLost ||
+        pane.focused=hasArea && ImGui::IsWindowFocused();
+        pane.hovered=false;
+        if(slot==s.activeView && s.marquee.owner && (!hasArea || !pane.focused || popup || s.pilot || context.IO.AppFocusLost ||
             context.DragDropActive || context.IO.KeyAlt || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2) ||
             doc.Revision()!=s.marquee.revision))s.marquee.Cancel();
-        if (hasArea && m_RenderTarget && *m_RenderTarget) {
+        if (hasArea && target && *target && pick) {
             const auto origin=ImGui::GetCursorScreenPos();
-            m_ViewportBounds[0]={origin.x,origin.y}; m_ViewportBounds[1]={origin.x+available.x,origin.y+available.y};
-            if (auto drawn=::GEngine::UI::FramebufferImage(*m_RenderTarget,available.x,available.y); !drawn) s.message=drawn.error().message;
+            if(pane.bounds[0]!=Vec2f(origin.x,origin.y))pane.pickValid=false;
+            pane.bounds[0]={origin.x,origin.y}; pane.bounds[1]={origin.x+available.x,origin.y+available.y};
+            if (auto drawn=::GEngine::UI::FramebufferImage(*target,available.x,available.y); !drawn) s.message=drawn.error().message;
             const auto& number=s.gesture.number;
             const bool ownsField=number.editing && number.fieldId && ImGui::GetActiveID()==number.fieldId;
-            s.viewportHovered=ImGui::IsItemHovered(ownsField || s.marquee.owner ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None);
+            pane.hovered=ImGui::IsItemHovered(ownsField || s.marquee.owner ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None);
+            pane.overlayHovered=DrawOrientation(pane,origin,available,!s.pilot && !s.Captured() && !popup,s.preferencesDirty);
+            if(pane.hovered && !s.Captured() && !s.pilot){
+                s.routeView=slot;
+                if(ImGui::IsMouseClicked(0)||ImGui::IsMouseClicked(1)||ImGui::IsMouseClicked(2))s.activeView=slot;
+            }
+            if(pane.overlayHovered)pane.hovered=false;
             if(editing && s.content.SceneDragActive()){
                 if(ImGui::BeginDragDropTarget()){
                     auto scene=s.content.AcceptSceneDrop();
                     ImGui::EndDragDropTarget();
                     if(!scene.empty())Request({doc.Project().file,{},std::move(scene)});
                 }
-            }else if (editing && s.snapshot && ImGui::BeginDragDropTarget()) {
+            }else if (editing && pane.snapshot && pane.pickValid && ImGui::BeginDragDropTarget()) {
                 const auto mouse = ImGui::GetIO().MousePos;
-                const glm::dvec2 pixel{(mouse.x-origin.x)*m_RenderTarget->GetWidth()/available.x,
-                                       (mouse.y-origin.y)*m_RenderTarget->GetHeight()/available.y};
-                auto ray = s.snapshot->PixelToRay(pixel);
+                const glm::dvec2 pixel{(mouse.x-origin.x)*target->GetWidth()/available.x,
+                                       (mouse.y-origin.y)*target->GetHeight()/available.y};
+                auto ray = pane.snapshot->PixelToRay(pixel);
                 std::optional<Vec3f> placement;
                 if (ray && std::abs(ray->direction.y)>1e-6) {
                     const double t = -ray->origin.y/ray->direction.y;
                     if (t>=ray->tNear && t<=ray->tFar) placement=Vec3f(ray->origin+t*ray->direction);
                 }
                 EntityRenderId hit{};
-                const auto readback=s.snapshot->ReadbackPixelAt({mouse.x,mouse.y});
+                const auto readback=pane.snapshot->ReadbackPixelAt({mouse.x,mouse.y});
                 if (readback) {
-                    const auto sample=m_MousePickFrameBuffer->ReadPixel(int(readback->x),int(readback->y));
+                    const auto sample=pick->ReadPixel(int(readback->x),int(readback->y));
                     if (sample && *sample!=EntityPickTable::InvalidPixel) {
-                        if (const auto decoded=s.picks.Decode(*sample)) hit=*decoded;
+                        if (const auto decoded=pane.picks.Decode(*sample)) hit=*decoded;
                     }
                 }
                 const auto* drag=ImGui::GetDragDropPayload();
@@ -2807,7 +3072,7 @@ namespace GEngine::Editor
                     const bool material=drag->IsDataType("GE_MATERIAL");
                     const bool surface=hit && (drag->IsDataType("GE_GEOMETRY") || drag->IsDataType("GE_MODEL"));
                     if(surface && readback && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-                        if(auto contact=SurfaceUnderCursor(*m_MousePickFrameBuffer,*s.snapshot,*readback))placement=*contact;
+                        if(auto contact=SurfaceUnderCursor(*pick,*pane.snapshot,*readback))placement=*contact;
                     const bool ok=material?bool(hit):placement.has_value()&&!drag->IsDataType("GE_TEXTURE");
                     const ImU32 color=ok?D::Gold:D::Muted;
                     list->AddCircle(cursor,E::Px(10),color,20,E::Px(2));
@@ -2856,8 +3121,8 @@ namespace GEngine::Editor
                     if(created)select(created);
                     if(drop==ProjectContent::DropResult::Deferred)s.HideGizmo();
                     ImGui::SetWindowFocus();
-                    s.viewportFocused=ImGui::IsWindowFocused();
-                    if(s.viewportFocused)s.MarkViewportActive();
+                    pane.focused=ImGui::IsWindowFocused();
+                    if(pane.focused)s.MarkViewportActive();
                 }
             }
             if(!s.pilot && doc.Entities().empty() && !ImGui::GetDragDropPayload()){
@@ -2869,76 +3134,41 @@ namespace GEngine::Editor
                 draw->AddText({mid.x-t.x*.5f,mid.y},D::Ink,title);
                 draw->AddText({mid.x-h.x*.5f,mid.y+E::Px(19)},D::Muted,hint);
             }
-            const auto billboard=s.pilot||!s.snapshot?0:DrawSceneGuides(origin,available);
+            const auto billboard=s.pilot||!pane.snapshot?0:DrawSceneGuides(slot,origin,available);
             E::DrawPerformanceOverlay(s.performance,static_cast<E::OverlayMode>(display.overlay),origin,available,!s.pilot);
-            const bool gizmoOwnsPointer=editing && s.snapshot && display.transform && DrawGizmo(origin,available);
-            if(!s.pilot && s.snapshot){
-                auto* draw=ImGui::GetWindowDrawList();const ImVec2 at{origin.x+available.x-E::Px(38),origin.y+E::Px(36)};
-                auto view=glm::inverse(s.snapshot->Description().orientation);
-                const std::array dirs{Vec3f(1,0,0),Vec3f(0,1,0),Vec3f(0,0,1)};
-                const std::array colors{IM_COL32(228,113,111,255),IM_COL32(124,191,133,255),IM_COL32(105,157,221,255)};
-                struct Marker { ImVec2 tip; double depth; int axis; };
-                std::array<Marker,3> markers;
-                for(int i=0;i<3;++i){
-                    const auto direction=view*glm::dvec3(dirs[i]);
-                    const ImVec2 tip{at.x+float(direction.x)*E::Px(20),at.y-float(direction.y)*E::Px(20)};
-                    markers[i]={tip,direction.z,i};
-                    draw->AddLine(at,tip,colors[i],E::Px(1.5f));
-                }
-                draw->AddCircleFilled(at,E::Px(2),D::Ink);
-                std::sort(markers.begin(),markers.end(),[](const Marker& a,const Marker& b){return a.depth<b.depth;});
-                constexpr std::array labels{"X","Y","Z"};
-                for(const auto& marker:markers)
-                    D::AxisMarker(*draw,marker.tip,labels[marker.axis],colors[marker.axis]);
-            }
+            const bool gizmoOwnsPointer=editing && pane.snapshot && slot==s.activeView && !pane.overlayHovered && !menuInput && display.transform && DrawGizmo(slot,origin,available);
+            if(slot==s.activeView){
             const bool owned=GetInputManager()->PointerCapture()==Manager::InputLayer::View || s.dragging;
-            if (s.viewportHovered && !owned && !s.marquee.owner && !popup && !s.content.Dirty() && !s.pilot && !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() && !gizmoOwnsPointer &&
-                s.snapshot && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (pane.hovered && !owned && !s.marquee.owner && !popup && !s.content.Dirty() && !s.pilot && !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() && !gizmoOwnsPointer &&
+                pane.pickValid && pane.snapshot && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 // A framebuffer image has no native button. Focus it on the same press used to pick.
-                if (!s.viewportFocused) {
+                if (!pane.focused) {
                     ImGui::SetWindowFocus();
-                    s.viewportFocused=ImGui::IsWindowFocused();
+                    pane.focused=ImGui::IsWindowFocused();
                 }
-                const auto pos=ImGui::GetIO().MousePos;
-                auto pixel=s.snapshot->ReadbackPixelAt({pos.x,pos.y});
-                if(billboard)select(billboard,true);
-                else if (pixel) {
-                    auto code=m_MousePickFrameBuffer->ReadPixel(int(pixel->x),int(pixel->y));
-                    if (code && *code==EntityPickTable::InvalidPixel) {
-                        s.HideGizmo();
-                        auto& m=s.marquee;
-                        m.viewport={origin,{origin.x+available.x,origin.y+available.y}};
-                        m.start=pos;m.revision=doc.Revision();m.dragged=false;m.icons.clear();
-                        m.operation=context.IO.KeyCtrl?SelectionOp::Toggle:context.IO.KeyShift?SelectionOp::Add:SelectionOp::Replace;
-                        auto* window=ImGui::GetCurrentWindow();m.owner=window->GetID("##SceneMarquee");
-                        ImGui::SetActiveID(m.owner,window);
-                    }
-                    else if (code) {
-                        auto picked=s.picks.Decode(*code);
-                        if (picked) if (auto live=doc.Scene().RenderData().Resolve(*picked)) {
-                            _Entity hit{*live,&doc.Scene()};
-                            if (auto child=doc.IdentifyModelChild(*picked)) select(child->root,true);
-                            else select(hit.GetUUID(),true);
-                        }
-                    }
-                }
+                auto& m=s.marquee;
+                m.viewport={origin,{origin.x+available.x,origin.y+available.y}};
+                m.start=context.IO.MousePos;m.pressedGuide=billboard;m.revision=doc.Revision();
+                m.operation=context.IO.KeyCtrl?SelectionOp::Toggle:context.IO.KeyShift?SelectionOp::Add:SelectionOp::Replace;
+                auto* window=ImGui::GetCurrentWindow();m.owner=window->GetID("##SceneMarquee");
+                ImGui::SetActiveID(m.owner,window);
             }
             const ImRect sceneRect(origin,{origin.x+available.x,origin.y+available.y});
             if(!s.pilot && !popup && !s.marquee.owner && !s.content.Dirty() && !context.DragDropActive && !ownsField){
                 // Unfocused view clicks can arrive through ImGui before the native camera layer owns the view.
-                if(s.viewportHovered && ImGui::IsMouseClicked(1) && !s.rightPending && !owned){
+                if(pane.hovered && ImGui::IsMouseClicked(1) && !s.rightPending && !owned){
                     s.rightStart=context.IO.MousePos;s.rightNavigated=false;
                 }
                 bool released=std::exchange(s.rightMenu,false);
-                if(!released && s.viewportHovered && !context.IO.KeyAlt && ImGui::IsMouseReleased(1) && !s.rightNavigated &&
+                if(!released && pane.hovered && !context.IO.KeyAlt && ImGui::IsMouseReleased(1) && !s.rightNavigated &&
                     context.IO.MouseDragMaxDistanceSqr[1]<E::Px(5)*E::Px(5) && sceneRect.Contains(context.IO.MouseClickedPos[1])){
                     s.rightStart=context.IO.MouseClickedPos[1];released=true;
                 }
-                if(released && s.viewportHovered && s.snapshot && sceneRect.Contains(s.rightStart)){
+                if(released && pane.hovered && pane.pickValid && pane.snapshot && sceneRect.Contains(s.rightStart)){
                     auto hit=billboard;
-                    if(!hit)if(auto pixel=s.snapshot->ReadbackPixelAt({s.rightStart.x,s.rightStart.y})){
-                        auto sample=m_MousePickFrameBuffer->ReadPixel(int(pixel->x),int(pixel->y));
-                        if(sample)if(auto id=s.picks.Decode(*sample))if(auto live=doc.Scene().RenderData().Resolve(*id)){
+                    if(!hit)if(auto pixel=pane.snapshot->ReadbackPixelAt({s.rightStart.x,s.rightStart.y})){
+                        auto sample=pick->ReadPixel(int(pixel->x),int(pixel->y));
+                        if(sample)if(auto id=pane.picks.Decode(*sample))if(auto live=doc.Scene().RenderData().Resolve(*id)){
                             if(auto child=doc.IdentifyModelChild(*id))hit=child->root;else hit=_Entity{*live,&doc.Scene()}.GetUUID();
                         }
                     }
@@ -2958,16 +3188,27 @@ namespace GEngine::Editor
                     ImGui::KeepAliveID(m.owner);
                     const auto pos=context.IO.MousePos;
                     const float dx=pos.x-m.start.x,dy=pos.y-m.start.y,threshold=E::Px(5);
-                    m.dragged|=dx*dx+dy*dy>=threshold*threshold;
+                    m.dragged|=std::max(dx*dx+dy*dy,context.IO.MouseDragMaxDistanceSqr[0])>=threshold*threshold;
                     const auto rect=m.Bounds(pos);
                     if(ImGui::IsMouseReleased(0)){
-                        if(m.dragged){
+                        if(!pane.pickValid){m.Cancel();}
+                        else if(m.dragged){
                             std::vector<EntityRenderId> ids;
                             try{
-                                if(m.Collect(*m_MousePickFrameBuffer,s.picks,doc,s.modelDrawRoots,rect,ids))s.SelectGroup(ids,m.operation);
+                                if(m.Collect(*pick,pane.picks,doc,s.modelDrawRoots,rect,ids))s.SelectGroup(ids,m.operation);
                                 else s.message="Could not read the visible region or its selection exceeds the 4,096-entry limit.";
                             }catch(const std::bad_alloc&){s.message="Insufficient memory to select this region.";}
-                        }else if(m.operation==SelectionOp::Replace)select(0);
+                        }else if(m.pressedGuide)select(m.pressedGuide,false,false,m.operation);
+                        else if(pane.snapshot)if(auto pixel=pane.snapshot->ReadbackPixelAt({m.start.x,m.start.y})){
+                            auto code=pick->ReadPixel(int(pixel->x),int(pixel->y));
+                            if(code && *code==EntityPickTable::InvalidPixel){
+                                if(m.operation==SelectionOp::Replace)select(0);
+                            }else if(code)if(auto id=pane.picks.Decode(*code))if(auto live=doc.Scene().RenderData().Resolve(*id)){
+                                const auto child=doc.IdentifyModelChild(*id);
+                                const std::uint64_t uuid=_Entity{*live,&doc.Scene()}.GetUUID();
+                                select(child?child->root:uuid,false,false,m.operation);
+                            }
+                        }
                         m.Cancel();
                     }else if(!ImGui::IsMouseDown(0))m.Cancel();
                     else if(m.dragged){
@@ -2979,7 +3220,7 @@ namespace GEngine::Editor
                     }
                 }
             }
-            if(s.viewportFocused && shortcuts && !s.dragging && !s.marquee.owner && !context.IO.WantTextInput &&
+            if(pane.focused && shortcuts && !s.dragging && !s.marquee.owner && !context.IO.WantTextInput &&
                 !ImGui::IsAnyItemActive() && context.IO.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A,false)){
                 std::vector<EntityRenderId> eligible;
                 for(const auto& e:doc.Entities()){
@@ -2990,8 +3231,9 @@ namespace GEngine::Editor
                 s.SelectGroup(eligible,SelectionOp::Replace);
             }
             const bool clicked=ImGui::IsMouseClicked(0)||ImGui::IsMouseClicked(1)||ImGui::IsMouseClicked(2);
-            if(s.viewportHovered && clicked)s.MarkViewportActive();
-            if(!owned && !s.viewportFocused && (clicked||ImGui::IsAnyItemActive()||ImGui::GetIO().WantTextInput))s.viewportActive=false;
+            if(pane.hovered && clicked)s.MarkViewportActive();
+            if(!owned && !pane.focused && (clicked||ImGui::IsAnyItemActive()||ImGui::GetIO().WantTextInput))s.viewportActive=false;
+            }
             auto& draw=*ImGui::GetWindowDrawList();
             const ImVec2 end{origin.x+available.x,origin.y+available.y};
             auto scale=UI::CurrentViewportFramebufferScale();
@@ -3005,16 +3247,64 @@ namespace GEngine::Editor
                 draw.PrimRect({a.x,a.y+y},{a.x+x,b.y-y},color);draw.PrimRect({b.x-x,a.y+y},{b.x,b.y-y},color);
             };
             draw.PushClipRect(origin,end,true);
-            if(s.viewportActive){ring(3,IM_COL32(56,189,248,255));
+            if(slot==s.activeView && (s.openViews!=1 || s.viewportActive)){ring(3,IM_COL32(56,189,248,255));
                 const float t=std::clamp(float(1.-(ImGui::GetTime()-s.borderActivated)/.25),0.f,1.f);
                 if(t>0)ring(4,IM_COL32(125,211,252,int(255*t*t*(3-2*t))));
-            }else if(s.viewportHovered)ring(2,E::ControlAccent);else ring(1,IM_COL32(71,85,105,255));
+            }else if(pane.hovered)ring(2,E::ControlAccent);else ring(1,IM_COL32(71,85,105,255));
             draw.PopClipRect();
-        }else {
-            s.viewportActive=false;
-            s.HideGizmo();
+        }else{
+            if(hasArea){const auto pos=ImGui::GetCursorScreenPos();pane.bounds[0]={pos.x,pos.y};pane.bounds[1]={pos.x+available.x,pos.y+available.y};ImGui::Dummy(available);}
+            if(slot==s.activeView && !hasArea){s.viewportActive=false;s.HideGizmo();}
         }
         ImGui::End();
+        if(!keep)s.pendingClose|=1u<<slot;
+        };
+        const bool nested=s.layout!=0 || s.openViews!=1;
+        bool hostVisible=true;
+        if(nested){
+            hostVisible=ImGui::Begin("Viewport",nullptr,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+            const auto id=ImGui::GetID("SceneViewsDock");
+            if(hostVisible && s.maximized<0){
+                const auto area=ImGui::GetContentRegionAvail();
+                if(s.rebuildDocks || !ImGui::DockBuilderGetNode(id)){
+                    ImGui::DockBuilderRemoveNode(id);
+                    ImGui::DockBuilderAddNode(id,ImGuiDockNodeFlags_DockSpace);
+                    ImGui::DockBuilderSetNodeSize(id,{std::max(1.f,area.x),std::max(1.f,area.y)});
+                    unsigned count=std::popcount(s.openViews);ImGuiID left=id,right=id,bl=id,br=id;
+                    if(count>=2)ImGui::DockBuilderSplitNode(id,ImGuiDir_Left,.5f,&left,&right);
+                    if(count==3)ImGui::DockBuilderSplitNode(right,ImGuiDir_Up,.5f,&right,&bl);
+                    if(count>=4){ImGui::DockBuilderSplitNode(left,ImGuiDir_Up,.5f,&left,&bl);ImGui::DockBuilderSplitNode(right,ImGuiDir_Up,.5f,&right,&br);}
+                    const std::array nodes{left,right,bl,br};unsigned n=0;
+                    for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i))ImGui::DockBuilderDockWindow(viewTitles[i],nodes[n++]);
+                    ImGui::DockBuilderFinish(id);s.rebuildDocks=false;
+                }
+                if(s.dockNewSlot>=0){
+                    const auto child=std::exchange(s.dockNewSlot,-1);
+                    auto* node=ImGui::DockBuilderGetNode(s.dockBeside);
+                    if(!node || !node->IsLeafNode())node=ImGui::DockBuilderGetCentralNode(id);
+                    if(node){ImGui::DockBuilderDockWindow(viewTitles[child],node->ID);ImGui::DockBuilderFinish(id);}
+                }
+                if(!s.openViews && ImGui::Button("Open New Viewport"))s.requestedLayout=0;
+                ImGui::DockSpace(id);
+            }else ImGui::DockSpace(id,{},ImGuiDockNodeFlags_KeepAliveOnly);
+            ImGui::End();
+        }
+        for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i)){
+            auto& pane=s.Pane(i);
+            if((s.maximized>=0 && s.maximized!=int(i)) || (!hostVisible && pane.dockNode && s.maximized<0)){
+                pane.visible=pane.hovered=pane.focused=false;continue;
+            }
+            drawPane(i);
+        }
+        if(s.openViews && !s.Pane(s.activeView).visible && !s.Captured() && !s.pilot){
+            for(unsigned i=0;i<4;++i)if((s.openViews&(1u<<i)) && s.Pane(i).visible){
+                s.activeView=s.routeView=i;if(s.Pane(i).focused)break;
+            }
+        }
+        if(s.openViews){
+            auto& active=s.Pane(s.activeView);s.viewportFocused=active.focused;s.viewportHovered=active.hovered;
+            m_ViewportBounds[0]=active.bounds[0];m_ViewportBounds[1]=active.bounds[1];
+        }else s.viewportFocused=s.viewportHovered=false;
         DrawProperties();
         if (ImGui::Begin("World Settings")) {
             if (s.worldRevision!=doc.Revision()) {
@@ -3124,7 +3414,8 @@ namespace GEngine::Editor
                     E::ReadOnly("Active filtering",std::format("{:g}x",doc.EffectiveAnisotropy()).c_str());
                     ImGui::TextWrapped("Lights in view  %zu directional / %zu local",s.viewLighting.directional,s.viewLighting.local);
                     if(ImGui::IsItemHovered())
-                        ImGui::SetTooltip("Up to %zu lights contribute. The first light of each type can cast shadows.",MaxFrameLights);
+                        ImGui::SetTooltip("Up to %zu lights contribute. Shadow capacity depends on the active view and memory budget.",MaxFrameLights);
+                    ImGui::Text("Shadow owners  %u directional / %u point",s.viewLighting.shadowDirections,s.viewLighting.shadowPoints);
                     ImGui::TextDisabled("Local lights  %s",s.viewLighting.tiled?"16 x 16 tiles":"Short list");
                     ImGui::TreePop();
                 }
@@ -3173,15 +3464,16 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
                 if(ImGui::TreeNode("Runtime information##Shadows")){
                     E::ReadOnly("Effective profile",ShadowQualityLabel(GetShadowQuality().effective).data());
+                    E::ReadOnly("Directional and Point depth",std::format("{:.1f} MiB",s.shadowPayload/1048576.).c_str());
                     auto allocation=[&](unsigned kind,const char* label,const char* units){
-                        const auto width=kind==2?s.sampledShadowSizes[2]:GetShadowQuality().resolution;
+                        const auto width=s.sampledShadowSizes[kind];
                         const auto summary=width?std::format("{} px {} · {}",width,units,s.sampledShadowSizes[kind]?"in use":"inactive"):
                             std::string("No active shadow map");
                         E::ReadOnly(label,summary.c_str());
                     };
                     allocation(0,"Directional","per cascade");allocation(1,"Point","per face");allocation(2,"Spot","per map");
-                    if(s.snapshot){
-                        const auto& lens=s.snapshot->Description();
+                    if(s.openViews && s.Pane(s.activeView).snapshot){
+                        const auto& lens=s.Pane(s.activeView).snapshot->Description();
                         if(auto splits=E::CameraCascadeSplits(applied.cascadeSplits,.1,1000,lens.nearPlane,lens.farPlane)){
                             ImGui::TextUnformatted("Active camera coverage");
                             ImGui::Text("%.2f to %.2f m",lens.nearPlane,lens.farPlane);
@@ -3250,6 +3542,25 @@ namespace GEngine::Editor
         }
         s.diagnosticsVisible=ImGui::Begin("Diagnostics");
         if(s.diagnosticsVisible){
+            if((s.openViews!=1 || s.updates!=ViewUpdates::Adaptive) && ImGui::CollapsingHeader("Scene Viewports")){
+                ImGui::Text("%s  |  %u rendered  |  %u cached",updateNames[int(s.updates)],s.renderedViews,s.cachedViews);
+                ImGui::TextDisabled("Scene preparations %u  |  Simulation updates %u",s.scenePreparations,s.simulationUpdates);
+                for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i)){
+                    const auto& pane=s.Pane(i);const auto* target=ViewColor(i);
+                    const auto bytes=target?std::uint64_t(target->GetWidth())*target->GetHeight()*(8u*target->GetSamples()+8u+(target->IsMultiSampled()?4u:0u)):0;
+                    ImGui::Text("View %u  |  %s  |  %u x %u  |  %.1f MiB",i+1,
+                        !pane.visible?"Hidden":i==s.activeView?"Active":"Visible",pane.pixels.Width,pane.pixels.Height,double(bytes+pane.selectionBytes)/1048576.);
+                    if(target && ImGui::IsItemHovered()){
+                        const auto* pick=ViewPicking(i);
+                        ImGui::SetTooltip("Framebuffer storage\nScene %llu  |  Resolve %llu  |  Picking %llu",
+                            target->Buffer().StorageIdentity().registry,target->Buffer(RenderTargetSurface::Resolved).StorageIdentity().registry,
+                            pick?pick->Buffer().StorageIdentity().registry:0);
+                    }
+                    ImGui::TextDisabled("Draws %zu  |  Triangles %zu  |  Shadow updates %zu  |  Renders %llu  |  Reuses %llu",
+                        pane.draws,pane.triangles,pane.dirtyShadows,static_cast<unsigned long long>(pane.renders),static_cast<unsigned long long>(pane.reuses));
+                }
+                E::Tooltip("Logical color, depth, resolve, picking and selection storage. Shared scene assets and shadow pages are counted separately.");
+            }
             if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
             if(!s.message.empty())ImGui::TextWrapped("%s",s.message.c_str());
             E::DrawPerformanceDiagnostics(s.performance);
@@ -3296,7 +3607,7 @@ namespace GEngine::Editor
             if(auto* source=ImGui::FindWindowByID(sourceId);source && source->Active)ImGui::FocusWindow(source);
         }
         if(std::exchange(s.focusOpenedScene,false)){
-            ImGui::SetWindowFocus("Viewport");
+            ImGui::SetWindowFocus(s.PanelName(s.activeView));
             s.MarkViewportActive();
         }
         // Use the native focused panel, including child controls and dock tabs. Hover and temporary
@@ -3304,7 +3615,7 @@ namespace GEngine::Editor
         if (!s.content.ImportOwnsNavigation() && context.NavWindow && !popup && context.OpenPopupStack.empty() && !context.DragDropActive &&
             !context.NavWindowingTarget && !s.pilot && GetInputManager()->PointerCapture()!=Manager::InputLayer::View) {
             const std::string_view panel=context.NavWindow->RootWindow->Name;
-            if (panel=="Viewport" || panel=="Hierarchy" || panel=="Properties") {
+            if (panel==s.PanelName(s.activeView) || panel=="Viewport" || panel=="Hierarchy" || panel=="Properties") {
                 s.scenePanelFocused=true;
             } else if (panel=="Content Browser" || panel=="World Settings" || panel=="Performance Profiler" || panel=="Diagnostics") {
                 s.viewportActive=false;
@@ -3516,22 +3827,25 @@ namespace GEngine::Editor
         }
         const auto origin=ImGui::GetMainViewport()->Pos;
         const auto& io=ImGui::GetIO();
-        const bool visible=session && !session->content.AssetWorkspaceActive() && !progress && !confirmClose && !showingBrowser && HasVisibleViewport();
-        const auto* view=ImGui::FindWindowByName("Viewport");
+        const auto* route=session && session->openViews?&session->Pane(session->Captured()?session->activeView:session->routeView):nullptr;
+        const bool visible=route && route->visible && !session->content.AssetWorkspaceActive() && !progress && !confirmClose && !showingBrowser;
+        const auto* view=visible?ImGui::FindWindowByName(session->PanelName(session->Captured()?session->activeView:session->routeView)):nullptr;
         const auto& context=*ImGui::GetCurrentContext();
         const bool background=view && context.ActiveIdWindow==view && context.ActiveId==view->MoveId && !context.MovingWindow;
         const bool capture=GetInputManager()->PointerCapture()==Manager::InputLayer::View;
         const bool popup=ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId|ImGuiPopupFlags_AnyPopupLevel);
         const bool activeItem=!background && ImGui::IsAnyItemActive();
         if (session) {
+            session->mainMenu.UpdateWatch(popup && MainMenuInput::OwnsPopupChain(),GetWindow()->GetWindowID());
             // NewFrame may dismiss a popup or release a widget before DrawProject sees Escape.
             // Keep the owner of that keystroke so it cannot also deselect the scene.
             session->independentEscapeOwner=popup || capture || context.DragDropActive || context.NavWindowingTarget ||
                 context.NavLayer==ImGuiNavLayer_Menu || (activeItem && context.ActiveId!=session->gesture.number.fieldId && context.ActiveId!=session->marquee.owner);
         }
-        const bool occupied=!capture && (activeItem || io.WantTextInput || popup || (visible && session->dragging));
-        const Manager::InputRouting routing{GetWindow()->GetWindowID(),m_ViewportBounds[0].x-origin.x,m_ViewportBounds[0].y-origin.y,
-            m_ViewportBounds[1].x-origin.x,m_ViewportBounds[1].y-origin.y,visible,visible && session->viewportFocused,
+        const bool occupied=!capture && (activeItem || io.WantTextInput || popup || (visible && (session->dragging || route->overlayHovered)));
+        const auto* bounds=route?route->bounds:m_ViewportBounds;
+        const Manager::InputRouting routing{GetWindow()->GetWindowID(),bounds[0].x-origin.x,bounds[0].y-origin.y,
+            bounds[1].x-origin.x,bounds[1].y-origin.y,visible,visible && (route->focused || route->hovered),
             !visible || occupied,!visible || occupied || (io.WantCaptureKeyboard && !session->viewportFocused)};
         if (auto published=GetInputManager()->PublishRouting(routing);!published)
             FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Input",{},"Publish viewport routing",{},"Editor input ownership could not be updated"});
@@ -4142,8 +4456,23 @@ namespace GEngine::Editor
             check("Light enabled",[](auto& e)->auto&{return e.lightEnabled;});
             number("Intensity",[](auto& e)->auto&{return e.light->intensity;});
             for(int a=0;a<3;++a)number(std::array{"Linear red","Linear green","Linear blue"}[a],[a](auto& e)->auto&{return e.light->color[a];});
-            check("Cast light shadows",[](auto& e)->auto&{return e.light->castShadows;});
+            check("Cast Shadow",[](auto& e)->auto&{return e.light->castShadows;});
             const auto& kind=field("##LightKind",[](const auto& e){return int(e.light->kind);});
+            if(!kind.mixed && first().light->kind!=Component::RenderLightKind::Spot){
+                const bool directional=first().light->kind==Component::RenderLightKind::Directional;
+                constexpr const char* qualities[]{"World","Low","Medium","High"};
+                constexpr const char* directionalFilters[]{"Profile","Optimized PCF","Contact hardening"};
+                constexpr const char* pointFilters[]{"Profile","Soft PCF"};
+                choice("Shadow Quality",[](auto& e)->auto&{return e.light->shadow.quality;},qualities);
+                const auto filter=[](auto& e)->auto&{return e.light->shadow.filter;};
+                if(directional)choice("Shadow Filter",filter,directionalFilters);
+                else choice("Shadow Filter",filter,pointFilters);
+                const auto& mode=field("##shadowMode",[](const auto& e){return int(e.light->shadow.filter);});
+                if(!mode.mixed && directional && first().light->shadow.filter==Component::LightShadowFilter::ContactHardening)
+                    number("Source Angle (°)",[](auto& e)->auto&{return e.light->shadow.sourceAngleDegrees;},1.,true);
+                if(!mode.mixed && !directional && first().light->shadow.filter==Component::LightShadowFilter::Pcf)
+                    number("Source Radius (m)",[](auto& e)->auto&{return e.light->shadow.sourceRadius;},1.,true);
+            }
             const auto& finite=field("##finiteLights",[](const auto& e){return e.light->kind!=Component::RenderLightKind::Directional;});
             const bool punctual=!finite.mixed && finite.value;
             if(punctual){
@@ -4523,7 +4852,11 @@ namespace GEngine::Editor
                 auto& pending=s.lightPending;
                 if(draft.mesh || draft.model)pending|=ImGui::Checkbox("Light enabled",&draft.lightEnabled);
                 {E::PropertyRow row("Type");int kind=int(lamp.kind);
-                if(ImGui::Combo("##kind",&kind,"Directional\0Point\0Spot\0")){lamp.kind=Kind(kind);pending=true;}}
+                if(ImGui::Combo("##kind",&kind,"Directional\0Point\0Spot\0")){
+                    lamp.kind=Kind(kind);
+                    if(lamp.kind!=Kind::Directional && lamp.shadow.filter==Component::LightShadowFilter::ContactHardening)
+                        lamp.shadow.filter=Component::LightShadowFilter::Profile;
+                    pending=true;}}
                 {E::PropertyRow row("Color","Linear RGB emitted by this light.");
                 pending|=ImGui::ColorEdit3("##color",lamp.color.data(),ImGuiColorEditFlags_Float|ImGuiColorEditFlags_NoInputs);}
                 pending|=E::Number("Intensity",lamp.intensity,.05f,"Linear light intensity.",E::Numeric::Nonnegative<float>());
@@ -4578,7 +4911,28 @@ namespace GEngine::Editor
                         }
                         ImGui::EndDisabled();
                     }
-                    pending|=ImGui::Checkbox("Cast shadows",&lamp.castShadows);
+                    pending|=ImGui::Checkbox("Cast Shadow",&lamp.castShadows);
+                    if(lamp.kind!=Kind::Spot && lamp.castShadows){
+                        {E::PropertyRow row("Shadow Quality");int value=int(lamp.shadow.quality);
+                        if(ImGui::Combo("##shadowTier",&value,"World\0Low\0Medium\0High\0")){
+                            lamp.shadow.quality=Component::LightShadowQuality(value);pending=true;}}
+                        {E::PropertyRow row("Shadow Filter");int value=int(lamp.shadow.filter);
+                        const char* options=lamp.kind==Kind::Directional?"Profile\0Optimized PCF\0Contact hardening\0":"Profile\0Soft PCF\0";
+                        if(ImGui::Combo("##shadowFilter",&value,options)){lamp.shadow.filter=Component::LightShadowFilter(value);pending=true;}}
+                        if(lamp.kind==Kind::Directional && lamp.shadow.filter==Component::LightShadowFilter::ContactHardening)
+                            pending|=E::Number("Source Angle (°)",lamp.shadow.sourceAngleDegrees,.05f,"Full angular diameter of the light.",E::Numeric::Closed(0.f,20.f));
+                        if(lamp.kind==Kind::Point && lamp.shadow.filter==Component::LightShadowFilter::Pcf)
+                            pending|=E::Number("Source Radius (m)",lamp.shadow.sourceRadius,.01f,"Radius used by soft point filtering.",E::Numeric::Closed(0.f,100.f));
+                        if(ImGui::TreeNode("Advanced##LightShadow")){
+                            const auto identity=doc.Resolve(subject);
+                            const auto item=std::ranges::find_if(s.shadowReadback,[&](const auto& v){return identity && v.light==*identity;});
+                            if(item!=s.shadowReadback.end()){
+                                E::ReadOnly("Active map",std::format("{} px",item->resolution).c_str());
+                                E::ReadOnly("Updated this frame",std::format("{} / {}",item->updated,item->projections).c_str());
+                            }else ImGui::TextDisabled("Outside the active shadow view");
+                            ImGui::TreePop();
+                        }
+                    }
                     if(lamp.kind==Kind::Spot && lamp.castShadows && ImGui::TreeNode("Shadow settings")){
                         pending|=E::Number("Map edge (px)",lamp.spotShadow.resolution,1.f,"Depth map for this Spot Light.",E::Numeric::Closed(1,8192));
                         pending|=E::Number("Depth bias",lamp.spotShadow.bias,.00001f,"Projected depth.",E::Numeric::Closed(0.f,1.f),E::Numeric::Accept{},E::Numeric::PreciseFormat);

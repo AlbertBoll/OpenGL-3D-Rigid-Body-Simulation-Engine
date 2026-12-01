@@ -5,6 +5,7 @@
 #include "Core/RuntimeAssets.h"
 #include "Managers/ShapeManager.h"
 #include "Managers/AssetsManager.h"
+#include "Managers/ShaderManager.h"
 #include <fstream>
 #include <format>
 #include <new>
@@ -1271,7 +1272,10 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 ++m_MaterialWork.programCreations;
                 auto description = DescribeSceneProgram(kind, parameters, desc.kind);
                 if (!description) return std::unexpected(description.error());
-                auto published = CacheProgram(*description);
+                std::optional<unsigned> surfaceSlot;
+                if (kind == SceneMaterialKind::Lit)
+                    surfaceSlot = 2u * unsigned(extended) + unsigned(desc.kind != MaterialKind::Standard);
+                auto published = CacheProgram(*description, {}, nullptr, surfaceSlot);
                 if (!published) return std::unexpected(published.error());
                 program = *published;
             }
@@ -1467,7 +1471,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
 
     std::expected<SceneRenderResources::CompiledProgram, SceneResourceError>
     SceneRenderResources::CompileProgram(const Asset::ShaderDescription& description,
-                                        Asset::ShaderVariantKey variant, const MaterialShaderDescription* material)
+                                        Asset::ShaderVariantKey variant, const MaterialShaderDescription* material,
+                                        std::optional<unsigned> surfaceSlot)
     {
         using namespace Asset;
         const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
@@ -1510,7 +1515,16 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             }
             for (std::size_t i = 0; i < stages.size(); ++i) stages[i].source = packedSources[i];
         }
-        auto shader = CreateShaderProgram(stages);
+        Manager::ShaderManager::SurfaceProgram* resident = nullptr;
+        if (surfaceSlot)
+        {
+            auto manager = Manager::ShaderManager::Current();
+            if (!manager) return std::unexpected(SceneResourceError{"surface program owner", manager.error()});
+            resident = &(*manager)->m_SurfacePrograms.at(*surfaceSlot);
+        }
+        const bool reuse = resident && resident->identity == entry.identity;
+        ShaderCreationResult shader = reuse ? ShaderCreationResult{ShaderBackendAccess::ShareLinked(resident->shader)}
+                                            : CreateShaderProgram(stages);
         if (!shader) return std::unexpected(SceneResourceError{"packed shader", shader.error()});
         auto reflected = shader->Reflect();
         if (!reflected) return std::unexpected(SceneResourceError{"packed reflection", reflected.error()});
@@ -1581,12 +1595,15 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
             }
         }
+        if (resident && !reuse)
+            *resident = {entry.identity, ShaderBackendAccess::ShareLinked(*shader)};
         return CompiledProgram{std::move(*shader), std::move(entry)};
     }
 
     std::expected<Asset::ShaderProgramHandle, SceneResourceError>
     SceneRenderResources::CacheProgram(const Asset::ShaderDescription& description,
-                                      Asset::ShaderVariantKey variant, const MaterialShaderDescription* material)
+                                      Asset::ShaderVariantKey variant, const MaterialShaderDescription* material,
+                                      std::optional<unsigned> surfaceSlot)
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"shader cache", SceneResourceCode::PublicationBusy});
@@ -1600,7 +1617,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             }
         if (m_ShaderWork.programs == m_ProgramCache.size())
             return std::unexpected(SceneResourceError{"shader cache", Asset::ShaderError{Asset::ShaderErrorCode::Capacity, {}, {}, "Scene shader cache has 64 entries"}});
-        auto compiled = CompileProgram(description, variant, material);
+        auto compiled = CompileProgram(description, variant, material, surfaceSlot);
         if (!compiled) return std::unexpected(compiled.error());
         auto publication = m_Publication.BeginPublication();
         auto handle = m_Programs.Create(publication, std::move(compiled->shader));

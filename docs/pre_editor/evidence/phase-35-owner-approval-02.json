@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "35",
+  "F_OWNER": "PASS",
+  "owner_disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "reviewed_release": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "de9c2ce8d3aac44749844932d64f5088988b6996459b9dd21a6f3c58d43f283d"
+  },
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "repository": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+    "commit": "ea0e006f0c1905be15d7e6452e68803c558b02a8",
+    "tag": "pre-editor-phase-34-approved"
+  },
+  "exceptions": {
+    "strict_single_view_performance": "INCONCLUSIVE",
+    "whole_frame_selection_performance": "INCONCLUSIVE",
+    "OD-11": "INCONCLUSIVE",
+    "formal_performance_qualification": "SUSPENDED",
+    "revisit": "Consolidated system-wide performance audit"
+  },
+  "human_record": {
+    "path": "logs/pre_editor/phase-35/publication-01/owner-acceptance.json",
+    "sha256": "b6cddfe155ca8b7b26153c5b15675ca0586c00f77dfac8fc34a395a44dfccc80"
+  },
+  "amendment": {
+    "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/ACTIVATION.json",
+    "sha256": "3e5a7ffce86a93056cbf62e364bdf5af24d5a22ea93952c6c1e66fc246edbefb"
+  },
+  "row_review": {
+    "path": "docs/pre_editor/revisions/PHASE_35_EVIDENCE_REUSE_01/ROW_REVIEW.json",
+    "sha256": "ea37701ff48a62541266205fc1b0007c4fd1525fe9949ff24c2800939b1e7e5c"
+  },
+  "historical_count": 19,
+  "final_binary_row": "pilot-layout",
+  "archived_source_pairs": 13,
+  "consolidated_review": {
+    "path": "docs/pre_editor/PHASE_35_PUBLICATION_REVIEW_02.md",
+    "sha256": "f12728473492a58ab1945fe714ce20ce96fbd3c3edd8d6f58adf0f28427fd514"
+  },
+  "technical_records": [
+    {
+      "path": "logs/pre_editor/phase-35/editor-selection-02/test-executions.json",
+      "sha256": "c38118fe6ef1d29b1c692fcd0275a963b2314f554be5ddb8d90c3e3ed9c4fe8e"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/editor-selection-02/ordinary-builds.json",
+      "sha256": "71d7490648ab55e243d80871a9460b8aa3e5d75392683a11d177b40d1e87c104"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/editor-selection-02/matched-results.json",
+      "sha256": "85aee3a1817f01d4732b74ca7be8f8280da983fc594c8126b9a884c70211c88a"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/editor-selection-03/closure.json",
+      "sha256": "f4fb086b798f4795796b611a2df7a73f21dd8fabeb02edaf26df61b307cc44d2"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/multi-viewport-01/closure.json",
+      "sha256": "c7a6dbb9380fd5585b2ff62587d18e2b7ac2aede1d803c4eaa031d4db706be86"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/final-ui-01/review.json",
+      "sha256": "eb44c0d11ac24cd13eb74fd6e5a8ae9250f04d1390b73025335267b7f42661d9"
+    },
+    {
+      "path": "logs/pre_editor/phase-35/pilot-layout-01/review.json",
+      "sha256": "ca30853f1bcd75df3973ed8110c10e520a5faf2aa1009cde1ebe1da3ba3cb06e"
+    }
+  ],
+  "canonical_RBS": {
+    "raw_sha256": "b016555355f737ebded8d135140cb38b2271e999cfcc54c92ef5b2ec8b1d433d",
+    "git_mode": "100644",
+    "stage_0_blob": "125c6215c3e18f7babf7689e70937d873eaf1d37"
+  },
+  "original_selection_report": {
+    "working_report": "docs/pre_editor/PHASE_35_SELECTION_PERFORMANCE_CLOSURE.md",
+    "published_copy_sha256": "b09df9fc9117fff7f292079f16fd375faf42de69c22ee30be63883468222c4a5",
+    "original": {
+      "path": "logs/pre_editor/phase-35/publication-02/original-PHASE_35_SELECTION_PERFORMANCE_CLOSURE.md",
+      "sha256": "9506e5c8583136e80b0bc5eed0d7b7e602b1c04b76d94fe151d69ad3156c2075"
+    },
+    "line": 5,
+    "original_hard_break_hex": "2020",
+    "publication_hard_break_hex": "5c",
+    "semantic_effect": "The same CommonMark hard line break. Retained original bytes recoverable by the single recorded substitution; all observations and original hashes preserved."
+  },
+  "runtime_validation_repeated": false,
+  "new_correctness_defect_identified": false
+}

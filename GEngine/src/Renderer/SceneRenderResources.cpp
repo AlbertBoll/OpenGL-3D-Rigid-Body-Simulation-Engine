@@ -133,8 +133,10 @@ void main() {
 
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribeSceneProgram(SceneMaterialKind kind,
-                           std::span<const MaterialParameterDecl> parameters, bool typed = false)
+                           std::span<const MaterialParameterDecl> parameters,
+                           std::optional<MaterialKind> authoredKind = std::nullopt)
         {
+            const bool typed = authoredKind.has_value();
             if (typed && (kind == SceneMaterialKind::Unlit || kind == SceneMaterialKind::Helper))
             {
                 const char* unlit = R"(#version 450 core
@@ -178,7 +180,11 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     "shader read", Asset::ShaderError{Asset::ShaderErrorCode::FileRead,
                                                       Asset::ShaderStage::Fragment, *path,
                                                       "Cannot read shader source"}});
-            if (kind == SceneMaterialKind::Lit)
+            // Standard materials write opaque alpha and never discard. Let depth
+            // reject occluded samples before evaluating their textures and lights.
+            if (authoredKind == MaterialKind::Standard)
+                source.insert(source.find('\n') + 1, "layout(early_fragment_tests) in;\n");
+            else if (kind == SceneMaterialKind::Lit)
                 ApplyLitCoverage(source);
             std::string sky;
             const char* vertex = kind == SceneMaterialKind::Helper ? HelperVertex : LitVertex;
@@ -1258,11 +1264,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             const auto kind = family == 1 ? SceneMaterialKind::Unlit : family == 2 ? SceneMaterialKind::Helper : SceneMaterialKind::Lit;
             const auto defaults = AuthoredParameters(MaterialAuthoringDesc{});
             const auto parameters = Schema(defaults, extended);
-            auto& program = m_BuiltinPrograms[extended ? 3 : family];
+            auto& program = desc.kind == MaterialKind::Standard ? m_OpaqueLitPrograms[extended]
+                                                                : m_BuiltinPrograms[extended ? 3 : family];
             if (!program)
             {
                 ++m_MaterialWork.programCreations;
-                auto description = DescribeSceneProgram(kind, parameters, true);
+                auto description = DescribeSceneProgram(kind, parameters, desc.kind);
                 if (!description) return std::unexpected(description.error());
                 auto published = CacheProgram(*description);
                 if (!published) return std::unexpected(published.error());

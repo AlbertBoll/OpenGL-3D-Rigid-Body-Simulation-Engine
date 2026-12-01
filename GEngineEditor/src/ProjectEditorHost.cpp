@@ -343,9 +343,9 @@ namespace GEngine::Editor
                         requestedTab==visibility?ImGuiTabItemFlags_SetSelected:ImGuiTabItemFlags_None))continue;
                     if(requested && *requestedTab!=visibility){ImGui::EndTabItem();continue;}
                     if(editor.visibility!=visibility){editor.visibility=visibility;select(0);}
-                    ImGui::TextWrapped("%s",visibility?"Name the categories used by view filters and renderers.":"Name the categories used by body membership and collision masks.");
                     const auto named=NamedLayerMask(doc.Project(),visibility);
-                    ImGui::TextDisabled("%d named   /   32 available",std::popcount(named));
+                    ImGui::TextDisabled("%d of 32 layers named",std::popcount(named));
+                    E::Tooltip(visibility?"Layers control which objects a view shows.":"Layers control which bodies can collide.");
                     ImGui::BeginChild("Slots",{0,std::max(E::Px(55),ImGui::GetContentRegionAvail().y-E::Px(146))},true);
                     auto slots=[&](std::uint32_t mask){
                         while(mask){
@@ -358,11 +358,11 @@ namespace GEngine::Editor
                     slots(named);
                     if(named!=~0u && ImGui::TreeNode("Remaining","Unnamed layers (%d)",std::popcount(~named))){slots(~named);ImGui::TreePop();}
                     ImGui::EndChild();
-                    ImGui::TextWrapped("Only the display name changes. Existing assignments are preserved.");
                     ImGui::BeginDisabled(!editing);
                     ImGui::SetNextItemWidth(-1);
                     bool save=ImGui::InputTextWithHint("##new-name",doc.Project().LayerName(editor.selected,visibility).c_str(),
                         &editor.name,ImGuiInputTextFlags_EnterReturnsTrue);
+                    E::Tooltip("Renaming a layer preserves its assignments.");
                     if(D::Button("Save name",D::ButtonKind::Primary) || save){
                         auto result=doc.RenameLayer(editor.selected,editor.name,visibility);
                         editor.error=result?std::string{}:result.error().detail;
@@ -588,7 +588,7 @@ namespace GEngine::Editor
         std::vector<std::pair<size_t,std::uint64_t>> overlayEntities,colliderEntities;
         ImVec2 dockExtent{};
         ImGuiID sceneDock{},bottomTabBeforeMaterial{},materialReturnPanel{};
-        bool viewportActive{};
+        bool viewportActive{},focusOpenedScene{};
         std::optional<ImGuizmo::OPERATION> deferredDropTool;
         void MarkViewportActive() {
             if(!viewportActive)borderActivated=ImGui::GetTime();
@@ -1319,7 +1319,7 @@ namespace GEngine::Editor
             if(!preparing){
                 auto next=SceneDocument::BeginOpen(*pendingDescriptor,GetEngineContext());
                 if(!next){fail(Describe(next.error()));return;}
-                preparing=std::make_unique<SceneOpening>(std::move(*next),preferences);
+                preparing=std::make_unique<SceneOpening>(std::move(*next),preferences/"Thumbnails-v1");
                 const auto& view=preparing->doc->ViewSettings();
                 if(!m_RenderTarget){
                     // The scene dock owns the extent. Its first real layout supplies the pixels.
@@ -1422,6 +1422,7 @@ namespace GEngine::Editor
                     return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},std::string(result.error().message)});
                 return {};
             });
+            next.focusOpenedScene=!opening->sceneUri.empty();
             session=std::move(pendingSession);
             browser.Remember(pendingDescriptor->file);
             showingBrowser = false;
@@ -1469,7 +1470,11 @@ namespace GEngine::Editor
         }
         auto& s = *session;
         auto& scene = s.document->Scene();
-        context.uploads=s.content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer);
+        const bool deferThumbnails=s.mode!=E::EditorMode::Edit || s.dragging || s.marquee.owner ||
+            GetInputManager()->PointerCapture()==Manager::InputLayer::View ||
+            (s.viewportHovered && ImGui::GetIO().MouseWheel!=0.f);
+        context.uploads=s.content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
+                                                 deferThumbnails);
         if (!scene.ValidateEditorViewIdentity(s.view)) {
             auto view = scene.CreateEditorViewIdentity();
             if (!view) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Scene",{},"Create Editor view",{},"Scene identity unavailable"}); return; }
@@ -1528,6 +1533,9 @@ namespace GEngine::Editor
         }
         targets.selectedEntities=s.outline;
         targets.sortedSelection=true;targets.solidPickOcclusion=true;
+        // Navigation owns the pointer until release. The first interactive frame
+        // checks the current camera against the last rendered picking image.
+        targets.pickingEnabled=GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
         FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,s.picks,{&camera,1}};
         const DirectionalLightData inspection{s.view,1,glm::normalize(Vec3f(-.6f,-.95f,-.75f)),Vec3f(1),1.85f};
         if(!s.pilot && s.mode==E::EditorMode::Edit){
@@ -1652,8 +1660,11 @@ namespace GEngine::Editor
     void ProjectEditorHost::Save()
     {
         if (!session || session->mode != E::EditorMode::Edit) return;
-        if (session->content.SaveChanges(session->message) && Accepted(session->document->Save(),session->message))
+        const bool changed=session->document->Dirty();
+        if (session->content.SaveChanges(session->message) && Accepted(session->document->Save(),session->message)){
+            if(changed)session->content.SceneSaved();
             session->message = session->document->WorkingPosesDiffer() ? "Authored scene saved. Working poses retained." : "Scene saved.";
+        }
     }
 
     void ProjectEditorHost::BeginPilot()
@@ -2568,7 +2579,9 @@ namespace GEngine::Editor
                 ImGui::EndDragDropTarget();
             };
             ImGui::SetNextItemWidth(std::max(E::Px(40),ImGui::GetContentRegionAvail().x-ImGui::GetFrameHeight()-E::Px(12)));
-            ImGui::InputTextWithHint("##findEntity","Search entities",s.hierarchySearch.data(),s.hierarchySearch.size());ImGui::SameLine();
+            ImGui::InputTextWithHint("##findEntity","Search entities",s.hierarchySearch.data(),s.hierarchySearch.size());
+            E::Tooltip("Filter the hierarchy by name.");
+            ImGui::SameLine();
             ImGui::BeginDisabled(!editing);
             if(D::Action("Create entity",D::Icon::Plus,D::ButtonKind::Toolbar,true))command=Command::Empty;
             ImGui::EndDisabled();
@@ -2764,7 +2777,13 @@ namespace GEngine::Editor
             const auto& number=s.gesture.number;
             const bool ownsField=number.editing && number.fieldId && ImGui::GetActiveID()==number.fieldId;
             s.viewportHovered=ImGui::IsItemHovered(ownsField || s.marquee.owner ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None);
-            if (editing && s.snapshot && ImGui::BeginDragDropTarget()) {
+            if(editing && s.content.SceneDragActive()){
+                if(ImGui::BeginDragDropTarget()){
+                    auto scene=s.content.AcceptSceneDrop();
+                    ImGui::EndDragDropTarget();
+                    if(!scene.empty())Request({doc.Project().file,{},std::move(scene)});
+                }
+            }else if (editing && s.snapshot && ImGui::BeginDragDropTarget()) {
                 const auto mouse = ImGui::GetIO().MousePos;
                 const glm::dvec2 pixel{(mouse.x-origin.x)*m_RenderTarget->GetWidth()/available.x,
                                        (mouse.y-origin.y)*m_RenderTarget->GetHeight()/available.y};
@@ -3050,16 +3069,17 @@ namespace GEngine::Editor
                     ImGui::TableSetupColumn("Setting",ImGuiTableColumnFlags_WidthFixed,labelWidth);
                     ImGui::TableSetupColumn("Value",ImGuiTableColumnFlags_WidthStretch);
                 }
-                auto label=[&](const char* name){
+                auto label=[&](const char* name,const char* description){
                     if(columns)ImGui::TableNextColumn();
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted(name);
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",description);
                     if(columns)ImGui::TableNextColumn();
                     ImGui::SetNextItemWidth(-1);
                 };
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value() || s.sampleEdit.has_value());
-                label("Quality Profile");
+                label("Quality Profile","Applies the scene's rendering and shadow quality settings.");
                 qualityCombo(true);
-                label("Anti-Aliasing");
+                label("Anti-Aliasing","Smooths geometry edges using multisample anti-aliasing.");
                 constexpr std::array labels{"Disabled","MSAA 2x","MSAA 4x","MSAA 8x","MSAA 16x"};
                 const auto requested=doc.ViewSettings().samples;
                 const auto index=std::ranges::find(SceneViewSettings::SampleLevels,requested)-SceneViewSettings::SampleLevels.begin();
@@ -3068,7 +3088,7 @@ namespace GEngine::Editor
                         s.sampleEdit=SceneViewSettings::SampleLevels[i];
                     ImGui::EndCombo();
                 }
-                label("Texture Quality");
+                label("Texture Quality","Anisotropic filtering keeps mipmapped surfaces sharp at grazing angles.");
                 constexpr std::array textureLabels{"Off (1x)","2x","4x","8x","16x"};
                 auto settings=doc.ViewSettings();
                 const auto level=std::ranges::find(SceneViewSettings::AnisotropyLevels,settings.anisotropy)-SceneViewSettings::AnisotropyLevels.begin();
@@ -3084,14 +3104,15 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
                 if(columns)ImGui::EndTable();
                 const auto wanted=s.sampleEdit.value_or(requested);
-                if(m_RenderTarget && bool(*m_RenderTarget))
-                    ImGui::TextWrapped("Requested %ux   /   Effective %ux",wanted,m_RenderTarget->GetSamples());
-                else ImGui::TextWrapped("Requested %ux   /   Effective unavailable",wanted);
-                ImGui::TextWrapped("Anisotropy  Requested %ux  /  Effective %gx  /  Device max %gx",
-                    doc.ViewSettings().anisotropy,doc.EffectiveAnisotropy(),doc.MaximumAnisotropy());
+                if(!m_RenderTarget || !*m_RenderTarget)
+                    ImGui::TextWrapped("MSAA unavailable (%ux requested).",wanted);
+                else if(wanted!=m_RenderTarget->GetSamples())
+                    ImGui::TextWrapped("MSAA: %ux requested, %ux active",wanted,m_RenderTarget->GetSamples());
+                const auto filtering=doc.ViewSettings().anisotropy;
+                if(doc.EffectiveAnisotropy()!=filtering)
+                    ImGui::TextWrapped("Texture filtering: %ux requested, %gx active",filtering,doc.EffectiveAnisotropy());
                 if(!s.sampleError.empty())ImGui::TextWrapped("%s",s.sampleError.c_str());
                 ImGui::Spacing();ImGui::TextUnformatted("Visibility");
-                ImGui::TextWrapped("Choose the object categories visible in this scene view.");
                 ImGui::BeginDisabled(!editing);
                 if(NamedBits("Show",s.viewDraft.visibleLayers,doc.Project(),true,s.layerManager,0,"Objects appear when their membership intersects this view filter.")){
                     auto value=doc.ViewSettings();value.visibleLayers=s.viewDraft.visibleLayers;Accepted(doc.SetViewSettings(value),s.message);
@@ -3099,10 +3120,12 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
                 if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
                 if(ImGui::TreeNode("Runtime information##Rendering")){
-                    E::ReadOnly("Lighting path","Forward");ImGui::TextDisabled("View filter  0x%08X",doc.ViewSettings().visibleLayers);
-                    ImGui::Text("View lights  %zu directional, %zu local / %zu",s.viewLighting.directional,s.viewLighting.local,MaxFrameLights);
-                    ImGui::Text("Local assignment  %s",s.viewLighting.tiled?"16 x 16 tiles":"Short list");
-                    ImGui::TextDisabled("Current shading uses the first relevant light of each kind.");
+                    E::ReadOnly("Device filtering limit",std::format("{:g}x",doc.MaximumAnisotropy()).c_str());
+                    E::ReadOnly("Active filtering",std::format("{:g}x",doc.EffectiveAnisotropy()).c_str());
+                    ImGui::TextWrapped("Lights in view  %zu directional / %zu local",s.viewLighting.directional,s.viewLighting.local);
+                    if(ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Up to %zu lights contribute. The first light of each type can cast shadows.",MaxFrameLights);
+                    ImGui::TextDisabled("Local lights  %s",s.viewLighting.tiled?"16 x 16 tiles":"Short list");
                     ImGui::TreePop();
                 }
             }
@@ -3111,7 +3134,7 @@ namespace GEngine::Editor
                 const auto& applied=doc.ViewSettings();
                 {E::PropertyRow row("Quality","Shared profile for directional and point shadows.");qualityCombo(false);}
                 if(applied.shadows.quality==ShadowQuality::Custom){
-                    E::PropertyRow row("Resolution","Depth image edge per directional layer and cubemap face. Allocation is validated before replacement.");
+                    E::PropertyRow row("Resolution","Width and height of each cascade or cubemap face, in pixels.");
                     const auto current=applied.shadows.customResolution;
                     const auto label=std::format("{} × {} px",current,current);
                     if(ImGui::BeginCombo("##resolution",label.c_str())){
@@ -3133,8 +3156,8 @@ namespace GEngine::Editor
                         ImGui::EndCombo();
                     }
                 }
-                if(auto plan=PlanShadowQuality(applied.shadows))
-                    ImGui::TextWrapped("Requested %u px  ·  Allocated %u px",plan->resolution,GetShadowQuality().resolution);
+                if(auto plan=PlanShadowQuality(applied.shadows);plan && plan->resolution!=GetShadowQuality().resolution)
+                    ImGui::TextWrapped("Shadow resolution: %u px requested, %u px active",plan->resolution,GetShadowQuality().resolution);
                 if(ImGui::TreeNodeEx("Cascade distribution",ImGuiTreeNodeFlags_SpanAvailWidth)){
                     DrawCascadeDistribution(s.viewDraft.cascadeSplits,s.cascadeBoundary,s.draggedBoundary);
                     if(D::Button("Reset to Default",D::ButtonKind::Compact))s.viewDraft.cascadeSplits=SceneViewSettings{}.cascadeSplits;
@@ -3172,8 +3195,7 @@ namespace GEngine::Editor
             if (D::Section("Physics World",D::Icon::Physics,false)) {
             E::ReadOnly("Physics backend",PhysicsBackendName(doc.Scene().GetPhysicsBackend()).data());
             const auto step=doc.Scene().GetPhysicsStep().count();
-            E::ReadOnly("Fixed time step",std::format("{:.3f} ms",step*1000.).c_str());
-            E::ReadOnly("Simulation frequency",std::format("{:.0f} Hz",1./step).c_str());
+            E::ReadOnly("Fixed time step",std::format("{:.3f} ms ({:.0f} Hz)",step*1000.,1./step).c_str());
             if(auto* system=doc.Scene().GetPhysicsSystem();system && system->GetPhysicsWorld()) {
                 if(auto solver=system->GetPhysicsWorld()->ReadJoltSettings()) {
                     if(ImGui::TreeNode("World solver defaults")) {
@@ -3237,8 +3259,7 @@ namespace GEngine::Editor
         if(ImGui::BeginPopupModal("Retained simulation poses",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
             const auto working=doc.FirstWorkingPose();
             const auto* moved=working && *working?doc.Find(*working):nullptr;
-            ImGui::TextUnformatted("A binding rebuild would replace retained simulation poses.");
-            ImGui::TextUnformatted("Resolve the pose, then retry the edit.");
+            ImGui::TextWrapped("Commit or reset the simulation poses before retrying this edit.");
             if(moved){
                 ImGui::Text("Moved body: %s",moved->name.c_str());
                 if(D::Button("Commit this pose",D::ButtonKind::Primary)){
@@ -3273,6 +3294,10 @@ namespace GEngine::Editor
             s.materialReturnPanel=source?source->ID:0;
         }else if(const auto sourceId=std::exchange(s.materialReturnPanel,ImGuiID{});sourceId && !browse){
             if(auto* source=ImGui::FindWindowByID(sourceId);source && source->Active)ImGui::FocusWindow(source);
+        }
+        if(std::exchange(s.focusOpenedScene,false)){
+            ImGui::SetWindowFocus("Viewport");
+            s.MarkViewportActive();
         }
         // Use the native focused panel, including child controls and dock tabs. Hover and temporary
         // popup focus do not transfer scene ownership. Let Properties finish any edit on deactivation.
@@ -3368,8 +3393,8 @@ namespace GEngine::Editor
             if(SDL_GL_SetSwapInterval(display.vsync?1:0)!=0)s.message=std::string("VSync request: ")+SDL_GetError();
             SaveDisplay();
         }
-        E::ReadOnly("Requested VSync",display.vsync?"On":"Off");
-        E::ReadOnly("Effective swap interval",std::to_string(m_Pacing.interval).c_str());
+        if(m_Pacing.interval!=int(display.vsync))
+            E::ReadOnly("Active swap interval",std::to_string(m_Pacing.interval).c_str(),"The display uses a different interval than requested.");
         {
             E::PropertyRow row("Frame Rate Limit","The manual limiter runs only when the actual swap interval is zero.");
             constexpr std::array<unsigned,7> caps{0,30,60,120,144,165,240};
@@ -3382,7 +3407,13 @@ namespace GEngine::Editor
                 ImGui::EndCombo();
             }
         }
-        E::ReadOnly("Manual limiter",m_Pacing.limiter?"Active":"Inactive");
+        if(display.limit && !m_Pacing.limiter)
+            ImGui::TextDisabled("Frame limit inactive");
+        if(ImGui::TreeNode("Runtime information##Display")){
+            E::ReadOnly("Swap interval",std::to_string(m_Pacing.interval).c_str());
+            E::ReadOnly("Manual limiter",m_Pacing.limiter?"Active":"Inactive");
+            ImGui::TreePop();
+        }
         {
             E::PropertyRow row("Performance Overlay");
             if(ImGui::Combo("##overlay",&display.overlay,"Off\0Basic\0Detailed\0"))SaveDisplay();
@@ -3401,6 +3432,7 @@ namespace GEngine::Editor
         ImGui::SetNextWindowSize({std::min(E::Px(365),vp->WorkSize.x-E::Px(12)),0});
         if(!ImGui::BeginPopupModal("Appearance",nullptr,ImGuiWindowFlags_AlwaysAutoResize))return;
         D::Label("UI scale",D::Type::PanelHeading);
+        E::Tooltip("Applies to the Project Browser and Editor.");
         ImGui::SetNextItemWidth(-1);
         const auto current=std::to_string(uiScalePercent)+"%";
         if(ImGui::BeginCombo("##ui-scale",current.c_str())){
@@ -3422,7 +3454,6 @@ namespace GEngine::Editor
         }
         ImGui::Spacing();
         ImGui::TextDisabled("Windows display scaling   %.0f%%",D::DisplayScale()*100.f);
-        ImGui::TextWrapped("Changes apply to the Project Browser and Editor.");
         if(!appearanceError.empty())ImGui::TextWrapped("%s",appearanceError.c_str());
         ImGui::Spacing();
         if(D::Button("Done") || ImGui::IsKeyPressed(ImGuiKey_Escape))ImGui::CloseCurrentPopup();
@@ -3454,13 +3485,15 @@ namespace GEngine::Editor
         DrawAppearance();
         if (confirmClose) ImGui::OpenPopup("Unsaved project changes");
         if (ImGui::BeginPopupModal("Unsaved project changes",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Save your authored changes before leaving this project?");
+            ImGui::TextUnformatted("Save changes before leaving this project?");
             if(session->content.HasUnsavedAssets())ImGui::TextUnformatted("Save and leave also saves the open asset edits.");
-            if (session->document->WorkingPosesDiffer()) ImGui::TextUnformatted("Leaving also discards uncommitted simulation poses.");
+            if (session->document->WorkingPosesDiffer()) ImGui::TextUnformatted("Uncommitted simulation poses will be discarded.");
             bool leave = false;
             ImGui::BeginDisabled(session->mode != E::EditorMode::Edit);
             if (D::Button("Save and leave",D::ButtonKind::Primary)) {
+                const bool changed=session->document->Dirty();
                 leave = session->content.SaveChanges(session->message,true) && Accepted(session->document->Save(),session->message);
+                if(leave && changed)session->content.SceneSaved();
             }
             ImGui::EndDisabled(); ImGui::SameLine();
             if (D::Button("Discard and leave",D::ButtonKind::Destructive)) leave = true;
@@ -3600,7 +3633,7 @@ namespace GEngine::Editor
             if(group("Collision Filtering")){
             NamedBits("Belongs To",body.layer,project,false,manager,0,"Categories this body belongs to.");
             NamedBits("Collides With",body.mask,project,false,manager,0,"Both bodies must permit the pair. Backend motion and connection rules also apply.");
-            E::Tooltip("Both bodies must admit each other's layers. Motion type and connected-body policies also apply.");
+            E::Tooltip("Both bodies must allow each other’s layers. Motion and joint settings also apply.");
             }
             if((dynamic||p.type==Component::BodyType::Kinematic) && ImGui::TreeNode("Initial motion")){
                 E::XYZ("Initial velocity (m/s)",&body.linearVelocity.x,0);
@@ -3758,7 +3791,7 @@ namespace GEngine::Editor
             const auto platform=scene.GetBodyBinding(scene.GetEntityByUUID(mover.platform));
             if (!platform) return;
             if (const auto sample=world.ReadMover(*platform)) {
-                ImGui::Text("Provider tick %llu, target error %.6g m",static_cast<unsigned long long>(sample->tick),sample->targetError);
+                ImGui::Text("Simulation tick %llu  ·  Target error %.6g m",static_cast<unsigned long long>(sample->tick),sample->targetError);
                 E::ReadOnly("Target (m)",E::DecimalVector(sample->target).c_str());
                 E::ReadOnly("Platform position (m)",E::DecimalVector(sample->position).c_str());
                 if (sample->slipValid) ImGui::Text("Rider slip %.6g m/s",sample->riderSlip);
@@ -3984,8 +4017,8 @@ namespace GEngine::Editor
             component=B::Geometry;
             const auto& kind=field("##primitive",[](const auto& e){return e.mesh->geometry.index();});
             const auto& derived=field("##variation",[](const auto& e){return e.mesh->unique || e.mesh->bakedScale!=Vec3f(1);});
-            if(kind.mixed)ImGui::TextWrapped("Select matching primitive types to edit their dimensions together.");
-            else if(derived.mixed || derived.value)ImGui::TextWrapped("Edit unique or baked geometry individually to preserve each mesh variation.");
+            if(kind.mixed)ImGui::TextWrapped("Select primitives of the same type to edit dimensions.");
+            else if(derived.mixed || derived.value)ImGui::TextWrapped("Edit custom mesh dimensions individually.");
             else{
                 const auto request=first().mesh->geometry;
                 std::visit([&](const auto& shape){
@@ -4040,7 +4073,7 @@ namespace GEngine::Editor
                 ImGui::BeginDisabled(!editing);
                 if(D::Action("Edit instance materials",D::Icon::Materials))s.content.OpenInstanceMaterials(cache.uuids);
                 ImGui::EndDisabled();
-            }else if(cache.common&2)ImGui::TextWrapped("Select instances of the same model to edit corresponding material slots.");
+            }else if(cache.common&2)ImGui::TextWrapped("Select instances of one model to edit material slots.");
         }
         if((cache.common&32) && D::Section("Rigid Body",D::Icon::Physics,false)){
             component=B::Body;
@@ -4090,7 +4123,7 @@ namespace GEngine::Editor
         if((cache.common&64) && D::Section("Collider",D::Icon::Geometry,false)){
             component=B::Collider;
             auto& kind=field("##ColliderKind",[](const auto& e){return e.body->collider.index();});
-            if(kind.mixed)ImGui::TextWrapped("Mixed collider types. Select matching shapes to edit dimensions together.");
+            if(kind.mixed)ImGui::TextWrapped("Select matching collider shapes to edit dimensions.");
             else if(std::holds_alternative<BoxShapeDesc>(first().body->collider)){
                 D::Label("Box half-extents (m)",D::Type::Medium);
                 for(int a=0;a<3;++a)number(std::array{"Width","Height","Depth"}[a],[a](auto& e)->auto&{return std::get<BoxShapeDesc>(e.body->collider).halfExtents[a];});
@@ -4231,7 +4264,7 @@ namespace GEngine::Editor
             revision=0;s.message.clear();return true;
         };
         ImGui::PushID(int(subject>>32));ImGui::PushID(int(subject));
-        if(!subject || (!authored && s.assemblyDrafts.empty()))D::EmptyState("Nothing selected","Select an entity or an asset to inspect it.",D::Icon::Settings);
+        if(!subject || (!authored && s.assemblyDrafts.empty()))D::EmptyState("Nothing selected","Select an entity or asset.",D::Icon::Settings);
         if(authored){
             auto type=draft.mesh?"Geometry":draft.model?"Model instance":draft.light?"Light":draft.camera?"Camera":draft.visual?"Installed visual":"Scene entity";
             auto icon=draft.mesh?D::Icon::Geometry:draft.model?D::Icon::Models:draft.light?D::Icon::Lights:draft.camera?D::Icon::Camera:D::Icon::Scenes;
@@ -4514,8 +4547,9 @@ namespace GEngine::Editor
                     }
                     DrawFalloffPlot(lamp,FalloffPlot::Window);
                     if(ImGui::TreeNode("Distance response")){
-                        ImGui::TextWrapped("%s",lamp.kind==Kind::Point?"Base gain = 80 / distance.":"Base gain = (80 / distance) × (1 − distance / range)².");
-                        DrawFalloffPlot(lamp,FalloffPlot::Response);ImGui::TreePop();
+                        DrawFalloffPlot(lamp,FalloffPlot::Response);
+                        E::Tooltip(lamp.kind==Kind::Point?"Base gain = 80 / distance.":"Base gain = (80 / distance) × (1 − distance / range)².");
+                        ImGui::TreePop();
                     }
                 }
                 if(lamp.kind==Kind::Spot){

@@ -4,6 +4,12 @@ Milestone D takes its dock topology, viewport gestures and Simulation transport 
 
 ## Shared visual system
 
+Use concise labels in the Project Browser, scene panels, asset workspaces, import reviews and dialogs. Put units beside the value. Align related controls and use the same name for the same setting across panels. A header may identify the edited asset or selection. Omit subtitles that repeat its title, a toolbar action or the saved status.
+
+Use contextual tooltips for parameter meaning, mouse gestures and the scope of an edit. Put device capabilities, internal identifiers and resource details in a collapsed Advanced or Runtime information section when they aid inspection. In ordinary authoring views, use names such as material, texture, collider and scene instance. The Profiler and Diagnostics can use precise technical terms for the measurements they show.
+
+Show the setting once when the requested and active values agree. When they differ, show both near the control and identify a limit or recovery action when known. Keep read-only ownership, unsaved changes, conflicts, missing assets and validation failures visible. An empty panel should offer one clear next action.
+
 Use the static Editor Core's shared typography, outline icons, layered amber folders, dark panel surfaces, compact rows and focus treatment for new Editor tools. Base colors are window #181B21, panel #242830, control #303640, action blue #487FBD and selection gold #D9B45B. Retain the approved scene Highlight. Draw fonts at the active DPI with regular and semibold weights, readable hierarchy and available multilingual fallback. Icon strokes scale with the control. Keep field labels and values aligned, use colored X/Y/Z controls and put detailed settings behind component headings.
 
 Both typography profiles use installed Inter Regular, Medium and SemiBold with Noto Sans SC for Chinese. Sizes are logical em pixels at 100%. In the Browser use 32 and 28 SemiBold for product and page titles, 18 Medium for navigation, 20 SemiBold for the template, 16 Regular and Medium for input and labels, 17 SemiBold for the primary action and 14 Regular for secondary text. At compact widths the navigation becomes a row, the template uses a landscape thumbnail and the destination stays beside Create.
@@ -151,6 +157,8 @@ The visual references are [public models](UI_REFERENCE/61_Starter_Asset_Library_
 ### Content Browser preview responsiveness
 
 Scrolling, folder changes, scene picking and the Profiler remain interactive while thumbnails appear. Request visible cards first and show a loading message while a preview is pending. The shared thumbnail studio keeps its 192 px output, four-sample antialiasing, lighting, framing and material bindings.
+
+Scene cards show a 512 × 288 image from the saved primary camera with the scene’s own lights and materials. Omit selection, guides and the Editor grid. Use the Editor’s default camera when the saved scene has no unique usable primary camera. Double-clicking a scene or dropping it on the Viewport opens it through the same unsaved-changes dialog. Give the Viewport focus after the new scene opens. Keep existing project folders browsable alongside the standard `Assets/Scenes` folder.
 
 One existing asset-queue worker handles file access, import, image preparation and persistent cache I/O on demand. The context owner stages mesh and texture uploads over successive frames. Large RGBA images upload in whole rows with a 4 MiB target per frame. A finished card can be reused in memory or restored after restart. Key stored pixels by the asset and project identity, the preview recipe, shader revision and graphics device. Verify descriptor and source content before reuse. A material or texture edit invalidates its dependent previews.
 

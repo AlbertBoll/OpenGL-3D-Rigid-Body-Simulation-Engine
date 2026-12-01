@@ -56,6 +56,9 @@ namespace GEngine::Editor
         void ReadThumbnailStats(size_t& resident,size_t& generated,size_t& adopted) const;
         bool SaveChanges(std::string& message,bool includeMaterialDraft=false);
         void ClearSelection();
+        bool SceneDragActive() const;
+        std::string AcceptSceneDrop() const;
+        void SceneSaved();
         std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message);
         bool DrawProperties(bool editing, std::string& message);
         void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);
@@ -64,7 +67,8 @@ namespace GEngine::Editor
         void EnvironmentSettings(bool editing,std::string& message);
         void RefreshAfterHistory(const std::string& changedTextureUri);
         DropResult Drop(std::optional<glm::vec3> placement, EntityRenderId hit, std::uint64_t& selected, std::string& message,const AssetPlacement& fit={});
-        Asset::AsyncUploadQueue* PreparePreview(MousePickFrameBuffer&, PointShadowFrameBuffer&, CascadeShadowFrameBuffer&);
+        Asset::AsyncUploadQueue* PreparePreview(MousePickFrameBuffer&, PointShadowFrameBuffer&, CascadeShadowFrameBuffer&,
+                                                bool deferThumbnails = false);
     private:
         struct State;
         std::unique_ptr<State> state;
@@ -93,6 +97,7 @@ namespace GEngine::Editor
         bool creating{true};
     };
 
+    struct SceneOpening;
     class ProjectEditorHost final : public BaseApp
     {
     public:
@@ -131,7 +136,6 @@ namespace GEngine::Editor
         void CloseProject();
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
-        struct SceneOpening;
         std::unique_ptr<SceneOpening> preparing;
         bool cancelOpening{};
         Subscription viewInput, fileDrops;

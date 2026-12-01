@@ -62,7 +62,7 @@ bool ProjectContent::State::CommitModel()
     if(!modelDoc)return true;
     auto& d=*modelDoc;const auto& item=d.request.item;
     if(d.collision.dirty)return ApplyCollision(d);
-    if(d.stale || d.bindingConflict){modelMessage="The scene bindings changed. Revert the draft or reopen the intended targets.";return false;}
+    if(d.stale || d.bindingConflict){modelMessage="Scene assignments changed. Revert or reopen the selection.";return false;}
     if(!d.Dirty())return true;
     if(!d.request.instances){
         if(item.collection){modelMessage="Use Save As to create an editable project model.";return false;}
@@ -384,6 +384,7 @@ void ProjectContent::State::DrawModelWorkspace()
     const bool collisionPage=d.page==ModelPage::Collision;
     const char* scope=collisionPage?(d.request.instances && d.request.targets.size()==1?"Scene instance / Collider":"Model asset / Inspection"):d.request.instances?"Scene instances / Overrides":d.request.item.collection?"Installed model / Defaults":"Model asset / Defaults";
     next(scope);D::Label(scope,D::Type::Caption,D::Muted);
+    if(!collisionPage && !d.request.instances)E::Tooltip("Scene instances inherit these assignments unless overridden.");
     next("Close");if(action("Close",D::Icon::Stop,true))closeModel=true;
     next("Import Assets");if(action("Import Assets",D::Icon::Open,true))ResumeImports();
     ImGui::Separator();
@@ -426,15 +427,14 @@ void ProjectContent::State::DrawModelWorkspace()
         }
     }
     ImGui::Separator();
-    if(d.stale)ImGui::TextWrapped("Instance target unavailable. Return to the scene and reopen the intended selection.");
+    if(d.stale)ImGui::TextWrapped("Instance unavailable. Reopen the selection from the scene.");
     else if(d.bindingConflict)ImGui::TextWrapped("A target's assignments changed. Revert to reload the scene values.");
     else if(!modelMessage.empty())ImGui::TextWrapped("%s",modelMessage.c_str());
     else if(collisionPage && d.request.instances && !d.request.targets.empty()){
         const auto* e=doc.Find(d.request.targets.front());
         if(e)ImGui::TextDisabled("Collider on %s",e->name.c_str());
-    }else if(collisionPage)ImGui::TextDisabled("Asset inspection");
-    else if(d.collision.dirty)ImGui::TextWrapped("A collider draft is pending on the Collision page.");
-    else if(d.request.instances){
+    }else if(!collisionPage && d.collision.dirty)ImGui::TextWrapped("Unapplied collider changes on the Collision tab.");
+    else if(!collisionPage && d.request.instances){
         const auto* target=doc.Find(d.request.targets.front());
         if(d.request.targets.size()>1){
             if(D::Button("Targets",D::ButtonKind::Compact))ImGui::OpenPopup("Instance targets");
@@ -444,10 +444,10 @@ void ProjectContent::State::DrawModelWorkspace()
             }
             ImGui::SameLine();
         }
-        ImGui::TextWrapped("Preview: %s  ·  %zu target%s  ·  %s",target?target->name.c_str():"Unavailable",d.request.targets.size(),d.request.targets.size()==1?"":"s",
-            d.Dirty()?"Apply commits pending overrides.":"Overrides affect only these targets.");
-    }else ImGui::TextWrapped("%s",d.request.item.collection?"Read-only installed model. Copy to Project includes its dependencies.":d.Dirty()?
-        "Unsaved model default assignments. Save model updates inheriting instances.":"Default assignments are inherited by scene instances.");
+        ImGui::TextWrapped("%s  ·  %zu selected%s",target?target->name.c_str():"Unavailable",d.request.targets.size(),d.Dirty()?"  ·  Unapplied changes":"");
+        E::Tooltip("Apply updates material overrides on the selected instances.");
+    }else if(!collisionPage && d.request.item.collection)ImGui::TextDisabled("Read-only · Copy to Project to edit");
+    else if(!collisionPage && d.Dirty())ImGui::TextUnformatted("Unsaved material assignments");
     if(!d.built || !published){
         const auto a=ImGui::GetCursorScreenPos();const auto room=ImGui::GetContentRegionAvail();
         const auto side=std::max(1.f,std::min(room.x,room.y));
@@ -456,7 +456,7 @@ void ProjectContent::State::DrawModelWorkspace()
     }
     if(d.built && published)DrawModelPages(d,*published);
     if(ImGui::BeginPopupModal("Save model as",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
-        ImGui::TextWrapped("Create a project model descriptor sharing this import's geometry and texture files.");
+        ImGui::TextWrapped("The copy shares this model’s geometry and textures.");
         ImGui::InputText("Project model name",modelCopyName.data(),modelCopyName.size());
         if(D::Button("Create project model",D::ButtonKind::Primary)){
             auto valid=ValidateName(modelCopyName.data());const auto source=d.request.item;

@@ -39,26 +39,60 @@ namespace GEngine::RenderBackend
         }
 
         struct TileBounds { unsigned left{},bottom{},right{},top{}; };
-        TileBounds Project(const FloatLane& sphere,const glm::dmat4& clip,unsigned w,unsigned h)
+        TileBounds Project(const PackedLight& light,const glm::dmat4& rows,unsigned w,unsigned h)
         {
-            const TileBounds full{0,0,(w-1)/LightTileEdge,(h-1)/LightTileEdge};
-            glm::dvec2 lo(1),hi(-1);
-            for(unsigned k=0;k<8;++k){
-                const glm::dvec3 corner=glm::dvec3(sphere[0],sphere[1],sphere[2])+double(sphere[3])*
-                    glm::dvec3(k&1?1:-1,k&2?1:-1,k&4?1:-1);
-                const auto p=clip*glm::dvec4(corner,1);
-                if(!std::isfinite(p.w) || p.w<=0 || p.z<=-p.w)return full;
-                const auto ndc=glm::dvec2(p)/p.w;
-                if(!std::isfinite(ndc.x)||!std::isfinite(ndc.y))return full;
-                lo=glm::min(lo,ndc);hi=glm::max(hi,ndc);
+            const auto& p=light.positionRange;
+            const glm::dvec3 center(p[0],p[1],p[2]);
+            const double radius=p[3];
+            const auto& d=light.directionOuterCos;
+            glm::dvec3 axis(d[0],d[1],d[2]);
+            const bool spot=(light.meta[0]&255u)==2u;
+            double outer=-1, radial=0;
+            constexpr double tolerance=32*std::numeric_limits<float>::epsilon();
+            if(spot){
+                const double length=glm::length(axis);
+                if(length>0){
+                    axis/=length;
+                    // The fragment shader compares against the original packed direction.
+                    outer=std::clamp(d[3]/length-tolerance,-1.,1.);
+                    radial=std::sqrt(std::max(0.,1.-outer*outer));
+                }
             }
-            // Projecting all eight corners bounds this convex box when w stays
-            // positive. A pixel of outward padding includes edge and MSAA samples.
-            auto tile=[](double ndc,unsigned extent,double padding){
-                const double pixel=(ndc*.5+.5)*extent+padding;
-                return static_cast<unsigned>(std::clamp(pixel,0.,double(extent-1)))/LightTileEdge;
+            // A tile edge is a homogeneous world-space plane. Test the farthest
+            // point of the sphere or spherical sector along its inward normal.
+            // This avoids dividing by clip w, including when the near plane cuts the light.
+            const auto reaches=[&](const glm::dvec4& plane){
+                const glm::dvec3 normal(plane);
+                const double magnitude=glm::length(normal);
+                double reach=magnitude;
+                if(spot){
+                    const double along=glm::dot(normal,axis);
+                    if(along<outer*magnitude){
+                        const double across=glm::length(normal-along*axis);
+                        reach=std::max(0.,along*outer+across*radial);
+                    }
+                }
+                const double error=tolerance*(1.+glm::dot(glm::abs(normal),glm::abs(center))+
+                    std::abs(plane.w)+radius*magnitude);
+                return glm::dot(normal,center)+plane.w+radius*reach>=-error;
             };
-            return {tile(lo.x,w,-1),tile(lo.y,h,-1),tile(hi.x,w,1),tile(hi.y,h,1)};
+            const auto edge=[&](const glm::dvec4& row,unsigned pixels,bool upper){
+                const auto last=(pixels-1)/LightTileEdge;
+                const auto touches=[&](unsigned fromEdge){
+                    const auto tile=upper?last-fromEdge:fromEdge;
+                    // Extend the boundary by a pixel for raster rounding and MSAA.
+                    const double pixel=double(tile)*LightTileEdge+(upper?-1.:LightTileEdge+1.);
+                    const auto plane=row-(2.*pixel/pixels-1.)*rows[3];
+                    return reaches(upper?plane:-plane);
+                };
+                unsigned lo=0,hi=last;
+                if(!touches(0))while(lo<hi){
+                    const auto mid=lo+(hi-lo)/2;
+                    if(touches(mid))hi=mid;else lo=mid+1;
+                }
+                return upper?last-lo:lo;
+            };
+            return {edge(rows[0],w,false),edge(rows[1],h,false),edge(rows[0],w,true),edge(rows[1],h,true)};
         }
     }
 
@@ -92,7 +126,7 @@ namespace GEngine::RenderBackend
             if(same && sameCamera)return previous;
             auto next=std::make_shared<ViewLightData>();
             next->view=camera.entity;next->camera=camera.view;next->projection=camera.projection;next->viewport=port;
-            bool sameVolumes=bool(old) && old->directional==dirs && old->packed.size()==dirs+locals;
+            bool sameVolumes=bool(old) && old->directional==dirs && old->point==points && old->packed.size()==dirs+locals;
             if(same)next->records=old;
             else{
                 auto records=std::make_shared<ViewLightRecords>();records->directional=dirs;records->point=points;
@@ -102,7 +136,11 @@ namespace GEngine::RenderBackend
                 ForLights(frame,[&](const auto& v){
                     const auto i=records->packed.size();const auto value=Pack(v);
                     for(float c:value.radianceInnerCos)finite &= std::isfinite(c);
-                    if(sameVolumes && i>=dirs && old->packed[i].positionRange!=value.positionRange)sameVolumes=false;
+                    if(sameVolumes && i>=dirs){
+                        const auto& prior=old->packed[i];
+                        sameVolumes=prior.positionRange==value.positionRange &&
+                            (i<dirs+points || prior.directionOuterCos==value.directionOuterCos);
+                    }
                     records->versions.push_back({v.entity,v.revision,v.layers});records->packed.push_back(value);
                 });
                 if(!finite)return std::unexpected(FrameError{FrameErrorCode::InvalidLight,FrameSection::Lights});
@@ -121,12 +159,13 @@ namespace GEngine::RenderBackend
             (*masks)[4]=dirs;(*masks)[5]=locals;(*masks)[6]=cols;(*masks)[7]=words;
             if(words){
                 const auto clip=glm::dmat4(camera.projection)*glm::dmat4(camera.view);
+                const auto clipRows=glm::transpose(clip);
                 const double determinant=glm::determinant(clip);
                 const bool projectable=std::isfinite(determinant) && determinant!=0;
                 const TileBounds full{0,0,cols-1,rows-1};
                 std::array<std::uint32_t,(MaxFrameLights+31)/32> fullScreen{};
                 for(unsigned i=0;i<locals;++i){
-                    const auto bounds=projectable?Project(next->records->packed[dirs+i].positionRange,clip,port[2],port[3]):full;
+                    const auto bounds=projectable?Project(next->records->packed[dirs+i],clipRows,port[2],port[3]):full;
                     if(!bounds.left && !bounds.bottom && bounds.right==full.right && bounds.top==full.top){
                         fullScreen[i/32]|=1u<<(i%32);
                         continue;

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Project/ProjectAsset.h"
+#include "Core/RuntimeAssets.h"
+#include "Core/Utf8Path.h"
+#include "Assets/AsyncUploadQueue.h"
 #include <windows.h>
 #include <bcrypt.h>
 #pragma comment(lib,"bcrypt.lib")
@@ -12,7 +15,21 @@
 namespace GEngine::Editor::ThumbnailDisk
 {
     constexpr int Side=192;
-    constexpr size_t MaxBytes=Side*Side*4, MaxFiles=1024;
+    constexpr int SceneWidth=512,SceneHeight=288;
+    constexpr size_t MaxBytes=SceneWidth*SceneHeight*4, MaxFiles=1024;
+    inline bool ValidExtent(int w,int h)
+    {
+        return (w>0 && w<=Side && h>0 && h<=Side) || (w==SceneWidth && h==SceneHeight);
+    }
+    inline std::optional<std::filesystem::path> DependencyPath(const Project::Descriptor& project,const std::string& uri)
+    {
+        if(uri.starts_with("runtime://Images/SkyBox/")){
+            auto path=RuntimeAssets::TryFile(uri.substr(10));
+            return path?std::optional(PathFromUtf8(*path)):std::nullopt;
+        }
+        auto file=Project::ResolveAssetUri(project,uri);
+        return file?std::optional(*file):std::nullopt;
+    }
     constexpr uint64_t Seed=14695981039346656037ull;
     inline uint64_t Hash(std::span<const std::byte> bytes,uint64_t h=Seed)
     {
@@ -26,7 +43,7 @@ namespace GEngine::Editor::ThumbnailDisk
         std::array<unsigned char,32> sha256{};
         bool operator==(const Signature&) const=default;
     };
-    inline std::optional<Signature> Fingerprint(const std::filesystem::path& path)
+    inline std::optional<Signature> Fingerprint(const std::filesystem::path& path,const Asset::UploadCancellation* stop=nullptr)
     {
         std::ifstream in(path,std::ios::binary);
         if(!in)return {};
@@ -35,6 +52,7 @@ namespace GEngine::Editor::ThumbnailDisk
         struct Release {BCRYPT_HASH_HANDLE h;~Release(){BCryptDestroyHash(h);}} release{hash};
         Signature result;std::array<char,32768> block;
         while(in){
+            if(stop && stop->StopRequested())return {};
             in.read(block.data(),block.size());const auto n=static_cast<unsigned long>(in.gcount());
             result.revision=Hash(std::as_bytes(std::span(block.data(),n)),result.revision);
             if(n&&BCryptHashData(hash,reinterpret_cast<unsigned char*>(block.data()),n,0)<0)return {};
@@ -48,15 +66,18 @@ namespace GEngine::Editor::ThumbnailDisk
         std::string key;
         std::vector<Dependency> files;
         std::set<uint64_t> ids;
+        // Scene dependencies identified by production admission, fingerprinted by the disk worker.
+        std::set<std::string> pendingFiles;
+        std::filesystem::file_time_type started{};
         int w=Side,h=Side;
         bool topLeft{};
         std::vector<std::byte> pixels;
-        bool Track(const Project::Descriptor& project,const std::string& uri)
+        bool Track(const Project::Descriptor& project,const std::string& uri,const Asset::UploadCancellation* stop=nullptr)
         {
             if(std::ranges::any_of(files,[&](const auto& d){return d.uri==uri;}))return true;
             if(files.size()>=MaxFiles)return false;
-            auto path=Project::ResolveAssetUri(project,uri);
-            auto hash=path?Fingerprint(*path):std::nullopt;
+            auto path=DependencyPath(project,uri);
+            auto hash=path?Fingerprint(*path,stop):std::nullopt;
             if(hash)files.push_back({uri,*hash});
             return hash.has_value();
         }
@@ -73,18 +94,19 @@ namespace GEngine::Editor::ThumbnailDisk
         s.resize(n);return bool(in.read(s.data(),n));
     }
     inline void String(std::ostream& out,const std::string& s){Write(out,uint32_t(s.size()));out.write(s.data(),s.size());}
-    inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst)
+    inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst,
+                     const Asset::UploadCancellation& stop)
     {
         for(int way=0;way<2;++way){
             std::ifstream in(Slot(directory,dst.key,way),std::ios::binary);
             Entry e;uint32_t files{},ids{},origin{};uint64_t sum{};
             if(!String(in,e.key)||e.key!=dst.key||!Read(in,e.w)||!Read(in,e.h)||!Read(in,origin)
-                ||e.w<1||e.w>Side||e.h<1||e.h>Side||origin>1||!Read(in,files)||!files||files>MaxFiles)continue;
+                ||!ValidExtent(e.w,e.h)||origin>1||!Read(in,files)||!files||files>MaxFiles)continue;
             e.topLeft=origin!=0;
             for(uint32_t i=0;i<files;++i){
                 Dependency d;if(!String(in,d.uri)||!Read(in,d.hash))return false;
-                auto path=Project::ResolveAssetUri(project,d.uri);
-                if(!path||Fingerprint(*path)!=d.hash)return false;
+                auto path=DependencyPath(project,d.uri);
+                if(!path||Fingerprint(*path,&stop)!=d.hash)return false;
                 e.files.push_back(std::move(d));
             }
             if(!Read(in,ids)||ids>MaxFiles)return false;
@@ -97,7 +119,7 @@ namespace GEngine::Editor::ThumbnailDisk
     }
     inline void Save(const std::filesystem::path& directory,const Entry& e)
     {
-        if(e.files.empty()||e.files.size()>MaxFiles||e.ids.size()>MaxFiles||e.pixels.size()!=size_t(e.w)*e.h*4)return;
+        if(!ValidExtent(e.w,e.h)||e.files.empty()||e.files.size()>MaxFiles||e.ids.size()>MaxFiles||e.pixels.size()!=size_t(e.w)*e.h*4)return;
         std::error_code ec;std::filesystem::create_directories(directory,ec);if(ec)return;
         auto path=Slot(directory,e.key,0);
         auto oldest=std::filesystem::file_time_type::max();

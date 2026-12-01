@@ -95,13 +95,13 @@ void ProjectContent::State::DrawFolder(ImportJob& parent,bool editing)
         }else if(pane==1){
             if(!row){ImGui::TextWrapped("%s",parent.detail.c_str());return;}
             D::Label(Utf8(row->relative.filename()).c_str(),D::Type::PanelHeading);
+            E::Tooltip("Review models first. Each imports with its supporting files.");
             ImGui::TextDisabled("%s   /   %s",row->type?IntakeNames[int(*row->type)]:"Supporting file",stateText(*row));ImGui::TextWrapped("%s",row->note.c_str());
             ImGui::TextWrapped("Project destination   %s/%s",parent.request.folder.c_str(),Utf8(row->relative.parent_path()/row->relative.stem()).c_str());
             if(row->job){
                 if(auto it=std::ranges::find(jobs,row->job,&ImportJob::serial);it!=jobs.end() && it->prepared)
                     for(auto& dep:it->prepared->dependencies)ImGui::TextWrapped("%s",dep.c_str());
             }
-            ImGui::Spacing();ImGui::TextWrapped("Models capture their declared sidecars. Review model groups before independent textures. Each group publishes together.");
         }else{
             ImGui::TextWrapped("%s",Utf8(b.root).c_str());
             {E::PropertyRow field("Project folder");ImGui::InputText("##folder",&parent.request.folder);}

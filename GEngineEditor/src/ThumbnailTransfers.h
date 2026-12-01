@@ -17,6 +17,7 @@ namespace GEngine::Editor
         std::string uri;
         uint64_t revision{};
         ~ThumbnailTransfer(){if(fence)glDeleteSync(fence);if(buffer)glDeleteBuffers(1,&buffer);}
+        GLenum PollFence() const {return fence?glClientWaitSync(fence,0,0):GL_ALREADY_SIGNALED;}
         void Clear(){if(fence)glDeleteSync(fence);fence=nullptr;reading=false;uri.clear();entry={};}
         void Arm(ThumbnailDisk::Entry&& stamp,const std::string& key,uint64_t generation)
         {

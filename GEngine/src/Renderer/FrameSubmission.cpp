@@ -770,7 +770,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 return result;
             }
             std::span<const InstanceGroup> Append(std::span<const std::size_t> indices,const PreparedDraw* draws,
-                                                  const FrameSubmissionDesc* selected=nullptr)
+                                                  const FrameSubmissionDesc* selected=nullptr,bool colorInstances=false)
             {
                 const auto first=groupCount;
                 for(std::size_t i=0;i<indices.size();) {
@@ -790,7 +790,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                         std::copy_n(glm::value_ptr(draw.worldTransform),16,packed.model.begin());
                         const auto id=draw.entity;
                         packed.identity0={id.index,static_cast<unsigned>(id.generation),static_cast<unsigned>(id.generation>>32),static_cast<unsigned>(id.registry)};
-                        packed.identity1={static_cast<unsigned>(id.registry>>32),std::bit_cast<unsigned>(prepared.pixel),prepared.shadowMasks[0],prepared.shadowMasks[1]};
+                        packed.identity1={static_cast<unsigned>(id.registry>>32),std::bit_cast<unsigned>(prepared.pixel),
+                            colorInstances?draw.layers:prepared.shadowMasks[0],prepared.shadowMasks[1]};
                     }
                     i+=count;
                 }
@@ -1537,8 +1538,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             };
             groupSelection(opaque);groupSelection(masked);
         }
-        const auto opaqueGroups=instancePlan->Append(opaque,draws.get(),stencilSelected);
-        const auto maskedGroups=instancePlan->Append(masked,draws.get(),stencilSelected);
+        const auto opaqueGroups=instancePlan->Append(opaque,draws.get(),stencilSelected,true);
+        const auto maskedGroups=instancePlan->Append(masked,draws.get(),stencilSelected,true);
         std::array<std::span<const InstanceGroup>,3> shadowGroups;
         for(std::size_t light=0;light<shadowGroups.size();++light)
             shadowGroups[light]=instancePlan->Append(stats.decisions[light==2?3:light].executed
@@ -1564,6 +1565,14 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         packedFrame.pointColor=lane(point?point->color*point->intensity:glm::vec3(0));
         if(lights){
             const auto& records=*lights->records;
+            // One unrestricted light of each type already has exact frame-uniform
+            // carriers. Other views need per-record layer tests or tile traversal.
+            const bool uniformLights=records.directional<=1 && records.point<=1
+                && records.packed.size()-records.directional-records.point<=1
+                && std::ranges::all_of(records.packed,[](const auto& light){return light.meta[1]==UINT32_MAX;});
+            // Only x in each split lane is a cascade boundary.
+            packedFrame.splits[0][1]=static_cast<float>(records.directional+records.point);
+            packedFrame.splits[0][2]=uniformLights?0.f:1.f;
             if(directional)std::copy_n(records.packed.front().radianceInnerCos.begin(),3,packedFrame.directionalColor.begin());
             if(point)std::copy_n(records.packed[records.directional].radianceInnerCos.begin(),3,packedFrame.pointColor.begin());
         }
@@ -1917,6 +1926,7 @@ void main(){ color=lineColor; }
                 Uniform(shader,"spotShadowMap",int(unit+2));
                 Uniform(shader,"shadowMap",int(unit)); Uniform(shader,"pointShadowDepthMap",int(unit+1));
                 Uniform(shader,"geReceiveShadows",prepared.draw->receiveShadows);
+                if(group.count==1 && packedFrame.splits[0][2]!=0.f)Uniform(shader,"geDrawLayers",prepared.draw->layers);
             }
             Toggle(GL_LINE_SMOOTH,kind==SceneMaterialKind::Helper);
             if(kind==SceneMaterialKind::Helper) State::Get().LineWidth(prepared.role->lineWidth);

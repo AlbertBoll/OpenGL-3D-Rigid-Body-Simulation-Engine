@@ -42,7 +42,7 @@ void ProjectContent::State::SyncCollision(ModelDocument& d,bool reload)
         }
         c.status="The published shape outline is unavailable.";return;
     }
-    if(e->body->Bound()){c.status="The runtime body binding is unavailable.";return;}
+    if(e->body->Bound()){c.status="The physics body is unavailable.";return;}
     PrepareCollision(d,false);
 }
 
@@ -95,7 +95,7 @@ void ProjectContent::State::PollCollision(ModelDocument& d)
         if(result->fitted)c.milliseconds=result->milliseconds;
         c.valid=true;c.published=false;c.dirty=!SameCollider(c.saved,c.input) || c.fit!=c.savedFit;
         d.view.colliderLines=std::move(result->outline);if(!c.dirty)c.savedOutline=d.view.colliderLines;++d.view.revision;
-        c.status=c.dirty?"Validated draft. Apply updates this entity.":"Validated authored collider.";
+        c.status=c.dirty?"Collider ready to apply.":"Collider validated.";
     }catch(const std::exception& ex){c.status=ex.what();}
 }
 
@@ -127,22 +127,23 @@ bool ProjectContent::State::ApplyCollision(ModelDocument& d,bool confirmed)
 void ProjectContent::State::DrawCollisionDetails(ModelDocument& d)
 {
     auto& c=d.collision;
-    D::Header("Collision details","Scene instance component",D::Icon::Physics);
+    D::Label("Collision details",D::Type::PanelHeading);
     if(!c.loaded){
         if(c.conflict)ImGui::TextWrapped("This collider target is no longer available.");
-        else ImGui::TextWrapped("Open Collision Editor from the Collider on one scene model instance. A model asset has no collider of its own.");
+        else ImGui::TextWrapped("Select a model in the scene and open its Collider in Properties.");
         if(c.dirty && D::Button("Discard stale draft"))SyncCollision(d,true);
         return;
     }
     const auto* entity=doc.Find(d.request.targets.front());if(!entity)return;
-    D::Label(entity->name.c_str());ImGui::TextDisabled("Entity %s",FormatId(entity->id).c_str());
+    D::Label(entity->name.c_str());
+    if(ImGui::IsItemHovered())ImGui::SetTooltip("Entity ID: %s",FormatId(entity->id).c_str());
     constexpr std::array modes{"Mesh only","Collider only","Mesh + Collider"};
     {E::PropertyRow row("Preview");if(ImGui::BeginCombo("##mode",modes[c.mode])){
         for(int i=0;i<3;++i)if(ImGui::Selectable(modes[i],i==c.mode)){c.mode=i;d.view.collisionMode=i;++d.view.revision;}
         ImGui::EndCombo();
     }}
     ImGui::Separator();
-    if(d.MaterialDirty())ImGui::TextWrapped("Apply or revert the pending material bindings before editing collision.");
+    if(d.MaterialDirty())ImGui::TextWrapped("Apply or revert material changes before editing the collider.");
     const bool busy=c.future.valid();
     ImGui::BeginDisabled(c.conflict || d.MaterialDirty() || busy);
     if(ColliderFields(c.input)){
@@ -183,17 +184,20 @@ void ProjectContent::State::DrawCollisionDetails(ModelDocument& d)
             if constexpr(requires{shape.halfLength;})E::ReadOnly("End-to-end (m)",std::format("{:.4g}",2*(shape.halfLength+shape.radius)).c_str());
             if constexpr(requires{shape.points;})ImGui::Text("%zu hull vertices",shape.points.size());
         },effective);
-        E::ReadOnly("Instance scale",E::DecimalVector(c.scale).c_str());ImGui::TreePop();
-    }
-    if(c.fit && c.fit->sourceVertices && c.valid){
-        const auto& r=*c.fit;ImGui::TextWrapped("%u source vertices   ·   %u triangles   ·   %u draws",r.sourceVertices,r.sourceTriangles,r.sourceDraws);
-        if(auto* h=std::get_if<ConvexHullShapeDesc>(&c.input)){
-            ImGui::TextWrapped("%zu hull vertices   ·   %u polygon faces",h->points.size(),r.faces);
-            ImGui::TextWrapped("Requested limit %u   ·   tolerance %.6g m",r.vertexLimit,r.tolerance);
-            if(r.limited)ImGui::TextWrapped("Vertex limit reached before the requested tolerance.");
+        E::ReadOnly("Instance scale",E::DecimalVector(c.scale).c_str());
+        if(c.fit && c.fit->sourceVertices){
+            const auto& fit=*c.fit;
+            ImGui::TextWrapped("Source: %u vertices, %u triangles, %u draws",fit.sourceVertices,fit.sourceTriangles,fit.sourceDraws);
+            if(std::holds_alternative<ConvexHullShapeDesc>(c.input)){
+                ImGui::Text("%u hull faces",fit.faces);
+                ImGui::TextWrapped("Vertex limit %u  ·  Tolerance %.6g m",fit.vertexLimit,fit.tolerance);
+            }
         }
+        if(c.milliseconds>0)ImGui::Text("Last fit %.2f ms",c.milliseconds);
+        ImGui::TreePop();
     }
-    if(c.milliseconds>0 && c.valid)ImGui::Text("Last fit %.2f ms",c.milliseconds);
+    if(c.valid && hull && c.fit && c.fit->sourceVertices && c.fit->limited)
+        ImGui::TextWrapped("Vertex limit reached before the requested tolerance.");
     if(hull && ImGui::TreeNode("Hull limitations")){
         ImGui::TextWrapped("One convex hull bridges holes, gaps and concavities. A simplified hull may leave source vertices outside the requested tolerance.");ImGui::TreePop();
     }

@@ -67,7 +67,7 @@ bool ProjectContent::State::SaveMaterial()
     if(modelDoc){++modelDoc->view.revision;++modelDoc->view.bindingRevision;}
     m.item.label=m.value.name;m.saved=m.value;m.dirty=false;thumbs.Invalidate(m.item.ref);refresh=true;
     if(selected && selected->ref==m.item.ref && !dirty)Select(m.item);
-    materialMessage="Saved to project. Shared assignments use this revision.";return true;
+    materialMessage="Material saved.";return true;
 }
 void ProjectContent::State::DrawWorkspace()
 {
@@ -93,7 +93,8 @@ void ProjectContent::State::DrawWorkspace()
     if(action("Scene Editor",D::Icon::Back,true)){m.FinishEdit();workspace=false;returnToModel=false;}
     ImGui::SameLine();D::Label("Material Editor",D::Type::PanelHeading);
     ImGui::SameLine();D::Label(m.value.name.c_str(),D::Type::Medium);
-    ImGui::SameLine();D::Label(m.dirty?"Unsaved material":readOnly?"Installed material":"Project material",D::Type::Caption,D::Muted);
+    ImGui::SameLine();D::Label(m.dirty?"Unsaved changes":readOnly?"Read-only":"Project material",D::Type::Caption,D::Muted);
+    E::Tooltip(readOnly?"Copy to Project to edit this material.":"Save to update objects that use this material.");
     ImGui::SameLine();if(action("Close",D::Icon::Stop,true))closeMaterial=true;
     if(ImGui::GetContentRegionAvail().x>D::ActionSize("Import Assets",D::ButtonKind::Compact).x)ImGui::SameLine();
     if(D::Action("Import Assets",D::Icon::Open,D::ButtonKind::Compact))ResumeImports();
@@ -121,7 +122,7 @@ void ProjectContent::State::DrawWorkspace()
     nextAction("Browse");if(action("Browse",D::Icon::Folder,true))Browse(m.item);
     nextAction("References");if(action("References",D::Icon::Textures,true))referencesOpen=!referencesOpen;
     ImGui::Separator();
-    ImGui::TextWrapped("%s",!materialMessage.empty()?materialMessage.c_str():readOnly?"Installed resource · Copy to Project makes an editable copy.":m.dirty?"Unsaved changes · Previewing the draft.":"Project asset · Shared assignments use the saved revision.");
+    if(!materialMessage.empty())ImGui::TextWrapped("%s",materialMessage.c_str());
     const float available=ImGui::GetContentRegionAvail().y;
     const float strip=referencesOpen?std::min(available*.26f,E::Px(158)):0.f;
     const float height=std::max(E::Px(105),available-strip-E::Px(4));
@@ -131,7 +132,7 @@ void ProjectContent::State::DrawWorkspace()
         ImGui::TableSetupColumn("Details",ImGuiTableColumnFlags_WidthStretch,.39f);
         ImGui::TableNextRow();ImGui::TableNextColumn();
         ImGui::BeginChild("Preview stage",{0,height-E::Px(5)},false);
-        D::Label("Preview viewport",D::Type::PanelHeading);ImGui::SameLine();StudioSettings(view.environment);
+        D::Label("Preview viewport",D::Type::PanelHeading);E::Tooltip("Drag to orbit. Scroll to zoom.");ImGui::SameLine();StudioSettings(view.environment);
         constexpr std::array<int,4> providers{4,0,1,5};
         constexpr std::array names{"Sphere","Cube","Plane","Cylinder"};
         for(size_t i=0;i<providers.size();++i){
@@ -156,12 +157,12 @@ void ProjectContent::State::DrawWorkspace()
         if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle)){view.azimuth=.26f;view.elevation=.15f;view.distance=1.f;}
         if(ImGui::IsItemHovered())view.distance=std::clamp(view.distance*std::pow(.91f,ImGui::GetIO().MouseWheel),.45f,3.5f);
         const auto& status=thumbs.DraftStatus();
-        draw->AddText({a.x+E::Px(10),a.y+E::Px(8)},D::Muted,status.empty()?"Drag to orbit   ·   Scroll to zoom":status.c_str());
+        if(!status.empty())draw->AddText({a.x+E::Px(10),a.y+E::Px(8)},D::Muted,status.c_str());
         if(D::Action("Reset view",D::Icon::Reset,D::ButtonKind::Compact)){view.azimuth=.26f;view.elevation=.15f;view.distance=1.f;}
         if(ImGui::IsItemHovered())ImGui::SetTooltip("Preview redraws: %zu   ·   Last CPU submission: %.2f ms",thumbs.DraftFrames(),thumbs.DraftSubmitMs());
         ImGui::EndChild();ImGui::TableNextColumn();
         ImGui::BeginChild("Material details",{0,height-E::Px(5)},false);
-        D::Header("Material details",readOnly?"Read-only shared material":"Edits preview here until saved",D::Icon::Settings);
+        D::Label("Material details",D::Type::PanelHeading);
         ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,.80f);ImGui::BeginDisabled(readOnly);
         bool changed=false;
         if(D::Section("Asset identity",D::Icon::Folder,false)){
@@ -175,7 +176,7 @@ void ProjectContent::State::DrawWorkspace()
     }
     if(referencesOpen)ReferencedTextures();
     if(ImGui::BeginPopupModal("Save material as",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
-        ImGui::TextUnformatted("Create an independent material in Project Assets.");
+        ImGui::TextUnformatted("Save a copy in Project Assets.");
         ImGui::InputText("Name",copyName.data(),copyName.size());
         if(D::Button("Create project material",D::ButtonKind::Primary)){
             auto valid=ValidateName(copyName.data());

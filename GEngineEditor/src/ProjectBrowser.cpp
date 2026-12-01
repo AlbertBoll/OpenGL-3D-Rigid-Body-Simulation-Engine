@@ -212,7 +212,7 @@ namespace GEngine::Editor
             auto* body=D::Font(T::BrowserBody);
             const float inset=px(14);
             const float textWidth=cardWidth-(shortCard?picture:0)-2*inset;
-            const float descriptionHeight=body->CalcTextSizeA(D::LineHeight(body),FLT_MAX,std::max(1.f,textWidth),"Start with an empty 3D scene.").y;
+            const float descriptionHeight=body->CalcTextSizeA(D::LineHeight(body),FLT_MAX,std::max(1.f,textWidth),"Empty 3D scene").y;
             const float captionHeight=px(18)+D::LineHeight(cardTitle)+px(3)+descriptionHeight;
             const float h=shortCard?std::max(artHeight,captionHeight):artHeight+captionHeight;
             const auto a=ImGui::GetCursorScreenPos();
@@ -225,7 +225,7 @@ namespace GEngine::Editor
             const float y=shortCard?a.y+(h-D::LineHeight(cardTitle)-px(3)-descriptionHeight)*.5f:a.y+artHeight+px(8);
             list.AddText(cardTitle,D::LineHeight(cardTitle),{x,y},D::Ink,"Sandbox");
             list.AddText(body,D::LineHeight(body),{x,y+D::LineHeight(cardTitle)+px(3)},D::Muted,
-                "Start with an empty 3D scene.",nullptr,textWidth);
+                "Empty 3D scene",nullptr,textWidth);
             const ImVec2 check{a.x+picture-px(16),a.y+px(16)};
             list.AddCircleFilled(check,px(9),D::Accent);D::Glyph(list,I::Check,check,px(13),D::Ink);
             gap(horizontal?7.f:15.f);
@@ -255,7 +255,7 @@ namespace GEngine::Editor
                 }
                 destinationText=Utf8(destination);
                 D::ObserveText(detail,destinationText.c_str());
-                if(destinationInUse)validation="Choose a name and location with an unused destination.";
+                if(destinationInUse)validation="Destination already exists. Choose another name or folder.";
             }else if(name[0])validation=!valid?valid.error().detail:"Choose an absolute project location.";
             if(!diagnostic.empty())validation=diagnostic;
             if(!horizontal){
@@ -266,7 +266,7 @@ namespace GEngine::Editor
             ImGui::PopTextWrapPos();ImGui::PopFont();
         }else{
             ImGui::PushFont(D::Font(T::BrowserBody));
-            if(recent.empty())D::EmptyState("No recent projects","Create a Sandbox or open a .geproject file.",I::Recent);
+            if(recent.empty())D::EmptyState("No recent projects","Create a project or open a .geproject file.",I::Recent);
             for(size_t i=0;i<recent.size();++i){
                 ImGui::PushID(int(i));const auto path=Utf8(recent[i]),title=Utf8(recent[i].stem());
                 D::Label(title.c_str(),T::BrowserTemplate);

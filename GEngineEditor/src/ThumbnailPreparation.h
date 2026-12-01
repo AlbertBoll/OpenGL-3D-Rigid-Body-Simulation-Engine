@@ -21,6 +21,8 @@ namespace GEngine::Editor::ThumbnailPreparation
     struct Prepared
     {
         ThumbnailDisk::Entry entry;
+        std::optional<SceneContents> scene;
+        std::set<InstalledVisual> installedSkies;
         ModelCache::Published model;
         std::optional<ModelSettings> sharedModel;
         std::vector<std::pair<std::string,MaterialRecord>> materials;
@@ -61,15 +63,37 @@ namespace GEngine::Editor::ThumbnailPreparation
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
         entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
-        if(!requireResources && ThumbnailDisk::Load(directory,project,entry)){
+        if(item.kind==AssetKind::Scene)
+            entry.key=std::format("scene-v2/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
+                ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
+        if(!requireResources && ThumbnailDisk::Load(directory,project,entry,stop)){
             if(item.kind==AssetKind::Texture){
                 auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}
                 out->sampler=t->Sampling();out->inheritsWorldSampler=t->UsesWorldSampler();
             }
             out->cached=true;return out;
         }
+        if(stop.StopRequested())return out;
+        if(item.kind==AssetKind::Scene){
+            entry.started=std::filesystem::file_time_type::clock::now();
+            if(!entry.Track(project,uri,&stop)){out->error="The saved scene is unavailable.";return out;}
+            auto scene=SceneDocument::ReadPreview(project,uri);
+            if(!scene){out->error=scene.error().detail;return out;}
+            for(auto& entity:scene->entities){
+                if(entity.light && entity.light->kind==Component::RenderLightKind::Spot && !ValidateSpotShadow(entity.light->spotShadow)){
+                    // This saved-scene copy is used only for card rendering.
+                    auto& size=entity.light->spotShadow.resolution;
+                    size=std::min(size,ThumbnailDisk::SceneWidth);
+                }
+                if(!entity.visual)continue;
+                if(InstalledSkyDirectory(*entity.visual))out->installedSkies.insert(*entity.visual);
+                else entity.visual.reset();
+            }
+            out->scene.emplace(std::move(*scene));
+            return out;
+        }
         bool persist=true;
-        auto track=[&](const std::string& key){if(persist)persist=entry.Track(project,key);};
+        auto track=[&](const std::string& key){if(persist)persist=entry.Track(project,key,&stop);};
         track(uri);
         auto image=[&](const SceneAssetRef& ref)->bool{
             if(std::ranges::any_of(out->images,[&](const Image& i){return i.uri==ref.uri;}))return true;

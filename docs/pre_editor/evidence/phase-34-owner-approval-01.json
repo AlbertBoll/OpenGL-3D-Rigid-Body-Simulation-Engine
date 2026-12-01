@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "phase": "34",
+  "predecessorCommit": "fda6ab4432b1df2219d4e67913877301f1c16d76",
+  "owner_command": "APPROVE PRE_EDITOR PHASE 34",
+  "F_OWNER": "PASS",
+  "owner_report": "Final manual visual, functional and Editor usability acceptance: PASS.",
+  "deliveryReleaseSha256": "c3be12b0e9deb4591f515a2af029a36348c683d8af93e0266e73d0b924ceaacb",
+  "ownerRebuiltBinaryIdentity": null,
+  "finalReview": {
+    "path": "docs/pre_editor/active/PHASE_34_FINAL_TARGETED_PERFORMANCE_REVIEW.md",
+    "sha256": "ea6133c4ac88537370fc1cc712522aab65888cf3f83e649aa67bc911b0ccfe2b"
+  },
+  "approvedScope": "Direct PBR, the accepted RenderingShowcase, Warehouse corrections, concise Editor UX, scene browsing/opening and targeted performance remediation.",
+  "repeatability": "INCONCLUSIVE",
+  "formalPerformanceQualification": "SUSPENDED",
+  "stable165FPS": "NOT_FULLY_ESTABLISHED",
+  "coldThumbnailAdmission": "DEFERRED",
+  "preservedQuality": "16x MSAA and requested 16x anisotropic filtering defaults with all available options",
+  "additionalLimitation": "Earlier smaller-Warehouse motion attribution remains inconclusive.",
+  "metrics": {
+    "earlierOD11SpreadMs": 0.23552,
+    "OD11BandMs": 0.1,
+    "warehouseCappedFps": [
+      165.03,
+      164.49
+    ],
+    "warehouseUncappedFps": [
+      148.19,
+      145.17
+    ],
+    "coldSevenCardsSeconds": 6.61,
+    "maxObservedColdAdmissionMs": 29.29,
+    "opaqueGpu1080pPairedP95Ms": [
+      1.24416,
+      1.19398,
+      1.27181
+    ],
+    "opaqueGpu1080pMedianP95IncrementMs": 1.24416,
+    "opaqueGpu1080pMaxP95IncrementMs": 1.27181
+  },
+  "builds": {
+    "Release": {
+      "warnings": 0,
+      "errors": 0
+    },
+    "Debug": {
+      "firstPartyWarnings": 0,
+      "externalFmtWarnings": 638,
+      "errors": 0
+    }
+  },
+  "canonicalRbs": {
+    "rawSha256": "b016555355f737ebded8d135140cb38b2271e999cfcc54c92ef5b2ec8b1d433d",
+    "indexSha256": "607fedb2687b7cc3eb37b4a5fa73abb7a2a7e880e56bce104efcaea1480e8624",
+    "indexModeAndBlob": [
+      "100644",
+      "125c6215c3e18f7babf7689e70937d873eaf1d37"
+    ]
+  },
+  "sourceIdentities": {
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "e9094a89b35d3b9e271056e367f843b6401ae7d7e2a7176cc423396fa3ff80f6",
+    "GEngine/include/GEngine/Project/SceneDocument.h": "51f860223ad483e97c4676e932ae5fea39e0c9e470d92ecb02c8b7b4ccbb95f7",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": "8e9c21bef8909e443c14dafe21380cc957817222ffc82bd4b8eda915127be6a6",
+    "GEngine/src/Project/SceneDocument.cpp": "fd799d223d34c116c6b6c5254953ef0883970f120d767e25937d02465b1c6ed5",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "fa4c4dead45be0dc47b3920904b99072438f7d12958437a4f2933ae5613b3599",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "fd56ad62f9e94c69818ffa4308f7d849c40d7e57a0d1ebad15eb32fad079d1ee",
+    "GEngine/src/Renderer/LightAssignment.cpp": "a6a95f8223bef889e1c9056c066cb3093a9a0bc3a63d923099fc6bb968f6898a",
+    "GEngine/src/Renderer/SceneRenderResources.cpp": "d9aa62930b948422c352644c1ba5eae9ea41fd7215eb97d9fc2cd9cdc5e280d8",
+    "GEngine/src/Renderer/SubmissionGpuLayout.h": "90e1448104d3a98d5ec1e321ad3ae9a8da8fb332d9bc1e717edaca1199e169bf",
+    "GEngineEditor/src/AssetImport.inl": "4c65bf06edf7131fc7c81d603ce290f808e692933c7e06a3080953fb0b437c84",
+    "GEngineEditor/src/EnvironmentImport.inl": "326a61b1c23cd88427f40bb51971b8e9c8d0dfc7fbadb9bd1f93b1e314fe856b",
+    "GEngineEditor/src/EnvironmentWorkspace.inl": "c832789feddc54c2c74bf159029d78eb65c37872dafe589b2c71ea5bdf34cb98",
+    "GEngineEditor/src/FolderImport.inl": "06fcad2dc3333bf604db4e13a1d81d33815459bc86c95c33ce2a070f3b0e0a78",
+    "GEngineEditor/src/IntakePreview.inl": "c579c18c6ea0df5434d2aeaaa79f2f5c215530f3363f0b7a616af62093074086",
+    "GEngineEditor/src/MaterialWorkspace.inl": "715f9b10464ae1974b41ca71b5aed27f2688fada8b06106a797bfdf383780f59",
+    "GEngineEditor/src/ModelCollision.inl": "4376139f2e5e20c43c7ba5baf94bac4ded28aead2ceeed27d857d303f4ce727c",
+    "GEngineEditor/src/ModelPages.inl": "c17f065dbefce4b9834ae380f56b5454e6db4755879cd1e4d850c7b95ee29676",
+    "GEngineEditor/src/ModelWorkspace.inl": "f5369f00ff707ee3409d0270c54ed2d5b51d3b0fb8740182fd7bb2533b0101ef",
+    "GEngineEditor/src/PreviewStudio.inl": "df5d8378ee25407c023aedf268e6d71a33ed4abe8e5d4cf5979177dcb8ce1362",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "1e7f1e8a033da97cb9ccba813d797a8021e09450b8406a5de912b658884bfb13",
+    "GEngineEditor/src/ProjectBrowser.cpp": "6380de6c9585a35c3c6b457a1c1d1340bf119c0466ac19bf253c4c5e93f95e34",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "d6cca637fa24addb8ba6dbf45a152ca2db18d3ab64c823daec86667d7d347280",
+    "GEngineEditor/src/ProjectEditorHost.h": "00badf9217d5d4207ea8f66729483e3eb4c63332e7dc6ae8d4d3d08bc19acc50",
+    "GEngineEditor/src/SceneOpening.inl": "da6e181d0cb0451fc91d1beaea6989545071b787e05ad03893213b6400f939e7",
+    "GEngineEditor/src/ThumbnailDiskCache.h": "f3858d572e3e362d2e594d1da69b3442325f8fc95b3421d8ab75f38831529b6a",
+    "GEngineEditor/src/ThumbnailPreparation.h": "679bc6c5379dc3d2e0c764a54977819d43196a2887a95547fe2e5640f91a3271",
+    "GEngineEditor/src/ThumbnailService.cpp": "544a7e91833491fb25c0e4e5f7af5664491485e2672605492385956d9281f78d",
+    "GEngineEditor/src/ThumbnailService.h": "e4684701dea523e0bb0ff0edb06dc005571b5df027d6f64335f663d7994e5cb2",
+    "GEngineEditor/src/ThumbnailTransfers.h": "80c7d9b3b9e76813aeec49f637ffbf6e0186fdfa63a6925365193b17e9f93d3d",
+    "GEngineEditorCore/src/EditorPanels.cpp": "52ae3a6b71136839d9063f94bb0d015de2f8adef0876c8dbf3cccb28278880bf",
+    "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md": "21bbbb499de90908c9c9710b33034acc23d0ea1ceeeec47972f09c5984022245"
+  },
+  "evidence": [
+    {
+      "path": "docs/pre_editor/active/PHASE_34_WAREHOUSE_VISUAL_AND_PERFORMANCE_REVIEW.md",
+      "sha256": "4272ef09f8d0537641b978be5b0868396858559aac493b22a3f2741dfc5e0681"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_EDITOR_COPY_REVIEW.md",
+      "sha256": "caf7eb0bae1df9e1625e1194e21cbc4b67301c29ce98bb2f0240dcb3c38e5358"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_RENDERING_SHOWCASE_OWNER_REVIEW.md",
+      "sha256": "b085476bfa3e560866b079c129279691b1bb5e63ffaf6713f24d1b4fb283ca9a"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_SCENE_ASSET_BROWSER_REVIEW.md",
+      "sha256": "25a8aab2ce2fa535a2a8ec114d71683c136e2b92134a752745afebbe937cff7e"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_RENDERING_SCALABILITY_AUDIT.md",
+      "sha256": "a0c2f33de082cc84bab5b6f9c78cefa23340756e55fab274ddb2df025acb5abd"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_FINAL_TARGETED_PERFORMANCE_REVIEW.md",
+      "sha256": "ea6133c4ac88537370fc1cc712522aab65888cf3f83e649aa67bc911b0ccfe2b"
+    },
+    {
+      "path": "docs/pre_editor/active/PHASE_34_DISK_SPACE_RECOVERY.md",
+      "sha256": "0df125f3a834a0dd9d8269f732f98c9164c810e4dd61610da993eb617e00a640"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/rendering-showcase-01/delivery.json",
+      "sha256": "84dbf8973181e5566edff716593483dc2275c3905b79cab6fd7d82ba934afa6a"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/warehouse-remediation-01/delivery.json",
+      "sha256": "e4d090e65957d7d40979556588e5238aa807f356f35de813747df6a8ccc5bc29"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/priority-01/delivery.json",
+      "sha256": "fab38bda671e219557deade7c77f8f7f783bb2e5cac3853fe7931d18c179427d"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/scene-browser-01/delivery.json",
+      "sha256": "9ea0423017549e99c9a95f12492e414bbb75c048bf6ebc89ec9bd19935f4554c"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/final-targeted-01/delivery.json",
+      "sha256": "3f3221ed39f09be6fc0579d85aba9e129ab0a034cf0c21c719c180001cb4e765"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/final-targeted-01/verification.json",
+      "sha256": "add6933ad42694c8425faa44128abd87a534a803ed7751f95773783f68b41ecb"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/direct-pbr-01/candidate-status.json",
+      "sha256": "0fe7c81b9622655864e10cbc212be1374ef6148d0341759250cf952ffc0a60be"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/direct-pbr-01/review-spec.open.json",
+      "sha256": "5ec9ccacf6d39360409c049a7a2ba2d7adc5fa2ef0a962266e47f2d8f6973d80"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/direct-pbr-01/component-verification.json",
+      "sha256": "9e24b76305e2289c905a6c8b14460134d16ee64d0c37f06a2bf3307ffd84ed01"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/approval-01/source-comparison.json",
+      "sha256": "b699731e5dd15adfe1bda4c51e8423e4aa475d2522ab1951cdf2fd7be75017b0"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/approval-01/ordinary-interaction.json",
+      "sha256": "fae85c6236f00a22fbda6a33d7ba32cf8d163be72a685e9dad41b8cee7bf8a37"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/approval-01/assessment.json",
+      "sha256": "b12a40d67efc64494e8e7860d34df4edeb33015d91f3dcf331256d860f8b106c"
+    },
+    {
+      "path": "logs/pre_editor/phase-34/approval-01/matrix.json",
+      "sha256": "66b5c2b41d074498a737dc692b8a2fa15e8597920f7eed752b60d45891658a9c"
+    }
+  ],
+  "componentObservation": "Actual ordinary Work Lamp readback and Undo on final release. Existing numerical, build, cache, shadow and Jolt evidence reused with its original attribution.",
+  "handoffAcceptance": "The Owner accepted PHASE_34_PUBLICATION_REVIEW_01 and requested verification of the largest paired increment against the original measurements. Documentation correction only."
+}

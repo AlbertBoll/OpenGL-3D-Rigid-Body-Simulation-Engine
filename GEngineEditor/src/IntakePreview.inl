@@ -100,11 +100,11 @@ void ProjectContent::State::DrawImportStudio(ImportJob& j)
         j.viewFrame=ImGui::GetFrameCount();
         const auto& status=model?thumbs.ModelStatus():thumbs.DraftStatus();
         ImGui::TextWrapped("%s",status.empty()?"Drag to orbit  /  Wheel to zoom":status.c_str());
-    }else ImGui::TextDisabled("Prepare the source to inspect it here.");
+    }else ImGui::TextDisabled("Prepare the model to preview it.");
 }
 void ProjectContent::State::DrawTextureInspector(ImportJob& j)
 {
-    if(!j.prepared || !j.prepared->previewImage){ImGui::TextWrapped("Prepare the image to inspect its original pixels and channels.");return;}
+    if(!j.prepared || !j.prepared->previewImage){ImGui::TextWrapped("Prepare the image to preview it.");return;}
     const auto& image=*j.prepared->previewImage;const int channels=image.sourceChannels;
     constexpr std::array labels{"RGBA","RGB","R","G","B","A"};
     for(int n=0;n<6;++n){

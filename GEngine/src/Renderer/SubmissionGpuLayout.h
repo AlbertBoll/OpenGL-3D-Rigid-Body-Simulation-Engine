@@ -22,6 +22,7 @@ namespace GEngine::RenderBackend
     static_assert(offsetof(PackedLight,directionOuterCos)==16 && offsetof(PackedLight,radianceInnerCos)==32 && offsetof(PackedLight,meta)==48);
     inline constexpr unsigned LightRecordBinding=2, LightTileBinding=3;
     inline constexpr const char* ViewLightBlock=R"(
+#define GENGINE_VIEW_LIGHTS 1
 struct GEngineLight { vec4 positionRange; vec4 directionOuterCos; vec4 radianceInnerCos; uvec4 meta; };
 layout(std430,binding=2) readonly buffer GEngineViewLights { GEngineLight geLightRecords[]; };
 layout(std430,binding=3) readonly buffer GEngineLightAssignment {
@@ -44,7 +45,8 @@ bool geLocalAssigned(uvec2 pixel,uint localIndex) {
         MatrixWords model{};
         // Full shared identity: slot, generation low/high, domain low/high.
         // The separately encoded signed picking pixel is not an entity identity.
-        // identity1.zw hold directional/point shadow layer masks, not identities.
+        // Independent color and shadow instance lists share the stride. Color uses
+        // identity1.z for receiver membership. Shadow lists use zw for caster masks.
         std::array<std::uint32_t,4> identity0{}, identity1{};
     };
     static_assert(sizeof(PackedInstance)==96 && offsetof(PackedInstance,identity0)==64
@@ -231,6 +233,20 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
             lane+=parameter.type==MaterialParameterType::Matrix4?4:1;
         }
         if(stage==Asset::ShaderStage::Vertex) {
+            // The built-in surface interface is also used by authored PBR stages.
+            // Retain a single instance group for surfaces with different light layers.
+            if(source.find("VS_OUT")!=std::string::npos) {
+                source.insert(source.find('\n')+1,"#define main geSurfaceVertex\n");
+                source+=R"(
+#undef main
+uniform uint geDrawLayers;
+flat out uint geSurfaceLayers;
+void main() {
+    geSurfaceVertex();
+    geSurfaceLayers=geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].identity1.z : geDrawLayers;
+}
+)";
+            }
             ReplaceAll(source,"u_model","geModelTransform()");
             ReplaceAll(source,"uniform mat4 geModelTransform();",R"(uniform mat4 u_model;
 mat4 geModelTransform() { return geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].model : u_model; }

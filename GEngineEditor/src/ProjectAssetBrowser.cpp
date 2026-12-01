@@ -461,7 +461,8 @@ namespace GEngine::Editor
                 }
                 if(path.extension()==".gescene"){
                     const auto uri="project://"+Utf8(path.lexically_relative(root));
-                    if(uri!=project.startupScene)next.push_back({{0,uri},Kind::Scene,Utf8(path.stem()),0,
+                    stamps[uri]=it->last_write_time(e);
+                    next.push_back({{0,uri},Kind::Scene,Utf8(path.stem()),0,
                         Utf8(path.parent_path().lexically_relative(root)),"Project scene"});
                     continue;
                 }
@@ -497,6 +498,12 @@ namespace GEngine::Editor
         {
             refresh=false;
             AssetListing listing;Discover(doc.Project(),doc.Project().Root()/"Assets",listing);
+            const auto legacy=doc.Project().Root()/"Scenes";
+            std::error_code ec;
+            if(fs::is_directory(legacy,ec)){
+                listing.directories.emplace_back("Scenes");
+                Discover(doc.Project(),legacy,listing);
+            }
             auto& next=listing.items;
             if(!listing.diagnostic.empty())diagnostic=listing.diagnostic;
             for(const auto& item:next){
@@ -504,7 +511,7 @@ namespace GEngine::Editor
                 if(before!=stamps.end() && now!=listing.stamps.end() && before->second!=now->second){thumbs.Invalidate(item.ref);textureInfo.erase(item.ref.uri);}
             }
             stamps=std::move(listing.stamps);directories=std::move(listing.directories);
-            directories.emplace_back("Assets");directories.emplace_back("Scenes");
+            directories.emplace_back("Assets");
             if(collection){
                 std::set<std::string> folders;
                 for(const auto& asset:collection->assets){
@@ -534,7 +541,8 @@ namespace GEngine::Editor
                     next.push_back({{recipe.id,"project://Scenes/Assemblies.json#"+FormatId(recipe.id)},Kind::Physics,std::move(recipe.name),order++,"Scenes","Assembly recipe"});
             }
             const auto scenePath=PathFromUtf8(doc.Project().startupScene.substr(10));
-            next.push_back({{0,doc.Project().startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
+            if(std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==doc.Project().startupScene;}))
+                next.push_back({{0,doc.Project().startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
             std::ranges::sort(next,{},&Item::label);
             std::ranges::sort(directories);directories.erase(std::unique(directories.begin(),directories.end()),directories.end());items.swap(next);counts.fill(0);
             for(const auto& item:items)
@@ -830,6 +838,23 @@ namespace GEngine::Editor
         if(includeMaterialDraft && state->material && state->material->dirty && !state->SaveMaterial()){message=state->materialMessage;return false;}
         return true;
     }
+    bool ProjectContent::SceneDragActive() const
+    {
+        const auto* payload=ImGui::GetDragDropPayload();
+        return payload && payload->IsDataType(Payloads[int(Kind::Scene)]);
+    }
+    std::string ProjectContent::AcceptSceneDrop() const
+    {
+        const auto* payload=ImGui::AcceptDragDropPayload(Payloads[int(Kind::Scene)]);
+        if(!payload || !payload->IsDelivery() || payload->DataSize<=0)return {};
+        const auto owner=FormatId(state->doc.Project().id)+"/";
+        std::string_view data(static_cast<const char*>(payload->Data),size_t(payload->DataSize));
+        if(!data.starts_with(owner))return {};
+        data.remove_prefix(owner.size());
+        const auto card=std::ranges::find_if(state->items,[&](const auto& item){return item.kind==Kind::Scene && item.ref.uri==data;});
+        return card==state->items.end() || card->ref.uri==state->doc.Project().startupScene?std::string{}:card->ref.uri;
+    }
+    void ProjectContent::SceneSaved(){state->thumbs.Invalidate({0,state->doc.Project().startupScene});}
     void ProjectContent::ClearSelection()
     {
         if (!state->dirty) state->selected.reset();
@@ -912,16 +937,23 @@ namespace GEngine::Editor
                 IM_COL32(53,60,72,255),IM_COL32(53,60,72,255),IM_COL32(31,35,43,255),IM_COL32(31,35,43,255));
             ImVec2 lo{a.x+E::Px(2),a.y+E::Px(2)},hi{b.x-E::Px(2),a.y+picture-E::Px(2)};
             if(!item)D::FolderArt(draw,lo,hi,icon);
-            else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment)thumbs.Draw(*item,lo,hi,chosen);
+            else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene)thumbs.Draw(*item,lo,hi,chosen);
             else D::Glyph(draw,icon,{(a.x+b.x)*.5f,a.y+picture*.5f},picture*.54f,D::Muted);
             D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+E::Px(2)},{b.x-E::Px(4),b.y},title,D::Font(D::Type::Medium),D::Ink);
             D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+titleHeight+E::Px(4)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),D::Muted);
             if(chosen || hover)draw.AddRect(a,b,chosen?D::Accent:D::Line,E::Px(4),0,E::Px(chosen?2.f:1.f));
         }
-        if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f)
-            ImGui::SetTooltip("%s\n%s",title,item?(item->folder.empty()?item->semantic.c_str():item->folder.c_str()):"Double-click to open");
-        if(item && editing && (!dirty || (item->kind==Kind::Texture && std::holds_alternative<MaterialRecord>(draft))) && item->kind!=Kind::Scene && ImGui::BeginDragDropSource()){
-            if(item->kind<=Kind::Texture || (item->kind==Kind::Environment && item->ref.id)){
+        if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f){
+            if(item && item->kind==Kind::Scene){
+                const char* error=thumbs.Error(*item);
+                ImGui::SetTooltip("%s\n%s",title,*error?error:"Double-click or drag into the viewport to open.");
+            }else ImGui::SetTooltip("%s\n%s",title,item?(item->folder.empty()?item->semantic.c_str():item->folder.c_str()):"Double-click to open");
+        }
+        if(item && editing && (!dirty || item->kind==Kind::Scene || (item->kind==Kind::Texture && std::holds_alternative<MaterialRecord>(draft))) && ImGui::BeginDragDropSource()){
+            if(item->kind==Kind::Scene){
+                const auto payload=FormatId(doc.Project().id)+"/"+item->ref.uri;
+                ImGui::SetDragDropPayload(Payloads[int(Kind::Scene)],payload.data(),payload.size(),ImGuiCond_Once);
+            }else if(item->kind<=Kind::Texture || (item->kind==Kind::Environment && item->ref.id)){
                 CardPayload drag{doc.Project().id,item->collection?item->collection->id:doc.Project().id,item->ref.id};
                 ImGui::SetDragDropPayload(Payloads[int(item->kind)],&drag,sizeof(drag));
             }
@@ -1002,7 +1034,9 @@ namespace GEngine::Editor
         }
         ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x-E::Px(125),E::Px(70),E::Px(250)));
         std::string hint=std::string("Search ")+scope;
-        ImGui::InputTextWithHint("##search",hint.c_str(),s.search.data(),s.search.size());ImGui::SameLine();
+        ImGui::InputTextWithHint("##search",hint.c_str(),s.search.data(),s.search.size());
+        E::Tooltip("Search by asset name in the current scope, including subfolders.");
+        ImGui::SameLine();
         if(D::Action("Filter",D::Icon::Filter,D::ButtonKind::Toggle,true,s.typeFilter>=0))ImGui::OpenPopup("Filters");
         if(D::BeginMenuPopup("Filters")){
             if(D::MenuItem("All types",nullptr,s.typeFilter<0))s.typeFilter=-1;
@@ -1037,7 +1071,7 @@ namespace GEngine::Editor
             if(path=="Assets" && !s.search[0] && s.typeFilter<0 &&
                 !s.haveOwnedAssets){
                 D::Label("Your project assets",D::Type::Semibold);
-                ImGui::TextDisabled("Import a model or image, or drop files here.");
+                ImGui::TextDisabled("Drop files here or choose Import.");
                 ImGui::BeginDisabled(!editing);
                 if(D::Button("Import assets...",D::ButtonKind::Compact))s.QueueFiles(BrowseAssetFiles(PickerKind::Assets,s.doc.Project().Root(),s.diagnostic));
                 ImGui::EndDisabled();
@@ -1055,7 +1089,7 @@ namespace GEngine::Editor
                     const char* sub=i.kind==Kind::Texture && !i.semantic.empty()?i.semantic.c_str():Types[int(i.kind)];
                     const auto icon=i.kind==Kind::Light && i.provider==0?D::Icon::Sun:i.kind==Kind::Light && i.provider==2?D::Icon::Spotlight:Icons[int(i.kind)];
                     if(s.Card(&i,{},i.label.c_str(),sub,icon,w,editing) && editing){
-                        if(i.kind==Kind::Scene && i.ref.uri!=s.doc.Project().startupScene)openScene=i.ref.uri;
+                        if(i.kind==Kind::Scene){if(i.ref.uri!=s.doc.Project().startupScene)openScene=i.ref.uri;}
                         else if(i.kind==Kind::Material && !s.dirty)s.OpenMaterial(i);
                         else if(i.kind==Kind::Model && !s.dirty)s.OpenModelDoc({i});
                         else if(i.kind==Kind::Environment)s.OpenEnvironment(i);
@@ -1065,9 +1099,9 @@ namespace GEngine::Editor
             }
         }
         if(!count && path=="Assets/Environments" && !s.search[0]){
-            D::EmptyState("Project environments","Import six cubemap faces to create a skybox for this project.",D::Icon::Environments);
+            D::EmptyState("Project environments","Import six images to create a skybox.",D::Icon::Environments);
             ImGui::BeginDisabled(!editing);if(D::Button("Import Environment...",D::ButtonKind::Primary))s.StartEnvironment();s.MarkImportControl();ImGui::EndDisabled();
-        }else if(!count) D::EmptyState("No matching assets","Change the search or open a different folder.",D::Icon::Search);
+        }else if(!count) D::EmptyState("No matching assets","Try another search or folder.",D::Icon::Search);
         ImGui::EndChild();ImGui::EndTable();
         }
         if(s.selected)active=0;
@@ -1430,13 +1464,12 @@ namespace GEngine::Editor
         }
         const bool shared=item.collection || item.ref.uri.starts_with("engine://");
         if(shared){
-            D::Label("Read-only",D::Type::Semibold,D::Muted);
-            ImGui::TextWrapped("%s",item.collection?"Installed Collections":"Engine Content");
+            ImGui::TextDisabled("%s  ·  Read-only",item.collection?"Installed Collections":"Engine Content");
             if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",item.collection?Utf8(item.collection->Root()).c_str():item.ref.uri.c_str());
             if(item.kind<=Kind::Texture){ImGui::BeginDisabled(!editing);if(D::Button("Copy to Project..."))s.CopyToProject(item);ImGui::EndDisabled();}
         }
         if(item.kind==Kind::Material){
-            ImGui::TextDisabled("%s",!item.ref.id?"Engine resource":item.collection?"Installed collection":"Project material");
+            if(!shared)ImGui::TextDisabled("Project material");
             if(auto* m=std::get_if<MaterialRecord>(&s.draft)){
                 E::ReadOnly("Texture bindings",std::to_string(std::ranges::count_if(m->bindings,[](const auto& t){return bool(t);})).c_str());
             }
@@ -1469,16 +1502,17 @@ namespace GEngine::Editor
             if (auto* t=std::get_if<TextureRecord>(&s.draft)) s.TextureEditor(*t);
         }else{
             E::ReadOnly("Source",item.folder.empty()?item.semantic.c_str():item.folder.c_str());
-            if(item.kind==Kind::Scene)ImGui::TextWrapped("%s",item.ref.uri.c_str());
-            else if(item.kind==Kind::Material)ImGui::TextWrapped("Drag onto a mesh or material slot. Clone to edit.");
-            else ImGui::TextWrapped("Drag into the viewport to place an instance.");
+            if(item.kind==Kind::Scene)E::Tooltip(item.ref.uri.c_str());
+            else if(item.kind==Kind::Material)E::Tooltip("Drag onto a mesh or material slot. Copy to Project to edit.");
+            else E::Tooltip("Drag into the viewport to place an instance.");
         }
         ImGui::EndDisabled(); ImGui::PopID();
         if (!s.diagnostic.empty()) {message=s.diagnostic;s.diagnostic.clear();}
         return true;
     }
 
-    Asset::AsyncUploadQueue* ProjectContent::PreparePreview(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun)
+    Asset::AsyncUploadQueue* ProjectContent::PreparePreview(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,
+        CascadeShadowFrameBuffer& sun,bool deferThumbnails)
     {
         auto& s=*state;
         s.thumbs.FlushReleasedSkies();
@@ -1491,7 +1525,7 @@ namespace GEngine::Editor
         const bool skyVisible=s.showIntake || (s.inspectedSky && s.inspectedFace<0);
         if(skyVisible && s.requestedView && s.skyViewFrame>=ImGui::GetFrameCount()-1)
             s.thumbs.RenderSky(*s.requestedView,s.skyView,picking,point,sun);
-        state->thumbs.Generate(picking,point,sun);
+        s.thumbs.Generate(picking,point,sun,deferThumbnails);
         return state->thumbs.Queue();
     }
 }

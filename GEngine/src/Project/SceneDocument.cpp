@@ -368,6 +368,23 @@ namespace GEngine::Project
         }catch(const std::exception& e){return std::unexpected(Error{ErrorCode::InvalidDocument,*path,e.what()});}
     }
 
+    Result<SceneContents> SceneDocument::ReadPreview(const Descriptor& project,std::string_view uri)
+    {
+        auto file=ResolveProjectUri(project.Root(),uri);
+        if(!file)return std::unexpected(file.error());
+        return ReadScene(*file);
+    }
+
+    Result<std::unique_ptr<SceneDocument>> SceneDocument::BeginPreview(std::string uri,SceneContents&& saved) const
+    {
+        auto project=project_;
+        project.startupScene=std::move(uri);
+        auto preview=std::unique_ptr<SceneDocument>(new SceneDocument(std::move(project),context_));
+        preview->contents_=std::move(saved);
+        if(auto ready=preview->InitializeOpening();!ready)return std::unexpected(ready.error());
+        return preview;
+    }
+
     Result<void> SceneDocument::Save()
     {
         auto file=ResolveProjectUri(project_.Root(),project_.startupScene);if(!file)return std::unexpected(file.error());

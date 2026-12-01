@@ -177,7 +177,10 @@ namespace GEngine::Project
         static Result<std::unique_ptr<SceneDocument>> Open(const Descriptor&, EngineContext&);
         // The caller owns the unpublished candidate until admission completes.
         static Result<std::unique_ptr<SceneDocument>> BeginOpen(const Descriptor&, EngineContext&);
-        Result<bool> AdmitOpeningStep();
+        // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
+        static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
+        Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved) const;
+        Result<bool> AdmitOpeningStep(bool includePhysics=true);
         ~SceneDocument();
         SceneDocument(const SceneDocument&) = delete;
         SceneDocument& operator=(const SceneDocument&) = delete;

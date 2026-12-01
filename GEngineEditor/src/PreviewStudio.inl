@@ -24,16 +24,8 @@ bool ThumbnailService::State::PrepareStudioFloor(SceneRenderResources& resources
     floorPosition=position;floorScale=scale;return true;
 }
 
-bool ThumbnailService::State::PrepareSky(const StudioEnvironment& env,std::string& status)
+bool ThumbnailService::State::PrepareInstalledSky(InstalledVisual sky,std::string& status)
 {
-    const auto sky=env.sky;
-    if(env.projectSky.id){
-        if(activeProjectSky==env.projectSky && studioSkyLease)return true;
-        auto ready=LoadSky(env.projectSky);
-        if(!ready){status=ready.error().detail;return false;}
-        if(!*ready){preparingEnvironment=true;status="Preparing project skybox...";return false;}
-    }else{
-    if(activeSky==sky && !activeProjectSky.id)return true;
     const auto* directory=InstalledSkyDirectory(sky);if(!directory){status="Unsupported preview environment.";return false;}
     Asset::TextureDesc format;format.kind=Asset::TextureKind::Cube;format.colorSpace=Asset::TextureColorSpace::Linear;
     format.mips=Asset::TextureMipIntent::None;format.orientation=Asset::ImageOrientation::TopLeft;
@@ -65,6 +57,20 @@ bool ThumbnailService::State::PrepareSky(const StudioEnvironment& env,std::strin
             preparingEnvironment=true;status="Preparing skybox…";return false;
         }
     }
+    return true;
+}
+
+bool ThumbnailService::State::PrepareSky(const StudioEnvironment& env,std::string& status)
+{
+    const auto sky=env.sky;
+    if(env.projectSky.id){
+        if(activeProjectSky==env.projectSky && studioSkyLease)return true;
+        auto ready=LoadSky(env.projectSky);
+        if(!ready){status=ready.error().detail;return false;}
+        if(!*ready){preparingEnvironment=true;status="Preparing project skybox...";return false;}
+    }else{
+        if(activeSky==sky && !activeProjectSky.id)return true;
+        if(!PrepareInstalledSky(sky,status))return false;
     }
     if(!studioSky){
         auto entity=studio.CreateEntity("Preview background");if(!entity){status="Could not create skybox.";return false;}

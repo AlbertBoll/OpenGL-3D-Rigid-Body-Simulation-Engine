@@ -431,14 +431,14 @@ namespace GEngine::Project
         return {};
     }
 
-    Result<bool> SceneDocument::AdmitOpeningStep()
+    Result<bool> SceneDocument::AdmitOpeningStep(bool includePhysics)
     {
         try {
             const auto n=contents_.entities.size();
             const auto index=openingCursor_;
             if(index>3*n)return true;
             Result<void> step;
-            if(index==3*n)step=InitializePhysics(Scene(),contents_);
+            if(index==3*n){if(includePhysics)step=InitializePhysics(Scene(),contents_);}
             else if(index<n)step=InstantiateEntity(*runtime_,contents_.entities[index]);
             else if(index<2*n){
                 const auto& e=contents_.entities[index-n];

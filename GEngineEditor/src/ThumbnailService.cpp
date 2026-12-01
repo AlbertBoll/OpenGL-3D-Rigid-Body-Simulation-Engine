@@ -1,4 +1,5 @@
 #include "ThumbnailService.h"
+#include "ProjectEditorHost.h"
 #include "Core/Utf8Path.h"
 #include "ThumbnailPreparation.h"
 #include "ThumbnailTransfers.h"
@@ -24,6 +25,7 @@ namespace GEngine::Editor
 {
     using namespace Project;
     namespace D=EditorCore::Design;
+#include "SceneOpening.inl"
     namespace
     {
         constexpr int Pixels=192;
@@ -124,6 +126,9 @@ namespace GEngine::Editor
         SceneDocument& doc;
         std::map<std::string,Card,std::less<>> cards;
         std::vector<Job> visible;
+        struct Exposure {std::string uri;int frame;double since;};
+        std::vector<Exposure> sceneExposure;
+        double lastSceneDemand{};
         // The bounded preview caches publish into the document's registries. Adoption
         // moves the cached records without a second mesh upload or texture decode.
         MaterialCache surfaces;
@@ -194,6 +199,7 @@ namespace GEngine::Editor
         std::optional<InstalledVisual> activeSky,preparingSky;
         using SkyPixels=std::expected<Asset::DecodedTextureFile,Asset::TextureError>;
         std::future<SkyPixels> skyResult;
+        bool PrepareInstalledSky(InstalledVisual,std::string&);
         bool PrepareSky(const StudioEnvironment&,std::string&);
         bool PrepareStudioFloor(SceneRenderResources&,Vec3f,Vec3f,std::string&);
         bool preparingEnvironment{};
@@ -208,6 +214,17 @@ namespace GEngine::Editor
         std::vector<SceneAssetRef> invalidated;
         std::map<std::string,int,std::less<>> touched;
         std::optional<FrameBuffer> spare;
+        struct ScenePreview {
+            std::unique_ptr<SceneOpening> opening;
+            std::optional<FrameSubmission> submission;
+            std::optional<RenderTarget> color;
+            PointShadowFrameBuffer point;
+            CascadeShadowFrameBuffer sun;
+            bool rendererReady{},sceneReady{};
+            double lastUse{};
+            std::string failure;
+        } scenePreview;
+        bool StageScene(const Job&,Card&,MousePickFrameBuffer&);
         std::optional<Asset::StagedRgbaUpload> uploading;
         std::map<std::string,ThumbnailDisk::Signature> signatures;
         std::map<Asset::TextureHandle,size_t> ownedImageBytes;
@@ -217,15 +234,17 @@ namespace GEngine::Editor
         std::optional<Job> active;
         std::unique_ptr<ThumbnailPreparation::Prepared> pending,reply;
         std::optional<Asset::UploadTicket> ticket,writeTicket,authorTicket;
-        std::unique_ptr<Asset::AsyncUploadQueue> queue;
+        std::unique_ptr<Asset::AsyncUploadQueue> ownedQueue;
+        Asset::AsyncUploadQueue* queue{};
         std::array<ThumbnailTransfer,2> transfers;
         bool obsolete{},decodingImage{},trim{},queueChecked{};
         GLuint imageReadFbo{};
         static constexpr size_t Reservation=DefaultModelRequestBytes+1024*1024;
 
-        State(SceneDocument& owner,std::filesystem::path directory):doc(owner),cacheDirectory(std::move(directory))
+        State(SceneDocument& owner,std::filesystem::path directory,Asset::AsyncUploadQueue* sharedWorker)
+            :doc(owner),cacheDirectory(std::move(directory)),queue(sharedWorker),queueChecked(sharedWorker!=nullptr)
         {
-            visible.reserve(MaxPending);
+            visible.reserve(MaxPending);sceneExposure.reserve(MaxPending);
             auto string=[](GLenum field){auto s=glGetString(field);return s?reinterpret_cast<const char*>(s):"";};
             device=std::format("{}|{}|{}",string(GL_VENDOR),string(GL_RENDERER),string(GL_VERSION));
         }
@@ -236,10 +255,15 @@ namespace GEngine::Editor
             Asset::UploadLimits limits;limits.workers=1;limits.requests=3;limits.decodedPayloads=2;limits.queuedRequests=2;
             limits.frameBytes=limits.decodedBytes=limits.queuedBytes=Reservation+ThumbnailDisk::MaxBytes;
             auto created=Asset::AsyncUploadQueue::Create(doc.Resources().Publication(),limits);
-            if(created)queue=std::move(*created);
+            if(created){ownedQueue=std::move(*created);queue=ownedQueue.get();}
             return bool(queue);
         }
-        ~State(){if(queue)queue->Shutdown();Discard();if(imageReadFbo)glDeleteFramebuffers(1,&imageReadFbo);}
+        ~State(){
+            if(scenePreview.opening)scenePreview.opening->cancelled.store(true,std::memory_order_release);
+            if(ownedQueue)ownedQueue->Shutdown();
+            Discard();
+            if(imageReadFbo)glDeleteFramebuffers(1,&imageReadFbo);
+        }
         std::expected<FrameBuffer,FramebufferError> Buffer(int w,int h)
         {
             if(spare && spare->Description().Width==w && spare->Description().Height==h){
@@ -250,6 +274,7 @@ namespace GEngine::Editor
         void Discard()
         {
             if(pending)for(auto mesh:pending->model.meshes)(void)doc.Resources().RetireProjectMesh(mesh);
+            scenePreview.opening.reset();scenePreview.sceneReady=false;scenePreview.failure.clear();
             uploading.reset();pending.reset();reply.reset();active.reset();obsolete=false;decodingImage=false;
         }
         void RetireModel(const std::string& uri)
@@ -358,11 +383,14 @@ namespace GEngine::Editor
         void Render(const AssetItem&,Card&,SceneRenderResources&,MaterialCache&,ModelCache&,
             MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&, const MaterialStudioView* interactive=nullptr,const ModelStudioView* modelView=nullptr);
     };
-    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory):state(std::make_unique<State>(d,directory)){}
+    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker)
+        :state(std::make_unique<State>(d,directory,sharedWorker)){}
     ThumbnailService::ThumbnailService(ThumbnailService&&) noexcept=default;
     Asset::AsyncUploadQueue* ThumbnailService::Queue() const
     {
-        return state->ticket||state->writeTicket||state->authorTicket?state->queue.get():nullptr;
+        if(const auto& opening=state->scenePreview.opening)
+            if(auto* queue=opening->worker.Queue())return queue;
+        return state->ticket||state->writeTicket||state->authorTicket?state->queue:nullptr;
     }
     ThumbnailService::~ThumbnailService()=default;
     std::optional<Asset::SamplerDesc> ThumbnailService::Sampler(const SceneAssetRef& ref) const
@@ -424,6 +452,16 @@ namespace GEngine::Editor
             auto& draw=*ImGui::GetWindowDrawList();
             D::TextClipped(draw,a,b,"Loading preview",D::Font(D::Type::Caption),D::Muted);
         }
+        if(item.kind==AssetKind::Scene){
+            std::erase_if(s.sceneExposure,[&](const auto& e){return e.frame<frame-1;});
+            auto seen=std::ranges::find(s.sceneExposure,item.ref.uri,&State::Exposure::uri);
+            if(seen==s.sceneExposure.end()){
+                if(s.sceneExposure.size()<MaxPending)s.sceneExposure.push_back({item.ref.uri,frame,ImGui::GetTime()});
+                return;
+            }
+            seen->frame=frame;
+            if(ImGui::GetTime()-seen->since<.15)return;
+        }
         QueueRequest(item,priority);
     }
     void ThumbnailService::RequestModel(const AssetItem& item){if(!Model(item.ref))QueueRequest(item,true);}
@@ -478,7 +516,7 @@ namespace GEngine::Editor
         }
         for(const auto& uri:stale)RetireImage(uri);
         RetireImage(ref.uri);
-        if(active && (!pending||active->item.ref==ref||pending->entry.ids.contains(ref.id)))obsolete=true;
+        if(active && (!pending||active->item.kind==AssetKind::Scene||active->item.ref==ref||pending->entry.ids.contains(ref.id)))obsolete=true;
         ++revision;
     }
     void ThumbnailService::State::Transfers()
@@ -486,7 +524,7 @@ namespace GEngine::Editor
         if(!Poll(writeTicket))return;
         for(auto& transfer:transfers){
             if(!transfer.fence)continue;
-            const auto ready=glClientWaitSync(transfer.fence,0,0);
+            const auto ready=transfer.PollFence();
             if(ready==GL_WAIT_FAILED){transfer.Clear();continue;}
             if(ready!=GL_ALREADY_SIGNALED && ready!=GL_CONDITION_SATISFIED)continue;
             if(!transfer.reading){
@@ -495,7 +533,13 @@ namespace GEngine::Editor
                 transfer.Read(*it->second.pixels);return;
             }
             if(transfer.Copy()){
-                auto work=[directory=cacheDirectory,entry=std::move(transfer.entry)](const Asset::UploadCancellation& stop){
+                auto work=[directory=cacheDirectory,project=doc.Project(),entry=std::move(transfer.entry)](const Asset::UploadCancellation& stop) mutable {
+                    for(const auto& uri:entry.pendingFiles){
+                        auto path=ThumbnailDisk::DependencyPath(project,uri);
+                        std::error_code error;
+                        if(stop.StopRequested() || !path || std::filesystem::last_write_time(*path,error)>entry.started ||
+                           error || !entry.Track(project,uri,&stop))return std::unique_ptr<ThumbnailPreparation::Prepared>{};
+                    }
                     if(!stop.StopRequested())ThumbnailDisk::Save(directory,entry);
                     return std::unique_ptr<ThumbnailPreparation::Prepared>{};
                 };
@@ -570,6 +614,7 @@ namespace GEngine::Editor
             card.pixels.emplace(std::move(*frame));
             return true;
         }
+        if(item.kind==AssetKind::Scene)return StageScene(job,card,picking);
         if(authorTicket)return false;
         if(work.imageIndex<work.images.size()){
             auto& image=work.images[work.imageIndex];const auto& t=image.record;auto& resources=doc.Resources();
@@ -681,32 +726,214 @@ namespace GEngine::Editor
         }
         return true;
     }
-    void ThumbnailService::Generate(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun)
+    bool ThumbnailService::State::StageScene(const Job& job,Card& card,MousePickFrameBuffer& picking)
+    {
+        auto& preview=scenePreview;
+        preview.lastUse=ImGui::GetTime();
+        const auto fail=[&](std::string detail){
+            if(preview.opening){
+                auto& opening=*preview.opening;
+                opening.cancelled.store(true,std::memory_order_release);
+                auto& loader=*opening.worker.state;
+                if(!loader.Poll(loader.authorTicket)){preview.failure=std::move(detail);return false;}
+            }
+            card.error=std::move(detail);return true;
+        };
+        if(!preview.failure.empty())return fail(std::exchange(preview.failure,{}));
+        if(!preview.opening){
+            if(!pending->scene)return fail("The saved scene could not be read.");
+            auto next=doc.BeginPreview(job.item.ref.uri,std::move(*pending->scene));
+            pending->scene.reset();
+            if(!next)return fail(next.error().detail);
+            preview.opening=std::make_unique<SceneOpening>(std::move(*next),cacheDirectory,queue);
+            return false;
+        }
+        auto& opening=*preview.opening;
+        if(!pending->installedSkies.empty()){
+            auto& loader=*opening.worker.state;
+            loader.preparingEnvironment=false;
+            std::string status;
+            if(!loader.PrepareInstalledSky(*pending->installedSkies.begin(),status))
+                return loader.preparingEnvironment?false:fail(std::move(status));
+            pending->installedSkies.erase(pending->installedSkies.begin());
+            return false;
+        }
+        if(!preview.sceneReady){
+            opening.Dispatch();
+            auto ready=opening.Advance();
+            if(!ready)return fail(ready.error().detail);
+            preview.sceneReady=*ready;
+            return false;
+        }
+        auto& saved=*opening.doc;
+        auto skies=saved.PendingSkies();
+        if(!skies.empty()){
+            const auto [id,ref]=skies.front();
+            auto ready=opening.worker.PrepareSky(ref);
+            if(!ready)return fail(ready.error().detail);
+            if(!*ready)return false;
+            if(auto bound=saved.BindProjectSky(saved.Scene(),id,ref);!bound)return fail(bound.error().detail);
+            saved.FinishSky(id);
+            return false;
+        }
+        auto& loader=*opening.worker.state;
+        if(!loader.Poll(loader.authorTicket))return false;
+        if(!preview.rendererReady){
+            if(!preview.submission){
+                auto created=FrameSubmission::BeginCreate();
+                if(!created)return fail(DescribeSubmissionError(created.error()));
+                preview.submission.emplace(std::move(*created));
+            }
+            auto ready=preview.submission->AdvanceCreation();
+            if(!ready)return fail(DescribeSubmissionError(ready.error()));
+            preview.rendererReady=*ready;return false;
+        }
+        constexpr auto width=ThumbnailDisk::SceneWidth,height=ThumbnailDisk::SceneHeight;
+        if(!preview.color){
+            auto target=RenderTarget::Create(width,height,4);
+            if(!target)return fail(target.error().message);
+            preview.color.emplace(std::move(*target));return false;
+        }
+        auto transfer=std::ranges::find_if(transfers,[](const auto& t){return !t.fence;});
+        if(transfer==transfers.end())return false;
+
+        auto& scene=saved.Scene();
+        auto& resources=saved.Resources();
+        const auto& settings=saved.ViewSettings();
+        auto identity=scene.CreateEditorViewIdentity();
+        if(!identity)return fail("The scene camera is unavailable.");
+        auto access=resources.Publication().BeginFrame();
+        auto bindings=resources.ForFrame(access);
+        CameraSnapshotDesc lens;
+        lens.viewport.logicalSize={width,height};lens.viewport.pixelSize={width,height};
+        lens.orientation=glm::dquat(glm::dvec3(-.40,.45,0));
+        lens.position=lens.orientation*glm::dvec3(0,0,10);
+        const EntityRecord* primary=nullptr;
+        for(const auto& e:saved.Entities())if(e.camera && e.camera->primary){
+            if(primary){primary=nullptr;break;}
+            primary=&e;
+        }
+        if(primary)if(auto id=saved.Resolve(primary->id))
+            if(auto authored=scene.SnapshotSceneCamera(*id,bindings,lens.viewport))lens=authored->Description();
+        lens.visibleLayers&=settings.visibleLayers;
+        auto snapshot=CameraSnapshot::Create(lens);
+        if(!snapshot)return fail("The saved camera projection is invalid.");
+        auto camera=FrameCamera::FromSnapshot(*identity,*snapshot);
+        auto& submit=*preview.submission;
+        submit.InvalidatePassContents();
+        submit.PrepareProjectLightView(camera);
+        RenderExtractionStats stats;
+        auto frame=ExtractRenderFrame(scene,bindings,stats,{&camera,1});
+        if(!frame){
+            if(auto cause=std::get_if<FrameError>(&frame.error().cause);cause && cause->section==FrameSection::Lights)
+                return fail("The saved view exceeds its light capacity.");
+            return fail("The saved scene could not be rendered.");
+        }
+        const auto splits=EditorCore::CameraCascadeSplits(settings.cascadeSplits,.1,1000,lens.nearPlane,lens.farPlane).value_or(settings.cascadeSplits);
+        FrameSubmissionDesc draw{*preview.color,picking,preview.point,preview.sun,resources.Pipelines(),splits,
+            float(lens.verticalFovRadians),float(width)/height,float(lens.nearPlane),float(lens.farPlane)};
+        // Card-sized shadow maps are private to this renderer. Never overwrite the viewport's cached depths.
+        draw.shadowOwner=&preview;
+        draw.ensureShadows=[](void* owner,bool cascade,bool point)->FramebufferResult{
+            auto& view=*static_cast<ScenePreview*>(owner);
+            if(cascade && !view.sun){
+                auto made=CascadeShadowFrameBuffer::Create(width,width,5);
+                if(!made)return std::unexpected(made.error());
+                view.sun=std::move(*made);
+            }
+            if(point && !view.point){
+                auto made=PointShadowFrameBuffer::Create(width,width);
+                if(!made)return std::unexpected(made.error());
+                view.point=std::move(*made);
+            }
+            return {};
+        };
+        const Vec4f clear(settings.background==BackgroundType::Gradient?settings.gradientBottom:settings.backgroundColor,1);
+        draw.pickingEnabled=false;draw.texelScaledPointShadows=true;draw.smoothPunctualFalloff=true;
+        draw.skyDegrees=settings.skyDegrees;draw.skyIntensity=settings.skyIntensity;draw.projectSkySrgb=saved.UsesProjectSky();
+        draw.hideSkybox=settings.background!=BackgroundType::Skybox;
+        if(draw.hideSkybox)draw.backgroundColor=&clear;
+        if(settings.background==BackgroundType::Gradient)draw.gradientTop=&settings.gradientTop;
+        EntityPickTable picks;
+        if(auto result=submit.Submit(*frame,draw,picks);!result)return fail(DescribeSubmissionError(result.error()));
+        auto out=Buffer(width,height);
+        if(!out)return fail(out.error().message);
+        if(auto copied=preview.color->Buffer().ResolveTo(*out);!copied)return fail(copied.error().message);
+        card.size={width,height};card.pixels.emplace(std::move(*out));++renders;
+
+        auto& entry=pending->entry;
+        for(const auto& [uri,m]:saved.ModelAssets().models){
+            entry.ids.insert(m.record.id);entry.pendingFiles.insert(uri);
+            const auto folder=uri.substr(0,uri.rfind('/')+1)+"Source/";
+            for(const auto& source:m.record.model.sources)entry.pendingFiles.insert(folder+source.relativePath);
+        }
+        for(const auto& [uri,m]:saved.MaterialAssets().materials)
+            if(m.record.id){entry.ids.insert(m.record.id);entry.pendingFiles.insert(uri);}
+        for(const auto& [uri,t]:saved.MaterialAssets().textures){
+            entry.ids.insert(t.record.id);entry.pendingFiles.insert(uri);entry.pendingFiles.insert(t.record.source);
+        }
+        for(const auto& e:saved.Entities()){
+            if(e.environment){
+                entry.ids.insert(e.environment->id);entry.pendingFiles.insert(e.environment->uri);
+                if(auto* sky=opening.worker.SkyDetails(*e.environment))
+                    for(const auto& face:sky->faces)entry.pendingFiles.insert(face.uri);
+            }
+            if(e.visual)if(const auto* sky=InstalledSkyDirectory(*e.visual))
+                for(const auto* face:{"posx.png","negx.png","posy.png","negy.png","posz.png","negz.png"})
+                    entry.pendingFiles.insert(std::string("runtime://Images/")+sky+face);
+        }
+        card.dependencies=entry.ids;entry.w=width;entry.h=height;
+        if(entry.pendingFiles.size()<ThumbnailDisk::MaxFiles)transfer->Arm(std::move(entry),job.item.ref.uri,card.revision);
+        return true;
+    }
+
+    void ThumbnailService::Generate(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun,bool defer)
     {
         auto& s=*state;
         for(const auto& ref:s.invalidated)s.InvalidateNow(ref);
-        s.invalidated.clear();s.Poll(s.authorTicket);s.Transfers();s.Trim();
+        s.invalidated.clear();s.Poll(s.authorTicket);
+        if(!defer)s.Transfers();
+        else s.Poll(s.writeTicket);
+        s.Trim();
+        // Cards own their resolved images. Reuse the renderer within a batch, then
+        // release its MSAA, shadows and submission state after the final fenced copy.
+        if(s.scenePreview.submission && !s.scenePreview.opening && ImGui::GetTime()-s.scenePreview.lastUse>.75 &&
+            std::ranges::all_of(s.transfers,[](const auto& transfer){
+                if(transfer.reading)return true; // The earlier resolve fence already signalled.
+                const auto result=transfer.PollFence();
+                return result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED;
+            }))
+            s.scenePreview=State::ScenePreview();
         struct ResetRequests{std::vector<Job>& jobs;~ResetRequests(){jobs.clear();}} reset{s.visible};
         if(s.active){
             const auto match=std::ranges::find_if(s.visible,[&](const auto& j){return j.item.ref==s.active->item.ref;});
-            if(match==s.visible.end())s.obsolete=true;
-            else {s.active->frame=match->frame;s.active->priority|=match->priority;s.active->needResource|=match->needResource;}
+            if(match==s.visible.end()){
+                if(!s.obsolete && s.active->item.kind==AssetKind::Scene && ImGui::GetTime()-s.lastSceneDemand<.15)return;
+                s.obsolete=true;
+            }else {s.lastSceneDemand=ImGui::GetTime();s.active->frame=match->frame;s.active->priority|=match->priority;s.active->needResource|=match->needResource;}
+            if(s.obsolete && s.scenePreview.opening){
+                auto& opening=*s.scenePreview.opening;
+                opening.cancelled.store(true,std::memory_order_release);
+                auto& work=*opening.worker.state;
+                if(!work.Poll(work.authorTicket))return; // Drain asynchronously before retiring the document.
+            }
             if(s.obsolete&&s.ticket)(void)s.queue->Cancel(*s.ticket);
             const bool hadTicket=s.ticket.has_value();
             if(!s.Poll(s.ticket))return;
             if(s.obsolete){s.Discard();return;}
             if(hadTicket&&!s.reply){auto& card=s.cards[s.active->item.ref.uri];card.lastFrame=s.active->frame;card.error="Asset preparation failed.";s.Discard();return;}
+            if(defer)return;
         }else{
-            if(s.visible.empty())return;
+            if(defer || s.visible.empty())return;
             auto it=std::ranges::find(s.visible,true,&Job::priority);
             auto& next=it==s.visible.end()?s.visible.front():*it;
             if(s.cards.size()>=MaxCards && !next.priority && !s.cards.contains(next.item.ref.uri) &&
                 std::ranges::none_of(s.cards,[&](const auto& c){return c.second.lastFrame<next.frame;}))return;
-            s.active=std::move(next);
+            s.active=std::move(next);s.lastSceneDemand=ImGui::GetTime();
         }
         auto& job=*s.active;const auto& item=job.item;const auto& uri=item.ref.uri;
         auto& doc=s.doc;
-        const bool live=(!item.ref.id&&item.kind!=AssetKind::Environment)||item.kind==AssetKind::Geometry||
+        const bool live=(!item.ref.id&&item.kind!=AssetKind::Environment&&item.kind!=AssetKind::Scene)||item.kind==AssetKind::Geometry||
             (item.kind==AssetKind::Texture&&doc.MaterialAssets().textures.contains(uri))||
             (item.kind==AssetKind::Material&&doc.MaterialAssets().materials.contains(uri))||
             (item.kind==AssetKind::Model&&doc.ModelAssets().models.contains(uri));

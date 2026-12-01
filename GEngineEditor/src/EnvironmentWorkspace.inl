@@ -84,13 +84,12 @@ void ProjectContent::State::DrawEnvironmentDetails(const Item& item,const Enviro
     if(D::Section("Preview settings",D::Icon::Settings,true)){
         ImGui::BeginDisabled(inspectedFace>=0 || !requestedView || requestedView->ref!=item.ref);
         auto& env=skyView.environment;
-        {E::PropertyRow row("Rotation");ImGui::SliderFloat("##rotation",&env.skyDegrees,-180.f,180.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);}
-        {E::PropertyRow row("Intensity");ImGui::SliderFloat("##intensity",&env.skyIntensity,0.f,8.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);}
+        {E::PropertyRow row("Rotation","Rotates the look-around preview.");ImGui::SliderFloat("##rotation",&env.skyDegrees,-180.f,180.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);}
+        {E::PropertyRow row("Intensity","Adjusts brightness in the look-around preview.");ImGui::SliderFloat("##intensity",&env.skyIntensity,0.f,8.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);}
         if(D::Button("Reset preview",D::ButtonKind::Compact)){
             env.skyDegrees=0;env.skyIntensity=1;skyView.azimuth=3.14159265f;skyView.elevation=0;
         }
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Applies to look-around only.");
     }
     if(D::Section("Source dependencies",D::Icon::Folder)){
         for(int i=0;i<6;++i){

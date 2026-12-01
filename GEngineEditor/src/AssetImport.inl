@@ -102,7 +102,7 @@ void ProjectContent::State::MarkImportControl()
 void ProjectContent::State::AddJob(ImportJob job)
 {
     job.returnTo=CurrentImportOrigin();
-    if(retiringImports.size()>=16){diagnostic="Previous draft files are being retired. Try again shortly.";return;}
+    if(retiringImports.size()>=16){diagnostic="Finishing the previous import. Try again shortly.";return;}
     if(jobs.size()>=16){
         auto old=std::ranges::find_if(jobs,[&](const auto& row){return IsTerminal(unsigned(row.stage)) && row.serial!=job.batch;});
         if(old==jobs.end()){diagnostic="The import queue is full. Finish or cancel a job before adding more.";return;}
@@ -490,7 +490,7 @@ void ProjectContent::State::ImportNavigation()
                     auto task=std::make_shared<std::packaged_task<Result<void>()>>([owner=doc.Project(),dir=it->path]{return RemoveAbandonedIntake(owner,dir);});
                     if(thumbs.ScheduleAuthoring([task]{(*task)();},64*1024)){
                         removingGroup=it->path;it->removable=false;it->status="Checking and removing";recoveryRemoval=task->get_future();
-                    }else it->status="Worker busy. Retry when preparation finishes.";
+                    }else it->status="Preparation in progress. Try again when it finishes.";
                 }
                 ImGui::PopID();++it;
             }
@@ -585,7 +585,7 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
                 Choice("Image origin",r.texture.orientation,std::array{"Top left","Bottom left"});
                 Choice("Mipmaps",r.texture.mips,std::array{"None","Generate"});
                 EditTextureSampler(r.texture,doc);
-                if(r.texture.role==TextureRole::Normal)ImGui::TextWrapped("Normal Y convention belongs to the material binding.");
+                if(r.texture.role==TextureRole::Normal)ImGui::TextWrapped("Set the normal map’s Y direction in the material.");
             }
         }else if(!copy && !nativeSource && r.type==IntakeType::Material){
             constexpr std::array litKinds{MaterialKind::Standard,MaterialKind::Masked,MaterialKind::Transparent};
@@ -593,7 +593,7 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
             if(Choice("Surface type",kind,std::array{"Standard","Masked","Transparent"}))r.material.factors.kind=litKinds[kind];
             if(r.material.factors.kind==MaterialKind::Masked)E::Number("Alpha cutoff",r.material.factors.alphaCutoff,.01f,nullptr,E::Numeric::Closed(0.f,1.f));
             if(!j.candidates.empty()){
-                ImGui::TextWrapped("Filename suggestions are provisional. Confirm each slot and scalar channel before publication.");
+                ImGui::TextWrapped("Check the suggested slots and channels before importing.");
                 if(D::Button("Add candidate images",D::ButtonKind::Compact)){
                     for(auto& file:BrowseAssetFiles(PickerKind::Texture,doc.Project().Root(),diagnostic))
                         if(j.candidates.size()<32 && !std::ranges::contains(j.candidates,file))j.candidates.push_back(file);
@@ -648,11 +648,10 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
             Choice("Normal convention",r.material.factors.normalConvention,std::array{"Negative Y","Positive Y"});
         }else if(r.type==IntakeType::Model){
             if(!copy && !nativeSource){
-                {E::PropertyRow row("Uniform scale");ImGui::InputFloat("##scale",&r.modelScale,0,0,"%.4g");}
+                {E::PropertyRow row("Uniform scale","Scales the imported model. Required textures are copied with it.");ImGui::InputFloat("##scale",&r.modelScale,0,0,"%.4g");}
                 int axis=r.convertZUp?1:0;
                 if(Choice("Coordinate conversion",axis,std::array{"Keep imported axes","Rotate Z-up to Y-up"}))r.convertZUp=axis==1;
             }
-            ImGui::TextWrapped("Static geometry, hierarchy and material slots retain the source import conventions. Required images are copied with the model.");
         }
 
                 ImGui::EndDisabled();
@@ -680,7 +679,7 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
             }
             ImGui::Spacing();
             const bool unconfirmed=r.type==IntakeType::Material && j.stage==JobStage::Review && !j.mappingConfirmed;
-            ImGui::TextWrapped("%s",unconfirmed?"Confirm the reviewed texture bindings to publish.":j.detail.empty()?JobNames[int(j.stage)]:j.detail.c_str());
+            ImGui::TextWrapped("%s",unconfirmed?"Confirm the texture assignments to import.":j.detail.empty()?JobNames[int(j.stage)]:j.detail.c_str());
         }
     });
     ImGui::Separator();

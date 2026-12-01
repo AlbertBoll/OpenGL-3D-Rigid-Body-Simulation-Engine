@@ -38,8 +38,7 @@ uniform float farPlane;
 uniform vec3 pointlightColor;
 uniform vec3 directionallightColor;
 
-// Phase 42 frame consumer. False by default preserves legacy callers. The
-// existing BRDF/shadow equations are unchanged for contributing frame lights.
+// Unpacked callers can still supply the original single-light uniforms.
 uniform bool frameLights;
 uniform bool frameDirectional;
 uniform bool framePoint;
@@ -102,6 +101,12 @@ uniform uint materialChannels;
 
 const float PI = 3.14159265359;
 
+vec3 unitOr(vec3 v, vec3 fallback)
+{
+    float squared = dot(v, v);
+    return squared > 1e-24 ? v * inversesqrt(squared) : fallback;
+}
+
 vec3 getNormalFromMap(vec2 uvs)
 {
     vec3 tangentNormal = texture(normalMap, uvs).xyz * 2.0 - 1.0;
@@ -116,7 +121,7 @@ vec3 getNormalFromMap(vec2 uvs)
     vec2 st2 = dFdy(uvs);
 
     // Preserve the existing material bitangent convention.
-    vec3 N = normalize(fs_in.Normal);
+    vec3 N = unitOr(fs_in.Normal, vec3(0, 1, 0));
 #ifdef GENGINE_EXTENDED_PBR
     float determinant = st1.s*st2.t - st1.t*st2.s;
     vec3 dPdu = (Q1*st2.t - Q2*st1.t) * sign(determinant);
@@ -130,57 +135,50 @@ vec3 getNormalFromMap(vec2 uvs)
     vec3 T = normalize(dPdu);
     vec3 B = cross(N, T) * (dot(cross(N, T), dPdv) < 0.0 ? -1.0 : 1.0);
 #else
-    vec3 T = normalize(Q1*st2.t - Q2*st1.t);
-    vec3 B = -normalize(cross(N, T));
+    vec3 T = unitOr(Q1*st2.t - Q2*st1.t, vec3(0));
+    vec3 B = -unitOr(cross(N, T), vec3(0));
+    if (dot(B, B) == 0.0) return N;
 #endif
     mat3 TBN = mat3(T, B, N);
 
-    return normalize(TBN * tangentNormal);
+    return unitOr(TBN * tangentNormal, N);
 }
 
-float DistributionGGX(vec3 N, vec3 H, float roughness)
+// Material terms are shared by every light on this fragment. Smith G1 cancels
+// N.V and N.L in the microfacet denominator before either can approach zero.
+struct DirectSurface {
+    vec3 N, V, F0, diffuse;
+    float alphaSquared, smithK, viewVisibility;
+};
+
+DirectSurface directSurface(vec3 N, vec3 V, vec3 albedo, float metallic, float roughness)
 {
-    float a = roughness*roughness;
-    float a2 = a*a;
-    float NdotH = max(dot(N, H), 0.0);
-    float NdotH2 = NdotH*NdotH;
-
-    float nom   = a2;
-    float denom = (NdotH2 * (a2 - 1.0) + 1.0);
-    denom = PI * denom * denom;
-
-#ifdef GENGINE_TYPED_MATERIAL
-    // Authored roughness includes zero; bound the singular floating-point limit.
-    return nom / max(denom, 0.0000001);
-#else
-    return nom / denom;
-#endif
+    float r = clamp(roughness, 0.045, 1.0);
+    float alpha = r * r;
+    float k = (r + 1.0) * (r + 1.0) * 0.125;
+    float nv = max(dot(N, V), 0.0);
+    return DirectSurface(N, V, mix(metalness, albedo, metallic), (1.0 - metallic) * albedo / PI,
+        alpha * alpha, k, nv > 0.0 ? 0.25 / (nv * (1.0 - k) + k) : 0.0);
 }
 
-float GeometrySchlickGGX(float NdotV, float roughness)
+vec3 directBRDF(DirectSurface s, vec3 L)
 {
-    float r = (roughness + 1.0);
-    float k = (r*r) / 8.0;
-
-    float nom   = NdotV;
-    float denom = NdotV * (1.0 - k) + k;
-
-    return nom / denom;
-}
-
-float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness)
-{
-    float NdotV = max(dot(N, V), 0.0);
-    float NdotL = max(dot(N, L), 0.0);
-    float ggx2 = GeometrySchlickGGX(NdotV, roughness);
-    float ggx1 = GeometrySchlickGGX(NdotL, roughness);
-
-    return ggx1 * ggx2;
-}
-// ----------------------------------------------------------------------------
-vec3 fresnelSchlick(float cosTheta, vec3 F0)
-{
-    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+    float nl = dot(s.N, L);
+    if (nl <= 0.0) return vec3(0);
+    vec3 sum = s.V + L;
+    float squareLength = dot(sum, sum);
+    if (squareLength <= 1e-12) return vec3(0);
+    vec3 H = sum * inversesqrt(squareLength);
+    float nh = clamp(dot(s.N, H), 0.0, 1.0);
+    // |N x H|² retains the narrow glossy peak when N.H rounds to one.
+    vec3 perpendicular = cross(s.N, H);
+    float width = dot(perpendicular, perpendicular) + s.alphaSquared * nh * nh;
+    float distribution = s.alphaSquared / (PI * width * width);
+    float grazing = 1.0 - clamp(dot(s.V, H), 0.0, 1.0);
+    float g2 = grazing * grazing;
+    vec3 fresnel = s.F0 + (1.0 - s.F0) * (g2 * g2 * grazing);
+    float specular = distribution * s.viewVisibility / (nl * (1.0 - s.smithK) + s.smithK);
+    return nl * ((1.0 - fresnel) * s.diffuse + fresnel * specular);
 }
 
 // array of offset direction for sampling
@@ -298,35 +296,111 @@ float finiteRangeWindow(float relativeDistance, vec2 shape)
     return shape.x == 2.0 ? t : t * t;
 }
 
-vec3 SpotContribution(vec3 N, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0)
+float spotWeight(float cosine, float innerCos, float outerCos, float relativeDistance,
+                 vec2 shape, uint angularMode, bool finiteWindow)
 {
-    vec3 delta = spotPosition - fs_in.FragPos;
-    float distanceToSpot = length(delta);
-    // A coincident source has no ray direction; range is an authored finite cutoff.
-    if (distanceToSpot <= 0.0001 || distanceToSpot >= spotRange) return vec3(0.0);
-    vec3 Ls = delta / distanceToSpot;
-    float cosine = dot(-Ls, spotDirection);
-    float cone = spotInnerCos == spotOuterCos ? step(spotOuterCos, cosine)
-        : clamp((cosine - spotOuterCos) / (spotInnerCos - spotOuterCos), 0.0, 1.0);
-    if (cone <= 0.0 || dot(N, Ls) <= 0.0) return vec3(0.0);
-    vec3 halfVector = V + Ls;
-    if (dot(halfVector, halfVector) <= 0.00000001) return vec3(0.0);
-    vec3 Hs = normalize(halfVector);
-    vec3 F = fresnelSchlick(max(dot(Hs, V), 0.0), F0);
-    vec3 specular = DistributionGGX(N, Hs, roughness) * GeometrySmith(N, V, Ls, roughness) * F
-        / (4.0 * max(dot(N, V), 0.0) * max(dot(N, Ls), 0.0) + 0.0001);
-    float inverseRange = GENGINE_PUNCTUAL_INV_RANGES.y;
-    float relativeDistance = inverseRange > 0.0 ? distanceToSpot * inverseRange : distanceToSpot / spotRange;
-    float rangeWeight = 1.0 - relativeDistance;
-    float attenuation = (80.0 / distanceToSpot) * rangeWeight * rangeWeight;
-    if (inverseRange > 0.0) {
-        attenuation *= finiteRangeWindow(relativeDistance, GENGINE_SPOT_FALLOFF);
-        if (GENGINE_ANGULAR_FALLOFF == 0.0) cone = smoothstep(0.0, 1.0, cone);
-        else if (GENGINE_ANGULAR_FALLOFF == 2.0) cone *= cone;
+    float cone = innerCos == outerCos ? step(outerCos, cosine)
+        : clamp((cosine - outerCos) / (innerCos - outerCos), 0.0, 1.0);
+    float weight = 1.0 - relativeDistance;
+    weight *= weight;
+    if (finiteWindow) {
+        weight *= finiteRangeWindow(relativeDistance, shape);
+        if (angularMode == 0u) cone = smoothstep(0.0, 1.0, cone);
+        else if (angularMode == 2u) cone *= cone;
     }
-    vec3 radiance = spotColor * (attenuation * cone);
-    return ((vec3(1.0) - F) * (1.0 - metallic) * albedo / PI + specular) * radiance * max(dot(N, Ls), 0.0)
-        * SpotVisibility(fs_in.FragPos);
+    return cone * weight;
+}
+
+float directVisibility(uint kind, bool shadowOwner)
+{
+    if (shadowOwner) {
+        if (kind == 0u && (!frameLights || frameDirectionalShadows))
+            return 1.0 - CascadeShadowCalculation(fs_in.FragPos);
+        if (kind == 1u && (!frameLights || framePointShadows))
+            return 1.0 - ShadowCalculation(fs_in.FragPos);
+        if (kind == 2u) return SpotVisibility(fs_in.FragPos);
+    }
+    return 1.0;
+}
+
+vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 direction,
+                 float innerCos, float outerCos, vec3 radiance, vec2 shape,
+                 uint angularMode, bool finiteWindow, bool shadowOwner)
+{
+    vec3 delta = position - fs_in.FragPos;
+    float d = length(delta);
+    bool spot = kind == 2u;
+    if (d <= (spot ? 0.0001 : 0.0) || ((finiteWindow || spot) && d >= range)) return vec3(0);
+    vec3 L = delta / d;
+    if (dot(s.N, L) <= 0.0) return vec3(0);
+    float relative = (finiteWindow || spot) ? d / range : 0.0;
+    float weight = spot ? spotWeight(dot(-L, direction), innerCos, outerCos, relative,
+                                     shape, angularMode, finiteWindow)
+                        : finiteRangeWindow(relative, shape);
+    if (weight <= 0.0) return vec3(0);
+    return directBRDF(s, L) * radiance * ((80.0 / d) * weight * directVisibility(kind, shadowOwner));
+}
+
+#ifdef GENGINE_VIEW_LIGHTS
+flat in uint geSurfaceLayers;
+
+vec3 viewLocal(DirectSurface s, uint index)
+{
+    GEngineLight light = geLightRecords[index];
+    if ((geSurfaceLayers & light.meta.y) == 0u) return vec3(0);
+    uint kind = light.meta.x & 255u;
+    uint distanceMode = (light.meta.x >> 16u) & 255u;
+    vec2 shape = vec2(float(distanceMode), distanceMode == 0u ? 2.0 : 1.0 / (1.0 - uintBitsToFloat(light.meta.z)));
+    bool owner = kind == 1u ? index == geLightCounts.x : index == uint(geSplits[0].y);
+    return localDirect(s, kind, light.positionRange.xyz, light.positionRange.w, light.directionOuterCos.xyz,
+        light.radianceInnerCos.w, light.directionOuterCos.w, light.radianceInnerCos.xyz,
+        shape, light.meta.x >> 24u, true, owner);
+}
+
+vec3 viewDirect(DirectSurface s)
+{
+    vec3 sum = vec3(0);
+    uint dirs = geLightCounts.x;
+    for (uint i = 0u; i < dirs; ++i) {
+        GEngineLight light = geLightRecords[i];
+        vec3 L = -light.directionOuterCos.xyz;
+        if ((geSurfaceLayers & light.meta.y) != 0u && dot(s.N, L) > 0.0)
+            sum += directBRDF(s, L) * light.radianceInnerCos.xyz * directVisibility(0u, i == 0u);
+    }
+    uint words = geLightCounts.w;
+    if (words == 0u) {
+        for (uint i = 0u; i < geLightCounts.y; ++i) sum += viewLocal(s, dirs + i);
+    } else {
+        uvec2 pixel = uvec2(gl_FragCoord.xy) - geLightViewport.xy;
+        if (all(lessThan(pixel, geLightViewport.zw))) {
+            uvec2 tile = pixel / 16u;
+            uint firstWord = (tile.y * geLightCounts.z + tile.x) * words;
+            for (uint w = 0u; w < words; ++w) {
+                uint bits = geTileMasks[firstWord + w];
+                while (bits != 0u) {
+                    uint index = dirs + 32u * w + uint(findLSB(bits));
+                    sum += viewLocal(s, index);
+                    bits &= bits - 1u;
+                }
+            }
+        }
+    }
+    return sum;
+}
+#endif
+
+vec3 uniformDirect(DirectSurface s)
+{
+    vec3 sum = vec3(0);
+    if ((!frameLights || frameDirectional) && dot(s.N, lightDir) > 0.0)
+        sum += directBRDF(s, lightDir) * directionallightColor * directVisibility(0u, true);
+    if (!frameLights || framePoint)
+        sum += localDirect(s, 1u, lightPos, pointShadowfarPlane, vec3(0), 0.0, 0.0, pointlightColor,
+            GENGINE_POINT_FALLOFF, 0u, GENGINE_PUNCTUAL_INV_RANGES.x > 0.0, true);
+    if (frameLights && frameSpot)
+        sum += localDirect(s, 2u, spotPosition, spotRange, spotDirection, spotInnerCos, spotOuterCos, spotColor,
+            GENGINE_SPOT_FALLOFF, uint(GENGINE_ANGULAR_FALLOFF), GENGINE_PUNCTUAL_INV_RANGES.y > 0.0, true);
+    return sum;
 }
 
 void main()
@@ -342,114 +416,28 @@ void main()
     float roughness = roughnessScale;
     if ((frameTextureMask & 8u) != 0u)
         roughness *= geSampleSurface(roughnessMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
-    // The exact-zero glossy endpoint uses a finite numerical GGX width.
-    roughness = max(roughness, 0.001);
     float ao = (frameTextureMask & 16u) != 0u ? mix(1.0,
         geSampleSurface(aoMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
-    vec3 N = normalize(fs_in.Normal);
+    vec3 N = unitOr(fs_in.Normal, vec3(0, 1, 0));
     if ((frameTextureMask & 2u) != 0u && normalStrength > 0.0) {
         if (frameMapping == 1)
-            N = normalize(fs_in.NormalMatrix * geTriplanarNormal(normalMap, fs_in.LocalPosition,
-                fs_in.LocalNormal, normalStrength, normalConvention == 0 ? -1.0 : 1.0));
+            N = unitOr(fs_in.NormalMatrix * geTriplanarNormal(normalMap, fs_in.LocalPosition,
+                fs_in.LocalNormal, normalStrength, normalConvention == 0 ? -1.0 : 1.0), N);
         else N = getNormalFromMap(uvs);
     }
 #else
     float metallic  = texture(metallicMap, uvs).r;
     float roughness = texture(roughnessMap, uvs).r * roughnessScale;
     float ao        = texture(aoMap, uvs).r;
-//    float metallic  = texture(metallicMap, fs_in.TexCoords).r;
-//    float roughness = texture(roughnessMap, fs_in.TexCoords).r;
-//    float ao        = texture(aoMap, fs_in.TexCoords).r;
-
     vec3 N = getNormalFromMap(uvs);
 #endif
-    //vec3 N = normalize(fs_in.Normal);
-    vec3 V = normalize(viewPos - fs_in.FragPos);
-
-    // calculate reflectance at normal incidence; if dia-electric (like plastic) use F0 
-    // of 0.04 and if it's a metal, use the albedo color as F0 (metallic workflow)    
-    //vec3 F0 = metalness; 
-    //vec3 F0 = vec3(1); 
-    vec3 F0 = mix(metalness, albedo, metallic);
-
-
-    // reflectance equation
-    vec3 point_light_Lo = vec3(0.0);
-    vec3 directional_light_Lo = vec3(0.0);
-
-    // calculate per-light radiance
-    vec3 toPoint = lightPos - fs_in.FragPos;
-    float distanceToPoint = length(toPoint);
-    float inverseDistance = distanceToPoint > 0.0 ? 1.0 / distanceToPoint : 0.0;
-    vec3 L = toPoint * inverseDistance;
-    vec3 H = normalize(V + L);
-    float rangeWeight = GENGINE_PUNCTUAL_INV_RANGES.x > 0.0 && distanceToPoint >= pointShadowfarPlane ? 0.0
-        : finiteRangeWindow(distanceToPoint * GENGINE_PUNCTUAL_INV_RANGES.x, GENGINE_POINT_FALLOFF);
-    float attenuation = (80.0 * inverseDistance) * rangeWeight;
-    vec3 radiance = pointlightColor * attenuation;
-
-    // calculate directional light radiance
-    vec3 H_ = normalize(V + lightDir);
-    vec3 radiance_ = directionallightColor;
-
-
-
-
-    // Cook-Torrance BRDF
-    float NDF = DistributionGGX(N, H, roughness);   
-    float NDF_ = DistributionGGX(N, H_, roughness);   
-    float G   = GeometrySmith(N, V, L, roughness);  
-    float G_  = GeometrySmith(N, V, lightDir, roughness);
-    vec3 F    = fresnelSchlick(max(dot(H, V), 0.0), F0);
-    vec3 F_   = fresnelSchlick(max(dot(H_,V), 0.0), F0);
-           
-    vec3 numerator    = NDF * G * F; 
-    vec3 numerator_   = NDF_ * G_ * F_;
-    float denominator = 4.0 * max(dot(N, V), 0.0) * max(dot(N, L), 0.0) + 0.0001; // + 0.0001 to prevent divide by zero
-    float denominator_ = 4.0 * max(dot(N, V), 0.0) * max(dot(N, lightDir), 0.0) + 0.0001; // + 0.0001 to prevent divide by zero
-    vec3 specular = numerator / denominator;
-    vec3 specular_ = numerator_ / denominator_;
-        
-    // kS is equal to Fresnel
-    vec3 kS = F;
-    vec3 kS_ = F_;
-    // for energy conservation, the diffuse and specular light can't
-    // be above 1.0 (unless the surface emits light); to preserve this
-    // relationship the diffuse component (kD) should equal 1.0 - kS.
-    vec3 kD = vec3(1.0) - kS;
-    vec3 kD_ = vec3(1.0) - kS_;
-    // multiply kD by the inverse metalness such that only non-metals 
-    // have diffuse lighting, or a linear blend if partly metal (pure metals
-    // have no diffuse light).
-    kD *= 1.0 - metallic;	
-    kD_ *= 1.0 - metallic;
-
-    // scale light by NdotL
-    float NdotL = max(dot(N, L), 0.0);     
-    float NdotL_ = max(dot(N, lightDir), 0.0);
-
-    // add to outgoing radiance Lo
-    point_light_Lo += (kD * albedo / PI + specular) * radiance * NdotL;  // note that we already multiplied the BRDF by the Fresnel (kS) so we won't multiply by kS again
-    directional_light_Lo += (kD_ * albedo / PI + specular_) * radiance_ * NdotL_;  // note that we already multiplied the BRDF by the Fresnel (kS) so we won't multiply by kS again
-
-
-    // ambient lighting (note that the next IBL tutorial will replace 
-    // this ambient lighting with environment lighting).
-    vec3 ambient = vec3(0.05) * albedo * ao;
-
-     // calculate shadow
-    float cascade_shadow = (!frameLights || (frameDirectional && frameDirectionalShadows)) ? CascadeShadowCalculation(fs_in.FragPos) : 0.0;
-    
-    vec3 color = ambient;
-    if ((!frameLights || framePoint) && rangeWeight > 0.0) {
-        float pointShadow = (!frameLights || framePointShadows) ? ShadowCalculation(fs_in.FragPos) : 0.0;
-        color += (1.0 - pointShadow) * point_light_Lo;
-    }
-    if (!frameLights || frameDirectional) color += (1 - cascade_shadow) * directional_light_Lo;
-    if (frameLights && frameSpot) color += SpotContribution(N, V, albedo, metallic, roughness, F0);
-    //vec3 color = ambient + point_light_Lo ;//+ directional_light_Lo;
-    // HDR tonemapping
-    //color = color / (color + vec3(1.0));
+    DirectSurface surface = directSurface(N, unitOr(viewPos - fs_in.FragPos, N), albedo, metallic, roughness);
+    vec3 color = 0.05 * albedo * ao;
+#ifdef GENGINE_VIEW_LIGHTS
+    if (geSplits[0].z != 0.0) color += viewDirect(surface);
+    else
+#endif
+        color += uniformDirect(surface);
 
     #ifdef GENGINE_TYPED_MATERIAL
     #ifdef GENGINE_EXTENDED_PBR
@@ -464,62 +452,7 @@ void main()
     color = pow(color, vec3(1.0/1.8));
     
     FragColor = vec4(color, 1.0);
-
-
-   /* vec2 uvs = vec2(fs_in.TexCoords.x * u_tiling.x, fs_in.TexCoords.y * u_tiling.y);
-    vec3 color = texture(diffuseTexture, uvs).rgb;
-    vec3 normal = normalize(fs_in.Normal);
-    vec3 ambientlightColor = vec3(0.2);
-    // ambient
-    vec3 ambient = 0.2 * color;
-
-    // directional diffuse
-    float directional_diff = max(dot(lightDir, normal), 0.0);
-    vec3 directional_diffuse = directional_diff * ambientlightColor;
-
-    // directional specular
-    vec3 viewDir = normalize(viewPos - fs_in.FragPos);
-    vec3 reflectDir = reflect(-lightDir, normal);
-    float spec = 0.0;
-    vec3 halfwayDir = normalize(lightDir + viewDir);  
-    spec = pow(max(dot(normal, halfwayDir), 0.0), 64.0);
-    vec3 directional_specular = spec * ambientlightColor;    
-
-    // point light diffuse
-    float distance_ = length(lightPos - fs_in.FragPos);
-    //float attenuation = 1.0;
-    float attenuation = 20.0 / distance_;
-    vec3 point_light_dir = normalize(lightPos - fs_in.FragPos);
-    float point_light_diff = max(dot(point_light_dir, normal), 0.0);
-    vec3 point_light_diffuse = (point_light_diff * pointlightColor) * attenuation;
-
-    // point light specular
-    vec3 point_light_reflect_dir = reflect(-point_light_dir, normal);
-    float point_light_spec = 0.0;
-    vec3 point_light_halfway_dir = normalize(point_light_dir + viewDir);
-    point_light_spec = pow(max(dot(normal, point_light_halfway_dir), 0.0), 64.0);
-    vec3 point_light_specular = (point_light_spec * pointlightColor) * attenuation;
-
-
-    // calculate shadow
-    float point_light_shadow = ShadowCalculation(fs_in.FragPos);
-    float cascade_shadow = CascadeShadowCalculation(fs_in.FragPos); 
-   
-    //vec3 lighting = ambient + (diffuse + specular) * color;
-    //vec3 lighting = (ambient + (1.0 - cascade_shadow) * (directional_diffuse + directional_specular)) * color; 
-    vec3 lighting = ambient * color + (1.0 - cascade_shadow) * (directional_diffuse + directional_specular) * color + (1 - point_light_shadow) * (point_light_diffuse + point_light_specular) * color;  
-
-
-    //vec3 lighting = ambient + (1 - point_light_shadow) * (point_light_diffuse + point_light_specular);  
-    //vec3 lighting = ambient * color + (point_light_diffuse + point_light_specular) * color;
-     // HDR tonemapping
-    //lighting = lighting / (lighting + vec3(1.0));
-    lighting = pow(lighting, vec3(1.0/1.7)); // Convert to linear space
-    FragColor = vec4(lighting, 1.0);
-*/
-  
 }
-
 
 float ShadowCalculation(vec3 fragPosWorldSpace)
 {

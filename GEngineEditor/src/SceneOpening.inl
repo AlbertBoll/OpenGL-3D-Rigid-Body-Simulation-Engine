@@ -1,7 +1,8 @@
 // An unpublished document owns every new GPU handle. Only its immutable inputs
 // enter the existing authoring worker. The main context owns all GL admission.
-struct ProjectEditorHost::SceneOpening
+struct SceneOpening
 {
+    using Clock=std::chrono::steady_clock;
     std::unique_ptr<SceneDocument> doc;
     size_t entity{}, mesh{}, material{}, binding{};
     bool selected{}, admittedAssets{};
@@ -9,7 +10,8 @@ struct ProjectEditorHost::SceneOpening
     std::future<Result<ModelRecord>> modelRead;
     std::future<ProjectContent::LibraryResult> libraryRead;
     std::optional<ProjectContent::LibraryResult> installedLibrary;
-    const std::vector<fs::path> libraryRoots=ProjectContent::InstalledLibraryRoots();
+    const bool thumbnail;
+    const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
     struct Image { TextureRecord record; OpeningImage pixels; };
@@ -24,8 +26,9 @@ struct ProjectEditorHost::SceneOpening
     std::atomic_bool cancelled{};
     ThumbnailService worker;
 
-    SceneOpening(std::unique_ptr<SceneDocument> document,const fs::path& prefs)
-        : doc(std::move(document)),worker(*doc,prefs/"Thumbnails-v1") {}
+    SceneOpening(std::unique_ptr<SceneDocument> document,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker=nullptr)
+        : doc(std::move(document)),thumbnail(sharedWorker!=nullptr),
+          libraryRoots(thumbnail?std::vector<std::filesystem::path>{}:ProjectContent::InstalledLibraryRoots()),worker(*doc,directory,sharedWorker) {}
 
     ~SceneOpening(){cancelled.store(true,std::memory_order_release);}
 
@@ -43,7 +46,7 @@ struct ProjectEditorHost::SceneOpening
             queuedWork=[task]{(*task)();};
             Dispatch();
         }
-        if(queuedWork && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
+        if(queuedWork && !thumbnail && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
         return future.wait_for(std::chrono::seconds(0))==std::future_status::ready;
     }
 
@@ -199,6 +202,11 @@ struct ProjectEditorHost::SceneOpening
         try{
             do{
                 if(admittedAssets){
+                    if(thumbnail){
+                        auto done=doc->AdmitOpeningStep(false);
+                        if(!done || *done)return done;
+                        continue;
+                    }
                     auto library=Poll(libraryRead,[this]{return ProjectContent::ReadInstalledLibrary(libraryRoots);});
                     if(!library)return std::unexpected(library.error());
                     auto done=doc->AdmitOpeningStep();

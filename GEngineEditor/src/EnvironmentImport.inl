@@ -76,10 +76,8 @@ void ProjectContent::State::EnvironmentViewer(const Item& item,float height,Impo
     }
     ImGui::GetWindowDrawList()->AddRectFilled(a,b,IM_COL32(27,32,39,255));
     thumbs.DrawSky(item.ref,a,b);if(!thumbs.SkyStatus(item.ref).empty())ImGui::GetWindowDrawList()->AddText({a.x+E::Px(8),a.y+E::Px(8)},IM_COL32_WHITE,thumbs.SkyStatus(item.ref).data());
-    ImGui::TextDisabled("Drag to look around");
-    if(ImGui::IsItemHovered())ImGui::SetTooltip("Environment preview redraws this project session: %zu",thumbs.SkyFrames());
-    NextImportControl("Reset view");
     if(D::Button("Reset view",D::ButtonKind::Compact)){skyView.azimuth=3.14159265f;skyView.elevation=0;}
+    if(ImGui::IsItemHovered())ImGui::SetTooltip("Drag in the preview to look around.\nPreview redraws: %zu",thumbs.SkyFrames());
     if(draftJob){draftJob->previewYaw=skyView.azimuth;draftJob->previewPitch=skyView.elevation;}
 }
 void ProjectContent::State::DrawFaceSources(ImportJob& job,const EnvironmentRecord* sky,bool editing)
@@ -193,6 +191,7 @@ void ProjectContent::State::DrawEnvironmentSettings(ImportJob& job,const Environ
         if(ImGui::InputText("##environment name",&r.name)){job.detail.clear();job.stage=JobStage::Draft;}
     }else ImGui::TextWrapped("%s",r.name.c_str());
     D::Label("Project destination",D::Type::Caption,D::Muted);
+    E::Tooltip("Assign the imported skybox in World Settings.");
     if(writable){
         ImGui::SetNextItemWidth(-1);
         if(ImGui::InputText("##environment folder",&r.folder)){job.detail.clear();job.stage=JobStage::Draft;}
@@ -201,8 +200,7 @@ void ProjectContent::State::DrawEnvironmentSettings(ImportJob& job,const Environ
     const auto count=std::ranges::count_if(r.faces,[](const auto& p){return !p.empty();});
     ImGui::Text("Faces supplied   %d / 6",int(count));
     if(sky){ImGui::Text("Face size   %u x %u px",sky->edge,sky->edge);ImGui::TextUnformatted("Encoding   8-bit sRGB");}
-    else ImGui::TextWrapped("Use six equally sized, upright, square sRGB images.");
-    ImGui::TextDisabled("PNG or JPEG  /  LDR");
+    else ImGui::TextWrapped("Use six upright, square sRGB images of the same size (PNG or JPEG).");
     if(draft){
         ImGui::BeginDisabled(!editing || count!=6 || !ValidateName(r.name));
         if(D::Action("Validate and preview",D::Icon::Check,D::ButtonKind::Secondary)){
@@ -220,9 +218,7 @@ void ProjectContent::State::DrawEnvironmentSettings(ImportJob& job,const Environ
         ImGui::TextWrapped("Side images use +Y up. The +Y face uses -Z up. The -Y face uses +Z up.");
         ImGui::TextWrapped("Convert cross layouts and panoramas to six faces before import.");ImGui::TreePop();
     }
-    ImGui::Spacing();ImGui::PushTextWrapPos(0);
-    D::Label("Import creates a project asset. Assign the background in World Settings.",D::Type::Caption,D::Muted);
-    ImGui::PopTextWrapPos();
+
 }
 void ProjectContent::State::DrawEnvironmentJob(ImportJob& job,bool editing)
 {

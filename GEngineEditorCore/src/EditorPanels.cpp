@@ -439,7 +439,6 @@ namespace GEngine::EditorCore
                     }
                     ImGui::EndTable();
                 }
-                ImGui::TextDisabled("Timed GPU sums exclusive measured passes.");
             }else if(view==2){
                 Rows("physics performance",[&]{
                     Metric("Backend",f.jolt?"Jolt":"Native");Metric("Simulation",StateName(f));
@@ -462,7 +461,7 @@ namespace GEngine::EditorCore
                     Metric("Logical viewport attachments",f.viewportBytes/1048576.,"%.1f MiB");
                     Metric("Logical selection scratch",f.selectionBytes/1048576.,"%.1f MiB");
                     Metric("Logical shadow depth storage",f.shadowBytes/1048576.,"%.1f MiB");
-                    Metric("Driver available VRAM",f.availableVram/1048576.,"%.1f MiB");
+                    Metric("Available GPU memory",f.availableVram/1048576.,"%.1f MiB");
                     Metric("Per-process physical GPU residency","Unavailable");
                 });
             }
@@ -561,12 +560,12 @@ namespace GEngine::EditorCore
     void DrawPerformanceDiagnostics(const PerformanceMetrics& m)
     {
         auto* f=m.LatestTimed();if(!f)f=m.LatestDetailed();
-        if(!f){ImGui::TextDisabled("Waiting for the next measured frame.");return;}
+        if(!f){ImGui::TextDisabled("Waiting for a frame sample…");return;}
         D::Label("Frame diagnostics",D::Type::PanelHeading);
-        Rows("diagnostics",[&]{Metric("FPS",m.BasicMs()>0?1000./m.BasicMs():-1,"%.1f");Metric("Actual frame interval",f->interval);
-            Metric("Renderer CPU",f->RendererCpu());Metric("Timed GPU work",f->gpu);Metric("Editor UI",f->ui);
+        Rows("diagnostics",[&]{Metric("FPS",m.BasicMs()>0?1000./m.BasicMs():-1,"%.1f");Metric("Frame interval",f->interval);
+            Metric("Renderer CPU",f->RendererCpu());Metric("Timed GPU",f->gpu);Metric("Editor UI",f->ui);
             Metric("Draw calls",double(f->draws),"%.0f");Metric("Submitted triangles",double(f->triangles),"%.0f");
-            Metric("Cached thumbnails",double(f->thumbs),"%.0f");Metric("Driver available VRAM",f->availableVram/1048576.,"%.1f MiB");});
+            Metric("Cached thumbnails",double(f->thumbs),"%.0f");Metric("Available GPU memory",f->availableVram/1048576.,"%.1f MiB");});
     }
     bool DrawPerformanceProfiler(PerformanceMetrics& m,bool expanded)
     {
@@ -627,6 +626,7 @@ namespace GEngine::EditorCore
         if(size.x>=Px(380))ImGui::SameLine();
         D::Label("Frame interval",D::Type::Caption,FrameInk);ImGui::SameLine();
         D::Label("Renderer CPU",D::Type::Caption,CpuInk);ImGui::SameLine();D::Label("Timed GPU",D::Type::Caption,GpuInk);
+        Tooltip("Sum of individually timed GPU passes. Aggregate timings are excluded.");
         History(m,compact?Px(68):std::clamp(size.y*.28f,Px(92),Px(188)),f);
         const char* views[]={"CPU","GPU","Physics Performance","Resources"};
         for(int i=0;i<4;++i){
@@ -650,11 +650,11 @@ namespace GEngine::EditorCore
                     Metric("Swap interval",std::to_string(f->swap).c_str());
                     Metric("Frame limit",f->limit?Value(f->limit,"%.0f FPS").text:"Unlimited");
                     Metric("Manual limiter",f->limiter?"Active":"Inactive");
-                    Metric("Timestamp source frame",f->queryFrame?Value(double(f->queryFrame),"%.0f").text:"Unavailable");
+                    Metric("GPU sample frame",f->queryFrame?Value(double(f->queryFrame),"%.0f").text:"Unavailable");
                 });
                 ImGui::EndTable();
             }
-        }else ImGui::TextWrapped("Start a capture to inspect measured frames.");
+        }else ImGui::TextWrapped("Start a capture to inspect frames.");
         return toggle;
     }
 }

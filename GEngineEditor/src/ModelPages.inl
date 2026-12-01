@@ -153,8 +153,9 @@ void ProjectContent::State::DrawDependencyDetails(ModelDocument& d)
 void ProjectContent::State::DrawStudioViewport(ModelDocument& d)
 {
     auto& v=d.view;auto& cam=v.camera;const auto* published=thumbs.Model(d.request.item.ref);
-    D::Label("Preview viewport",D::Type::PanelHeading);ImGui::SameLine();
+    D::Label("Preview viewport",D::Type::PanelHeading);E::Tooltip("Drag to orbit. Scroll to zoom.");ImGui::SameLine();
     if(D::Button("View",D::ButtonKind::Compact))ImGui::OpenPopup("Preview view controls");
+    if(ImGui::IsItemHovered())ImGui::SetTooltip("Preview redraws: %zu   ·   Last CPU submission: %.2f ms",thumbs.ModelFrames(),thumbs.ModelSubmitMs());
     if(ImGui::BeginPopup("Preview view controls")){
         const bool selectable=d.node>=0 && d.page!=ModelPage::Collision;
         if(D::MenuItem("Frame selected",nullptr,false,selectable && !d.filtered.empty())){v.framed=v.selected;v.framedMesh=d.mesh;cam.distance=1.f;++v.revision;}
@@ -183,8 +184,6 @@ void ProjectContent::State::DrawStudioViewport(ModelDocument& d)
     thumbs.DrawModel(a,{a.x+size.x,a.y+size.y});
     const auto& status=thumbs.ModelStatus();
     if(!status.empty())ImGui::GetWindowDrawList()->AddText({a.x+E::Px(8),a.y+E::Px(6)},D::Ink,status.c_str());
-    D::Label("Drag to orbit   ·   Scroll to zoom",D::Type::Caption,D::Muted);
-    if(ImGui::IsItemHovered())ImGui::SetTooltip("Preview redraws: %zu   ·   Last CPU submission: %.2f ms",thumbs.ModelFrames(),thumbs.ModelSubmitMs());
 }
 
 void ProjectContent::State::DrawModelPages(ModelDocument& d,const ModelCache::Published& published)

@@ -189,11 +189,16 @@ namespace GEngine
     {
         auto pixels = ToFramebufferPixels(logical, scale);
         if (!pixels) return std::unexpected(pixels.error());
+        SetEditorViewportPixels(logical, *pixels);
+        return {};
+    }
+
+    void BaseApp::SetEditorViewportPixels(EditorViewportLogicalSize logical, EditorViewportPixelSize pixels) noexcept
+    {
         m_EditorLogicalSize = logical;
-        m_EditorPixelSize = *pixels;
+        m_EditorPixelSize = pixels;
         m_ViewportSize = {logical.Width, logical.Height};
         m_UsesEditorViewport = true;
-        return {};
     }
 
     FramebufferResult BaseApp::RequestShadowQuality(const ShadowQualityDesc& desc)

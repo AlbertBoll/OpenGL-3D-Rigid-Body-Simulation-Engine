@@ -370,7 +370,7 @@ namespace GEngine
         std::expected<void, SceneResourceError> ValidateMaterial(const MaterialAuthoringDesc&) const;
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
-        std::array<Asset::ShaderProgramHandle, 2> m_OpaqueLitPrograms{}; // Basic and extended Standard material schemas.
+        Asset::ShaderProgramHandle m_OpaqueLitProgram{};
         std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};
         MaterialAuthoringWork m_MaterialWork;
         enum class SourceKind { Template, Legacy, Independent, Imported };

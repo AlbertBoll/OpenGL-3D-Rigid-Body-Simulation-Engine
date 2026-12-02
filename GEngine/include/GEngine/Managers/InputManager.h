@@ -153,6 +153,7 @@ namespace GEngine::Manager
         float left = 0, top = 0, right = 0, bottom = 0;
         bool visible = false, focused = false;
         bool uiMouse = false, uiKeyboard = false;
+        bool transientPopup = false;
     };
     struct InputRect
     {
@@ -350,6 +351,8 @@ namespace GEngine::Manager
             return std::exchange(m_ViewCancelled, false);
         }
         [[nodiscard]] InputResult PublishRouting(const InputRouting& routing);
+        [[nodiscard]] bool ConsumePopupEscape(std::uint32_t window, bool down, bool repeated);
+        bool TakePopupDismissal() { return std::exchange(m_PopupDismissal, false); }
         void BeginUIRouting()
         {
             m_UIBuildingCount = 0;
@@ -406,6 +409,7 @@ namespace GEngine::Manager
         std::array<InputLayer, GENGINE_MAX_KEYCODES> m_KeyOwners{};
         std::array<InputLayer, 6> m_ButtonOwners{};
         InputRouting m_Routing;
+        bool m_PopupEscapeHeld = false, m_PopupDismissal = false;
         std::unique_ptr<InputRect[]> m_UIRegions, m_UIBuilding;
         std::size_t m_UICount = 0, m_UIBuildingCount = 0, m_UICapacity = 0,
                     m_UIBuildingCapacity = 0;

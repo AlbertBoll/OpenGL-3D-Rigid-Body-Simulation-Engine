@@ -2,6 +2,7 @@
   "format": "GEngineScene",
   "version": 1,
   "sceneId": "330000000000012c",
+  "view": { "msaaSamples": 4 },
   "entities": [],
   "assemblies": []
 }

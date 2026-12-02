@@ -7,8 +7,7 @@
 
 namespace GEngine
 {
-    // One existing Spot slot. Bias is normalized projected depth; radius 0/1/2
-    // means hard / 3x3 / 5x5 PCF. Allocation is transactional on the GL owner.
+    // A Spot's authored resolution and profile kernel. Bias is normalized projected depth.
     struct SpotShadowSettings
     {
         int resolution=1024;
@@ -23,10 +22,11 @@ namespace GEngine
         if(value.pcfRadius<0 || value.pcfRadius>2)return "Spot filtering supports hard, 3x3 or 5x5 PCF.";
         return nullptr;
     }
+    inline float SpotShadowNear(float range) noexcept { return std::min(.1f,range*.01f); }
     inline std::optional<glm::mat4> SpotShadowMatrix(glm::vec3 position,glm::vec3 direction,float range,float outer) noexcept
     {
         if(!std::isfinite(range)||range<=0 || !std::isfinite(outer)||outer<=0||outer>=1.5707963f)return {};
-        const float nearPlane=std::min(.1f,range*.01f);
+        const float nearPlane=SpotShadowNear(range);
         if(nearPlane<=0)return {};
         const auto up=std::abs(direction.y)>.99f?glm::vec3(1,0,0):glm::vec3(0,1,0);
         // Construct orientation at the origin to avoid losing the unit direction

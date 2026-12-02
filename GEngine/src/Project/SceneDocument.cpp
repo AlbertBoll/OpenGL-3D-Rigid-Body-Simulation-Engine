@@ -88,10 +88,10 @@ namespace GEngine::Project
             using K=Component::RenderLightKind;
             f.choice("kind",v.kind,{"Directional","Point","Spot"},true);
             f.vector("color",v.color,3);f.num("intensity",v.intensity);f.boolean("castShadows",v.castShadows);
-            if(v.kind!=K::Spot && (f.src || v.shadow!=Component::ShadowAppearance{})){
+            if(f.src || v.shadow!=Component::ShadowAppearance{}){
                 f.object("shadow",[&](Fields& fields){
                     fields.choice("quality",v.shadow.quality,{"World","Low","Medium","High"});
-                    fields.choice("filter",v.shadow.filter,{"Profile","PCF","ContactHardening"});
+                    fields.choice("filter",v.shadow.filter,{"Profile","PCF","ContactHardening","Hard"});
                     if(v.kind==K::Directional)fields.num("sourceAngleDegrees",v.shadow.sourceAngleDegrees);
                     else fields.num("sourceRadius",v.shadow.sourceRadius);
                     if(!v.shadow.Valid(v.kind))fields.fail("Invalid light shadow settings.");
@@ -281,7 +281,9 @@ namespace GEngine::Project
             auto read=Wire::Read(file,exactBytes);if(!read)return std::unexpected(read.error());
             auto root=Wire::Header(**read,"GEngineScene",file);if(!root)return std::unexpected(root.error());
             try{
-                SceneContents contents;Fields fields{*root,nullptr,nullptr,"scene"};SceneFields(fields,contents);
+                SceneContents contents;
+                contents.view.samples=16; // Older files can omit msaaSamples or the entire view object.
+                Fields fields{*root,nullptr,nullptr,"scene"};SceneFields(fields,contents);
                 return contents;
             }catch(const std::exception& e){return std::unexpected(Error{ErrorCode::InvalidDocument,file,e.what()});}
         }

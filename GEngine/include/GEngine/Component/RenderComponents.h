@@ -52,7 +52,7 @@ namespace GEngine
 
         enum class RenderLightKind { Directional, Point, Spot };
         enum class LightShadowQuality : std::uint8_t { World, Low, Medium, High };
-        enum class LightShadowFilter : std::uint8_t { Profile, Pcf, ContactHardening };
+        enum class LightShadowFilter : std::uint8_t { Profile, Pcf, ContactHardening, Hard };
         struct ShadowAppearance
         {
             LightShadowQuality quality = LightShadowQuality::World;
@@ -61,8 +61,7 @@ namespace GEngine
             float sourceRadius = .05f;       // Metres.
             constexpr bool Valid(RenderLightKind kind) const noexcept
             {
-                return quality <= LightShadowQuality::High && filter <= LightShadowFilter::ContactHardening
-                    && (filter != LightShadowFilter::ContactHardening || kind == RenderLightKind::Directional)
+                return kind <= RenderLightKind::Spot && quality <= LightShadowQuality::High && filter <= LightShadowFilter::Hard
                     && sourceAngleDegrees >= 0.f && sourceAngleDegrees <= 20.f
                     && sourceRadius >= 0.f && sourceRadius <= 100.f;
             }

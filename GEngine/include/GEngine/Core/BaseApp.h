@@ -110,6 +110,8 @@ namespace GEngine
 		virtual void OnUIRender() {};
 		
 	protected:
+        // Bind the primary Editor view to an already admitted target and its displayed image.
+        void SetEditorViewportPixels(EditorViewportLogicalSize logical, EditorViewportPixelSize pixels) noexcept;
         // Activate on the context owner after validating a project. On close,
         // retire all project scene/resource borrowers before releasing the view.
         [[nodiscard]] PlatformResult PrepareProjectServices() { return m_EngineContext.InitializeProjectServices(); }

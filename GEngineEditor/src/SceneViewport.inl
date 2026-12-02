@@ -58,6 +58,34 @@ namespace
         Projection projection;
         double height;
     };
+    enum class ResolutionMode { Match, Scale, Fixed, Custom };
+    constexpr std::array renderScales{50,75,100,125,150,200};
+    constexpr std::array<EditorViewportPixelSize,4> fixedResolutions{{
+        {1280,720},{1920,1080},{2560,1440},{3840,2160}
+    }};
+    struct ViewResolution {
+        ResolutionMode mode=ResolutionMode::Match;
+        int percent=100, fixedPreset=1, width=1920, height=1080;
+        bool operator==(const ViewResolution&) const = default;
+        bool Valid() const {
+            return mode>=ResolutionMode::Match && mode<=ResolutionMode::Custom &&
+                std::find(renderScales.begin(),renderScales.end(),percent)!=renderScales.end() &&
+                fixedPreset>=0 && fixedPreset<int(fixedResolutions.size()) &&
+                width>0 && height>0 && width<=8192 && height<=8192;
+        }
+        EditorViewportPixelSize Target(EditorViewportPixelSize panel) const {
+            if(mode==ResolutionMode::Fixed)return fixedResolutions[fixedPreset];
+            if(mode==ResolutionMode::Custom)return {unsigned(width),unsigned(height)};
+            if(mode==ResolutionMode::Scale){
+                auto scaled=[&](unsigned value){return std::max(1u,(value*unsigned(percent)+50u)/100u);};
+                return {scaled(panel.Width),scaled(panel.Height)};
+            }
+            return panel;
+        }
+    };
+    std::uint64_t ViewTargetBytes(unsigned width,unsigned height,unsigned samples){
+        return std::uint64_t(width)*height*(8u*samples+8u+(samples>1?4u:0u));
+    }
     struct SceneViewport {
         Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};
         CameraSnapshotDesc initialLens{};
@@ -69,6 +97,13 @@ namespace
         EntityPickTable picks;
         EditorViewportLogicalSize logical{};
         EditorViewportPixelSize pixels{};
+        ViewResolution resolution;
+        std::optional<ViewResolution> requestedResolution;
+        int draftWidth=1920,draftHeight=1080;
+        unsigned resolutionSamples{};
+        bool sizePending=true,restoringResolution{};
+        std::string resolutionError;
+        Vec2f panelOrigin{},panelSize{};
         Vec2f bounds[2]{};
         std::optional<RenderTarget> color;
         std::optional<MousePickFrameBuffer> picking;
@@ -83,6 +118,24 @@ namespace
             bool grid{},inspection{},sky{};
             bool operator==(const Stamp&)const=default;
         } stamp;
+        // One rectangle drives the image, its camera snapshot, and all pointer operations.
+        void FitImage(EditorViewportPixelSize storage){
+            Vec2f size=panelSize;
+            if(pixels.Width && pixels.Height && storage.Width && storage.Height){
+                const auto across=std::uint64_t(storage.Width)*pixels.Height;
+                const auto down=std::uint64_t(storage.Height)*pixels.Width;
+                if(across>down)size.y*=float(double(down)/double(across));
+                if(down>across)size.x*=float(double(across)/double(down));
+            }
+            const auto origin=panelOrigin+(panelSize-size)*.5f;
+            if(logical.Width!=size.x || logical.Height!=size.y || bounds[0]!=origin){
+                if(size.x>0 && size.y>0 && (logical.Width!=size.x || logical.Height!=size.y))
+                    camera.SetViewportSize(size.x,size.y);
+                pickValid=false;
+                logical={size.x,size.y};
+                bounds[0]=origin;bounds[1]=origin+size;
+            }
+        }
         CameraBookmark Bookmark()const {
             return {camera.GetPosition(),camera.m_FocalPoint,navigationOffset,camera.GetYaw(),camera.GetPitch(),
                 camera.GetDistance(),initialLens.projection,initialLens.orthographicHeight};

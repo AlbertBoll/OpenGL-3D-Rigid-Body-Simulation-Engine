@@ -89,7 +89,7 @@ namespace GEngine::Manager
         friend class ::GEngine::SceneRenderResources;
         ShaderManager() = default;
         static std::expected<ShaderManager*, ShaderError> Current();
-        // Basic/extended material schemas, each with opaque or alpha coverage.
+        // Two opaque receiver kernels and the basic/extended alpha-coverage programs.
         // Scene registries publish their own exact generations of these programs.
         struct SurfaceProgram { std::string identity; Shader shader; };
         std::array<SurfaceProgram, 4> m_SurfacePrograms;

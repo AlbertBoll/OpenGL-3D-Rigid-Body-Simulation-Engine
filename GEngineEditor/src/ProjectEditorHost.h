@@ -112,9 +112,13 @@ namespace GEngine::Editor
     private:
         struct Session;
         void Request(OpenRequest request);
-        void DrawProject();
+        void DrawProject(bool popupInputOwned);
         void RenderSceneViewport(unsigned,RenderContext&,bool,SceneViewBatch* = nullptr);
         void RenderSceneViews();
+        void PrepareViewResolution(unsigned slot);
+        void DrawResolutionCombo(unsigned slot);
+        FramebufferResult CheckViewAllocation(std::uint64_t additionalBytes);
+        FramebufferResult SetPrimaryViewSamples(unsigned samples);
         void UpdateSceneOutline();
         void ApplyViewLayout(int);
         void CloseViewport(unsigned);
@@ -145,6 +149,8 @@ namespace GEngine::Editor
         void PresentLoadingActivity(const char* detail, std::uint64_t completed, std::uint64_t total);
         void Save();
         void CloseProject();
+        struct PopupInput;
+        std::unique_ptr<PopupInput> popupInput;
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
         std::unique_ptr<SceneOpening> preparing;

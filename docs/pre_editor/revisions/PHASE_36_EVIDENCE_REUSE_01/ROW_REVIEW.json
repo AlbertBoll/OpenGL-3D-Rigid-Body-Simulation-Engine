@@ -1,0 +1,1739 @@
+{
+  "schema": 1,
+  "phase": "36",
+  "groups": {
+    "directional-point": {
+      "record": {
+        "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/sun-final-observations.json",
+        "sha256": "564f0f6d75bb1b49469511e57922132e90c7a2ef6cc998d0ccc8c095631c2850"
+      },
+      "binary": {
+        "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+        "sha256": "6177d2acea0093c7ccbf96bf7a724c13a800fab8b1e346a05f7072ea6df5bef6"
+      },
+      "original_inputs": {
+        "GEngine/include/GEngine/Component/RenderComponents.h": "6a9fca123086eb10f2d6ebbe47ff641b2057238e1ab6cd04efe9a5548fbf9112",
+        "GEngine/include/GEngine/Project/SceneDocument.h": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490",
+        "GEngine/include/GEngine/Renderer/FrameSubmission.h": "f654c98e9765350408ce66d13d4370395de2fc70778f44f29f14e042a34488d5",
+        "GEngine/include/GEngine/Renderer/SpotShadowSettings.h": "8254a8893f0e06b3c02aae9a32cc5ab3deebd17e199c87166beb10cf7acf6688",
+        "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c",
+        "GEngine/src/Project/SceneDocument.cpp": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08",
+        "GEngine/src/Project/SceneDocumentResources.cpp": "0f683a182721e1598dd1003055bf3f0c5d3e7312517f613fe108259bfc157f96",
+        "GEngine/src/Renderer/ShadowPool.h": "fd231d0f7ff360a1abbf686e56d4a7b099def73916f36b04937659d1db1f841e",
+        "GEngine/src/Renderer/ShadowPool.cpp": "7544138d47f9f7a91e35daa0e7f09a5d32614aa52a397eabff4d9d506c0bd715",
+        "GEngine/src/Renderer/SubmissionGpuLayout.h": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717",
+        "GEngine/src/Renderer/FrameSubmission.cpp": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+      },
+      "changed_inputs": {
+        "GEngine/include/GEngine/Project/SceneDocument.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/include/GEngine/Project/SceneDocument.h",
+            "sha256": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490"
+          },
+          "frozen": "f7f32a182e43d9b12a16ad2b8440de5635841ec1cbd0d5c045489c17f383c921"
+        },
+        "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/retained.frag",
+            "sha256": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c"
+          },
+          "frozen": "cec0118d07f0195b083813fb50ce26edd1e3d048b646c67a72fbd54e382f39be"
+        },
+        "GEngine/src/Project/SceneDocument.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/src/Project/SceneDocument.cpp",
+            "sha256": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08"
+          },
+          "frozen": "070ba409cf1ea3494883f227c2172081eb68e945c04ccababbc717805852b7a6"
+        },
+        "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/SubmissionGpuLayout.h",
+            "sha256": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717"
+          },
+          "frozen": "adca1ddecaeb62a45a34e15ec9bc36a448027658fe0efcce8cf87c09ae72ed94"
+        },
+        "GEngine/src/Renderer/FrameSubmission.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/FrameSubmission.cpp",
+            "sha256": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717"
+          },
+          "frozen": "56bbdbb0e5cb3238480ee72e7fd884e0404a72215963f1ad292188d97913ecf5"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/render-resolution-01/entry/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+          },
+          "frozen": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6"
+        }
+      },
+      "source_locations": {
+        "GEngine/include/GEngine/Component/RenderComponents.h": "6a9fca123086eb10f2d6ebbe47ff641b2057238e1ab6cd04efe9a5548fbf9112",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/include/GEngine/Project/SceneDocument.h": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490",
+        "GEngine/include/GEngine/Renderer/FrameSubmission.h": "f654c98e9765350408ce66d13d4370395de2fc70778f44f29f14e042a34488d5",
+        "GEngine/include/GEngine/Renderer/SpotShadowSettings.h": "8254a8893f0e06b3c02aae9a32cc5ab3deebd17e199c87166beb10cf7acf6688",
+        "runtime/tmp/phase36/receiver-remediation-01/retained.frag": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/src/Project/SceneDocument.cpp": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08",
+        "GEngine/src/Project/SceneDocumentResources.cpp": "0f683a182721e1598dd1003055bf3f0c5d3e7312517f613fe108259bfc157f96",
+        "GEngine/src/Renderer/ShadowPool.h": "fd231d0f7ff360a1abbf686e56d4a7b099def73916f36b04937659d1db1f841e",
+        "GEngine/src/Renderer/ShadowPool.cpp": "7544138d47f9f7a91e35daa0e7f09a5d32614aa52a397eabff4d9d506c0bd715",
+        "runtime/tmp/phase36/receiver-remediation-01/SubmissionGpuLayout.h": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717",
+        "runtime/tmp/phase36/receiver-remediation-01/FrameSubmission.cpp": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717",
+        "runtime/tmp/phase36/render-resolution-01/entry/GEngineEditor/src/ProjectEditorHost.cpp": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+      },
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/local-contact-images.json",
+          "sha256": "7874468a45ec6c3ed86229e1c6136487b477ead9f7dea1fd08707a34aac7445b"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/matched-results.json",
+          "sha256": "3b16dd6ac111e29b3a393f4f915fb5648da93ea444f237cd9d429fa028e2e994"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/disposition.json",
+          "sha256": "f8acfb1311a00fb46cf3d7fe39a2e6702c4afb3f7ad230dcbd04b1a7ad5e8b26"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/final-ui-default-01/delivery.json",
+          "sha256": "326a611246366dd8e8cd44fd0cf0248f6d21ceeca5a00b5cf2dcba1fc2d5fd61"
+        }
+      ]
+    },
+    "spot": {
+      "record": {
+        "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+        "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+      },
+      "binary": {
+        "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+        "sha256": "6177d2acea0093c7ccbf96bf7a724c13a800fab8b1e346a05f7072ea6df5bef6"
+      },
+      "original_inputs": {
+        "GEngine/include/GEngine/Component/RenderComponents.h": "6a9fca123086eb10f2d6ebbe47ff641b2057238e1ab6cd04efe9a5548fbf9112",
+        "GEngine/include/GEngine/Project/SceneDocument.h": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490",
+        "GEngine/include/GEngine/Renderer/FrameSubmission.h": "f654c98e9765350408ce66d13d4370395de2fc70778f44f29f14e042a34488d5",
+        "GEngine/include/GEngine/Renderer/SpotShadowSettings.h": "8254a8893f0e06b3c02aae9a32cc5ab3deebd17e199c87166beb10cf7acf6688",
+        "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c",
+        "GEngine/src/Project/SceneDocument.cpp": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08",
+        "GEngine/src/Project/SceneDocumentResources.cpp": "0f683a182721e1598dd1003055bf3f0c5d3e7312517f613fe108259bfc157f96",
+        "GEngine/src/Renderer/ShadowPool.h": "fd231d0f7ff360a1abbf686e56d4a7b099def73916f36b04937659d1db1f841e",
+        "GEngine/src/Renderer/ShadowPool.cpp": "7544138d47f9f7a91e35daa0e7f09a5d32614aa52a397eabff4d9d506c0bd715",
+        "GEngine/src/Renderer/SubmissionGpuLayout.h": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717",
+        "GEngine/src/Renderer/FrameSubmission.cpp": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+      },
+      "changed_inputs": {
+        "GEngine/include/GEngine/Project/SceneDocument.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/include/GEngine/Project/SceneDocument.h",
+            "sha256": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490"
+          },
+          "frozen": "f7f32a182e43d9b12a16ad2b8440de5635841ec1cbd0d5c045489c17f383c921"
+        },
+        "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/retained.frag",
+            "sha256": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c"
+          },
+          "frozen": "cec0118d07f0195b083813fb50ce26edd1e3d048b646c67a72fbd54e382f39be"
+        },
+        "GEngine/src/Project/SceneDocument.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/src/Project/SceneDocument.cpp",
+            "sha256": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08"
+          },
+          "frozen": "070ba409cf1ea3494883f227c2172081eb68e945c04ccababbc717805852b7a6"
+        },
+        "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/SubmissionGpuLayout.h",
+            "sha256": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717"
+          },
+          "frozen": "adca1ddecaeb62a45a34e15ec9bc36a448027658fe0efcce8cf87c09ae72ed94"
+        },
+        "GEngine/src/Renderer/FrameSubmission.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/receiver-remediation-01/FrameSubmission.cpp",
+            "sha256": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717"
+          },
+          "frozen": "56bbdbb0e5cb3238480ee72e7fd884e0404a72215963f1ad292188d97913ecf5"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/render-resolution-01/entry/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+          },
+          "frozen": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6"
+        }
+      },
+      "source_locations": {
+        "GEngine/include/GEngine/Component/RenderComponents.h": "6a9fca123086eb10f2d6ebbe47ff641b2057238e1ab6cd04efe9a5548fbf9112",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/include/GEngine/Project/SceneDocument.h": "803c2806226aa7eed1baf1a2a7d2ffb678263df3ee48478cb7745f6afaea5490",
+        "GEngine/include/GEngine/Renderer/FrameSubmission.h": "f654c98e9765350408ce66d13d4370395de2fc70778f44f29f14e042a34488d5",
+        "GEngine/include/GEngine/Renderer/SpotShadowSettings.h": "8254a8893f0e06b3c02aae9a32cc5ab3deebd17e199c87166beb10cf7acf6688",
+        "runtime/tmp/phase36/receiver-remediation-01/retained.frag": "38ef8273495ff1986593b2a30a6e738ae7109c19cb80edbbab80442eece2898c",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngine/src/Project/SceneDocument.cpp": "ac61938353a3bdc5183780362c34bffcdad7a1f330bc73bf03424bf220963f08",
+        "GEngine/src/Project/SceneDocumentResources.cpp": "0f683a182721e1598dd1003055bf3f0c5d3e7312517f613fe108259bfc157f96",
+        "GEngine/src/Renderer/ShadowPool.h": "fd231d0f7ff360a1abbf686e56d4a7b099def73916f36b04937659d1db1f841e",
+        "GEngine/src/Renderer/ShadowPool.cpp": "7544138d47f9f7a91e35daa0e7f09a5d32614aa52a397eabff4d9d506c0bd715",
+        "runtime/tmp/phase36/receiver-remediation-01/SubmissionGpuLayout.h": "59600c684b73208e21aa7e51fea91e58c83df6ca1fd4c4ca79e2d4e384a70717",
+        "runtime/tmp/phase36/receiver-remediation-01/FrameSubmission.cpp": "8828b50f83ad378e949f4d2aaecb6bf3b449fead9a9f5fbf9f728b454331f717",
+        "runtime/tmp/phase36/render-resolution-01/entry/GEngineEditor/src/ProjectEditorHost.cpp": "3ac10dee594e39dac68c99e91a85d66b18bb3a45459e7d7a729f38e82aa9dee2"
+      },
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/local-contact-images.json",
+          "sha256": "7874468a45ec6c3ed86229e1c6136487b477ead9f7dea1fd08707a34aac7445b"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/matched-results.json",
+          "sha256": "3b16dd6ac111e29b3a393f4f915fb5648da93ea444f237cd9d429fa028e2e994"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/receiver-final-03/disposition.json",
+          "sha256": "f8acfb1311a00fb46cf3d7fe39a2e6702c4afb3f7ad230dcbd04b1a7ad5e8b26"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/final-ui-default-01/delivery.json",
+          "sha256": "326a611246366dd8e8cd44fd0cf0248f6d21ceeca5a00b5cf2dcba1fc2d5fd61"
+        }
+      ]
+    },
+    "world-resolution": {
+      "record": {
+        "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+        "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+      },
+      "binary": {
+        "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+        "sha256": "23f22aa1121d2a3a2f1e7c371130900fbc8efda89c68684556a2edcf4e55b39f"
+      },
+      "original_inputs": {
+        "GEngine/include/GEngine/Core/BaseApp.h": "e7ef3d9b7b1c0eb3d772aeaccf7e6eeecf5d6ded65af32eebdf3420664b0dc0f",
+        "GEngine/src/Core/BaseApp.cpp": "d481f0630c8e258416b7e1060611c640d8070d7947045b002da0d88466711cc5",
+        "GEngineEditor/src/ProjectEditorHost.h": "41795b793634e6fe2b0554e67952840f9db77ff1236dfe9cc093369dec5c2391",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "e1908fa967dd5aed12f7ad0981acb6645bb5af163d7a2e950a41abad5ee6afbd",
+        "GEngineEditor/src/SceneViewport.inl": "180eb23f9f9666c2f482fdc729e872fd3c64620dc63b1f3454966c20f2fd25f0",
+        "GEngineEditor/src/SceneViewportWorkspace.inl": "91da7f3fe50bbdb36d0528800a056c75369444690b638063404fb2480cc2562b",
+        "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md": "d45cf70eb702dd42d097ae9ca10b3ecdbb496ea7731e5c0c543f722c34383242"
+      },
+      "changed_inputs": {
+        "GEngineEditor/src/ProjectEditorHost.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngineEditor/src/ProjectEditorHost.h",
+            "sha256": "41795b793634e6fe2b0554e67952840f9db77ff1236dfe9cc093369dec5c2391"
+          },
+          "frozen": "694d545b43d79609b0fe2ebeae3a4309d3c7981de20c5d243bfd378e8932edf6"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "e1908fa967dd5aed12f7ad0981acb6645bb5af163d7a2e950a41abad5ee6afbd"
+          },
+          "frozen": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6"
+        },
+        "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md": {
+          "archive": {
+            "path": "runtime/tmp/phase36/final-ui-default-01/entry/docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md",
+            "sha256": "d45cf70eb702dd42d097ae9ca10b3ecdbb496ea7731e5c0c543f722c34383242"
+          },
+          "frozen": "9a209570f7b1d280be0f562cae469145ab3cc4c55f819a32c992f54f2eb1717d"
+        }
+      },
+      "source_locations": {
+        "GEngine/include/GEngine/Core/BaseApp.h": "e7ef3d9b7b1c0eb3d772aeaccf7e6eeecf5d6ded65af32eebdf3420664b0dc0f",
+        "GEngine/src/Core/BaseApp.cpp": "d481f0630c8e258416b7e1060611c640d8070d7947045b002da0d88466711cc5",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngineEditor/src/ProjectEditorHost.h": "41795b793634e6fe2b0554e67952840f9db77ff1236dfe9cc093369dec5c2391",
+        "runtime/tmp/phase36/final-ui-default-01/entry/GEngineEditor/src/ProjectEditorHost.cpp": "e1908fa967dd5aed12f7ad0981acb6645bb5af163d7a2e950a41abad5ee6afbd",
+        "GEngineEditor/src/SceneViewport.inl": "180eb23f9f9666c2f482fdc729e872fd3c64620dc63b1f3454966c20f2fd25f0",
+        "GEngineEditor/src/SceneViewportWorkspace.inl": "91da7f3fe50bbdb36d0528800a056c75369444690b638063404fb2480cc2562b",
+        "runtime/tmp/phase36/final-ui-default-01/entry/docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md": "d45cf70eb702dd42d097ae9ca10b3ecdbb496ea7731e5c0c543f722c34383242"
+      },
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-36/final-ui-default-01/interaction-evidence.json",
+          "sha256": "9c95e1dc233a599371b7bc96daaa90fa05c63e7f39e5ca73c3b3bb699222dc0d"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/final-ui-default-01/delivery.json",
+          "sha256": "326a611246366dd8e8cd44fd0cf0248f6d21ceeca5a00b5cf2dcba1fc2d5fd61"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/final-performance-isolation-01/delivery.json",
+          "sha256": "89c453459ca211cb2220a42af40914ada0a3f5f75a6eaa2e8e9861480897689b"
+        }
+      ]
+    },
+    "sample-edit": {
+      "record": {
+        "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+        "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+      },
+      "binary": {
+        "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+        "sha256": "535d64bc7beeebe4fbb31920a35b29362090f7397c87090b9ee2d3a2bede9cba"
+      },
+      "original_inputs": {
+        "GEngine/include/GEngine/Core/BaseApp.h": "e7ef3d9b7b1c0eb3d772aeaccf7e6eeecf5d6ded65af32eebdf3420664b0dc0f",
+        "GEngine/src/Core/BaseApp.cpp": "d481f0630c8e258416b7e1060611c640d8070d7947045b002da0d88466711cc5",
+        "GEngineEditor/src/ProjectEditorHost.h": "b9157c3a99ae251dc28599ecccdf2e87c1159102784f3efdcfdacd68441d83f3",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "659b8c9f2479cf544ab49efd311792bd1ee9feb6387853b1de62076f1b3a305c",
+        "GEngineEditor/src/SceneViewport.inl": "180eb23f9f9666c2f482fdc729e872fd3c64620dc63b1f3454966c20f2fd25f0",
+        "GEngineEditor/src/SceneViewportWorkspace.inl": "a5c27c9ef0408e52242d23320c6234c24c5131a5ce33a73dd1b957d020fcfd0e"
+      },
+      "changed_inputs": {
+        "GEngineEditor/src/ProjectEditorHost.h": {
+          "archive": {
+            "path": "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/ProjectEditorHost.h",
+            "sha256": "b9157c3a99ae251dc28599ecccdf2e87c1159102784f3efdcfdacd68441d83f3"
+          },
+          "frozen": "694d545b43d79609b0fe2ebeae3a4309d3c7981de20c5d243bfd378e8932edf6"
+        },
+        "GEngineEditor/src/ProjectEditorHost.cpp": {
+          "archive": {
+            "path": "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/ProjectEditorHost.cpp",
+            "sha256": "659b8c9f2479cf544ab49efd311792bd1ee9feb6387853b1de62076f1b3a305c"
+          },
+          "frozen": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6"
+        },
+        "GEngineEditor/src/SceneViewportWorkspace.inl": {
+          "archive": {
+            "path": "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/SceneViewportWorkspace.inl",
+            "sha256": "a5c27c9ef0408e52242d23320c6234c24c5131a5ce33a73dd1b957d020fcfd0e"
+          },
+          "frozen": "91da7f3fe50bbdb36d0528800a056c75369444690b638063404fb2480cc2562b"
+        }
+      },
+      "source_locations": {
+        "GEngine/include/GEngine/Core/BaseApp.h": "e7ef3d9b7b1c0eb3d772aeaccf7e6eeecf5d6ded65af32eebdf3420664b0dc0f",
+        "GEngine/src/Core/BaseApp.cpp": "d481f0630c8e258416b7e1060611c640d8070d7947045b002da0d88466711cc5",
+        "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/ProjectEditorHost.h": "b9157c3a99ae251dc28599ecccdf2e87c1159102784f3efdcfdacd68441d83f3",
+        "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/ProjectEditorHost.cpp": "659b8c9f2479cf544ab49efd311792bd1ee9feb6387853b1de62076f1b3a305c",
+        "GEngineEditor/src/SceneViewport.inl": "180eb23f9f9666c2f482fdc729e872fd3c64620dc63b1f3454966c20f2fd25f0",
+        "runtime/tmp/phase36/rendering-ui-msaa-01/entry/GEngineEditor/src/SceneViewportWorkspace.inl": "a5c27c9ef0408e52242d23320c6234c24c5131a5ce33a73dd1b957d020fcfd0e"
+      },
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/delivery.json",
+          "sha256": "203b99e7a38b474557390673e03b6c3f894adc70d93c9f94214c9af8fa0234b9"
+        },
+        {
+          "path": "logs/pre_editor/phase-36/final-ui-default-01/interaction-evidence.json",
+          "sha256": "9c95e1dc233a599371b7bc96daaa90fa05c63e7f39e5ca73c3b3bb699222dc0d"
+        }
+      ]
+    },
+    "final-default": {
+      "record": {
+        "path": "logs/pre_editor/phase-36/final-ui-default-01/interaction-evidence.json",
+        "sha256": "9c95e1dc233a599371b7bc96daaa90fa05c63e7f39e5ca73c3b3bb699222dc0d"
+      },
+      "binary": {
+        "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+        "sha256": "7c444c93ce01b39b5c61afc434f04ce1b7a020e8f7b617649f0cad4203758abf"
+      },
+      "original_inputs": {
+        "GEngine/include/GEngine/Managers/InputManager.h": "46f8a3a10e58113e03f63d011c0773bc0dc684e003a2d818447ddd6192bebf9a",
+        "GEngine/src/Managers/InputManager.cpp": "af0ec9d2f9c06780ffdd59f7a5451c24eb6f12ae76e6fc3d6c8e8dcee129a0ef",
+        "GEngine/src/Managers/EventManager.cpp": "58013d88558d08c50156c156979eb2ba90f26007393791c468c134e7f99cbe70",
+        "GEngine/include/GEngine/Project/SceneDocument.h": "f7f32a182e43d9b12a16ad2b8440de5635841ec1cbd0d5c045489c17f383c921",
+        "GEngine/src/Project/SceneDocument.cpp": "070ba409cf1ea3494883f227c2172081eb68e945c04ccababbc717805852b7a6",
+        "GEngineEditor/src/ProjectEditorHost.h": "694d545b43d79609b0fe2ebeae3a4309d3c7981de20c5d243bfd378e8932edf6",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6",
+        "GEngineEditor/templates/Sandbox/Scenes/Main.gescene": "0eddb11e7cac30b118136392583685e64404d97be179393c3e6ce02a66c922c9"
+      },
+      "changed_inputs": {},
+      "source_locations": {
+        "GEngine/include/GEngine/Managers/InputManager.h": "46f8a3a10e58113e03f63d011c0773bc0dc684e003a2d818447ddd6192bebf9a",
+        "GEngine/src/Managers/InputManager.cpp": "af0ec9d2f9c06780ffdd59f7a5451c24eb6f12ae76e6fc3d6c8e8dcee129a0ef",
+        "GEngine/src/Managers/EventManager.cpp": "58013d88558d08c50156c156979eb2ba90f26007393791c468c134e7f99cbe70",
+        "GEngine/include/GEngine/Project/SceneDocument.h": "f7f32a182e43d9b12a16ad2b8440de5635841ec1cbd0d5c045489c17f383c921",
+        "GEngine/src/Project/SceneDocument.cpp": "070ba409cf1ea3494883f227c2172081eb68e945c04ccababbc717805852b7a6",
+        "GEngineEditor/src/ProjectEditorHost.h": "694d545b43d79609b0fe2ebeae3a4309d3c7981de20c5d243bfd378e8932edf6",
+        "GEngineEditor/src/ProjectEditorHost.cpp": "52c3e5bee32d4487465de59edcf5acf073069719c528ff99913c7cf427dfffc6",
+        "GEngineEditor/templates/Sandbox/Scenes/Main.gescene": "0eddb11e7cac30b118136392583685e64404d97be179393c3e6ce02a66c922c9"
+      },
+      "subsequent_evidence": [
+        {
+          "path": "logs/pre_editor/phase-36/final-performance-isolation-01/delivery.json",
+          "sha256": "89c453459ca211cb2220a42af40914ada0a3f5f75a6eaa2e8e9861480897689b"
+        }
+      ]
+    }
+  },
+  "rows": {
+    "directional-filter": {
+      "claims": [
+        {
+          "group": "directional-point",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/directional-point-directional-filter.json",
+            "sha256": "8ccda416cea6e65b42dd8e927b787dbd11c779efc6f7935ff300e3ca886d508f"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/sun-final-observations.json",
+            "sha256": "564f0f6d75bb1b49469511e57922132e90c7a2ef6cc998d0ccc8c095631c2850"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "Properties and the serialized filter still select the per-owner directional comparison or contact-hardening kernel. Later measurements covered both linked receivers.",
+          "claim": "Sun filter persisted on the key light.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Sun - key (f203cc7fc95727de)",
+            "effective": "ContactHardening",
+            "before": "Profile",
+            "requested": "ContactHardening"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-initial.png",
+              "sha256": "40cc01195f0a5c10cee60195d4d0c693ff8340079134418d6e2dce8e5c15b1f2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-contact.png",
+              "sha256": "8b505dce2113f5e44ddd63f2f8c459ae8abb04bdc05e3d2457b6fa6c2be990bb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-four.png",
+              "sha256": "52a4dc1252b958ea0baa7c801418ce7022d83de3290c643d3f0ffc6967497220"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-controls.png",
+              "sha256": "1008a8285bf4c17704597e8f02e74a99165f848f01d6f693683bfd7c9c3017ac"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-contact.png",
+              "sha256": "3ec604dd63eba1a5b4d32a2ac51353f9bbc3c3ba5e75737aeb99a0ca2fa465a5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-radius.png",
+              "sha256": "7eaf6c2304dd3d987165808e76310bc3f27cb5aba58fb2d7fefcd6c24e806c93"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "directional-angle": {
+      "claims": [
+        {
+          "group": "directional-point",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/directional-point-directional-angle.json",
+            "sha256": "b5c6f401624a4bc3c7fee0e0cf6f340b83cce066e03ad25c53f4225038412afe"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/sun-final-observations.json",
+            "sha256": "564f0f6d75bb1b49469511e57922132e90c7a2ef6cc998d0ccc8c095631c2850"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The authored angle and UI setter survived receiver specialization. The final receiver retained projection-aware directional blocker math.",
+          "claim": "Source Angle accepted four degrees.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Sun - key (f203cc7fc95727de)",
+            "effective": 4.0,
+            "before": 0.53,
+            "requested": 4
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-initial.png",
+              "sha256": "40cc01195f0a5c10cee60195d4d0c693ff8340079134418d6e2dce8e5c15b1f2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-contact.png",
+              "sha256": "8b505dce2113f5e44ddd63f2f8c459ae8abb04bdc05e3d2457b6fa6c2be990bb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-four.png",
+              "sha256": "52a4dc1252b958ea0baa7c801418ce7022d83de3290c643d3f0ffc6967497220"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-controls.png",
+              "sha256": "1008a8285bf4c17704597e8f02e74a99165f848f01d6f693683bfd7c9c3017ac"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-contact.png",
+              "sha256": "3ec604dd63eba1a5b4d32a2ac51353f9bbc3c3ba5e75737aeb99a0ca2fa465a5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-radius.png",
+              "sha256": "7eaf6c2304dd3d987165808e76310bc3f27cb5aba58fb2d7fefcd6c24e806c93"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "point-filter": {
+      "claims": [
+        {
+          "group": "directional-point",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/directional-point-point-filter.json",
+            "sha256": "1e29f298e6df090ddc7e56049f143068bfec9070822c8f94980b3ef1dee580cd"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/sun-final-observations.json",
+            "sha256": "564f0f6d75bb1b49469511e57922132e90c7a2ef6cc998d0ccc8c095631c2850"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The Point filter still selects its corresponding radial cube sampling path. Later local-contact images cover the retained Point receiver.",
+          "claim": "Point filter persisted on the warm light.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Point - warm (8199febb2efc1efe)",
+            "effective": "ContactHardening",
+            "before": "Profile",
+            "requested": "ContactHardening"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-initial.png",
+              "sha256": "40cc01195f0a5c10cee60195d4d0c693ff8340079134418d6e2dce8e5c15b1f2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-contact.png",
+              "sha256": "8b505dce2113f5e44ddd63f2f8c459ae8abb04bdc05e3d2457b6fa6c2be990bb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-four.png",
+              "sha256": "52a4dc1252b958ea0baa7c801418ce7022d83de3290c643d3f0ffc6967497220"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-controls.png",
+              "sha256": "1008a8285bf4c17704597e8f02e74a99165f848f01d6f693683bfd7c9c3017ac"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-contact.png",
+              "sha256": "3ec604dd63eba1a5b4d32a2ac51353f9bbc3c3ba5e75737aeb99a0ca2fa465a5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-radius.png",
+              "sha256": "7eaf6c2304dd3d987165808e76310bc3f27cb5aba58fb2d7fefcd6c24e806c93"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "point-radius": {
+      "claims": [
+        {
+          "group": "directional-point",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/directional-point-point-radius.json",
+            "sha256": "9ac012a26601e137da4b68b8d1d2e23b21d3d8afd6224ec0dd05732b54cc4a9b"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/sun-final-observations.json",
+            "sha256": "564f0f6d75bb1b49469511e57922132e90c7a2ef6cc998d0ccc8c095631c2850"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The Point source radius is read from the same light record. Later local receiver images and the no-relink filter sequence exercise the specialized implementation.",
+          "claim": "Source Radius accepted 0.24 m.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Point - warm (8199febb2efc1efe)",
+            "effective": 0.23999999463558197,
+            "before": 0.05,
+            "requested": 0.24
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-initial.png",
+              "sha256": "40cc01195f0a5c10cee60195d4d0c693ff8340079134418d6e2dce8e5c15b1f2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-contact.png",
+              "sha256": "8b505dce2113f5e44ddd63f2f8c459ae8abb04bdc05e3d2457b6fa6c2be990bb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/sun-four.png",
+              "sha256": "52a4dc1252b958ea0baa7c801418ce7022d83de3290c643d3f0ffc6967497220"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-controls.png",
+              "sha256": "1008a8285bf4c17704597e8f02e74a99165f848f01d6f693683bfd7c9c3017ac"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-contact.png",
+              "sha256": "3ec604dd63eba1a5b4d32a2ac51353f9bbc3c3ba5e75737aeb99a0ca2fa465a5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/sun-final/point-radius.png",
+              "sha256": "7eaf6c2304dd3d987165808e76310bc3f27cb5aba58fb2d7fefcd6c24e806c93"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-cast": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-cast.json",
+            "sha256": "bc670cf413fa4947873803a22292cdc34ca6a5fdb4b42275b35cde654b46aeff"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The serialized flag still controls admission by the same generation-aware Spot pool. The pool and project resource producer retained their observed bytes.",
+          "claim": "Cast Shadow saved disabled and was re-enabled.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": false,
+            "before": true,
+            "requested": false
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-filter": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-filter.json",
+            "sha256": "14526489e55d804674f797d1b800d96de0eef18bb9ac3599b6a1dcc334bdb5e8"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The selected Spot still publishes the filter to the receiver. The later linked receiver and local comparison retained PCF and contact hardening.",
+          "claim": "Switching to PCF exposed its kernel setting.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": "PCF",
+            "before": "ContactHardening",
+            "requested": "PCF"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-radius": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-radius.json",
+            "sha256": "c4935b8f50a0710c25e0dde2e585757de4e63dd1c6e5920c729399d76d095b9c"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The physical radius still reaches the per-Spot projection and receiver. Local contact comparisons cover the retained receiver after its specialization.",
+          "claim": "The warm source saved 0.31 m.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 0.3100000023841858,
+            "before": 0.19,
+            "requested": 0.31
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-resolution": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-resolution.json",
+            "sha256": "b7e20b7e9be199b33a0a7a1af46ba0cc5521910c6dd36d154e1fdb63cfc07e14"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "Authored map size and tier still resolve through the original pool admission and memory limits. Changing display resolution affected the scene target independently.",
+          "claim": "The authored edge saved as 512 px.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 512,
+            "before": 1024,
+            "requested": 512
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-bias": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-bias.json",
+            "sha256": "adcedcc56643b65772df36c561ad8738ae3d3cafe167b1507e7205fb880bcc5d"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The document setter and render component retained the authored receiver bias. The later receiver optimization retained comparison semantics.",
+          "claim": "The warm Spot saved its new depth bias.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 0.0002500000118743628,
+            "before": 0.00015,
+            "requested": 0.00025
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-kernel": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-kernel.json",
+            "sha256": "a33d5222fbe7810c5942066e1a6dce9babba7206c69984161d7a1967d67f87fa"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The authored kernel radius still selects a bounded PCF footprint. Shared constant tap offsets changed program execution while preserving the evaluated comparisons.",
+          "claim": "Changing the PCF kernel from 3 × 3 to 5 × 5 saved radius two.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 2,
+            "before": 1,
+            "requested": 2
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-range": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-range.json",
+            "sha256": "a4f38551e63ddf34687cfff4a1caa415fa76117c440e9282756a35beb5c479df"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The project light component and provider continue to supply the original range to the Spot projection. The changed scene loader initializes the historical scene sample count separately.",
+          "claim": "The warm Spot saved a 16 m cutoff.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 16.0,
+            "before": 18.0,
+            "requested": 16
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-cone": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-cone.json",
+            "sha256": "fcefe1762df7240ef242484ce104588a2afcc39b06a9515553165bc7ade0cbff"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The outer cone continues to be authored and applied by the same light transaction and projection. The later rendering UI changes are outside the cone setter.",
+          "claim": "Apply cone committed 32 degrees. Undo and Redo returned to the saved aperture.",
+          "provider_readback": {
+            "provider": "Project::SceneDocument / RenderLightComponent",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": 32.0,
+            "before": 34.0,
+            "requested": 32
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "spot-effective": {
+      "claims": [
+        {
+          "group": "spot",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/spot-spot-effective.json",
+            "sha256": "b74847786334f665e24c888ed9ab8211cae02fbe8c37d4bb5c3e45ed261bc098"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/verify-local-observations.json",
+            "sha256": "b5050173e84db3596d621d6b7e49631a0290150501fa12c5a955590ea906134d"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The acquired Spot depth generation and update counters still supply selected-owner readback. Scene-target resolution and UI default changes did not replace this provider.",
+          "claim": "The selected light reported 2048 px at Medium and 512 px after its authored edit. Both settled images reported 0 / 1 updates.",
+          "provider_readback": {
+            "provider": "FrameSubmission::OwnedShadow",
+            "subject": "Spot A - warm (f22eade5a7ae53d2)",
+            "effective": {
+              "Medium": {
+                "edge_px": 2048,
+                "updated": 0,
+                "layers": 1
+              },
+              "Authored": {
+                "edge_px": 512,
+                "updated": 0,
+                "layers": 1
+              }
+            }
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/spot-initial.png",
+              "sha256": "03dc25d7efecfcf112e171423ad7c2763117e7038e0b307ea0bf9cbfe76c6b7e"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/advanced-medium.png",
+              "sha256": "b15446bab892cb750508f009afd0c8112f46771a6b2e0172fc0bcc56ef248010"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/map-512.png",
+              "sha256": "82c22a2280e37b6e2ed0c0e56b17023eb634a62559c389c848c5dac64c454723"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/bias-saved.png",
+              "sha256": "2eabf7de063a79816b93a479bd7b81d09a8df21d1b09ac82a15e2eac3fbe9ba2"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/pcf-panel.png",
+              "sha256": "e476f4b3856942a70f27f26e11e70c251959127198c8eabdcf326a0604dd04ad"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/kernel-5.png",
+              "sha256": "cdf58a78421c768f35a868b484d0ea5b2bc946dbccce955aa796e126cf0a6706"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-off.png",
+              "sha256": "d4f6ba66f3636ff49b56d83761e21a2e2bfff4fca09b5b3d0327fe8348942abd"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cast-enabled.png",
+              "sha256": "5dcae485d31102a112a7c63fea2052014fa36cd8e2ce3633b99fe4cf717db857"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/range-saved.png",
+              "sha256": "fbf26a6c24548f6e434bd46dd35507bc2a96447cba53f25a15377809090a5b72"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/cone-draft.png",
+              "sha256": "6e14df6f573d87acc00602f2cef2ddc39ae8ba88c3a74cc6beb3c2bff9487256"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/verify-local/other-spot.png",
+              "sha256": "b9c75b5eaf3f45d493f885f8e46038f9881dc6c97af0afd20451357403afa463"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+              "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+            }
+          ]
+        }
+      ]
+    },
+    "view-resolution-mode": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-view-resolution-mode.json",
+            "sha256": "4550a8974bb113fcce4119b08e164a7174a2f0d7271dd3a7770b87db9855bcb9"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed Fixed 1920 x 1080 in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "Fixed 1920 x 1080",
+            "before": "Match Viewport",
+            "requested": "Fixed 1920 x 1080"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/single.png",
+              "sha256": "361c89ad801bb36e10d0058e091f69811a6e412f1a7bdb36e449a90b14d783e5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/single-fixed.png",
+              "sha256": "ed52ecae8814e0476e4699108398a56857ae6620c6eefe7eda699350217fbfeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/restored.png",
+              "sha256": "beeed83d572e81c2f71bba59ed62597b3c5d48feb6f7f5b108679cd2a63fec9f"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "view-resolution-scale": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-view-resolution-scale.json",
+            "sha256": "003ed6010fbf25658bf49a10dfc9210fc75f0e8f2e6e1677313b3b77958618d1"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed 75%, 517 x 451 in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "75%, 517 x 451",
+            "before": "Match Viewport",
+            "requested": "75% on Viewport 2"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/active-scale.png",
+              "sha256": "e606d4c70ba045a2e536a23c73537957e2b97130d6bb7e67d15abd3a01f59718"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/restored.png",
+              "sha256": "beeed83d572e81c2f71bba59ed62597b3c5d48feb6f7f5b108679cd2a63fec9f"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "view-resolution-fixed": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-view-resolution-fixed.json",
+            "sha256": "2f7d0ba0eda3243258c73bc200b09d6e71daceca1c8bdedf8b88fb55167525f8"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed 1920 x 1080 in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "1920 x 1080",
+            "before": "Match Viewport",
+            "requested": "1920 x 1080"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/fixed-presets.png",
+              "sha256": "aed8b3e18fcbcab0698e6c7c5a0c4617bc5e813bde467691803c38b4fbe067af"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/single-fixed.png",
+              "sha256": "ed52ecae8814e0476e4699108398a56857ae6620c6eefe7eda699350217fbfeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/restored.png",
+              "sha256": "beeed83d572e81c2f71bba59ed62597b3c5d48feb6f7f5b108679cd2a63fec9f"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "view-resolution-custom": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-view-resolution-custom.json",
+            "sha256": "9edc16be6a0d4d7bf160e1c2c7436faa26126fc33832f6fb0eb5eac060abb048"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed 960 x 960 on Viewport 1 in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "960 x 960 on Viewport 1",
+            "before": "Fixed 1920 x 1080 on Viewport 1",
+            "requested": "Apply 960 x 960"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/custom-fields.png",
+              "sha256": "eb916140e2bcd9baa382fa5a3f72d30c0b83de355b8573b513a5eba267f05c09"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/pinned-custom.png",
+              "sha256": "2dd78b7900a4738fef1b1cac425b0b53b956477dcc83f22d0e4646464390cff5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/restored.png",
+              "sha256": "beeed83d572e81c2f71bba59ed62597b3c5d48feb6f7f5b108679cd2a63fec9f"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "view-resolution-extent": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-view-resolution-extent.json",
+            "sha256": "cacca87f35d27f816640496b6962dc9b79a15e74dbf59e0d625df899dd54307e"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed 1920 x 1080 in the fixed scene target in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "1920 x 1080 in the fixed scene target"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/single-fixed.png",
+              "sha256": "ed52ecae8814e0476e4699108398a56857ae6620c6eefe7eda699350217fbfeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/restored.png",
+              "sha256": "beeed83d572e81c2f71bba59ed62597b3c5d48feb6f7f5b108679cd2a63fec9f"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "target-viewport": {
+      "claims": [
+        {
+          "group": "world-resolution",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/world-resolution-target-viewport.json",
+            "sha256": "d5e0d0e3556f6b8b435466da6d440d0ca75029894dd781b3a9ba71f382d8ddb2"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/interaction-evidence.json",
+            "sha256": "71f98f611be05f8e29671ee42ec1989329a25bfeec0e78a19f3c187e5db142d7"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The final change affects popup dismissal and the authoring MSAA default. Viewport resolution admission, preference format, active/pinned routing and per-view target ownership retain their reviewed behavior.",
+          "claim": "Observed Viewport 1 changed to 960 x 960 while Viewport 2 remained active in World Settings and the persisted viewport settings.",
+          "provider_readback": {
+            "provider": "Editor workspace / viewport targets",
+            "subject": "Industrial Warehouse / scene viewport",
+            "effective": "Viewport 1 changed to 960 x 960 while Viewport 2 remained active",
+            "before": "Active, Viewport 2",
+            "requested": "Pin Viewport 1"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/two-active.png",
+              "sha256": "e0f826f0d4411d18c52be882fa581a2a97afefcf455463f66068fd7c9a52d0fc"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/targets.png",
+              "sha256": "23d4d95ba1ab27e0f42e9ad454bef446b99826429a20a70781e71ea7c2f9eb7f"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/pinned-custom.png",
+              "sha256": "2dd78b7900a4738fef1b1cac425b0b53b956477dcc83f22d0e4646464390cff5"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/closed-target.png",
+              "sha256": "75acc33749d90af4aee2d3bdcb427da0f4f55329b83453011b30ae69c7cf09d6"
+            }
+          ],
+          "support": [
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/session.json",
+              "sha256": "5227b8ae59ae4b2e0f5416812274a7c4bd7dd424058330b89a64b43fb9281c4a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/session.json",
+              "sha256": "3c65c66e4fb3f0204c698cbe2713cf420b49ec5aaee52043882f9ccae2b97cb3"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/workspace/scene-views.txt",
+              "sha256": "f7205c855daa9cddc41350b69bd65b3d5fb915ce2d324c984fc97c1cdf6cbdeb"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/reopen/scene-views.txt",
+              "sha256": "0fbc5a5e336cb238f5467ab7b032a3a1009a5a831d7d99cfddd2d91b3654679d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+              "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+            }
+          ]
+        }
+      ]
+    },
+    "authored-msaa": {
+      "claims": [
+        {
+          "group": "sample-edit",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/sample-edit-authored-msaa.json",
+            "sha256": "13725938a8128b9d1ec9529ce06f8d8357c0b3d345faadea744f5c5c91d103fe"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/render-resolution-01/interaction-evidence.json",
+            "sha256": "e6b3dfa5170fddc922443f59a9696ddb55a4bb27b211b612b8806650a85bfe33"
+          },
+          "attribution": "HISTORICAL_BINARY_ONLY",
+          "impact": "The subsequent controls moved resolution ownership into World Settings. The choice of an explicit supported MSAA count continued through the scene document.",
+          "claim": "8x then 16x changed logical target bytes, preserving both per-view pixel extents. The temporary scene edit was discarded on close.",
+          "provider_readback": {
+            "provider": "Scene document",
+            "subject": "Industrial Warehouse / World Settings",
+            "before": 8,
+            "requested": 16,
+            "effective": "16 samples, previous two viewport extents preserved"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/reopen/samples-8.png",
+              "sha256": "9b53f28a13ac4b09788bb359005a3a6785c36f4a56e71242bc17e8d5f02e7852"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/reopen/samples-16.png",
+              "sha256": "4555d60f5ae10f74a40bebd23eb6d2854ed2d303fe43e1bba8c0d63c9e72975a"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/render-resolution-01/reopen/close-prompt.png",
+              "sha256": "dee7e28ddf7d41de8b487995661f79f7ed27fe027ce16cca8c3d72b92bc36044"
+            }
+          ],
+          "support": []
+        },
+        {
+          "group": "final-default",
+          "envelope": {
+            "path": "logs/pre_editor/phase-36/publication-01/final-default-authored-msaa.json",
+            "sha256": "7ba158bd47bab64c9290a8b60d59fe399efdf859fd0b60288e1a010bbe0be527"
+          },
+          "original_observation": {
+            "path": "logs/pre_editor/phase-36/final-ui-default-01/interaction-evidence.json",
+            "sha256": "9c95e1dc233a599371b7bc96daaa90fa05c63e7f39e5ca73c3b3bb699222dc0d"
+          },
+          "attribution": "OWNER_REVIEWED_BINARY",
+          "impact": "These creation and compatibility observations use the exact reviewed executable. The discrete 8-to-16 edit retains its earlier executable identity.",
+          "claim": "The final ordinary Editor created a 4-sample Sandbox and preserved the explicit and historical scene settings.",
+          "provider_readback": {
+            "provider": "Scene document",
+            "subject": "New Sandbox and existing Industrial Warehouse / historical Sandbox",
+            "before": "Project Browser before New Sandbox",
+            "requested": "Create Sandbox from the installed template",
+            "effective": "Created scene serialized and displayed 4; explicit 8 displayed 8; both legacy omissions displayed 16"
+          },
+          "screenshots": [
+            {
+              "path": "logs/pre_editor/phase-36/final-ui-default-01/fresh/new-scene.png",
+              "sha256": "a06cdd686f6ae3b628084e148f66f60759a055ca6ace3e5c69d41d8769cc9e2f"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/final-ui-default-01/explicit/historical-explicit.png",
+              "sha256": "6d69ee569b625b01f47211f2cc7dda985590d1e234785be7e1fcddef961b2d41"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/final-ui-default-01/workspace/world-caption.png",
+              "sha256": "d3b127acb584c47f74b7f150f19f1fd357f6e6f68e8616706f95a67c7295507d"
+            },
+            {
+              "path": "logs/pre_editor/phase-36/final-ui-default-01/legacy-empty/no-view.png",
+              "sha256": "2a6546db1de6fef7b660126a423792204a5198327f8add1bd7beaf50da71a0ad"
+            }
+          ],
+          "support": []
+        }
+      ]
+    }
+  }
+}

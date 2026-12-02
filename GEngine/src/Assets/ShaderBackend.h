@@ -21,6 +21,10 @@ namespace GEngine::Asset
         std::thread::id thread;
         std::map<std::string, GLint, std::less<>> uniforms;
         std::vector<GLuint> stages;
+        // A built-in opaque generation can own one linked receiver for views
+        // covered by the ordinary shadow kernels. Other programs leave it empty.
+        Shader profileReceiver;
+        bool submitted{};
         ~ShaderStorage();
         void RequireOwner() const noexcept;
         void RetireStages() noexcept;
@@ -39,6 +43,12 @@ namespace GEngine::Asset
             return view;
         }
         static const auto& Uniforms(const Shader& shader) { return shader.m_Storage->uniforms; }
+        static void SetProfileReceiver(Shader& owner, Shader receiver)
+        { owner.m_Storage->profileReceiver = std::move(receiver); }
+        static const Shader* ProfileReceiver(const Shader& owner) noexcept
+        { const auto& receiver=owner.m_Storage->profileReceiver; return receiver.IsLinked() ? &receiver : nullptr; }
+        static bool Submitted(const Shader& shader) noexcept { return shader.m_Storage->submitted; }
+        static void RecordSubmission(const Shader& shader) noexcept { shader.m_Storage->submitted = true; }
         static void BindTexture(Shader& shader, const char* uniform, GLenum target, GLuint name, GLuint unit);
     };
 }

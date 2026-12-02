@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "36",
+  "F_OWNER": "PASS",
+  "owner_disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "reviewed_release": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "7c444c93ce01b39b5c61afc434f04ce1b7a020e8f7b617649f0cad4203758abf"
+  },
+  "predecessor": "98de7dbaf1790a70845f58903fbf493fcc1ee395",
+  "exceptions": [
+    "Stationary Warehouse whole-frame requirement unmet in both ordinary comparisons. The swap-interval query and Present exchanged wait location. The driver/compositor trigger and any sustained expensive-query remedy remain unresolved.",
+    "First opaque submission was slower in six matched launches. First presentation parity remains unestablished. Driver execution and queue waits are not separated.",
+    "Four-owner PCF CPU tails, historical strict single-view and whole-frame findings, and OD-11 remain INCONCLUSIVE. Formal performance qualification remains SUSPENDED."
+  ],
+  "performance_disposition": "Owner accepts these specific residuals for delivery and defers broader optimization to the post-Phase-43 system-wide performance audit.",
+  "original_owner_record": {
+    "path": "logs/pre_editor/phase-36/publication-01/owner-acceptance.json",
+    "sha256": "6ff04ad0e15eb7d768a9c2ac7e27b0fe6255ef76ab94d810d47a3c93e3497e5c"
+  },
+  "component_amendment": {
+    "path": "docs/pre_editor/revisions/PHASE_36_EVIDENCE_REUSE_01/ACTIVATION.json",
+    "sha256": "bbf1b3519a9ef254762df7f4b5c905f751097d855baf8ebd58970de76eb69a5a"
+  },
+  "component_rows": 20,
+  "observations": 21,
+  "historical_only_rows": 19,
+  "combined_row": "authored-msaa",
+  "technical_sources": [
+    {
+      "path": "logs/pre_editor/phase-36/spot-shadows-01/candidate-identities.json",
+      "sha256": "1de266ec5edd13464a6b25b2d6c71afa2928201b5ab19cf5544cbf3fcc5a17b6"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/receiver-remediation-01/candidate-identities.json",
+      "sha256": "c094eddc684a9f46cb4abea7ae4a36dc619fdcbd47e6c01f580db13fec4cc886"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/receiver-specialization-02/candidate-inputs.json",
+      "sha256": "03d78f50a6c02cc004a42b5d74d005ae522b29f57edbaa50f4c5bcb5505a25c6"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/receiver-final-03/candidate-inputs.json",
+      "sha256": "fde16365ccb66a03ae2d6821c1c39d0b380a06e547b22a4d4d2a8a9c773c6225"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/render-resolution-01/delivery.json",
+      "sha256": "7f951f6af37d2c0edba1aad3859d358df8f09d6583c53058d29dd50d3f287e52"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/rendering-ui-msaa-01/delivery.json",
+      "sha256": "203b99e7a38b474557390673e03b6c3f894adc70d93c9f94214c9af8fa0234b9"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/final-ui-default-01/delivery.json",
+      "sha256": "326a611246366dd8e8cd44fd0cf0248f6d21ceeca5a00b5cf2dcba1fc2d5fd61"
+    },
+    {
+      "path": "logs/pre_editor/phase-36/final-performance-isolation-01/delivery.json",
+      "sha256": "89c453459ca211cb2220a42af40914ada0a3f5f75a6eaa2e8e9861480897689b"
+    }
+  ],
+  "consolidated_review": {
+    "path": "docs/pre_editor/PHASE_36_PUBLICATION_REVIEW_01.md",
+    "sha256": "e9577bc15b5dd4b3ed3301a6e3bb4539826e96aa566e6453226b96e089f13b42"
+  },
+  "canonical_RBS": {
+    "path": "RigidBodySimulation/src/RigidBodySimulation.cpp",
+    "raw_sha256": "b016555355f737ebded8d135140cb38b2271e999cfcc54c92ef5b2ec8b1d433d",
+    "stage_0_blob": "125c6215c3e18f7babf7689e70937d873eaf1d37"
+  },
+  "production_edited": false,
+  "completed_validation_repeated": false
+}

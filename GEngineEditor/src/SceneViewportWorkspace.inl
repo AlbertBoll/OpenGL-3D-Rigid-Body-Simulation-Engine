@@ -9,6 +9,154 @@ MousePickFrameBuffer* ProjectEditorHost::ViewPicking(unsigned slot)
     auto& target=session->Pane(slot).picking;return target?&*target:nullptr;
 }
 
+void ProjectEditorHost::DrawResolutionCombo(unsigned slot)
+{
+    auto& view=session->Pane(slot);
+    const auto& current=view.requestedResolution?*view.requestedResolution:view.resolution;
+    char value[48];
+    const char* preview="Match Viewport";
+    if(current.mode==ResolutionMode::Scale){
+        std::snprintf(value,sizeof(value),"Scale %d%%",current.percent);preview=value;
+    }else if(current.mode==ResolutionMode::Fixed || current.mode==ResolutionMode::Custom){
+        const auto size=current.Target({});
+        std::snprintf(value,sizeof(value),"%s %u x %u",current.mode==ResolutionMode::Fixed?"Fixed":"Custom",size.Width,size.Height);
+        preview=value;
+    }
+    ImGui::PushID(int(slot));
+    if(!ImGui::BeginCombo("##RenderResolution",preview)){ImGui::PopID();return;}
+    auto request=[&](ViewResolution next){
+        view.resolutionError.clear();
+        if(next.Valid()){view.restoringResolution=false;view.requestedResolution=next;view.sizePending=true;}
+        else view.resolutionError="Enter a width and height from 1 to 8192 pixels.";
+    };
+    if(D::MenuItem("Match Viewport",nullptr,current.mode==ResolutionMode::Match)){
+        auto next=current;next.mode=ResolutionMode::Match;request(next);
+    }
+    if(D::BeginMenu("Render Scale")){
+        for(int percent:renderScales){
+            char label[16];std::snprintf(label,sizeof(label),"%d%%",percent);
+            if(D::MenuItem(label,nullptr,current.mode==ResolutionMode::Scale && current.percent==percent)){
+                auto next=current;next.mode=ResolutionMode::Scale;next.percent=percent;request(next);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if(D::BeginMenu("Fixed Resolution")){
+        for(int i=0;i<int(fixedResolutions.size());++i){
+            const auto size=fixedResolutions[i];
+            char label[32];std::snprintf(label,sizeof(label),"%u x %u",size.Width,size.Height);
+            if(D::MenuItem(label,nullptr,current.mode==ResolutionMode::Fixed && current.fixedPreset==i)){
+                auto next=current;next.mode=ResolutionMode::Fixed;next.fixedPreset=i;request(next);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if(D::BeginMenu("Custom Resolution")){
+        ImGui::SetNextItemWidth(E::Px(100));ImGui::InputInt("Width (px)",&view.draftWidth,0);
+        ImGui::SetNextItemWidth(E::Px(100));ImGui::InputInt("Height (px)",&view.draftHeight,0);
+        if(D::Button("Apply",D::ButtonKind::Compact)){
+            auto next=current;next.mode=ResolutionMode::Custom;
+            next.width=view.draftWidth;next.height=view.draftHeight;request(next);
+        }
+        ImGui::EndMenu();
+    }
+    ImGui::EndCombo();ImGui::PopID();
+}
+
+FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additionalBytes)
+{
+    constexpr std::uint64_t viewportBudget=3ull*1024*1024*1024;
+    std::uint64_t resident=0;
+    for(unsigned i=0;i<4;++i){
+        if(i && (!session || !session->auxiliary[i-1]))continue;
+        if(auto* target=ViewColor(i))
+            resident+=ViewTargetBytes(target->GetWidth(),target->GetHeight(),target->GetSamples());
+        if(session)resident+=session->Pane(i).selectionBytes;
+    }
+    if(resident+additionalBytes>viewportBudget)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
+        "Viewport memory budget exceeded. Choose a smaller size or close a view."});
+    if(GLAD_GL_NVX_gpu_memory_info){
+        GLint available=-1;glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&available);
+        if(available>=0 && additionalBytes>std::uint64_t(available)*1024)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Insufficient GPU memory. Choose a smaller size."});
+    }
+    return {};
+}
+
+FramebufferResult ProjectEditorHost::SetPrimaryViewSamples(unsigned samples)
+{
+    if(samples==m_RenderTarget->GetSamples())return {};
+    // A global sample edit can replace several differently sized targets. Reserve room for
+    // their net growth and one old/new color pair; picking storage is independent of MSAA.
+    std::uint64_t growth=0,overlap=0;
+    for(unsigned i=0;i<4;++i){
+        if(i && (!session || !session->auxiliary[i-1]))continue;
+        const auto* target=ViewColor(i);
+        if(!target || !*target || target->GetSamples()==samples)continue;
+        const unsigned width=target->GetWidth(),height=target->GetHeight();
+        const auto before=ViewTargetBytes(width,height,target->GetSamples()),after=ViewTargetBytes(width,height,samples);
+        if(after>before)growth+=after-before;
+        overlap=std::max(overlap,std::min(before,after)-std::uint64_t(8)*width*height);
+    }
+    if(growth || overlap)if(auto admitted=CheckViewAllocation(growth+overlap);!admitted)return admitted;
+    return m_RenderTarget->SetSamples(samples);
+}
+
+void ProjectEditorHost::PrepareViewResolution(unsigned slot)
+{
+    auto& s=*session;auto& view=s.Pane(slot);
+    const unsigned samples=m_RenderTarget->GetSamples();
+    if((!view.sizePending && view.resolutionSamples==samples) || !view.pixels.Width || !view.pixels.Height)return;
+    auto* color=ViewColor(slot);
+    const auto choice=view.requestedResolution.value_or(view.resolution);
+    const auto desired=choice.Target(view.pixels);
+    const bool newSize=!color || color->GetWidth()!=int(desired.Width) || color->GetHeight()!=int(desired.Height);
+    if(newSize && !view.requestedResolution && color && *color && view.stableSizeFrames<2 &&
+        (slot || ImGui::IsMouseDown(ImGuiMouseButton_Left)))return;
+    view.sizePending=false;view.resolutionSamples=samples;
+    const auto reject=[&](std::string_view reason){
+        view.resolutionError=reason;
+        // A saved preference can fail on another device before this view ever owned an image.
+        if((!color || !*color) && view.requestedResolution && choice!=view.resolution)view.sizePending=true;
+        view.restoringResolution=false;
+        view.requestedResolution.reset();
+    };
+    if(newSize || color->GetSamples()!=samples){
+        if(desired.Width>8192 || desired.Height>8192){reject("Resolution exceeds the 8192-pixel target limit.");return;}
+        const auto allocation=ViewTargetBytes(desired.Width,desired.Height,samples)-
+            (newSize?0ull:8ull*desired.Width*desired.Height);
+        if(auto admitted=CheckViewAllocation(allocation);!admitted){reject(admitted.error().message);return;}
+        auto spec=m_RenderTarget->Description();
+        spec.SizeSource=slot?TargetSizeSource::Fixed:TargetSizeSource::EditorViewport;
+        spec.Storage.Width=desired.Width;spec.Storage.Height=desired.Height;
+        std::optional<MousePickFrameBuffer> nextPick;
+        if(newSize){
+            auto made=MousePickFrameBuffer::Create(desired.Width,desired.Height);
+            if(!made){reject(made.error().message);return;}
+            nextPick.emplace(std::move(*made));nextPick->SetSizeSource(spec.SizeSource);
+        }
+        // Prepare picking first. Reconfigure commits scene and resolve together, leaving the old pair usable on failure.
+        if(color){
+            if(auto changed=color->Reconfigure(spec);!changed){reject(changed.error().message);return;}
+        }else{
+            auto made=RenderTarget::Create(spec);
+            if(!made){reject(made.error().message);return;}
+            color=&view.color.emplace(std::move(*made));
+        }
+        if(nextPick){
+            if(auto* picking=ViewPicking(slot))*picking=std::move(*nextPick);
+            else view.picking.emplace(std::move(*nextPick));
+        }
+        view.imageValid=view.pickValid=false;++view.targetSets;
+    }
+    if(view.requestedResolution){
+        s.preferencesDirty|=view.resolution!=choice;
+        view.resolution=choice;view.requestedResolution.reset();view.restoringResolution=false;view.resolutionError.clear();
+    }
+    view.FitImage(desired);
+    if(!slot)SetEditorViewportPixels(view.logical,desired);
+}
+
 void ProjectEditorHost::RenderSceneViews()
 {
     auto& s=*session;s.renderedViews=s.cachedViews=s.scenePreparations=0;
@@ -26,20 +174,11 @@ void ProjectEditorHost::RenderSceneViews()
         if((ordinal && slot==s.activeView) || !(s.openViews&(1u<<slot)))continue;
         auto& v=s.Pane(slot);
         if(!v.visible || (s.maximized>=0 && s.maximized!=int(slot)))continue;
-        if(slot){
-            if(!v.pixels.Width || !v.pixels.Height)continue;
-            if(!v.color || v.color->GetWidth()!=int(v.pixels.Width) || v.color->GetHeight()!=int(v.pixels.Height) ||
-               v.color->GetSamples()!=shared.samples){
-                if(v.color && v.stableSizeFrames<2){v.pickValid=false;continue;}
-                auto spec=m_RenderTarget->Description();spec.SizeSource=TargetSizeSource::Fixed;
-                spec.Storage.Width=v.pixels.Width;spec.Storage.Height=v.pixels.Height;
-                auto color=RenderTarget::Create(spec);auto pick=MousePickFrameBuffer::Create(v.pixels.Width,v.pixels.Height);
-                if(!color || !pick){s.message="Viewport allocation failed. Resize the panel or close another view.";v.pickValid=false;continue;}
-                v.color=std::move(*color);v.picking=std::move(*pick);v.imageValid=v.pickValid=false;++v.targetSets;
-            }
-        }else if(!HasVisibleViewport())continue;
+        PrepareViewResolution(slot);
+        if(!v.logical.Width || !v.logical.Height || (!slot && !HasVisibleViewport()))continue;
         const bool active=slot==s.activeView;
         const auto* target=ViewColor(slot);
+        if(!target || !*target)continue;
         const auto& nav=s.pilot && active?s.pilot->navigator:v.camera;
         const auto& lens=s.pilot && active?s.pilot->view:v.initialLens;
         const auto rotation=glm::normalize(nav.GetOrientation()*(s.pilot && active?s.pilot->orientationOffset:v.navigationOffset));
@@ -76,8 +215,9 @@ void ProjectEditorHost::CloseViewport(unsigned slot)
     if(slot){
         if(v.view){s.submission.RetireEditorView(v.view);(void)s.document->Scene().RetireEditorViewIdentity(v.view);}
         s.auxiliary[slot-1].reset();
-    }else{v.visible=v.imageValid=v.pickValid=false;v.snapshot.reset();(void)SetEditorViewport({},{});}
+    }else{v.visible=v.imageValid=v.pickValid=false;v.sizePending=true;v.snapshot.reset();(void)SetEditorViewport({},{});}
     s.openViews&=~(1u<<slot);if(s.maximized==int(slot))s.maximized=-1;
+    if(s.resolutionTarget==int(slot) || std::popcount(s.openViews)<2)s.resolutionTarget=-1;
     if(s.activeView==slot)s.activeView=s.openViews?unsigned(std::countr_zero(s.openViews)):0;
     s.routeView=s.activeView;s.layout=s.openViews==1?0:4;s.preferencesDirty=true;
 }
@@ -192,7 +332,7 @@ void ProjectEditorHost::SaveViewWorkspace()
     auto& s=*session;
     std::ofstream file(preferences/"scene-views.txt",std::ios::trunc);
     if(!file)return;
-    file<<std::setprecision(17)<<"1 "<<s.layout<<' '<<s.openViews<<' '<<s.activeView<<' '<<int(s.updates)<<'\n';
+    file<<std::setprecision(17)<<"2 "<<s.layout<<' '<<s.openViews<<' '<<s.activeView<<' '<<int(s.updates)<<'\n';
     const auto& project=s.document->Project();
     file<<std::quoted(project.file.generic_string())<<' '<<std::quoted(project.startupScene)<<'\n';
     const auto write=[&](const CameraBookmark& p){
@@ -201,7 +341,10 @@ void ProjectEditorHost::SaveViewWorkspace()
             <<(p.projection==Projection::Orthographic)<<' '<<p.height<<'\n';
     };
     for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i)){
-        auto& v=s.Pane(i);file<<i<<' '<<int(v.direction)<<' '<<bool(v.freeView)<<'\n';write(v.Bookmark());if(v.freeView)write(*v.freeView);
+        auto& v=s.Pane(i);
+        const auto& r=v.restoringResolution && v.requestedResolution?*v.requestedResolution:v.resolution;
+        file<<i<<' '<<int(v.direction)<<' '<<bool(v.freeView)<<' '<<int(r.mode)<<' '<<r.percent<<' '<<r.fixedPreset
+            <<' '<<r.width<<' '<<r.height<<'\n';write(v.Bookmark());if(v.freeView)write(*v.freeView);
     }
     s.preferencesDirty=false;
 }
@@ -209,7 +352,7 @@ void ProjectEditorHost::LoadViewWorkspace()
 {
     auto& s=*session;std::ifstream file(preferences/"scene-views.txt");
     int version,layout,mode;unsigned mask,active;std::string project,scene;
-    if(!(file>>version>>layout>>mask>>active>>mode>>std::quoted(project)>>std::quoted(scene)) || version!=1 ||
+    if(!(file>>version>>layout>>mask>>active>>mode>>std::quoted(project)>>std::quoted(scene)) || (version!=1 && version!=2) ||
         layout<0 || layout>4 || mask>15 || active>3 || (mask && !(mask&(1u<<active))) || mode<0 || mode>2)return;
     const bool same=project==s.document->Project().file.generic_string() && scene==s.document->Project().startupScene;
     auto read=[&](CameraBookmark& p){
@@ -220,15 +363,23 @@ void ProjectEditorHost::LoadViewWorkspace()
         return (ortho==0 || ortho==1) && std::isfinite(glm::length(p.position)+glm::length(p.pivot)+p.pitch+p.yaw) &&
             std::abs(glm::length(p.offset)-1.f)<.0001f && p.distance>0 && p.distance<1.e8 && p.height>0 && p.height<1.e8;
     };
-    struct Saved {int dir{};bool free{};CameraBookmark pose{},previous{};};std::array<Saved,4> saved;
+    struct Saved {int dir{};bool free{};CameraBookmark pose{},previous{};ViewResolution resolution;};std::array<Saved,4> saved;
     for(unsigned i=0;i<4;++i)if(mask&(1u<<i)){
         unsigned index;auto& v=saved[i];
-        if(!(file>>index>>v.dir>>v.free) || index!=i || v.dir<0 || v.dir>=int(directionNames.size()) ||
-            !read(v.pose) || (v.free && !read(v.previous)))return;
+        if(!(file>>index>>v.dir>>v.free) || index!=i || v.dir<0 || v.dir>=int(directionNames.size()))return;
+        if(version==2){
+            int choice;auto& r=v.resolution;
+            if(!(file>>choice>>r.percent>>r.fixedPreset>>r.width>>r.height))return;
+            r.mode=ResolutionMode(choice);
+            if(!r.Valid())r={};
+        }
+        if(!read(v.pose) || (v.free && !read(v.previous)))return;
     }
     for(unsigned i=0;i<4;++i)if(mask&(1u<<i)){
         if(i){s.auxiliary[i-1]=std::make_unique<SceneViewport>();s.Pane(i).initialLens=s.initialLens;s.Pane(i).SetPose(s.Bookmark());}
         auto& v=s.Pane(i);const auto& record=saved[i];
+        if(record.resolution!=v.resolution){v.requestedResolution=record.resolution;v.restoringResolution=true;}
+        v.draftWidth=record.resolution.width;v.draftHeight=record.resolution.height;
         if(same){v.SetPose(record.pose);v.direction=ViewDirection(record.dir);if(record.free)v.freeView=record.previous;}
         else {v.SetDirection(ViewDirection(record.dir));v.SetProjection(record.pose.projection);}
     }

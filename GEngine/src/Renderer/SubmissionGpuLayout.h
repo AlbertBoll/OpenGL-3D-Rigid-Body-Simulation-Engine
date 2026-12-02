@@ -2,10 +2,12 @@
 
 // Private ABI for the existing immutable-frame submitter and its shader adapters.
 #include "Renderer/SceneRenderResources.h"
+#include "Renderer/FrameSubmission.h"
 #include <algorithm>
 #include <cstddef>
 #include <regex>
 #include <string>
+#include <string_view>
 
 namespace GEngine::RenderBackend
 {
@@ -23,7 +25,6 @@ namespace GEngine::RenderBackend
     inline constexpr unsigned LightRecordBinding=2, LightTileBinding=3;
     inline constexpr const char* ViewLightBlock=R"(
 #define GENGINE_VIEW_LIGHTS 1
-struct GEngineLight { vec4 positionRange; vec4 directionOuterCos; vec4 radianceInnerCos; uvec4 meta; };
 layout(std430,binding=2) readonly buffer GEngineViewLights { GEngineLight geLightRecords[]; };
 layout(std430,binding=3) readonly buffer GEngineLightAssignment {
     uvec4 geLightViewport; // physical origin and extent, bottom-left
@@ -74,6 +75,22 @@ uniform uint geInstanceBase;
         std::array<std::uint32_t,4> shadowOwners{UINT32_MAX,UINT32_MAX,UINT32_MAX,UINT32_MAX};
         std::array<MatrixWords,10> ownerCascades{};
         std::array<FloatLane,4> ownerVectors{},ownerFilters{};
+        // A nibble maps an immutable light ordinal to a one-based per-view Spot
+        // record. Zero means no admitted depth. Six records share three page bindings.
+        std::array<std::array<std::uint32_t,4>,8> spotLookup{};
+        struct alignas(16) SpotOwner {
+            MatrixWords matrix{};
+            FloatLane projection{},filter{};
+            std::array<std::uint32_t,4> page{};
+        };
+        std::array<SpotOwner,MaxViewSpotShadows> spotOwners{};
+        // UV/metre in XY, metres/depth in Z and normalised bias per diagonal texel in W.
+        std::array<FloatLane,10> cascadeScales{};
+        // A warp visits the same small light list repeatedly. Its std140 lanes
+        // have the same representation as the immutable std430 light records.
+        std::array<std::uint32_t,4> receiverCounts{};
+        std::array<PackedLight,16> receiverLights{};
+        std::array<std::uint32_t,4> ownerLayers{};
     };
     static_assert(std::is_standard_layout_v<PackedFrame> && alignof(PackedFrame)==16);
     static_assert(sizeof(MatrixWords)==64 && sizeof(FloatLane)==16);
@@ -82,9 +99,17 @@ uniform uint geInstanceBase;
     static_assert(offsetof(PackedFrame,splits)==1712 && offsetof(PackedFrame,spotPosition)==1968
         && offsetof(PackedFrame,spotDirection)==1984 && offsetof(PackedFrame,spotColor)==2000 && offsetof(PackedFrame,spotMatrix)==2016 && offsetof(PackedFrame,spotShadow)==2080);
     static_assert(offsetof(PackedFrame,shadowOwners)==2096 && offsetof(PackedFrame,ownerCascades)==2112
-        && offsetof(PackedFrame,ownerVectors)==2752 && offsetof(PackedFrame,ownerFilters)==2816 && sizeof(PackedFrame)==2880);
+        && offsetof(PackedFrame,ownerVectors)==2752 && offsetof(PackedFrame,ownerFilters)==2816
+        && offsetof(PackedFrame,spotLookup)==2880 && offsetof(PackedFrame,spotOwners)==3008);
+    static_assert(MaxViewSpotShadows==6 && MaxFrameLights<=256 && sizeof(PackedFrame::SpotOwner)==112
+        && offsetof(PackedFrame::SpotOwner,filter)==80 && offsetof(PackedFrame::SpotOwner,page)==96
+        && offsetof(PackedFrame,cascadeScales)==3680 && offsetof(PackedFrame,receiverCounts)==3840
+        && offsetof(PackedFrame,receiverLights)==3856 && offsetof(PackedFrame,ownerLayers)==4880
+        && sizeof(PackedFrame)==4896);
 
     inline constexpr const char* FrameBlock=R"(
+struct GEngineSpotOwner { mat4 matrix; vec4 projection; vec4 filterSettings; uvec4 page; };
+struct GEngineLight { vec4 positionRange; vec4 directionOuterCos; vec4 radianceInnerCos; uvec4 meta; };
 layout(std140,binding=1) uniform GEngineFrame {
     mat4 geView, geProjection, geSkyView;
     mat4 geCascades[16], gePointMatrices[6];
@@ -97,6 +122,12 @@ layout(std140,binding=1) uniform GEngineFrame {
     uvec4 geShadowOwners;
     mat4 geOwnerCascades[10];
     vec4 geOwnerVectors[4],geOwnerFilters[4];
+    uvec4 geSpotLookup[8];
+    GEngineSpotOwner geSpotOwners[6];
+    vec4 geCascadeScales[10];
+    uvec4 geReceiverCounts;
+    GEngineLight geReceiverLights[16];
+    uvec4 geOwnerLayers;
 };
 uniform bool geReceiveShadows;
 )";
@@ -190,9 +221,34 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
             {"reverse_normals","false"},{"cascadeCount","4"},{"shadowMatrices","gePointMatrices"},
             {"frameAlphaMode",nullptr},{"frameAlphaCutoff",nullptr},{"frameOpacity",nullptr},
             {"framePremultiplied",nullptr},{"frameMasked",nullptr},{"frameTiling",nullptr}};
-        for(const auto& [name,value]:frameNames) {
-            const std::regex declaration(std::string(R"(uniform\s+\w+\s+)")+name+R"((?:\[\d+\])?\s*;)");
-            source=std::regex_replace(source,declaration,value?std::string("\n#define ")+name+" ("+value+")\n":"");
+        // Recognize the same frame declarations in one scan. Only the u_view
+        // replacement varies between sky and surface programs.
+        static const std::regex frameDeclaration = [&] {
+            std::string pattern = R"(uniform\s+\w+\s+()";
+            for (const auto& entry : frameNames) {
+                if (pattern.back() != '(') pattern += '|';
+                pattern += entry.first;
+            }
+            pattern += R"()(?:\[\d+\])?\s*;)";
+            return std::regex(pattern);
+        }();
+        std::string mapped;
+        std::size_t copied = 0;
+        for (std::sregex_iterator it(source.begin(),source.end(),frameDeclaration), end; it!=end; ++it) {
+            const auto& match = *it;
+            const auto pos = static_cast<std::size_t>(match.position());
+            const std::string_view name(source.data()+match.position(1),static_cast<std::size_t>(match.length(1)));
+            const auto entry = std::find_if(std::begin(frameNames),std::end(frameNames),
+                [name](const auto& field){return name==field.first;});
+            if (!copied) mapped.reserve(source.size());
+            mapped.append(source,copied,pos-copied);
+            if (entry->second)
+                mapped.append("\n#define ").append(name).append(" (").append(entry->second).append(")\n");
+            copied = pos + static_cast<std::size_t>(match.length());
+        }
+        if (copied) {
+            mapped.append(source,copied,std::string::npos);
+            source.swap(mapped);
         }
         source=std::regex_replace(source,std::regex(R"(uniform float cascadePlaneDistances\[16\];)"),"");
         source=std::regex_replace(source,std::regex(R"(cascadePlaneDistances\[([^\]]+)\])"),"geSplits[$1].x");
@@ -203,9 +259,10 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
         std::sort(sorted.begin(),sorted.end(),[](const auto& a,const auto& b){return a.name<b.name;});
         std::uint32_t lane=MaterialHeaderWords/4;
         constexpr const char* types[]{"bool","int","uint","float","vec2","vec3","vec4","mat4"};
+        static const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
         for(const auto& parameter:sorted) {
             const auto type=static_cast<unsigned>(parameter.type);
-            if(type>=std::size(types) || !std::regex_match(parameter.name,std::regex("[A-Za-z_][A-Za-z_0-9]*")))
+            if(type>=std::size(types) || !std::regex_match(parameter.name,identifier))
                 return std::unexpected(SceneResourceError{"packed material declaration",SceneResourceCode::InvalidMaterial});
             if(parameter.name=="u_tiling") {
                 if(parameter.type!=MaterialParameterType::Float2)

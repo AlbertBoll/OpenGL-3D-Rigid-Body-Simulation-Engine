@@ -540,8 +540,12 @@ namespace GEngine::Project
                 if(auto ready=prepareLight_(after.light->kind);!ready)return ready;
             }
             if(prepareSpot_ && after.light && after.lightEnabled && after.light->intensity>0 && after.light->castShadows &&
-                after.light->kind==Component::RenderLightKind::Spot){
-                if(auto ready=prepareSpot_(after.light->spotShadow);!ready)return ready;
+                after.light->kind==Component::RenderLightKind::Spot &&
+                (!before.light || before.light->kind!=after.light->kind || !before.lightEnabled ||
+                 !before.light->castShadows || before.light->intensity<=0 ||
+                 before.light->spotShadow.resolution!=after.light->spotShadow.resolution ||
+                 before.light->shadow.quality!=after.light->shadow.quality)){
+                if(auto ready=prepareSpot_(id,*after.light);!ready)return ready;
             }
             return render(before.lightEnabled ? before.light : std::nullopt,after.lightEnabled ? after.light : std::nullopt);
         case Edit::Material:

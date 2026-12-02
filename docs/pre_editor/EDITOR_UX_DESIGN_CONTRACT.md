@@ -63,7 +63,19 @@ Start a fresh workspace in Single View. Keep layout and update controls in the V
 
 Keep layouts and observation cameras in Editor preferences. Use Adaptive as the initial update policy. Expose On Demand and All Live explicitly. Place redraw counts and target sizes in Diagnostics. A hidden tab suspends scene drawing while retaining its last image.
 
-The Camera View menu lists the keypad and laptop bindings. Both routes use the focused scene camera. Text fields, menus, modal dialogs, navigation and transform gestures retain their keys. Escape dismisses an open main-menu chain in one press and preserves the scene selection. A native title-bar click dismisses the menu and retains its normal window action.
+The Camera View menu lists the keypad and laptop bindings. Both routes use the focused scene camera. Text fields, menus, modal dialogs, navigation and transform gestures retain their keys. Across panels, dock tabs and asset workspaces, one Escape press or a native title-bar click dismisses the open non-modal menu, dropdown or context-menu chain. A dialog beneath the chain stays open with its draft intact. A subsequent Escape belongs to the dialog or focused control. Dismissal preserves entity selection and cannot initiate a viewport gesture or shortcut. The title bar retains its normal window actions.
+
+#### Render Resolution
+
+Place **Render Resolution** in **World Settings → Rendering**, alongside **Anti-Aliasing** and **Texture Quality**. When multiple scene viewports are open, show **Target Viewport**. It follows the active view by default. Choosing a numbered viewport directs resolution edits to that view without transferring input focus. Closing that target returns the selector to the active view. A single viewport needs no selector.
+
+**Match Viewport** is the default and uses the panel’s physical drawable dimensions. **Render Scale** offers 50%, 75%, 100%, 125%, 150% and 200%, initially 100%. **Fixed Resolution** offers 1280 × 720, 1920 × 1080, 2560 × 1440 and 3840 × 2160. **Custom Resolution** commits the entered width and height together on **Apply**. **Effective Resolution** shows the target’s allocated width and height.
+
+New scenes and the Sandbox project template start at **4× MSAA**. Opening an existing scene restores its explicit sample count. Older scenes that omit the sample count, including those without a view block, retain their historical **16×** request. Anti-Aliasing offers Off, 2×, 4×, 8× and 16× with the existing hardware capability feedback. [Rendering quality and benchmark defaults](active/MILESTONE_D_01/CONTRACT.md#phase-36-rendering-quality-defaults)
+
+Persist each panel’s choice in Editor workspace preferences. Fit the image inside the panel at its rendered aspect ratio, centering any letterbox or pillarbox bars. Projection, picking, marquee selection, outlines and Gizmos use that same image rectangle and physical pixel mapping at every DPI. Resizing a fixed-resolution panel changes the display rectangle while retaining its targets.
+
+Validate device dimensions and the available target budget before replacing a valid allocation. On failure, keep the previous settings and image usable and display the reason under the Rendering controls. Resolution changes affect only the chosen view. Preserve its update policy and the independent MSAA, texture filtering and shadow settings. The Owner authorized Phase 36 implementation while first-use parity remains open. Existing performance acceptance requirements continue to apply at the default resolution.
 
 ## Performance tools and Physics ownership
 

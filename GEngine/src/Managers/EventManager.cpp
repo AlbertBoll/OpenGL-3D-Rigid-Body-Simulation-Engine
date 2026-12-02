@@ -69,6 +69,12 @@ namespace GEngine::Manager
         SDL_Event native{};
         while (SDL_PollEvent(&native))
         {
+            // A transient popup owns this whole press, including repeats after it closes.
+            // Dispatching it to ImGui as well would cancel the field or modal underneath.
+            if ((native.type == SDL_KEYDOWN || native.type == SDL_KEYUP) &&
+                native.key.keysym.scancode == SDL_SCANCODE_ESCAPE && input &&
+                input->ConsumePopupEscape(native.key.windowID, native.type == SDL_KEYDOWN, native.key.repeat != 0))
+                continue;
             auto* ui = window ? window->GetImGuiWindow() : nullptr;
             // A fresh press can acquire relative camera input inside Route().
             // During an existing gesture, classify the press before Escape can end it.

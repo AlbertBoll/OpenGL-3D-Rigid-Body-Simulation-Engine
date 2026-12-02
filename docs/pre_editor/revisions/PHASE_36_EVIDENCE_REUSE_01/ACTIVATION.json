@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "workflow": "pre-editor",
+  "phase": "36",
+  "stage": "ready",
+  "status": "ACTIVE_OWNER_AUTHORIZED",
+  "authority": "Authorize Phase 36–only evidence reuse",
+  "base_activation": {
+    "path": "docs/pre_editor/active/EDITOR_COMPONENT_EXPOSURE_AUTHORING_02/ACTIVATION.json",
+    "sha256": "0d661626c3dd65f9bbd06a125913d0b6f0ae77dc82d433c0bd422e450cddbd35"
+  },
+  "previous_selector": {
+    "path": "logs/pre_editor/phase-36/publication-01/previous-selector.json",
+    "sha256": "3fd0d9a06acb7c90cb54484bf22bf2edfc68b6027b1ad4046fc7024b7aeeec8f"
+  },
+  "contracts": [
+    {
+      "path": "docs/pre_editor/revisions/PHASE_36_EVIDENCE_REUSE_01/AMENDMENT.md",
+      "sha256": "2de6a9a2eaab718608467309be0b278ce3652082a49ae733bf74886770c61c6d"
+    },
+    {
+      "path": "docs/pre_editor/revisions/PHASE_36_EVIDENCE_REUSE_01/.gitattributes",
+      "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+    }
+  ],
+  "verifier": {
+    "path": "docs/pre_editor/revisions/PHASE_36_EVIDENCE_REUSE_01/verify.py",
+    "sha256": "5484741f568e9048c7af69f9034ad42c2a59169c6280da13805da55545e98d1c"
+  },
+  "owner": {
+    "path": "logs/pre_editor/phase-36/publication-01/owner-acceptance.json",
+    "sha256": "6ff04ad0e15eb7d768a9c2ac7e27b0fe6255ef76ab94d810d47a3c93e3497e5c"
+  },
+  "assessment": {
+    "path": "logs/pre_editor/phase-36/publication-01/assessment.json",
+    "sha256": "f28cb2437ad69e6c0a94d1f0510df2b22a17d2a4c90318361b75358210d896c8"
+  },
+  "matrix": {
+    "path": "logs/pre_editor/phase-36/publication-01/matrix.json",
+    "sha256": "df349419b467026b06a6476beba6cb3ebc28d7ff611c1ebbbc0dec226e023d01"
+  },
+  "row_review": {
+    "path": "docs/pre_editor/revisions/PHASE_36_EVIDENCE_REUSE_01/ROW_REVIEW.json",
+    "sha256": "dc397f720961426566e732173c095be55109a81d4bed0a47d756d2dfb3267bc9"
+  },
+  "original_inventory": {
+    "path": "logs/pre_editor/phase-36/final-ui-default-01/assessment-07.json",
+    "sha256": "aa3c5a45f093ecbbdd386226d1ca5bb2b378d7b52613839d04b600a96cb69b4e"
+  },
+  "original_lights": {
+    "path": "logs/pre_editor/phase-36/spot-shadows-01/authoring-02/matrix-02.json",
+    "sha256": "d84bae59be8ff8ffa20d5eb3516acc2631faaed0f577000c3835eb9575be9da4"
+  }
+}

@@ -192,6 +192,10 @@ namespace GEngine
         ShadowCasterStats total; // Union: a caster appears at most once per light.
         std::array<ShadowCasterStats,6> layers{}; // Cascades or cube faces.
     };
+    // Three resolution pages can be sampled concurrently within the GL 4.5 fragment
+    // sampler budget. Each page owns two independently leased depth layers.
+    inline constexpr unsigned SpotShadowPageBindings=3, SpotShadowPageLayers=2;
+    inline constexpr unsigned MaxViewSpotShadows=SpotShadowPageBindings*SpotShadowPageLayers;
     struct FrameSubmissionStats
     {
         struct OwnedShadow
@@ -200,13 +204,16 @@ namespace GEngine
             FramebufferStorageHandle generation;
             std::array<glm::mat4,6> matrices{};
             unsigned layers{}, dirtyMask{}, resolution{};
+            unsigned firstLayer{};
             ShadowVisibilityStats visibility;
             std::shared_ptr<const FrameBuffer> retainedDepth;
         };
-        std::array<OwnedShadow,4> ownedShadows;
+        // Directional and Point keep their historical slot indices. The Spot
+        // prefix is dense and bounded by the separately bound depth pages.
+        std::array<OwnedShadow,4+MaxViewSpotShadows> ownedShadows;
         std::uint64_t shadowPoolBytes{};
         struct Lighting {
-            unsigned shadowDirections{},shadowPoints{};
+            unsigned shadowDirections{},shadowPoints{},shadowSpots{};
             std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
             bool tiled{},recordsReused{},assignmentReused{},materialsReused{};
         } lighting;
@@ -262,6 +269,8 @@ namespace GEngine
         std::expected<void, SubmissionError> PrepareSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
         std::expected<bool, SubmissionError> AdvanceSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
         std::expected<void, SubmissionError> PrepareSpotShadowTarget(const SpotShadowSettings&);
+        std::expected<void, SubmissionError> ReserveProjectSpot(EntityRenderId,const Component::RenderLightComponent&,
+            std::uint64_t byteBudget,std::uint64_t externalBytes);
     private:
         FrameSubmission() = default;
         struct Storage;

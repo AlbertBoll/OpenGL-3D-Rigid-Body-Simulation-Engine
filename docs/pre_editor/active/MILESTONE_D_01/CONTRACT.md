@@ -45,3 +45,9 @@ During 33A inspect both Bistro FBX scenes and dependencies, actual geometry/text
 ## Performance and acceptance
 
 Measure Phase 32 RBS versus extracted RBS, extracted RBS versus equivalent project work, and accepted 33A Editor versus later changes. Preserve the exact workload, camera, viewport, backend, MSAA, quality, hardware and measurement conditions. Use the design's sample sufficiency, absolute budgets, confidence/spread and matched non-regression rules. Include CPU, GPU, Physics, frame tails, draw/geometry, light and shadow costs, resource reuse, actual memory metrics and operation latency where affected. Keep missing queries and unstable samples inconclusive. Use focused real provider and safety checks and the Owner's ordinary visual/interaction inspection. READY requires all applicable technical gates, with F_OWNER pending. Only a later explicit phase approval activates publication.
+
+### Phase 36 rendering quality defaults
+
+New scenes and project templates request 4× MSAA. An existing scene retains its explicit request or the historical 16× fallback when the field is absent. Each new Editor viewport starts in Match Viewport at 100%. The available MSAA choices, 16× anisotropic filtering request and shadow quality retain their existing semantics.
+
+Use fixed 1920 × 1080 at 4× MSAA for future large-scene benchmarks. Existing performance acceptance comparisons continue at their original resolution and 16× MSAA with equivalent scene, camera, hardware and quality settings. Preserve the recorded first-use, CPU-tail and whole-frame findings, OD-11 INCONCLUSIVE and suspended formal performance qualification.

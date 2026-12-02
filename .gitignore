@@ -39,7 +39,10 @@ logs/
 /.agents/skills/pre-editor-phase-execution/
 /.agents/skills/pre-editor-phase-approval/
 /.agents/skills/pre-editor-phase-rejection/
-/docs/pre_editor/active/
+/docs/pre_editor/active/*
+!/docs/pre_editor/active/MILESTONE_D_01/
+/docs/pre_editor/active/MILESTONE_D_01/*
+!/docs/pre_editor/active/MILESTONE_D_01/CONTRACT.md
 /runtime/
 
 # Optional pinned Physics dependency and its derived build products

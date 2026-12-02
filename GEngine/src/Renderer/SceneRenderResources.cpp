@@ -97,7 +97,8 @@ void main() {
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribePackedProgram(const char* vertex, const std::string& source, const char* fragment,
                             SceneMaterialKind kind,
-                            std::span<const MaterialParameterDecl> parameters, bool typed = false)
+                            std::span<const MaterialParameterDecl> parameters, bool typed = false,
+                            bool pairedOpaque = false)
         {
             std::string vertexSource(vertex), fragmentSource(source);
             if (kind == SceneMaterialKind::Lit)
@@ -126,7 +127,12 @@ void main() {
                 {Asset::ShaderStage::Vertex, *packedVertex,
                  "semantic vertex / packed frame-material input"},
                 {Asset::ShaderStage::Fragment, *packedFragment, fragment}};
-            auto shader = Asset::ShaderDescription::Create({stages, {}, {}});
+            // Two physical opaque programs cover all owner counts and filter
+            // combinations. A filter edit never constructs a material program.
+            const Asset::ShaderVariant opaqueVariants[]{
+                {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}}}};
+            auto shader = Asset::ShaderDescription::Create({stages, {}, pairedOpaque ?
+                std::span<const Asset::ShaderVariant>(opaqueVariants) : std::span<const Asset::ShaderVariant>{}});
             if (!shader)
                 return std::unexpected(SceneResourceError{"program creation", shader.error()});
             return std::move(*shader);
@@ -184,7 +190,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             // Standard materials write opaque alpha and never discard. Let depth
             // reject occluded samples before evaluating their textures and lights.
             if (authoredKind == MaterialKind::Standard)
-                source.insert(source.find('\n') + 1, "layout(early_fragment_tests) in;\n");
+                source.insert(source.find('\n') + 1,
+                    "#define GENGINE_SHARED_OPAQUE_MATERIAL 1\nlayout(early_fragment_tests) in;\n");
             else if (kind == SceneMaterialKind::Lit)
                 ApplyLitCoverage(source);
             std::string sky;
@@ -208,7 +215,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                                                               "Cannot read shader source"}});
                 vertex = sky.c_str();
             }
-            return DescribePackedProgram(vertex, source, fragment, kind, parameters, typed);
+            return DescribePackedProgram(vertex, source, fragment, kind, parameters, typed,
+                                         authoredKind == MaterialKind::Standard);
         }
 
         PipelineDesc DescribePipeline(const SceneMaterialDesc& desc,
@@ -1143,7 +1151,10 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         constexpr const char* MaterialTextureNames[]{"albedoMap", "normalMap", "metallicMap", "roughnessMap", "aoMap", "emissiveMap"};
         bool UsesExtendedPbr(const MaterialAuthoringDesc& d)
         {
-            return (d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Normal)] &&
+            // All opaque materials use the same packed interface and linked program.
+            // Coverage programs retain their existing material declarations.
+            return d.kind == MaterialKind::Standard ||
+                   (d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Normal)] &&
                     (d.useMeshTangents || d.normalConvention == NormalMapConvention::PositiveY)) ||
                    d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Emissive)].has_value() ||
                    d.scalarChannels != std::array<std::uint8_t, 3>{};
@@ -1265,7 +1276,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             const auto kind = family == 1 ? SceneMaterialKind::Unlit : family == 2 ? SceneMaterialKind::Helper : SceneMaterialKind::Lit;
             const auto defaults = AuthoredParameters(MaterialAuthoringDesc{});
             const auto parameters = Schema(defaults, extended);
-            auto& program = desc.kind == MaterialKind::Standard ? m_OpaqueLitPrograms[extended]
+            auto& program = desc.kind == MaterialKind::Standard ? m_OpaqueLitProgram
                                                                 : m_BuiltinPrograms[extended ? 3 : family];
             if (!program)
             {
@@ -1274,7 +1285,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 if (!description) return std::unexpected(description.error());
                 std::optional<unsigned> surfaceSlot;
                 if (kind == SceneMaterialKind::Lit)
-                    surfaceSlot = 2u * unsigned(extended) + unsigned(desc.kind != MaterialKind::Standard);
+                    surfaceSlot = desc.kind == MaterialKind::Standard ? 0u : 1u + 2u * unsigned(extended);
                 auto published = CacheProgram(*description, {}, nullptr, surfaceSlot);
                 if (!published) return std::unexpected(published.error());
                 program = *published;
@@ -1594,6 +1605,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 if (texture != material->Textures().end() && (item.type != ShaderValueType::Sampler2D || item.elements != 1))
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
             }
+        }
+        if (!reuse && surfaceSlot == 0u && description.VariantCount() == 2)
+        {
+            auto profile = CompileProgram(description, {1}, nullptr, 2u);
+            if (!profile) return std::unexpected(profile.error());
+            ShaderBackendAccess::SetProfileReceiver(*shader, std::move(profile->shader));
         }
         if (resident && !reuse)
             *resident = {entry.identity, ShaderBackendAccess::ShareLinked(*shader)};

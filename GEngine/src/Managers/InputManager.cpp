@@ -237,6 +237,7 @@ namespace GEngine::Manager
         m_KeyOwners = {};
         m_ButtonOwners = {};
         m_Routing = {};
+        m_PopupEscapeHeld = m_PopupDismissal = false;
         m_UIRegions.reset();
         m_UIBuilding.reset();
         m_UICount = m_UIBuildingCount = m_UICapacity = m_UIBuildingCapacity = 0;
@@ -571,6 +572,19 @@ namespace GEngine::Manager
             return std::unexpected(InputError::Delivery);
         return event.destination;
     }
+    bool InputManager::ConsumePopupEscape(std::uint32_t window, bool down, bool repeated)
+    {
+        if (!window || window != m_Routing.window) return false;
+        if (down && !repeated)
+        {
+            m_PopupEscapeHeld = m_Routing.transientPopup && Focused();
+            if (m_PopupEscapeHeld) m_PopupDismissal = true;
+        }
+        if (!m_PopupEscapeHeld) return false;
+        if (!down) m_PopupEscapeHeld = false;
+        return true;
+    }
+
     InputResult InputManager::PublishRouting(const InputRouting& routing)
     {
         if (m_Owner != std::this_thread::get_id())

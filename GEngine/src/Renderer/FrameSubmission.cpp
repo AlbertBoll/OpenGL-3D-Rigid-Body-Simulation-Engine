@@ -221,7 +221,8 @@ uniform uint geShadowLayers, geShadowKind;
 uniform int u_EntityID;
 void main() { geShadowMask=geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].identity1[geShadowKind] : geShadowLayers;
 gePickingPixel=geInstanced ? int(geInstances[geInstanceBase+uint(gl_InstanceID)].identity1.y) : u_EntityID;
-vertexUV=uv; vertexLocalPosition=position; vertexLocalNormal=normal; gl_Position=)") + (picking?"u_projection*u_view*":spot?"geSpotMatrix*":"") + "u_model*vec4(position,1.0); }";
+vertexUV=uv; vertexLocalPosition=position; vertexLocalNormal=normal; gl_Position=)") + (picking?"u_projection*u_view*":spot?"(geOwnedDepth?geSpotDepthMatrix:geSpotMatrix)*":"") + "u_model*vec4(position,1.0); }";
+            if(spot)vertex.insert(vertex.find("void main()"),"uniform bool geOwnedDepth; uniform mat4 geSpotDepthMatrix;\n");
             if(ownerIds)RenderBackend::ReplaceAll(vertex,".identity1.y)",".identity1.w)");
             const std::string geometry=point?R"(#version 450 core
 layout(triangles) in;
@@ -424,27 +425,30 @@ void main() {
             state.Texture(unit,Asset::AssetDetail::TextureBackend::Target(texture),*name);
             return {};
         }
-        std::expected<void, SubmissionError> MaterialTextures(const PreparedMaterialBinding& material)
+        std::expected<void, SubmissionError> MaterialTextures(const PreparedMaterialBinding& material, const Shader& shader,
+            const PreparedMaterialBinding* previous, bool assignUnits)
         {
-            const auto& shader = *material.Program();
-            const auto& source = *material.Source();
-            const auto slots = source.Declaration()->Textures();
+            if (previous == &material && !assignUnits) return {};
+            const auto slots = material.Source()->Declaration()->Textures();
+            const auto prior = previous ? previous->Textures() : std::span<const ResolvedMaterialTexture>{};
             for (std::size_t i=0; i<slots.size(); ++i)
             {
                 const auto& texture = material.Textures()[i];
                 const auto unit = slots[i].bindingIndex;
+                if (assignUnits) Uniform(shader, slots[i].declaration.name.c_str(), int(unit));
+                // Slots use consecutive units. Leases distinguish different published versions.
+                if (i < prior.size() && texture.texture.Get() == prior[i].texture.Get() &&
+                    texture.sampler.Get() == prior[i].sampler.Get()) continue;
                 if (!texture.texture) {
                     // Optional unbound slots are represented by shader constants.
                     State::Get().Texture(unit, GL_TEXTURE_2D, 0);
                     State::Get().Sampler(unit, 0);
-                    Uniform(shader, slots[i].declaration.name.c_str(), int(unit));
                     continue;
                 }
                 if (auto bound = BindTexture(Asset::TextureView(texture.texture),unit); !bound)
                     return std::unexpected(SubmissionError{"material texture", bound.error()});
                 if (auto bound = texture.sampler->Bind(unit); !bound)
                     return std::unexpected(SubmissionError{"material sampler", bound.error()});
-                Uniform(shader, slots[i].declaration.name.c_str(), int(unit));
             }
             return {};
         }
@@ -461,6 +465,16 @@ void main() {
             unsigned selectionClass{};
             unsigned outlineOwner{};
         };
+        unsigned ShadowResolution(Component::LightShadowQuality quality,unsigned inherited) noexcept
+        {
+            using Q=Component::LightShadowQuality;
+            switch(quality){
+            case Q::Low:return 1024;
+            case Q::Medium:return 2048;
+            case Q::High:return 4096;
+            default:return inherited;
+            }
+        }
         std::expected<void,SubmissionError> PrepareProjectShadows(RenderDetail::ShadowPool& pool,
             const RenderFrame& frame,const FrameSubmissionDesc& desc,const PreparedDraw* draws,
             std::span<const std::size_t> casters,std::span<const std::size_t> visible,
@@ -502,31 +516,46 @@ void main() {
             auto addKind=[&](auto sources,unsigned firstSlot,unsigned ordinalBase)->std::expected<void,SubmissionError>{
                 using Light=std::remove_cv_t<typename decltype(sources)::element_type>;
                 constexpr bool point=std::is_same_v<Light,PointLightData>;
+                constexpr bool spot=std::is_same_v<Light,SpotLightData>;
+                constexpr auto kind=spot?Component::RenderLightKind::Spot:point?Component::RenderLightKind::Point:Component::RenderLightKind::Directional;
                 unsigned admitted=0;
                 for(unsigned index=0;index<sources.size();++index){
                     const auto& light=sources[index];
                     if(!light.shadows.castShadows || !(light.layers&receiverLayers))continue;
-                    if constexpr(point){
+                    RenderDetail::ShadowProjection p;p.kind=kind;p.light=light.entity;p.record=ordinalBase+index;
+                    if constexpr(spot){
+                        auto matrix=SpotShadowMatrix(light.position,light.direction,light.range,light.outerConeRadians);
+                        if(!matrix)return Error("Spot shadow projection",Code::InvalidShadowSettings);
+                        p.matrix[0]=*matrix;
+                    }
+                    if constexpr(point || spot){
+                        CameraFrustum frustum;
+                        if constexpr(spot){FrameCamera c;c.view=glm::mat4(1.f);c.projection=p.matrix[0];frustum=CameraFrustum::FromCamera(c);}
                         const bool potential=std::ranges::any_of(visible,[&](std::size_t i){
-                            const auto& d=draws[i];return d.draw->receiveShadows && d.role->kind==SceneMaterialKind::Lit &&
-                                (d.draw->layers&light.layers) && RenderDetail::TestShadowRange(
-                                    TransformBounds(d.resources->Mesh()->Bounds(),d.draw->worldTransform),
-                                    {light.position,light.range})!=BoundsVisibility::Outside;
+                            const auto& d=draws[i];
+                            if(!d.draw->receiveShadows || d.role->kind!=SceneMaterialKind::Lit || !(d.draw->layers&light.layers))return false;
+                            const auto bounds=TransformBounds(d.resources->Mesh()->Bounds(),d.draw->worldTransform);
+                            const auto range=RenderDetail::TestShadowRange(bounds,{light.position,light.range});
+                            if constexpr(spot)return RenderDetail::TestShadowVolume(bounds,frustum,range)!=BoundsVisibility::Outside;
+                            else return range!=BoundsVisibility::Outside;
                         });
                         if(!potential)continue;
                     }
-                    if(admitted==2)return std::unexpected(SubmissionError{std::format(
-                        "View {}: light {} exceeds the two simultaneous {} shadow owners. Disable Cast Shadow on one light.",
-                        camera.entity.index,light.entity.index,point?"Point":"Directional"),Code::InvalidShadowSettings});
-                    RenderDetail::ShadowProjection p;p.point=point;p.light=light.entity;p.record=ordinalBase+index;
+                    constexpr unsigned capacity=spot?MaxViewSpotShadows:2u;
+                    if(admitted==capacity)return std::unexpected(SubmissionError{std::format(
+                        "View {}: light {} exceeds the {} simultaneous {} shadow owners. Disable Cast Shadow on one light.",
+                        camera.entity.index,light.entity.index,capacity,spot?"Spot":point?"Point":"Directional"),Code::InvalidShadowSettings});
                     p.receiverLayers=light.layers;p.appearance=light.shadows.appearance;
                     const auto quality=p.appearance.quality;
-                    p.resolution=quality==Component::LightShadowQuality::World?desc.projectShadowResolution:
-                        quality==Component::LightShadowQuality::Low?1024u:quality==Component::LightShadowQuality::Medium?2048u:4096u;
+                    p.resolution=ShadowResolution(quality,desc.projectShadowResolution);
                     if constexpr(point){
                         p.layers=6;p.position=light.position;p.range=light.range;
                         if(p.range<=desc.pointNear)return Error("Point shadow near plane exceeds its range",Code::InvalidShadowSettings);
                         p.matrix=PointMatrices(p.position,desc.pointNear,p.range,1.f);
+                    }else if constexpr(spot){
+                        p.layers=1;p.position=light.position;p.direction=light.direction;p.range=light.range;
+                        p.spot=light.shadows.spot;p.resolution=ShadowResolution(quality,static_cast<unsigned>(p.spot.resolution));
+                        p.nearPlane=SpotShadowNear(light.range);p.projectionScale=.5f/std::tan(light.outerConeRadians);
                     }else{
                         p.layers=5;p.view=camera.entity;p.direction=-light.direction;
                         RenderDetail::ShadowPool::Fit key{p.light,p.view,p.direction,camera.view,camera.projection,cameraNear,cameraFar};
@@ -551,6 +580,7 @@ void main() {
             };
             if(auto r=addKind(frame.DirectionalLights(),0,0);!r)return r;
             if(auto r=addKind(frame.PointLights(),2,static_cast<unsigned>(frame.DirectionalLights().size()));!r)return r;
+            if(auto r=addKind(frame.SpotLights(),pool.FirstSpot,static_cast<unsigned>(frame.DirectionalLights().size()+frame.PointLights().size()));!r)return r;
             return pool.CheckBudget(desc.shadowByteBudget,externalBytes);
         }
         struct InstanceGroup { std::size_t index{}, count=1; unsigned base{}; };
@@ -1365,6 +1395,18 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         return m_Storage && m_Storage->spotTarget ? m_Storage->spotTarget.Description().Width : 0u;
     }
 
+    std::expected<void, SubmissionError> FrameSubmission::ReserveProjectSpot(EntityRenderId light,
+        const Component::RenderLightComponent& lamp,std::uint64_t budget,std::uint64_t externalBytes)
+    {
+        if(!m_Storage || !GLContextThread::IsCurrentOwner() || SDL_GL_GetCurrentContext()!=m_Storage->context)
+            return Error("Spot shadow owner context",Code::Context);
+        if(!light || lamp.kind!=Component::RenderLightKind::Spot || !lamp.shadow.Valid(lamp.kind) || ValidateSpotShadow(lamp.spotShadow))
+            return Error("Spot shadow settings",Code::InvalidShadowSettings);
+        const auto placeholder=std::uint64_t(AllocatedSpotShadowWidth());
+        return m_Storage->pool.ReserveSpot(light,ShadowResolution(lamp.shadow.quality,static_cast<unsigned>(lamp.spotShadow.resolution)),
+            budget,externalBytes+4*placeholder*placeholder);
+    }
+
     std::expected<void, SubmissionError> FrameSubmission::PrepareSpotShadowTarget(const SpotShadowSettings& settings)
     {
         if(!m_Storage || !GLContextThread::IsCurrentOwner())return Error("spot shadow owner context",Code::Context);
@@ -1443,7 +1485,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         GLint fragmentUnits{},combinedUnits{},framebufferLayers{};
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&fragmentUnits);glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&combinedUnits);
         glGetIntegerv(GL_MAX_FRAMEBUFFER_LAYERS,&framebufferLayers);
-        storage.projectShadowBindings=fragmentUnits>=16 && combinedUnits>=16 && framebufferLayers>=6;
+        storage.projectShadowBindings=fragmentUnits>=16 && combinedUnits>=GLint(16+SpotShadowPageBindings) && framebufferLayers>=6;
         glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
         glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragmentBlocks);
         storage.viewBlocksSupported=bindings>int(RenderBackend::LightTileBinding) && fragmentBlocks>=3 &&
@@ -1533,7 +1575,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if(!m_Storage->materialLimit)return Error("incomplete submission preparation",Code::UnsupportedPipeline);
         const bool projectShadows=desc.projectShadowResolution!=0;
         if(projectShadows && !m_Storage->projectShadowBindings)
-            return Error("Independent shadows require sixteen fragment samplers and six framebuffer layers",Code::InvalidShadowSettings);
+            return Error("Independent shadows require 16 fragment samplers, 19 combined texture units and six framebuffer layers",Code::InvalidShadowSettings);
         if(desc.ensureShadows && !projectShadows){
             const bool cascade=!frame.DirectionalLights().empty() && frame.DirectionalLights()[0].shadows.castShadows;
             const bool point=!frame.PointLights().empty() && frame.PointLights()[0].shadows.castShadows;
@@ -1587,7 +1629,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if (!lights && (frame.DirectionalLights().size()>1 || frame.PointLights().size()>1 || frame.SpotLights().size()>1))
             return Error("lighting capacity (one directional, one point, one spot)",Code::UnsupportedLights);
         const auto* spot=frame.SpotLights().empty()?nullptr:&frame.SpotLights()[0];
-        const bool spotShadow=spot && spot->shadows.castShadows;
+        const bool spotShadow=!projectShadows && spot && spot->shadows.castShadows;
         glm::mat4 spotMatrix(1);
         if(spotShadow) {
             auto matrix=SpotShadowMatrix(spot->position,spot->direction,spot->range,spot->outerConeRadians);
@@ -1823,7 +1865,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         }
         unsigned partitions=2u+unsigned(stats.decisions[3].executed);
         if(projectShadows){
-            for(const auto& job:pool.work)partitions+=unsigned(job.dirtyMask!=0);
+            for(const auto& job:std::span(pool.work).first(pool.workCount))partitions+=unsigned(job.dirtyMask!=0);
         }else partitions+=unsigned(stats.decisions[0].executed)+unsigned(stats.decisions[1].executed);
         auto instancePlan=InstancePlan::Create(count,m_Storage->materialLimit,desc.instancingEnabled,partitions);
         if(!instancePlan) return std::unexpected(instancePlan.error());
@@ -1857,15 +1899,20 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 ?shadowLists[light]->Union():std::span<const std::size_t>{},draws.get());
         const auto pickingGroups=instancePlan->Append(stats.decisions[2].executed
             ?pickCoverage:std::span<const std::size_t>{},draws.get());
-        std::array<std::span<const InstanceGroup>,4> ownedGroups;
+        std::array<std::span<const InstanceGroup>,RenderDetail::ShadowPool::MaxOwners> ownedGroups;
         if(projectShadows){
-            for(unsigned slot=0;slot<pool.work.size();++slot){
+            for(unsigned slot=0;slot<pool.workCount;++slot){
                 const auto& job=pool.work[slot];
-                for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[slot/2]=job.masks[i];
+                if(slot<pool.FirstSpot)for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[slot/2]=job.masks[i];
                 ownedGroups[slot]=instancePlan->Append(job.draws,draws.get());
             }
         }
         RenderBackend::PackedFrame packedFrame;
+        // Keep local PCSS loops bounded without cloning a disk of texture
+        // instructions into each material. Split boundaries use the x lane.
+        packedFrame.splits[2][1]=1.f;
+        packedFrame.splits[2][3]=8.f;
+        packedFrame.splits[3][3]=12.f;
         if(directionalShadow) packedFrame.cascades=m_Storage->lastFrame.cascades;
         if(pointShadow) packedFrame.pointMatrices=m_Storage->lastFrame.pointMatrices;
         const auto matrixWords=[](const glm::mat4& value) { RenderBackend::MatrixWords words;std::copy_n(glm::value_ptr(value),16,words.begin());return words; };
@@ -1873,12 +1920,39 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if(projectShadows){
             packedFrame.splits[1][2]=1.f;
             packedFrame.splits[1][3]=static_cast<float>(cameraNear);
-            for(unsigned slot=0;slot<pool.work.size();++slot)if(const auto& job=pool.work[slot];job.depth){
-                const auto& p=job.projection;packedFrame.shadowOwners[slot]=p.record;
-                packedFrame.ownerVectors[slot]=lane(p.point?p.position:p.direction);
-                packedFrame.ownerFilters[slot]={float(p.appearance.filter),p.point?p.appearance.sourceRadius:
+            packedFrame.splits[0][3]=static_cast<float>(pool.workCount-pool.FirstSpot);
+            for(unsigned slot=0;slot<pool.workCount;++slot)if(const auto& job=pool.work[slot];job.depth){
+                const auto& p=job.projection;
+                if(p.kind==Component::RenderLightKind::Spot){
+                    const unsigned index=slot-pool.FirstSpot;
+                    packedFrame.spotLookup[p.record/32][(p.record/8)%4]|=(index+1)<<((p.record%8)*4);
+                    auto& owner=packedFrame.spotOwners[index];owner.matrix=matrixWords(p.matrix[0]);
+                    owner.projection={p.nearPlane,p.range,p.projectionScale,1.f/float(p.resolution)};
+                    owner.filter={float(p.appearance.filter),p.appearance.sourceRadius,p.spot.bias,float(p.spot.pcfRadius)};
+                    const unsigned width=2u*static_cast<unsigned>(p.spot.pcfRadius)+1u;
+                    const unsigned samples=p.appearance.filter==Component::LightShadowFilter::ContactHardening?12u:
+                        p.appearance.filter==Component::LightShadowFilter::Hard?1u:width*width;
+                    owner.page={job.pageBinding,job.imageLayer,p.record,samples};
+                    continue;
+                }
+                const bool isPoint=p.kind==Component::RenderLightKind::Point;
+                packedFrame.shadowOwners[slot]=p.record;
+                packedFrame.ownerLayers[slot]=p.receiverLayers;
+                packedFrame.ownerVectors[slot]=lane(isPoint?p.position:p.direction);
+                if(isPoint)packedFrame.ownerVectors[slot][3]=static_cast<float>(desc.pointNear);
+                packedFrame.ownerFilters[slot]={float(p.appearance.filter),isPoint?p.appearance.sourceRadius:
                     std::tan(glm::radians(.5f*p.appearance.sourceAngleDegrees)),1.f/float(p.resolution),p.range};
-                if(!p.point)for(unsigned i=0;i<p.layers;++i)packedFrame.ownerCascades[slot*5+i]=matrixWords(p.matrix[i]);
+                if(!isPoint)for(unsigned i=0;i<p.layers;++i){
+                    const unsigned cascade=slot*5+i;
+                    const auto& matrix=p.matrix[i];
+                    packedFrame.ownerCascades[cascade]=matrixWords(matrix);
+                    const auto axis=glm::transpose(glm::mat3(matrix));
+                    const glm::vec2 scale{glm::length(axis[0]),glm::length(axis[1])};
+                    const float depth=glm::length(axis[2]);
+                    const float texel=1.f/float(p.resolution);
+                    packedFrame.cascadeScales[cascade]={.5f*scale.x,.5f*scale.y,2.f/std::max(depth,1e-12f),
+                        depth*glm::length(texel/scale)};
+                }
             }
         }
         packedFrame.view=matrixWords(camera.view);packedFrame.projection=matrixWords(camera.projection);
@@ -1886,8 +1960,13 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         packedFrame.viewPosition=lane(camera.worldPosition);packedFrame.lightDirection=lane(lightDirection);packedFrame.lightPosition=lane(position);
         packedFrame.directionalColor=lane(directional?directional->color*directional->intensity:glm::vec3(0));
         packedFrame.pointColor=lane(point?point->color*point->intensity:glm::vec3(0));
+        packedFrame.splits[5][1]=float(desc.smoothPunctualFalloff);
         if(lights){
             const auto& records=*lights->records;
+            const auto& assignment=*lights->assignment;
+            std::copy_n(assignment.begin()+4,4,packedFrame.receiverCounts.begin());
+            if(records.packed.size()<=packedFrame.receiverLights.size())
+                std::ranges::copy(records.packed,packedFrame.receiverLights.begin());
             // One unrestricted light of each type already has exact frame-uniform
             // carriers. Other views need per-record layer tests or tile traversal.
             const bool uniformLights=records.directional<=1 && records.point<=1
@@ -1918,12 +1997,51 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 packedFrame.lightDirection[3] = spot->attenuation.InverseFadeWidth();
                 packedFrame.planes[3] = static_cast<float>(spot->attenuation.angular);
             }
+            // The first unrestricted receiver can use the original direct PCF lookup.
+            // Its depth still belongs to the same pooled slice as every other Spot.
+            if(projectShadows && pool.workCount==pool.FirstSpot+1){
+                const auto& first=pool.work[pool.FirstSpot];const auto& p=first.projection;
+                if(p.light==spot->entity && p.appearance.filter!=Component::LightShadowFilter::ContactHardening){
+                    packedFrame.spotMatrix=matrixWords(p.matrix[0]);
+                    packedFrame.spotShadow[0]=1.f;
+                    packedFrame.spotShadow[2]=p.appearance.filter==Component::LightShadowFilter::Hard?0.f:float(p.spot.pcfRadius);
+                    packedFrame.splits[4][3]=1.f;
+                    packedFrame.splits[0][3]=0.f;
+                }
+            }
             packedFrame.spotPosition=lane(spot->position);packedFrame.spotPosition[3]=spot->range;
             packedFrame.spotDirection=lane(spot->direction);packedFrame.spotDirection[3]=std::cos(spot->innerConeRadians);
             packedFrame.spotColor=lane(spot->color*spot->intensity);packedFrame.spotColor[3]=std::cos(spot->outerConeRadians);
             if(lights){
                 const auto& v=lights->records->packed[lights->records->directional+lights->records->point];
                 std::copy_n(v.radianceInnerCos.begin(),3,packedFrame.spotColor.begin());
+            }
+        }
+        if(!lights){
+            // The compatibility submitter admits one light of each type. Express
+            // its existing uniform values in the receiver's ordinary record ABI.
+            packedFrame.receiverCounts={unsigned(directional!=nullptr),unsigned(point!=nullptr)+unsigned(spot!=nullptr),0,0};
+            unsigned ordinal=0;
+            const auto append=[&](unsigned kind,const auto& source,RenderBackend::FloatLane positionRange,
+                                  RenderBackend::FloatLane directionOuter,RenderBackend::FloatLane radianceInner){
+                auto& record=packedFrame.receiverLights[ordinal++];
+                record.positionRange=positionRange;record.directionOuterCos=directionOuter;record.radianceInnerCos=radianceInner;
+                record.meta={kind | (unsigned(source.shadows.castShadows)<<8),UINT32_MAX,0,UINT32_MAX};
+                if constexpr(requires {source.attenuation;}) {
+                    record.meta[0]|=std::uint32_t(source.attenuation.distance)<<16 | std::uint32_t(source.attenuation.angular)<<24;
+                    record.meta[2]=std::bit_cast<std::uint32_t>(source.attenuation.fadeStart);
+                }
+            };
+            if(directional)append(0,*directional,{},lane(directional->direction),packedFrame.directionalColor);
+            if(point){
+                auto positionRange=packedFrame.lightPosition;positionRange[3]=pointFar;
+                append(1,*point,positionRange,{},packedFrame.pointColor);
+            }
+            packedFrame.splits[0][1]=float(ordinal);
+            if(spot){
+                auto direction=packedFrame.spotDirection,color=packedFrame.spotColor;
+                direction[3]=packedFrame.spotColor[3];color[3]=packedFrame.spotDirection[3];
+                append(2,*spot,packedFrame.spotPosition,direction,color);
             }
         }
         previous = cameraNear;
@@ -2196,27 +2314,37 @@ void main(){ color=lineColor; }
         }
         struct ShadowTextureBindings
         {
-            std::array<GLint,4> textures{},samplers{};
+            std::array<GLint,4+SpotShadowPageBindings> textures{},samplers{};
+            unsigned count{};
             GLint active{};
+            // The five projected texture units are consecutive in the receiver.
+            static unsigned Unit(unsigned slot) noexcept
+            {
+                if(slot<2)return 12+slot;
+                return slot<4?17+(slot-2):14+(slot-4);
+            }
             ShadowTextureBindings(const RenderDetail::ShadowPool& pool)
             {
                 glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
-                for(unsigned slot=0;slot<4;++slot){
-                    const unsigned unit=12+slot;
-                    const GLenum target=slot<2?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_CUBE_MAP_ARRAY;
-                    glGetIntegeri_v(slot<2?GL_TEXTURE_BINDING_2D_ARRAY:GL_TEXTURE_BINDING_CUBE_MAP_ARRAY,unit,&textures[slot]);
+                count=4+pool.spotBindingCount;
+                for(unsigned slot=0;slot<count;++slot){
+                    const unsigned unit=Unit(slot);
+                    const bool cube=slot==2 || slot==3;
+                    const GLenum target=cube?GL_TEXTURE_CUBE_MAP_ARRAY:GL_TEXTURE_2D_ARRAY;
+                    glGetIntegeri_v(cube?GL_TEXTURE_BINDING_CUBE_MAP_ARRAY:GL_TEXTURE_BINDING_2D_ARRAY,unit,&textures[slot]);
                     glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&samplers[slot]);
-                    const auto* page=pool.work[slot].depth;
+                    const auto* page=slot<4?pool.work[slot].depth:pool.spotBindings[slot-4];
                     State::Get().Texture(unit,target,page?FramebufferDetail::Backend::Depth(*page):0);
                     State::Get().Sampler(unit,0);
                 }
             }
             ~ShadowTextureBindings()
             {
-                for(unsigned slot=0;slot<4;++slot){
-                    glActiveTexture(GL_TEXTURE0+12+slot);
-                    glBindTexture(slot<2?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_CUBE_MAP_ARRAY,textures[slot]);
-                    glBindSampler(12+slot,samplers[slot]);
+                for(unsigned slot=0;slot<count;++slot){
+                    const unsigned unit=Unit(slot);
+                    glActiveTexture(GL_TEXTURE0+unit);
+                    glBindTexture(slot==2 || slot==3?GL_TEXTURE_CUBE_MAP_ARRAY:GL_TEXTURE_2D_ARRAY,textures[slot]);
+                    glBindSampler(unit,samplers[slot]);
                 }
                 glActiveTexture(active);
             }
@@ -2260,12 +2388,35 @@ void main(){ color=lineColor; }
                 }
                 if(timing)timing->Complete();
             }
+            std::optional<PassTiming::Scope> spotTiming;
+            for(unsigned slot=pool.FirstSpot;slot<pool.workCount;++slot){
+                const auto& job=pool.work[slot];if(!job.dirtyMask)continue;
+                if(!spotTiming)spotTiming.emplace(RenderPass::SpotShadow);
+                transaction.ownsDepthWrites=true;
+                BindProgram(storage.spot);Uniform(storage.spot,"geOwnedDepth",1);
+                glUniformMatrix4fv(Location(storage.spot,"geSpotDepthMatrix"),1,GL_FALSE,glm::value_ptr(job.projection.matrix[0]));
+                glNamedFramebufferTextureLayer(FramebufferDetail::Backend::Name(*job.depth),GL_DEPTH_ATTACHMENT,
+                    FramebufferDetail::Backend::Depth(*job.depth),0,job.imageLayer);
+                job.depth->Bind();
+                auto contract=DescribePass(RenderPass::SpotShadow,desc);
+                contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
+                stats.trace.Pass(contract);Apply(contract);
+                RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
+                for(const auto& group:ownedGroups[slot]){
+                    const auto& prepared=draws[group.index];
+                    if(auto applied=coverage(prepared,storage.spot);!applied)return std::unexpected(applied.error());
+                    Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
+                    if(auto drawn=Draw(prepared,storage.spot,group,stats);!drawn)return std::unexpected(drawn.error());
+                    stats.shadowDraws+=group.count;
+                }
+            }
+            if(spotTiming)spotTiming->Complete();
             ownedBindings.emplace(pool);
         }
         if(stats.decisions[3].executed)
         {
             PassTiming::Scope timing(RenderPass::SpotShadow);
-            BindProgram(storage.spot);storage.spotTarget.Bind();begin(RenderPass::SpotShadow);
+            BindProgram(storage.spot);Uniform(storage.spot,"geOwnedDepth",0);storage.spotTarget.Bind();begin(RenderPass::SpotShadow);
             if(auto result=shadowDraws(storage.spot,2);!result)return std::unexpected(result.error());
             timing.Complete();
         }
@@ -2322,13 +2473,39 @@ void main(){ color=lineColor; }
             Toggle(GL_SCISSOR_TEST,false);state.DepthFunc(GL_LESS);
             state.DepthMask(GL_TRUE);state.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
         }
+        using ShaderAccess = Asset::ShaderBackendAccess;
+        const auto contactFilter = static_cast<float>(Component::LightShadowFilter::ContactHardening);
+        const bool profileView = projectShadows && packedFrame.splits[0][3] == 0.f &&
+            packedFrame.ownerFilters[2][0] != contactFilter && packedFrame.ownerFilters[3][0] != contactFilter;
+        const PreparedMaterialBinding* previousSurface = nullptr;
+        const Shader* previousReceiver = nullptr;
         const auto colorDraw=[&](InstanceGroup group,RenderPass pass)->std::expected<void,SubmissionError> {
             const auto& prepared=draws[group.index]; const auto kind=prepared.role->kind;
             const bool sky=kind==SceneMaterialKind::Sky, helper=kind==SceneMaterialKind::Helper || kind==SceneMaterialKind::PointLight;
             if(sky && desc.hideSkybox)return {};
             if((pass==RenderPass::Skybox)!=sky || (pass==RenderPass::Debug)!=helper) return {};
             if(kind==SceneMaterialKind::PointLight && (!point || point->entity!=prepared.draw->entity)) return {};
-            const auto& material=prepared.resources->Material(); const auto& shader=*material.Program();
+            const auto& material=prepared.resources->Material();
+            const auto& complete=*material.Program();
+            const auto* profile = projectShadows && pass == RenderPass::Opaque ? ShaderAccess::ProfileReceiver(complete) : nullptr;
+            const Shader* selected = profile && profileView ? profile : &complete;
+            const Shader* prepare = nullptr;
+            if (profile && (!ShaderAccess::Submitted(*profile) || !ShaderAccess::Submitted(complete))) {
+                // Where the kernels agree, realize both with the first two real
+                // material groups. The search runs only on a fresh generation.
+                if (profileView && !ShaderAccess::Submitted(complete)) {
+                    selected = &complete;
+                    if (!ShaderAccess::Submitted(*profile) &&
+                        std::ranges::none_of(opaqueGroups, [&](const InstanceGroup& other) {
+                            return other.index != group.index && ShaderAccess::Program(
+                                *draws[other.index].resources->Material().Program()) == ShaderAccess::Program(complete);
+                        }))
+                        prepare = profile;
+                } else if (!profileView && !ShaderAccess::Submitted(*profile)) {
+                    prepare = profile;
+                }
+            }
+            const auto& shader=*selected;
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
             Toggle(GL_CULL_FACE,pipeline.Description().cull!=CullMode::None);
@@ -2336,12 +2513,18 @@ void main(){ color=lineColor; }
             State::Get().DepthMask(!sky && pipeline.Depth().write); Toggle(GL_BLEND,blend.enabled);
             State::Get().BlendFunction(Factor(blend.sourceColor),Factor(blend.destinationColor),Factor(blend.sourceAlpha),Factor(blend.destinationAlpha));
             Uniform(shader,"geMaterialOffset",materialBatch->offsets[prepared.draw->resources]);
-            if(auto result=MaterialTextures(material);!result) return result;
+            const auto* prior = profile ? previousSurface : nullptr;
+            const bool assignUnits = !prior || previousReceiver != &shader ||
+                prior->Source()->Declaration().Get() != material.Source()->Declaration().Get();
+            if(auto result=MaterialTextures(material, shader, prior, assignUnits);!result) return result;
+            previousSurface = profile ? &material : nullptr;
+            previousReceiver = &shader;
             if(sky){
                 const float angle=glm::radians(desc.skyDegrees);
                 glUniform4f(Location(shader,"geSkyDisplay"),std::cos(angle),std::sin(angle),desc.skyIntensity,desc.projectSkySrgb?1.f:0.f);
             }
-            if(kind==SceneMaterialKind::Lit)
+            // The Profile program samples the view's pooled shadow pages on fixed units.
+            if(kind==SceneMaterialKind::Lit && &shader != profile && assignUnits)
             {
                 const auto unit=static_cast<unsigned>(material.Textures().size());
                 if(desc.cascadeShadow) {
@@ -2359,6 +2542,9 @@ void main(){ color=lineColor; }
                 State::Get().Sampler(unit,0); State::Get().Sampler(unit+1,0); State::Get().Sampler(unit+2,0);
                 Uniform(shader,"spotShadowMap",int(unit+2));
                 Uniform(shader,"shadowMap",int(unit)); Uniform(shader,"pointShadowDepthMap",int(unit+1));
+            }
+            if(kind==SceneMaterialKind::Lit)
+            {
                 Uniform(shader,"geReceiveShadows",prepared.draw->receiveShadows);
                 if(group.count==1 && packedFrame.splits[0][2]!=0.f)Uniform(shader,"geDrawLayers",prepared.draw->layers);
             }
@@ -2376,6 +2562,29 @@ void main(){ color=lineColor; }
                 glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
             }
             if(auto result=Draw(prepared,shader,group,stats);!result) return result;
+            if (profile && !ShaderAccess::Submitted(shader)) ShaderAccess::RecordSubmission(shader);
+            if (prepare) {
+                // A single-group view, or one already using local Contact, has
+                // no second equivalent draw. Realize the profile kernel against
+                // the bound vertex layout once, without writing any samples.
+                BindProgram(*prepare);
+                Uniform(*prepare, "geMaterialOffset", materialBatch->offsets[prepared.draw->resources]);
+                for (const auto& slot : material.Source()->Declaration()->Textures())
+                    Uniform(*prepare, slot.declaration.name.c_str(), int(slot.bindingIndex));
+                Uniform(*prepare, "u_model", prepared.draw->worldTransform);
+                Toggle(GL_SCISSOR_TEST, true);
+                state.Scissor(0, 0, 0, 0);
+                const auto vertices = static_cast<GLsizei>(std::min<std::size_t>(3, prepared.resources->Mesh()->VertexCount()));
+                glDrawArrays(GL_TRIANGLES, 0, vertices);
+                Toggle(GL_SCISSOR_TEST, false);
+                if (glGetError() != GL_NO_ERROR)
+                    return Error("prepare opaque profile receiver", Code::InvalidDraw);
+                ++stats.submittedDrawCalls;
+                stats.submittedTriangles += vertices / 3;
+                ++stats.submittedInstances;
+                PassTiming::Submitted(1, 1);
+                ShaderAccess::RecordSubmission(*prepare);
+            }
             if(sky) ++stats.skyDraws; else if(helper) ++stats.helperDraws; else {
                 stats.colorDraws+=group.count;
                 if(pass==RenderPass::Opaque) stats.opaqueDraws+=group.count;
@@ -2443,6 +2652,7 @@ void main(){ color=lineColor; }
         for(auto pass:{RenderPass::Opaque,RenderPass::Masked,RenderPass::Skybox,RenderPass::Transparent,RenderPass::Debug})
         {
             PassTiming::Scope timing(pass);
+            previousSurface = nullptr;
             begin(pass);
             if(pass==RenderPass::Opaque && desc.gradientTop && desc.backgroundColor){
                 if(!storage.backgroundVao){
@@ -2744,13 +2954,16 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
         // Keep the double-buffered Spot signature even on exact cache hits.
         if(spotShadow && !stats.decisions[3].executed)storage.spotScratch=std::move(candidateInputs[3]);
         if(projectShadows){
-            for(unsigned slot=0;slot<pool.work.size();++slot)if(pool.work[slot].depth){
+            for(unsigned slot=0;slot<pool.workCount;++slot)if(pool.work[slot].depth){
                 pool.Commit(slot,stats.ownedShadows[slot],desc.retainShadowDepth);
-                if(slot<2)++stats.lighting.shadowDirections;else ++stats.lighting.shadowPoints;
-                auto& decision=stats.decisions[slot/2];
+                const unsigned kind=slot<2?0u:slot<pool.FirstSpot?1u:2u;
+                if(kind==0)++stats.lighting.shadowDirections;
+                else if(kind==1)++stats.lighting.shadowPoints;
+                else ++stats.lighting.shadowSpots;
+                auto& decision=stats.decisions[kind==2?3:kind];
                 decision.requested=true;decision.executed|=stats.ownedShadows[slot].dirtyMask!=0;
                 if(stats.ownedShadows[slot].dirtyMask)decision.reasons=PassDirtyReason::ShadowSettings;
-                if(!stats.shadowVisibility[slot/2].light)stats.shadowVisibility[slot/2]=stats.ownedShadows[slot].visibility;
+                if(!stats.shadowVisibility[kind].light)stats.shadowVisibility[kind]=stats.ownedShadows[slot].visibility;
             }
             stats.shadowPoolBytes=pool.Bytes();
         }

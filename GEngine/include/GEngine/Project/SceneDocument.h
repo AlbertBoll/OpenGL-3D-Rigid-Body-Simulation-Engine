@@ -141,7 +141,7 @@ namespace GEngine::Project
         static bool ValidSamples(unsigned value) { return std::ranges::find(SampleLevels,value)!=SampleLevels.end(); }
         static constexpr std::array<unsigned,5> AnisotropyLevels{1,2,4,8,16};
         static bool ValidAnisotropy(unsigned value) { return std::ranges::find(AnisotropyLevels,value)!=AnisotropyLevels.end(); }
-        unsigned samples=16; // Historical default for scenes written before this field.
+        unsigned samples=4;
         unsigned anisotropy=16;
         BackgroundType background=BackgroundType::None;
         float skyDegrees{},skyIntensity=1.f;
@@ -258,7 +258,7 @@ namespace GEngine::Project
         float MaximumAnisotropy() const { return maximumAnisotropy_; }
         Result<void> SetViewSettings(const SceneViewSettings&);
         // The host applies viewport storage outside rendering, before an edit or history item is committed.
-        void BindSpotShadowTarget(std::function<Result<void>(const SpotShadowSettings&)> prepare) { prepareSpot_=std::move(prepare); }
+        void BindSpotShadowTarget(std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepare) { prepareSpot_=std::move(prepare); }
         void BindLightShadowTarget(std::function<Result<void>(Component::RenderLightKind)> prepare) { prepareLight_=std::move(prepare); }
         void BindViewportSamples(std::function<Result<void>(unsigned)> apply) { applySamples_=std::move(apply); }
         Result<void> Undo();
@@ -278,7 +278,7 @@ namespace GEngine::Project
         std::function<Result<void>(unsigned)> applySamples_;
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
         Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false);
-        std::function<Result<void>(const SpotShadowSettings&)> prepareSpot_;
+        std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepareSpot_;
         std::function<Result<void>(Component::RenderLightKind)> prepareLight_;
         struct Providers;
         struct History;

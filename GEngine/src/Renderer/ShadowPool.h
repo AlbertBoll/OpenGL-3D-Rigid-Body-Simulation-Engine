@@ -31,12 +31,14 @@ namespace GEngine::RenderDetail
     struct ShadowProjection
     {
         EntityRenderId light, view;
-        bool point{};
+        Component::RenderLightKind kind{};
         unsigned resolution{}, layers{}, receiverLayers{};
         unsigned record{};
         std::array<glm::mat4,6> matrix{};
         glm::vec3 position{}, direction{};
         float range{};
+        float nearPlane{}, projectionScale{};
+        SpotShadowSettings spot;
         Component::ShadowAppearance appearance;
     };
     struct ShadowWork
@@ -45,6 +47,7 @@ namespace GEngine::RenderDetail
         ShadowVisibilityStats visibility;
         FrameBuffer* depth{};
         unsigned dirtyMask{};
+        unsigned imageLayer{},pageBinding{};
         bool reused{};
         std::size_t cache{};
         std::vector<std::size_t> draws;
@@ -53,10 +56,13 @@ namespace GEngine::RenderDetail
     class ShadowPool final
     {
     public:
-        // Two of each type per view. Dormant views and externally pinned older
-        // generations also count against the same byte limit.
-        static constexpr unsigned MaxOwners=4, MaxGenerations=32;
+        // Two Directional and two Point slots precede the bounded Spot range.
+        // Dormant views and externally held generations share the same byte limit.
+        static constexpr unsigned FirstSpot=4, MaxOwners=FirstSpot+MaxViewSpotShadows, MaxGenerations=32;
         std::array<ShadowWork,MaxOwners> work;
+        unsigned workCount=FirstSpot;
+        std::array<const FrameBuffer*,SpotShadowPageBindings> spotBindings{};
+        unsigned spotBindingCount{};
         std::vector<ShadowCasterInput> casters;
         std::vector<ShadowCasterInput> priorCasters;
         struct Fit
@@ -77,6 +83,8 @@ namespace GEngine::RenderDetail
         void FinishCasters();
         std::expected<void,SubmissionError> Prepare(unsigned slot,const ShadowProjection&,
             std::uint64_t budget,std::uint64_t externalBytes,bool cull);
+        std::expected<void,SubmissionError> ReserveSpot(EntityRenderId,unsigned resolution,
+            std::uint64_t budget,std::uint64_t externalBytes);
         void Commit(unsigned slot,FrameSubmissionStats::OwnedShadow&,bool retain);
         void Invalidate() noexcept;
         std::uint64_t Bytes() const noexcept;
@@ -92,8 +100,10 @@ namespace GEngine::RenderDetail
         struct Cache
         {
             EntityRenderId light,view;
-            bool point{},valid{},used{};
+            Component::RenderLightKind kind{};
+            bool valid{},used{};
             unsigned resolution{},layers{};
+            unsigned imageLayer{};
             unsigned casterLayers{};
             glm::vec3 pointOrigin{};
             float pointRange{};
@@ -105,6 +115,10 @@ namespace GEngine::RenderDetail
             std::uint64_t touched{};
         };
         std::array<Cache,MaxGenerations> cache_;
+        struct SpotPage;
+        std::array<std::weak_ptr<SpotPage>,MaxGenerations> spotPages_;
+        std::expected<Cache*,SubmissionError> Acquire(const ShadowProjection&,Cache* previous,
+            std::uint64_t budget,std::uint64_t externalBytes);
         std::uint64_t serial_{};
         // Project sessions may overlap on this graphics owner during replacement.
         inline static thread_local std::uint64_t liveDepthBytes_{};

@@ -1,0 +1,23 @@
+{
+  "workflow": "pre-editor",
+  "phase": "37",
+  "decision": "ACCEPT_EXACT_PUBLISHED_RENDERER_SCALABILITY_PREDECESSOR",
+  "remote": "origin",
+  "destination": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+  "branch": "pre-editor/refactor",
+  "baseline": "cc9b41362d883514aa3a0730157ccc0810b4b5f3",
+  "tree": "fdef53b91466bced8968e5b347d7992dbb6846dd",
+  "tag": "pre-editor-renderer-scalability-checkpoint",
+  "tag_object": "7b1eed9b0386a390e61b81cd69522de0610e454f",
+  "parent": "f4b62f723f507f0b07c59f10854daa06ed238257",
+  "parent_tag": "pre-editor-phase-36-approved",
+  "parent_tag_object": "7cb430a37be6b1bea17bcf8e262fb4a3de4ff843",
+  "parent_journal_sha256": "70f56e565be9d7b0275b7d18955f4ea76991e4fd7f95a0b41e3c92035f348307",
+  "parent_receipt": "pre-editor-checkpoints/phase-36.json",
+  "parent_receipt_sha256": "c72608d7cf82ac82f7f757e70b605130f74925612fc225ec96d0ae1bfa2235e3",
+  "manifest": "pre-editor-checkpoints/renderer-scalability.json",
+  "manifest_sha256": "4235814b3b94cd8f03cc56536ddf6b0f860734b613ec2e88e7f495e1b617eb3b",
+  "publication_receipt": "logs/pre_editor/post-phase-36/scalability-publication/publication-receipt.json",
+  "publication_receipt_sha256": "4baa629a7cd209a03ea32919f702d13502ef370d34ee268001fdc3d43a41d6c1",
+  "scope": "Owner-authorized Phase 37 predecessor only. Phase 36 publication, existing guards, performance exceptions, OD-11 and the suspended qualification remain in force."
+}

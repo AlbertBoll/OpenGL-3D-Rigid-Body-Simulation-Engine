@@ -76,7 +76,7 @@ namespace GEngine::RenderDetail
             glm::mat4 cameraView{},projection{};
             double nearPlane{},farPlane{};
             std::array<float,5> splits{};
-            unsigned resolution{};
+            unsigned resolution{}, fittedLayers{};
             std::uint64_t casters{};
             bool operator==(const Fit&) const = default;
         };

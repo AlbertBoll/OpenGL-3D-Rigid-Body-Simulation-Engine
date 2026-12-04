@@ -221,7 +221,7 @@ namespace GEngine::RenderDetail
         entry->pendingMasks.clear();if(store)entry->pendingMasks.resize(casters.size());
         membership.clear();
         const bool track=store && samePlacement && entry->casterRevision==priorRevision_ && changedCount_ &&
-            changedCount_<=changes_.size() && p.kind!=Kind::Spot;
+            changedCount_<=changes_.size();
         for(unsigned i=0;i<p.layers;++i)entry->layer[i].next.clear();
         for(const auto& caster:casters){
             if(!(caster.key.layers&p.receiverLayers))continue;
@@ -329,7 +329,7 @@ namespace GEngine::RenderDetail
         const bool spot=p.kind==Kind::Spot;
         // A resolution change must leave this light's last usable image intact
         // if allocation of the replacement fails.
-        if(!previous && spot){
+        if(!previous){
             for(auto& entry:cache_)if(entry.valid && entry.kind==p.kind && entry.light==p.light &&
                 entry.view==p.view && (!previous || entry.touched>previous->touched))previous=&entry;
         }

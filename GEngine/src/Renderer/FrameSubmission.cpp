@@ -815,9 +815,10 @@ void main() {
                         p.nearPlane=SpotShadowNear(light.range);p.projectionScale=.5f/std::tan(light.outerConeRadians);
                     }else{
                         p.layers=5;p.view=camera.entity;p.direction=-light.direction;
+                        if(!directionalLayers)directionalLayers=RequiredDirectionalCascades(frame,desc,draws,visible,cameraNear);
                         RenderDetail::ShadowPool::Fit key{p.light,p.view,p.direction,camera.view,camera.projection,cameraNear,cameraFar};
                         std::copy_n(desc.cascadeSplits.begin(),key.splits.size(),key.splits.begin());
-                        key.resolution=p.resolution;key.casters=pool.casterRevision;
+                        key.resolution=p.resolution;key.casters=pool.casterRevision;key.fittedLayers=directionalLayers;
                         if(key==pool.fits[admitted])p.matrix=pool.fittedMatrices[admitted];
                         else {
                           auto& cache=pool.projectionBounds[admitted];
@@ -836,7 +837,10 @@ void main() {
                                   row.center=glm::vec3(basis*glm::vec4((low+high)*.5f,1));row.radius=axes*((high-low)*.5f);
                               }
                           }else cache.rows.clear();
-                          for(unsigned n=0;n<p.layers;++n){
+                          // The same conservative receiver envelope governs fitting and depth generation.
+                          // A retained depth request requires all five projections.
+                          std::fill(p.matrix.begin()+directionalLayers,p.matrix.end(),glm::mat4(1.f));
+                          for(unsigned n=0;n<directionalLayers;++n){
                             const double start=n?desc.cascadeSplits[n-1]:cameraNear;
                             const double prior=n>1?desc.cascadeSplits[n-2]:cameraNear;
                             const double nearEdge=n?std::max(cameraNear,start-.1*(start-prior)):cameraNear;
@@ -848,11 +852,7 @@ void main() {
                         }
                         pool.fits[admitted]=key;pool.fittedMatrices[admitted]=p.matrix;
                     }
-                    p.requiredLayers=p.layers;
-                    if constexpr(!point && !spot){
-                        if(!directionalLayers)directionalLayers=RequiredDirectionalCascades(frame,desc,draws,visible,cameraNear);
-                        p.requiredLayers=directionalLayers;
-                    }
+                    p.requiredLayers=(point || spot)?p.layers:directionalLayers;
                     if(auto ready=pool.Prepare(firstSlot+admitted,p,desc.shadowByteBudget,externalBytes,desc.shadowCullingEnabled);!ready)return ready;
                     ++admitted;
                 }
@@ -2880,6 +2880,10 @@ void main() {
         };
 
         std::optional<ShadowTextureBindings> ownedBindings;
+        struct RestoreShadowScissor {
+            bool used;
+            ~RestoreShadowScissor(){if(used)Toggle(GL_SCISSOR_TEST,false);}
+        };
         const auto clearOwner=[&](const RenderDetail::ShadowWork& job) {
             const auto fbo=FramebufferDetail::Backend::Name(*job.depth);
             const auto texture=FramebufferDetail::Backend::Depth(*job.depth);
@@ -2897,7 +2901,10 @@ void main() {
                 Toggle(GL_SCISSOR_TEST,true);
             }
             constexpr GLfloat clear=1.f;
-            if(job.dirtyMask==((1u<<job.projection.layers)-1u)){
+            if(job.projection.kind==Component::RenderLightKind::Spot){
+                // The caller has attached this owner's single leased page layer.
+                glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
+            }else if(job.dirtyMask==((1u<<job.projection.layers)-1u)){
                 glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,texture,0);
                 glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
             }else{
@@ -2916,7 +2923,7 @@ void main() {
                 for(unsigned slot=kind*2;slot<kind*2+2;++slot){
                     auto& job=pool.work[slot];if(!job.depth || !job.dirtyMask)continue;
                     if(!timing)timing.emplace(pass);
-                    struct RestoreScissor{bool used;~RestoreScissor(){if(used)Toggle(GL_SCISSOR_TEST,false);}} restore{job.rectangle[2]!=0};
+                    RestoreShadowScissor restore{job.rectangle[2]!=0};
                     transaction.ownsDepthWrites=true;
                     // A multi-instance batch may carry different masks. Keep its established path.
                     if (storage.supportsVertexLayers && !ownedGroups[slot].empty() &&
@@ -2989,6 +2996,7 @@ void main() {
             for(unsigned slot=pool.FirstSpot;slot<pool.workCount;++slot){
                 const auto& job=pool.work[slot];if(!job.dirtyMask)continue;
                 if(!spotTiming)spotTiming.emplace(RenderPass::SpotShadow);
+                RestoreShadowScissor restore{job.rectangle[2]!=0};
                 transaction.ownsDepthWrites=true;
                 BindProgram(storage.spot);Uniform(storage.spot,"geOwnedDepth",1);
                 glUniformMatrix4fv(Location(storage.spot,"geSpotDepthMatrix"),1,GL_FALSE,glm::value_ptr(job.projection.matrix[0]));
@@ -2997,7 +3005,9 @@ void main() {
                 job.depth->Bind();
                 auto contract=DescribePass(RenderPass::SpotShadow,desc);
                 contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
+                contract.depthLoad=PassLoad::Load;
                 stats.trace.Pass(contract);Apply(contract);
+                clearOwner(job);
                 RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
                 if(auto batched=issueShadowPackets(slot,2,storage.spot);!batched)return std::unexpected(batched.error());
                 for(const auto& group:ownedGroups[slot]){

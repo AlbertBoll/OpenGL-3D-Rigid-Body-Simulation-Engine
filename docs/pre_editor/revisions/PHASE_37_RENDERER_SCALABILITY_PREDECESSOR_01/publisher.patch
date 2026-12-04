@@ -1,0 +1,78 @@
+--- a/.codex/tools/rendering_checkpoint.py
++++ b/.codex/tools/rendering_checkpoint.py
+@@ -654,6 +654,44 @@
+             'approved_parent': h['approved_parent'], 'baseline': baseline, 'tree': h['tree'], 'checkpoint_ref': ref}
+
+
++PHASE37_RULE = 'docs/pre_editor/revisions/PHASE_37_RENDERER_SCALABILITY_PREDECESSOR_01/ACTIVATION.json'
++PHASE37_RULE_SHA256 = '01e3530ee34b84e20f71afc23619418797226784c37a5a041dd88a06804dda4c'
++PHASE37_PATCH = PHASE37_RULE.rsplit('/', 1)[0] + '/publisher.patch'
++
++
++def phase37_scalability_gate(repo, baseline, state):
++    raw = repo.path(PHASE37_RULE).read_bytes()
++    require(digest(raw) == PHASE37_RULE_SHA256, 'Phase37 predecessor authority changed')
++    h = json.loads(raw)
++    require(WORKFLOW == h['workflow'] == 'pre-editor' and h['phase'] == '37' and baseline == h['baseline']
++            and state['Current approved phase'] == '36' and state['Next expected phase'] == '37'
++            and state['Current approved tag'] == h['parent_tag'], 'Phase37 predecessor state changed')
++    require(repo.text('branch', '--show-current') == state['Refactor branch'] == h['branch']
++            and state['Configured remote'] == h['remote'] and repo.push_destination(h['remote']) == h['destination'],
++            'Phase37 branch or push destination changed')
++    require(repo.text('show', '-s', '--format=%T %P', baseline) == h['tree'] + ' ' + h['parent'],
++            'Phase37 predecessor tree or sole parent changed')
++    for tag, obj, commit in ((h['parent_tag'], h['parent_tag_object'], h['parent']), (h['tag'], h['tag_object'], baseline)):
++        ref = 'refs/tags/' + tag
++        require(repo.text('cat-file', '-t', ref) == 'tag' and repo.text('rev-parse', ref) == obj
++                and repo.text('rev-parse', ref + '^{commit}') == commit, 'Phase37 predecessor tag changed: ' + tag)
++    require(digest(repo.journal('36').read_bytes()) == h['parent_journal_sha256'], 'Phase36 journal changed')
++    prior = repo.load('36')
++    tx = prior.get('transaction') or {}
++    require(prior['status'] == 'COMPLETE' and prior['receipt'] == h['parent_receipt']
++            and prior['push_destination'] == h['destination'] and tx.get('commit') == h['parent']
++            and tx.get('branch_pushed') is True and tx.get('tag_pushed') is True, 'Phase36 publication incomplete')
++    for key in ('parent_receipt', 'manifest', 'publication_receipt'):
++        require(digest(repo.path(h[key]).read_bytes()) == h[key + '_sha256'], 'Phase37 predecessor evidence changed: ' + h[key])
++    receipt = json.loads(repo.path(h['publication_receipt']).read_bytes())
++    refs = receipt['remoteRefs']
++    require(receipt['status'] == 'COMPLETE' and receipt['repository'] == h['destination']
++            and refs['refs/heads/' + h['branch']] == baseline and refs['refs/tags/' + h['tag']] == h['tag_object']
++            and refs['refs/tags/' + h['tag'] + '^{}'] == baseline, 'Scalability publication incomplete')
++    return {'authority': PHASE37_RULE, 'sha256': PHASE37_RULE_SHA256, 'baseline': baseline, 'tree': h['tree'],
++            'parent': h['parent'], 'tag_object': h['tag_object'], 'publication_receipt_sha256': h['publication_receipt_sha256']}
++
++
+ def baseline_gate(repo, phase, baseline, state):
+     require(repo.text('rev-parse', 'HEAD') == baseline, 'HEAD differs from validated baseline')
+     require(repo.text('branch', '--show-current') == state['Refactor branch'], 'Branch differs from workflow state')
+@@ -669,6 +707,8 @@
+         require(repo.root == Path(activation['destination_worktree']).resolve(), 'PRE_EDITOR worktree mismatch')
+         if frozen22:
+             phase22_frozen_predecessor_gate(repo, baseline, state)
++        elif phase == '37':
++            phase37_scalability_gate(repo, baseline, state)
+         elif phase == '33':
+             phase33_finalperf_gate(repo, baseline, state)
+         elif phase == '32':
+@@ -808,6 +848,12 @@
+                                (handoff['activation'], handoff['activation_sha256'])):
+             require(path in owned and path in sets['contract_files'] and inputs.get(path, {}).get('sha256') == expected,
+                     'Phase33 predecessor rule, patch and activation must be bound and published: ' + path)
++    if WORKFLOW == 'pre-editor' and phase == '37':
++        handoff = phase37_scalability_gate(repo, spec['baseline'], state)
++        for path in (PHASE37_RULE, PHASE37_PATCH):
++            require(path in owned and path in sets['contract_files']
++                    and inputs.get(path, {}).get('sha256') == digest(repo.path(path).read_bytes()),
++                    'Phase37 predecessor amendment missing from checkpoint: ' + path)
+     for p in inputs:
+         repo.path(p)
+     declarations = inherited_mutable(phase, spec.get('owner_mutable_after_seal', {}))
+@@ -853,6 +899,8 @@
+     elif WORKFLOW == 'pre-editor' and phase == '32':
+         public['baseline_handoff'] = phase32_correction_gate(repo, spec['baseline'], state)
+     elif WORKFLOW == 'pre-editor' and phase == '33':
++        public['baseline_handoff'] = handoff
++    elif WORKFLOW == 'pre-editor' and phase == '37':
+         public['baseline_handoff'] = handoff
+     if records:
+         public['owner_mutable_after_seal'] = records

@@ -238,6 +238,8 @@ Faces use the installed skybox's OpenGL axes. Supply square, upright, equally si
 
 ## Published Environment Editor
 
+World Settings supports horizontal dragging for environment rotation, background intensity and IBL intensity. Alt-drag makes fine adjustments. Ctrl-click or double-click opens precise numeric entry. Escape restores the starting value. Right-click offers **Reset to default**. Each completed edit creates one scene Undo entry. The Environment Editor uses the same gestures for preview exposure, panorama zoom and its look-around controls, with its own Undo history. Quality and resolution stay discrete selectors.
+
 Opening a published sky from the Content Browser, Properties, an import result or an asset preview opens the Environment Editor in the existing main window. Its header identifies the asset, its owner and the workspace to return to. Drag the central preview to look around. The six signed-axis cards along the bottom open individual faces. The details pane holds preview rotation, intensity, source dependencies and technical information. At narrow widths, Preview and Details share the available space.
 
 The return button restores the originating scene, material, model or import job while it is available. The scene keeps its selection, camera, dock layout and authored background. Preview controls affect only this viewer. Engine Content and installed collections identify their read-only ownership.

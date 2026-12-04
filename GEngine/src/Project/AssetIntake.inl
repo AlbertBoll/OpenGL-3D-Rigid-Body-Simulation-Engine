@@ -132,7 +132,15 @@ namespace
         }
         Result<void> Environment(){
             EnvironmentRecord record;record.id=out.asset.id;record.name=request.name;
-            for(size_t i=0;i<6;++i){
+            if(!request.file.empty()){
+                auto ext=Portable(request.file.extension());
+                std::ranges::transform(ext,ext.begin(),[](unsigned char c){return char(std::tolower(c));});
+                if(ext!=".hdr")return Fail(ErrorCode::InvalidPath,request.file,"Choose a Radiance HDR panorama.");
+                record.panorama.original=Portable(request.file.filename());
+                record.panorama.uri=out.folderUri+"/Source/"+record.panorama.original;
+                if(auto copied=FileCopy(request.file,record.panorama.uri);!copied)return copied;
+            }
+            for(size_t i=0;!record.IsHdr() && i<6;++i){
                 const auto& src=request.faces[i];if(src.empty())return Fail(ErrorCode::InvalidPath,{},std::string("Choose an image for ")+CubeAxes[i]+".");
                 auto ext=Portable(src.extension());std::ranges::transform(ext,ext.begin(),[](unsigned char c){return char(std::tolower(c));});
                 if(ext!=".png" && ext!=".jpg" && ext!=".jpeg")return Fail(ErrorCode::InvalidPath,src,"Choose a PNG or JPEG face.");
@@ -141,7 +149,13 @@ namespace
             }
             auto sky=PrepareEnvironmentFaces(stage,std::move(record),&cancelled);if(!sky)return std::unexpected(sky.error());
             if(!request.cubeLimit || sky->record.edge>request.cubeLimit)return Fail(ErrorCode::Limit,{},"Face size exceeds the active GPU cubemap limit.");
-            for(size_t i=0;i<6;++i)out.dependencies.push_back(std::string(CubeAxes[i])+"  "+sky->record.faces[i].original);
+            if(sky->record.IsHdr()){
+                out.dependencies.push_back(sky->record.panorama.original);
+                auto card=File(out.folderUri+"/Preview-"+sky->record.panorama.revision+".bmp");
+                if(!card)return std::unexpected(card.error());
+                if(auto saved=WritePanoramaCard(*card,*sky->radiance);!saved)return saved;
+            }
+            else for(size_t i=0;i<6;++i)out.dependencies.push_back(std::string(CubeAxes[i])+"  "+sky->record.faces[i].original);
             auto descriptor=File(out.asset.uri);if(!descriptor)return std::unexpected(descriptor.error());
             if(auto written=WriteEnvironment(stage,out.asset.uri,sky->record);!written)return written;
             out.width=out.height=sky->record.edge;out.entries.push_back({out.asset,IntakeType::Environment,request.name});

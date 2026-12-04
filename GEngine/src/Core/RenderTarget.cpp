@@ -192,6 +192,7 @@ namespace GEngine
 	void RenderBufferObject::Swap(RenderBufferObject& other) noexcept
 	{
 		std::swap(m_ID, other.m_ID);
+        std::swap(m_Charge, other.m_Charge);
 		std::swap(m_Width, other.m_Width);
 		std::swap(m_Height, other.m_Height);
 		std::swap(m_Samples, other.m_Samples);
@@ -227,6 +228,8 @@ namespace GEngine
             return reject(FramebufferErrorCode::Unsupported, "Renderbuffer dimensions or samples exceed context limits");
         glGetIntegerv(GL_RENDERBUFFER_BINDING, &previous);
         RenderBufferObject candidate;
+        if (!candidate.m_Charge.Resize(GpuMemoryKind::Viewport, std::uint64_t(width)*height*samples*4))
+            return reject(FramebufferErrorCode::Allocation, "GPU memory budget exceeded allocating renderbuffer");
         struct RestoreBinding
         {
             GLint previous;
@@ -286,6 +289,8 @@ namespace GEngine
         if (max_size > static_cast<std::size_t>((std::numeric_limits<GLsizeiptr>::max)()) / candidate.m_UniformTypeSize)
             return reject(UniformBufferErrorCode::SizeOverflow, "Uniform buffer size exceeds the GL byte-size limit");
         const auto bytes = static_cast<GLsizeiptr>(max_size) * candidate.m_UniformTypeSize;
+        if (!candidate.m_Charge.Resize(GpuMemoryKind::Submission, static_cast<std::uint64_t>(bytes)))
+            return reject(UniformBufferErrorCode::Allocation, "GPU memory budget exceeded allocating uniform buffer");
         GLint maxBindings = 0, previous = 0, previousIndexed = 0;
         GLint64 previousStart = 0, previousSize = 0;
         glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &maxBindings);
@@ -348,6 +353,7 @@ namespace GEngine
 	void UniformBufferObject<Type>::Swap(UniformBufferObject& other) noexcept
 	{
 		std::swap(m_UBO, other.m_UBO);
+        std::swap(m_Charge, other.m_Charge);
 		std::swap(m_MaxSize, other.m_MaxSize);
 		std::swap(m_BindingPoint, other.m_BindingPoint);
 		std::swap(m_UniformTypeSize, other.m_UniformTypeSize);

@@ -3,6 +3,7 @@
 #include "Project/AssetIntake.h"
 #include "Core/RuntimeAssets.h"
 #include "ThumbnailService.h"
+#include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
 #include "BrowserMetadataIndex.h"
 #include "Physics/PhysicsSystem.h"
 #include "GEngineEditorCore/EditorDesign.h"
@@ -20,6 +21,7 @@
 #include "UI/UICore.h"
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
+#include <bit>
 #include <cfloat>
 #include <variant>
 #include <cstdlib>
@@ -38,6 +40,43 @@ namespace GEngine::Editor
     {
         using Kind=AssetKind;
         using Item=AssetItem;
+        enum class EnvironmentValue { None, Rotation, Brightness, Ibl, Exposure, Zoom };
+        constexpr const char* EnvironmentDragTip="Drag to adjust. Alt-drag for fine control. Ctrl-click to type. Right-click to reset.";
+        struct EnvironmentNumber
+        {
+            EnvironmentValue field{};
+            float initial{},current{};
+            int seen=-2;
+            bool Active() const {return field!=EnvironmentValue::None && seen>=ImGui::GetFrameCount()-1;}
+            // A returned value is the start of one completed edit. During a drag
+            // the caller can show current without modifying the authored document.
+            std::optional<float> Draw(EnvironmentValue which,const char* id,float& value,float speed,float low,float high,float reset,const char* format)
+            {
+                if(!Active())field=EnvironmentValue::None;
+                const float before=value;
+                if(field==which)value=current;
+                const ImGuiID widget=ImGui::GetID(id);
+                const bool changed=E::Numeric::Scalar(id,value,speed,E::Numeric::Closed(low,high),E::Numeric::Accept{},false,format,false);
+                const bool active=ImGui::IsItemActive() || E::Numeric::state.editing==widget;
+                if((active || changed) && field!=which){field=which;initial=before;}
+                if(field==which){
+                    seen=ImGui::GetFrameCount();current=value;
+                    if(ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
+                        value=initial;field=EnvironmentValue::None;
+                        if(ImGui::GetActiveID()==widget)ImGui::ClearActiveID();
+                    }else if(!active){
+                        field=EnvironmentValue::None;
+                        if(value!=initial)return initial;
+                    }
+                }
+                if(ImGui::BeginPopupContextItem()){
+                    const bool useDefault=ImGui::MenuItem("Reset to default",nullptr,false,value!=reset);
+                    ImGui::EndPopup();
+                    if(useDefault){const float prior=value;value=reset;return prior;}
+                }
+                return {};
+            }
+        };
         namespace D=EditorCore::Design;
         constexpr std::array Labels{"Models","Materials","Textures","Geometry","Environments","Lights","Physics Assets","Scenes"};
         constexpr std::array Types{"Model","Material","Texture","Geometry","Environment","Light","Physics assembly","Scene"};
@@ -245,10 +284,25 @@ namespace GEngine::Editor
         void EnvironmentViewer(const Item&,float height,ImportJob* draftJob=nullptr);
         void StudioSettings(StudioEnvironment&);
         const Item* ChooseSky(const SceneAssetRef&,int builtin,bool allowNone,bool& clear);
+        const Item* CurrentSky(const SceneAssetRef&,int builtin);
         std::optional<Item> inspectedSky,pendingSky,requestedView;
         WorkspaceOrigin skyOrigin;
         bool focusEnvironment{},compactSkyDetails{};
         MaterialStudioView skyView;
+        EnvironmentPreview environmentMode=EnvironmentPreview::Panorama;
+        int environmentMip{};
+        float environmentEv{};
+        EnvironmentNumber worldNumber,previewNumber;
+        uint64_t worldNumberRevision{};
+        struct PreviewEdit {EnvironmentValue field;float before,after;};
+        std::vector<PreviewEdit> previewHistory;
+        size_t previewCursor{};
+        float& PreviewValue(EnvironmentValue);
+        void PreviewControl(EnvironmentValue,const char*,float,float,float,float,const char*);
+        EnvironmentFraming environmentFraming;
+        bool originalPanorama{};
+        std::optional<EnvironmentRecord> environmentDraft;
+        std::string environmentMessage;
         int skyViewFrame=-2,envDropFrame=-2,inspectedFace=-1;
         std::uint64_t pendingSkyRevision{};
         ImRect envDropArea;
@@ -1004,8 +1058,12 @@ namespace GEngine::Editor
             pendingSky.reset();
             if(item.ref.id)record.environment=item.ref;else record.visual=static_cast<InstalledVisual>(item.provider);
             record.transform.translation={};
-            for(const auto& current:doc.Entities())if(current.IsSky()){record.id=current.id;break;}
-            if(auto placed=doc.PlaceEnvironment(std::move(record));Check(placed,diagnostic)){active=*placed;selected.reset();return DropResult::Accepted;}
+            SceneAssetRef previous;
+            for(const auto& current:doc.Entities())if(current.IsSky()){record.id=current.id;if(current.environment)previous=*current.environment;break;}
+            if(auto placed=doc.PlaceEnvironment(std::move(record));Check(placed,diagnostic)){
+                if(previous.id && previous!=item.ref)thumbs.ReleaseSky(previous,true);
+                active=*placed;selected.reset();return DropResult::Accepted;
+            }
             return DropResult::None;
         }else return DropResult::None;
         if(auto r=doc.Create(std::move(record));Check(r,diagnostic)){
@@ -1248,14 +1306,20 @@ namespace GEngine::Editor
     }
 
 
+    const Item* ProjectContent::State::CurrentSky(const SceneAssetRef& ref,int builtin)
+    {
+        if(!ref.id && builtin<0)return nullptr;
+        auto i=ref.id?FindItem(ref):std::ranges::find_if(items,[&](const Item& item){return item.kind==Kind::Environment && !item.ref.id && item.provider==builtin;});
+        return i!=items.end() && i->kind==Kind::Environment?&*i:nullptr;
+    }
     const Item* ProjectContent::State::ChooseSky(const SceneAssetRef& project,int builtin,bool allowNone,bool& clear)
     {
         const auto match=[&](const Item& item){return project.id?item.ref==project:!item.ref.id && item.provider==builtin;};
-        const auto current=std::ranges::find_if(items,[&](const Item& item){return item.kind==Kind::Environment && match(item);});
-        const char* label=current==items.end()?"None":current->label.c_str();const Item* picked=nullptr;
+        const auto* current=CurrentSky(project,builtin);
+        const char* label=current?current->label.c_str():"None";const Item* picked=nullptr;
         ImGui::SetNextItemWidth(-1);
         if(ImGui::BeginCombo("##environment asset",label)){
-            if(allowNone && ImGui::Selectable("None",current==items.end()))clear=true;
+            if(allowNone && ImGui::Selectable("None",current==nullptr))clear=true;
             for(bool local:{true,false}){
                 ImGui::Separator();D::Label(local?"Project Assets":"Engine Content  /  Read-only",D::Type::Caption,D::Muted);
                 for(const auto& item:items)if(item.kind==Kind::Environment && bool(item.ref.id)==local){
@@ -1280,27 +1344,48 @@ namespace GEngine::Editor
         const auto* sky=s.skyId?s.doc.Find(s.skyId):nullptr;SceneAssetRef ref;
         if(sky && sky->environment)ref=*sky->environment;
         int builtin=sky && sky->visual?int(*sky->visual):-1;
-        auto match=std::ranges::find_if(s.items,[&](const Item& item){return item.kind==Kind::Environment &&
-            (ref.id?item.ref==ref:!item.ref.id && item.provider==builtin);});
-        if(match!=s.items.end()){
+        auto* match=s.CurrentSky(ref,builtin);
+        if(match){
             ImVec2 a=ImGui::GetCursorScreenPos();float w=ImGui::GetContentRegionAvail().x,h=E::Px(64);
             ImGui::Dummy({w,h});s.thumbs.Draw(*match,a,{a.x+w,a.y+h},true);
             ImGui::TextDisabled("%s",ref.id?"Project environment":"Engine Content  /  Read-only");
         }
         ImGui::BeginDisabled(!editing);bool clear=false;const Item* choice=nullptr;
-        {E::PropertyRow row("Skybox");choice=s.ChooseSky(ref,builtin,true,clear);}
+        {E::PropertyRow row("Environment");choice=s.ChooseSky(ref,builtin,true,clear);}
         if(ImGui::BeginDragDropTarget()){if(const auto* asset=s.Payload(Kind::Environment,false))choice=asset;ImGui::EndDragDropTarget();}
         if(choice){std::uint64_t id{};s.Place(*choice,{},id);}
         if(clear){s.pendingSky.reset();if(sky)Check(s.doc.Delete(s.skyId),message);}
         if(s.pendingSky)ImGui::TextDisabled("Preparing %s...",s.pendingSky->label.c_str());
-        if(s.skyId && !clear){
+        if(!clear){
             auto settings=s.doc.ViewSettings();bool changed=false;
-            {E::PropertyRow row("Rotation");changed|=ImGui::InputFloat("##sky rotation",&settings.skyDegrees,0,0,"%.1f deg",ImGuiInputTextFlags_EnterReturnsTrue);}
-            {E::PropertyRow row("Intensity");changed|=ImGui::InputFloat("##sky intensity",&settings.skyIntensity,0,0,"%.2f",ImGuiInputTextFlags_EnterReturnsTrue);}
+            {E::PropertyRow row("Skybox visibility");changed|=ImGui::Checkbox("##sky visible",&settings.skyVisible);}
+            {E::PropertyRow row("Enable IBL","Prepare indirect lighting resources for this scene.");changed|=ImGui::Checkbox("##ibl",&settings.iblEnabled);}
+            if(!editing || s.worldNumberRevision!=s.doc.Revision())s.worldNumber.field=EnvironmentValue::None;
+            s.worldNumberRevision=s.doc.Revision();
+            auto number=[&](EnvironmentValue key,const char* label,float& authored,float speed,float low,float high,float reset,const char* format){
+                E::PropertyRow row(label,EnvironmentDragTip);
+                float draft=authored;
+                if(s.worldNumber.Draw(key,"##value",draft,speed,low,high,reset,format)){authored=draft;changed=true;}
+            };
+            number(EnvironmentValue::Ibl,"IBL intensity",settings.iblIntensity,.02f,0,8,1,"%.2f");
+            number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
+            number(EnvironmentValue::Brightness,"Background intensity",settings.skyIntensity,.02f,0,8,1,"%.2f");
             if(changed)Check(s.doc.SetViewSettings(settings),message);
+            if(match && D::Action("Open Environment Editor",D::Icon::Environments))s.OpenEnvironment(*match);
         }
         ImGui::EndDisabled();
     }
+    glm::vec2 ProjectContent::SkySampling() const
+    {
+        const auto& s=*state;const auto& view=s.doc.ViewSettings();
+        glm::vec2 sampling{view.skyDegrees,view.skyIntensity};
+        if(s.worldNumber.Active() && s.worldNumberRevision==s.doc.Revision()){
+            if(s.worldNumber.field==EnvironmentValue::Rotation)sampling.x=s.worldNumber.current;
+            if(s.worldNumber.field==EnvironmentValue::Brightness)sampling.y=s.worldNumber.current;
+        }
+        return sampling;
+    }
+    bool ProjectContent::EnvironmentNumberActive() const {return state->worldNumber.Active();}
     void ProjectContent::MaterialAssignment(std::uint64_t id,bool editing,std::string& message)
     {
         auto& s=*state;

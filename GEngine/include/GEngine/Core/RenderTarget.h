@@ -150,6 +150,7 @@ namespace GEngine
 		UniformBufferObject() noexcept = default;
 		void Swap(UniformBufferObject& other) noexcept;
 		unsigned int m_UBO{};
+        GpuMemoryCharge m_Charge;
 		unsigned int m_MaxSize{};
 		unsigned int m_BindingPoint{};
 		unsigned int m_UniformTypeSize{};
@@ -176,6 +177,7 @@ namespace GEngine
 	private:
 		void Swap(RenderBufferObject& other) noexcept;
 		unsigned int m_ID{}, m_Width{}, m_Height{}, m_Samples{};
+        GpuMemoryCharge m_Charge;
 	};
 
 

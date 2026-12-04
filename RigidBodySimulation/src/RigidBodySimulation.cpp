@@ -8,6 +8,7 @@
 #include "Core/RuntimeAssets.h"
 #include "Scene/_Scene.h"
 #include "../tests/RestingContactDiagnosis.h"
+#include "../tests/EnvironmentProcessingChecks.h"
 #ifdef GENGINE_PHASE29_QUALIFICATION
 #include "../tests/PassiveRagdollChecks.h"
 #endif
@@ -1868,6 +1869,11 @@ ApplicationInitializationResult RigidBodySimulationApp::InitializeResources()
     if (!resources)
         return SceneFailure(resources.error());
     m_SceneResources = std::move(*resources);
+    if(const char* reference=SDL_getenv("GENGINE_IBL_REFERENCE_DIRECTORY");reference && *reference){
+        auto checked=Rbs::CheckEnvironmentProcessing(*m_SceneResources,std::filesystem::path(reference));
+        if(!checked)return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"IBL reference",checked.error().detail});
+        Log::GetCoreLogger()->info("RBS_IBL_REFERENCE_COMPLETE");
+    }
     auto meshRoot = RuntimeAssets::TryFile("Models");
     if (!meshRoot)
         return std::unexpected(meshRoot.error());

@@ -411,6 +411,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         return *handle;
     }
 
+    std::expected<Asset::TextureView,SceneResourceError> SceneRenderResources::ProjectImageView(Asset::TextureHandle handle)
+    {
+        auto read=m_Publication.BeginFrame();
+        auto image=m_ProjectImageRegistry.Acquire(read,handle);
+        if(!image)return std::unexpected(SceneResourceError{"inspect project image",image.error()});
+        return Asset::TextureView(std::move(*image));
+    }
     std::expected<void, SceneResourceError> SceneRenderResources::RetainProjectImage(const SceneRenderResources& source,Asset::TextureHandle handle)
     {
         if(!m_Publication.CanPublish() || &m_ProjectImageRegistry!=&source.m_ProjectImageRegistry || &m_Publication!=&source.m_Publication)

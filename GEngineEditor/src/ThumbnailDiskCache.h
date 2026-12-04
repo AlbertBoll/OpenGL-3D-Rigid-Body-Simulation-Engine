@@ -6,9 +6,12 @@
 #include "Assets/AsyncUploadQueue.h"
 #include <windows.h>
 #include <bcrypt.h>
+#include <winioctl.h>
 #pragma comment(lib,"bcrypt.lib")
 #include <fstream>
 #include <set>
+#include <map>
+#include <mutex>
 
 // Private, rebuildable cache of the studio's final RGBA pixels. All filesystem
 // and fingerprint work runs on the decode worker. Cache failure is just a miss.
@@ -114,8 +117,98 @@ namespace GEngine::Editor::ThumbnailDisk
         s.resize(n);return bool(in.read(s.data(),n));
     }
     inline void String(std::ostream& out,const std::string& s){Write(out,uint32_t(s.size()));out.write(s.data(),s.size());}
+    // A scene may reference the same gigabytes as several other cards. Reuse a
+    // verified content signature only for the same native file and change record.
+    // A filesystem without this proof takes the original full-content path.
+    class SceneSignatures
+    {
+        struct Version {
+            uint64_t volume{};
+            std::array<unsigned char,16> id{};
+            int64_t change{},usn{};
+            uint64_t bytes{};
+            auto operator<=>(const Version&) const=default;
+        };
+        struct Row {Version version;Signature signature;};
+        static constexpr size_t Limit=12288;
+        std::map<Version,Signature> known;
+        std::mutex access;
+        std::filesystem::path file;
+        bool dirty{};
+        static std::optional<Version> Identify(HANDLE handle)
+        {
+            FILE_ID_INFO id{};FILE_BASIC_INFO basic{};FILE_STANDARD_INFO standard{};
+            if(!GetFileInformationByHandleEx(handle,FileIdInfo,&id,sizeof(id)) ||
+               !GetFileInformationByHandleEx(handle,FileBasicInfo,&basic,sizeof(basic)) ||
+               !GetFileInformationByHandleEx(handle,FileStandardInfo,&standard,sizeof(standard)) ||
+               (basic.FileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return {};
+            READ_FILE_USN_DATA request{2,3};
+            alignas(8) std::array<std::byte,4096> buffer{};DWORD length{};
+            if(!DeviceIoControl(handle,FSCTL_READ_FILE_USN_DATA,&request,sizeof(request),buffer.data(),
+                static_cast<DWORD>(buffer.size()),&length,nullptr) || length<sizeof(USN_RECORD_COMMON_HEADER))return {};
+            USN_RECORD_COMMON_HEADER header{};std::memcpy(&header,buffer.data(),sizeof(header));
+            const size_t offset=header.MajorVersion==2?offsetof(USN_RECORD_V2,Usn):offsetof(USN_RECORD_V3,Usn);
+            if((header.MajorVersion!=2 && header.MajorVersion!=3) || length<offset+sizeof(USN))return {};
+            Version v{id.VolumeSerialNumber,{},basic.ChangeTime.QuadPart,0,static_cast<uint64_t>(standard.EndOfFile.QuadPart)};
+            std::memcpy(v.id.data(),id.FileId.Identifier,v.id.size());std::memcpy(&v.usn,buffer.data()+offset,sizeof(v.usn));
+            if(v.usn<=0 || !v.change)return {};
+            return v;
+        }
+        void Open(const std::filesystem::path& directory)
+        {
+            if(!file.empty())return;
+            file=directory/"scene-content-v1.bin";
+            std::ifstream in(file,std::ios::binary|std::ios::ate);
+            const auto bytes=in.tellg();
+            if(bytes<=std::streamoff(sizeof(uint64_t)) || bytes>std::streamoff(sizeof(uint64_t)+Limit*sizeof(Row)))return;
+            const size_t payload=size_t(bytes)-sizeof(uint64_t);
+            if(payload%sizeof(Row))return;
+            in.seekg(0);uint64_t sum{};std::vector<Row> rows(payload/sizeof(Row));
+            if(!Read(in,sum) || !in.read(reinterpret_cast<char*>(rows.data()),payload) || Hash(std::as_bytes(std::span(rows)))!=sum)return;
+            for(const auto& r:rows)known.emplace(r.version,r.signature);
+        }
+    public:
+        size_t reused{},hashed{};uint64_t readBytes{};
+        // Both the disk publisher and the reader run on the preparation queue.
+        // Hold this lease for the batch, never on the graphics owner.
+        auto Begin(const std::filesystem::path& directory)
+        {
+            std::unique_lock lock(access);
+            Open(directory);
+            reused=hashed=0;readBytes=0;
+            return lock;
+        }
+        std::optional<Signature> Get(const std::filesystem::path& path,const Asset::UploadCancellation& stop)
+        {
+            if(stop.StopRequested())return {};
+            struct Reader {HANDLE file;~Reader(){if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}};
+            Reader stable{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+            const auto version=stable.file!=INVALID_HANDLE_VALUE?Identify(stable.file):std::nullopt;
+            if(version)if(auto it=known.find(*version);it!=known.end()){++reused;return it->second;}
+            auto signature=Fingerprint(path,&stop);
+            if(!signature)return {};
+            ++hashed;if(version)readBytes+=version->bytes;
+            if(version){
+                if(known.size()>=Limit)known.erase(known.begin());
+                known.emplace(*version,*signature);dirty=true;
+            }
+            return signature;
+        }
+        void Flush()
+        {
+            if(!dirty || file.empty())return;
+            dirty=false;
+            std::vector<Row> rows;rows.reserve(known.size());
+            for(const auto& [version,signature]:known)rows.push_back({version,signature});
+            auto tmp=file;tmp+=std::format(".{}.{}.tmp",GetCurrentProcessId(),GetCurrentThreadId());
+            std::ofstream out(tmp,std::ios::binary|std::ios::trunc);if(!out)return;
+            Write(out,Hash(std::as_bytes(std::span(rows))));
+            out.write(reinterpret_cast<const char*>(rows.data()),rows.size()*sizeof(Row));out.close();
+            if(!out || !MoveFileExW(tmp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING)){std::error_code ec;std::filesystem::remove(tmp,ec);}
+        }
+    };
     inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst,
-                     const Asset::UploadCancellation& stop)
+                     const Asset::UploadCancellation& stop,SceneSignatures* signatures=nullptr)
     {
         for(int way=0;way<2;++way){
             std::ifstream in(Slot(directory,dst.key,way),std::ios::binary);
@@ -126,7 +219,7 @@ namespace GEngine::Editor::ThumbnailDisk
             for(uint32_t i=0;i<files;++i){
                 Dependency d;if(!String(in,d.uri)||!e.ChargeFile(d.uri.size())||!Read(in,d.hash))return false;
                 auto path=DependencyPath(project,d.uri);
-                if(!path||Fingerprint(*path,&stop)!=d.hash)return false;
+                if(!path || (signatures?signatures->Get(*path,stop):Fingerprint(*path,&stop))!=d.hash)return false;
                 e.files.push_back(std::move(d));
             }
             if(!Read(in,ids)||!e.Fits(files,ids))return false;

@@ -8,6 +8,7 @@
 
 namespace GEngine::Project { struct StagedAssetIntake; }
 namespace GEngine::Asset {class AsyncUploadQueue;}
+namespace GEngine {enum class EnvironmentPreview;struct EnvironmentFraming;}
 namespace GEngine::Editor
 {
     enum class AssetKind { Model, Material, Texture, Geometry, Environment, Light, Physics, Scene };
@@ -71,6 +72,13 @@ namespace GEngine::Editor
         void FlushReleasedSkies();
         void ReleaseSky(const Project::SceneAssetRef&,bool unpublished);
         const Project::EnvironmentRecord* SkyDetails(const Project::SceneAssetRef&) const;
+        void RequestEnvironmentBake(const Project::SceneAssetRef&,Project::EnvironmentRecord,bool reimport,bool save=false);
+        void CancelEnvironmentBake(const Project::SceneAssetRef&);
+        float EnvironmentProgress(const Project::SceneAssetRef&,std::string& status) const;
+        Project::Result<void> DrawEnvironmentProduct(const Project::SceneAssetRef&,EnvironmentPreview,unsigned mip,float ev,ImVec2,ImVec2,
+            const EnvironmentFraming* framing=nullptr,bool original=false);
+        const char* OriginalPanoramaStatus() const;
+        const char* EnvironmentCacheStatus(const Project::SceneAssetRef&) const;
         void DrawSkyFace(const Project::SceneAssetRef&,int face,ImVec2,ImVec2) const;
         void RenderSky(const AssetItem&,const MaterialStudioView&,MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&);
         void DrawSky(const Project::SceneAssetRef&,ImVec2,ImVec2) const;

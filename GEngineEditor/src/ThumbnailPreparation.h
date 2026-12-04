@@ -23,6 +23,7 @@ namespace GEngine::Editor::ThumbnailPreparation
         ThumbnailDisk::Entry entry;
         std::optional<SceneContents> scene;
         std::set<InstalledVisual> installedSkies;
+        std::map<std::string,EnvironmentRecord,std::less<>> verifiedSkies;
         ModelCache::Published model;
         std::optional<ModelSettings> sharedModel;
         std::vector<std::pair<std::string,MaterialRecord>> materials;
@@ -56,16 +57,20 @@ namespace GEngine::Editor::ThumbnailPreparation
             return h;
         }();return value;
     }
+    inline std::string SceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
+    {
+        return std::format("scene-v2/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
+            ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
+    }
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
         const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
-        std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={})
+        std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={},
+        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={})
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
         entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
-        if(item.kind==AssetKind::Scene)
-            entry.key=std::format("scene-v2/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
-                ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
+        if(item.kind==AssetKind::Scene)entry.key=SceneKey(project,uri,device);
         if(!requireResources && ThumbnailDisk::Load(directory,project,entry,stop)){
             if(item.kind==AssetKind::Texture){
                 auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}
@@ -81,6 +86,21 @@ namespace GEngine::Editor::ThumbnailPreparation
             auto scene=SceneDocument::ReadPreview(project,uri);
             if(!scene){out->error=scene.error().detail;return out;}
             for(auto& entity:scene->entities){
+                if(entity.environment){
+                    auto candidate=residentSkies.extract(entity.environment->uri);
+                    if(candidate && candidate.mapped().id==entity.environment->id){
+                        auto saved=ReadEnvironment(project,candidate.key());
+                        if(saved && *saved==candidate.mapped()){
+                            auto path=ResolveAssetUri(project,saved->panorama.uri);
+                            auto digest=path?ThumbnailDisk::Fingerprint(*path,&stop):std::nullopt;
+                            if(digest){
+                                std::string hex;hex.reserve(64);
+                                for(auto byte:digest->sha256)std::format_to(std::back_inserter(hex),"{:02x}",byte);
+                                if(hex==saved->panorama.revision)out->verifiedSkies.insert(std::move(candidate));
+                            }
+                        }
+                    }
+                }
                 if(entity.light && entity.light->kind==Component::RenderLightKind::Spot && !ValidateSpotShadow(entity.light->spotShadow)){
                     // This saved-scene copy is used only for card rendering.
                     auto& size=entity.light->spotShadow.resolution;

@@ -6,6 +6,9 @@
       "Images/Editor/Icons/"
     ],
     "files": [
+      "Shaders/environment_cube.frag",
+      "Shaders/environment_prefilter.frag",
+      "Shaders/environment_brdf.frag",
       "Fonts/LICENSE.txt",
       "Shaders/basic.frag",
       "Shaders/basic.vert",
@@ -354,6 +357,9 @@
     "Shaders/animated.frag": "GEngine/include/GEngine/Assets/Shaders/animated.frag",
     "Shaders/animated.vert": "GEngine/include/GEngine/Assets/Shaders/animated.vert",
     "Shaders/basic.frag": "GEngine/include/GEngine/Assets/Shaders/basic.frag",
+    "Shaders/environment_cube.frag": "GEngine/include/GEngine/Assets/Shaders/environment_cube.frag",
+    "Shaders/environment_prefilter.frag": "GEngine/include/GEngine/Assets/Shaders/environment_prefilter.frag",
+    "Shaders/environment_brdf.frag": "GEngine/include/GEngine/Assets/Shaders/environment_brdf.frag",
     "Shaders/basic.vert": "GEngine/include/GEngine/Assets/Shaders/basic.vert",
     "Shaders/light.frag": "GEngine/include/GEngine/Assets/Shaders/light.frag",
     "Shaders/light.vert": "GEngine/include/GEngine/Assets/Shaders/light.vert",

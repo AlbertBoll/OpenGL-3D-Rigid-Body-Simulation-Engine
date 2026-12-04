@@ -6,6 +6,20 @@
 
 namespace GEngine::Asset
 {
+    // CPU-only preparation on the existing project worker. Source resolution is independent
+    // of the derived cube size. The 4K allowance applies exclusively to Radiance sources.
+    inline constexpr std::size_t RadianceRequestBytes = 144u * 1024 * 1024;
+    struct RadiancePanorama {
+        int width{}, height{};
+        float maximum{};
+        std::size_t encodedBytes{}, peakPreparationBytes{};
+        std::string sha256;
+        // Uncompressed source texels, normalized to the canonical row/column orientation.
+        std::vector<unsigned char> rgbe;
+        std::shared_ptr<void> preparationLease;
+    };
+    [[nodiscard]] std::expected<RadiancePanorama,TextureError> DecodeRadiancePanorama(
+        const std::filesystem::path&, const std::atomic_bool* cancel = nullptr, bool identityOnly = false);
     using AsyncTextureError = std::variant<TextureError, UploadError>;
     struct AsyncTextureStatus
     {

@@ -1,6 +1,7 @@
 #include "gepch.h"
 #include "Core/Utf8Path.h"
 #include "Project/SceneDocument.h"
+#include "../Renderer/EnvironmentProcessing.h"
 #include "Core/InitializationProgress.h"
 #include "Core/RuntimeAssets.h"
 #include "Project/ProjectAsset.h"
@@ -54,6 +55,7 @@ namespace GEngine::Project
         struct Sky {
             SceneRenderResources* resources{};
             Asset::TextureHandle texture;
+            std::shared_ptr<EnvironmentGeneration> processed;
             Component::MeshRendererComponent renderer;
             SceneAssetRef ref;
             size_t bytes{};
@@ -61,7 +63,7 @@ namespace GEngine::Project
                 if(!resources)return;
                 if(renderer.material){auto publication=resources->Publication().BeginPublication();
                     (void)resources->Materials().Destroy(publication,renderer.material);resources->Materials().Collect(publication);}
-                if(texture)(void)resources->RetireProjectImage(texture);
+                if(texture && !processed)(void)resources->RetireProjectImage(texture);
             }
         };
         std::map<std::string,std::shared_ptr<Sky>,std::less<>> skies;
@@ -105,6 +107,11 @@ namespace GEngine::Project
         static constexpr std::size_t Limit=128;
         std::vector<Item> done,undone;
         History(){done.reserve(Limit);undone.reserve(Limit);}
+        bool NeedsSky(const SceneAssetRef& ref) const{
+            auto side=[&](const Side& s){return std::ranges::any_of(s.entities,[&](const auto& e){return e.record.environment==ref;});};
+            auto item=[&](const Item& i){return side(i.before) || side(i.after);};
+            return std::ranges::any_of(done,item) || std::ranges::any_of(undone,item);
+        }
         void Remember(Item item){
             if(done.size()==Limit)done.erase(done.begin());
             done.push_back(std::move(item));undone.clear();
@@ -311,41 +318,90 @@ namespace GEngine::Project
         auto i=providers_->skies.find(ref.uri);
         return i!=providers_->skies.end() && i->second->ref==ref?i->second:nullptr;
     }
-    bool SceneDocument::UsesProjectSky() const
-    {return std::ranges::any_of(contents_.entities,[](const EntityRecord& e){return e.environment.has_value();});}
+    bool SceneDocument::UsesProjectSky(float* scale) const
+    {
+        if(scale)*scale=1.f;
+        const auto i=std::ranges::find_if(contents_.entities,[](const EntityRecord& e){return e.environment.has_value();});
+        if(i==contents_.entities.end())return false;
+        if(scale)if(auto product=EnvironmentProducts(*i->environment))*scale=product->RadianceScale();
+        return true;
+    }
     std::span<const std::pair<std::uint64_t,SceneAssetRef>> SceneDocument::PendingSkies() const {return runtime_->pendingSkies;}
     void SceneDocument::FinishSky(std::uint64_t id){std::erase_if(runtime_->pendingSkies,[&](const auto& e){return e.first==id;});}
     void SceneDocument::ForgetSky(const SceneAssetRef& ref)
     {
         auto i=providers_->skies.find(ref.uri);
-        if(i!=providers_->skies.end() && i->second->ref==ref && i->second.use_count()==1 &&
+        if(i!=providers_->skies.end() && i->second->ref==ref && i->second.use_count()==1 && !history_->NeedsSky(ref) &&
             std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==ref;}))providers_->skies.erase(i);
     }
-    Result<void> SceneDocument::RememberSky(const SceneAssetRef& ref,Asset::TextureResource&& image)
+    std::shared_ptr<const EnvironmentGeneration> SceneDocument::EnvironmentProducts(const SceneAssetRef& ref) const
     {
-        if(HasSky(ref))return {};
+        const auto i=providers_->skies.find(ref.uri);
+        return i!=providers_->skies.end() && i->second->ref==ref?i->second->processed:nullptr;
+    }
+    Result<bool> SceneDocument::ReusePreviewEnvironment(const SceneDocument& owner,const SceneAssetRef& ref)
+    {
+        if(&context_!=&owner.context_ || project_.id!=owner.project_.id || project_.file!=owner.project_.file)return false;
+        auto it=owner.providers_->skies.find(ref.uri);
+        if(it==owner.providers_->skies.end() || it->second->ref!=ref || !it->second->processed)return false;
+        // The nested card document is retired before its owning document. Publish
+        // local mesh/material handles and lease the immutable texture generation.
+        if(auto r=RememberSky(ref,{},it->second->processed);!r)return std::unexpected(r.error());
+        return true;
+    }
+    Result<void> SceneDocument::RememberSky(const SceneAssetRef& ref,Asset::TextureResource&& image,std::shared_ptr<EnvironmentGeneration> processed,const std::function<Result<void>()>& persist)
+    {
+        if(!processed && HasSky(ref))return {};
         auto fail=[&](std::string why){return std::unexpected(Error{ErrorCode::Limit,project_.file,std::move(why)});};
-        auto& cache=providers_->skies;if(cache.contains(ref.uri))return fail("A different environment already owns this reference.");
-        const size_t bytes=size_t(image.Description().width)*image.Description().height*24;
+        auto& cache=providers_->skies;
+        const auto existing=cache.find(ref.uri);
+        if(existing!=cache.end() && existing->second->ref!=ref)return fail("A different environment already owns this reference.");
+        const size_t bytes=processed?processed->Bytes():size_t(image.Description().width)*image.Description().height*24;
         size_t total=bytes;for(const auto& entry:cache)total+=entry.second->bytes;
-        for(auto it=cache.begin();(total>128u*1024*1024 || cache.size()>=16) && it!=cache.end();){
+        const bool replacing=existing!=cache.end();
+        for(auto it=cache.begin();(total>128u*1024*1024 || (!replacing && cache.size()>=16)) && it!=cache.end();){
             auto victim=it++;const auto& old=*victim->second;
-            if(victim->second.use_count()==1 && std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==old.ref;})){
+            if(victim!=existing && victim->second.use_count()==1 && !history_->NeedsSky(old.ref) && std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==old.ref;})){
                 total-=old.bytes;cache.erase(victim);
             }
         }
-        if(total>128u*1024*1024 || cache.size()>=16)return fail("The 128 MiB environment cache is in use. Close an unused sky preview.");
+        // The 128 MiB retention target trims idle entries. A processed HDR generation
+        // already owns physical reservations, including overlap with the current sky.
+        if((!processed && total>128u*1024*1024) || (!replacing && cache.size()>=16))
+            return fail("Environment storage is in use. Close an unused sky preview.");
         auto sky=std::make_shared<Providers::Sky>();sky->resources=resources_.get();sky->ref=ref;sky->bytes=bytes;
         auto meshSource=Manager::ShapeManager::_GetShape<Shape::SkyBox>("SkyBox");
         if(!meshSource)return fail("The skybox geometry is unavailable.");
         auto mesh=resources_->PublishShape("SkyBox");if(!mesh)return fail(mesh.error().operation);
-        auto texture=resources_->PublishProjectImage(std::move(image));if(!texture)return fail(texture.error().operation);
-        sky->texture=*texture;Asset::SamplerDesc s;s.wrapU=s.wrapV=s.wrapW=Asset::SamplerWrap::ClampToEdge;
+        if(processed){sky->texture=processed->Sky();sky->processed=std::move(processed);}
+        else{
+            auto texture=resources_->PublishProjectImage(std::move(image));if(!texture)return fail(texture.error().operation);
+            sky->texture=*texture;
+        }
+        Asset::SamplerDesc s;s.wrapU=s.wrapV=s.wrapW=Asset::SamplerWrap::ClampToEdge;
         auto sampler=Manager::AssetsManager::GetSampler(s);if(!sampler)return fail("The cubemap sampler is unavailable.");
-        MaterialTextureAssignment input{"u_skyBoxDay",{*texture,*sampler}};
+        MaterialTextureAssignment input{"u_skyBoxDay",{sky->texture,*sampler}};
         SceneMaterialDesc desc;desc.kind=SceneMaterialKind::Sky;desc.doubleSided=true;desc.textures={&input,1};
         auto material=resources_->PublishMaterial(desc);if(!material)return fail(material.error().operation);
-        sky->renderer={*mesh,*material,0,false,false,false};cache.emplace(ref.uri,std::move(sky));return {};
+        sky->renderer={*mesh,*material,0,false,false,false};
+        if(existing!=cache.end()){
+            // The authored sky entity owns the reference. Old frame packets retain
+            // exact resource versions independently of this cache entry.
+            std::vector<std::uint64_t> owners;
+            for(const auto& e:contents_.entities)if(e.environment==ref)owners.push_back(e.id);
+            auto restore=[&](size_t count){while(count)(void)resources_->AssignRenderable(Scene().GetEntityByUUID(owners[--count]),existing->second->renderer);};
+            for(size_t n=0;n<owners.size();++n){
+                auto binding=resources_->AssignRenderable(Scene().GetEntityByUUID(owners[n]),sky->renderer);
+                if(!binding){restore(n);return fail(binding.error().operation);}
+            }
+            if(persist){auto saved=persist();if(!saved){restore(owners.size());return saved;}}
+            existing->second=std::move(sky);
+        }else{
+            auto inserted=cache.emplace(ref.uri,std::move(sky)).first;
+            if(persist){auto saved=persist();if(!saved){cache.erase(inserted);return saved;}}
+        }
+        ++skyGeneration_;
+        return {};
     }
     Result<void> SceneDocument::BindProjectSky(_Scene& scene,std::uint64_t id,const SceneAssetRef& ref)
     {
@@ -1358,6 +1414,8 @@ namespace GEngine::Project
     {
         if(auto safe=EnsurePaused();!safe)return safe;
         if(!std::isfinite(value.skyDegrees) || std::abs(value.skyDegrees)>180 || !std::isfinite(value.skyIntensity) || value.skyIntensity<0 || value.skyIntensity>8)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid skybox display settings."});
+        if(!std::isfinite(value.iblIntensity) || value.iblIntensity<0 || value.iblIntensity>8)
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"IBL intensity must be between 0 and 8."});
         if(!SceneViewSettings::ValidSamples(value.samples))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid viewport sample count."});
         if(!SceneViewSettings::ValidAnisotropy(value.anisotropy))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid texture anisotropy."});
         if(!PlanShadowQuality(value.shadows))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid shadow quality request."});

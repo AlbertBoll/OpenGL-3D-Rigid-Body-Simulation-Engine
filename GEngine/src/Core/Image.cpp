@@ -43,7 +43,7 @@ namespace GEngine
     Image::Image(Image&& other) noexcept
         : m_Width(std::exchange(other.m_Width,0)), m_Height(std::exchange(other.m_Height,0)),
           m_Format(std::exchange(other.m_Format,ImageFormat::None)), m_TexID(std::exchange(other.m_TexID,0)),
-          m_StorageWidth(std::exchange(other.m_StorageWidth,0)), m_StorageHeight(std::exchange(other.m_StorageHeight,0)),
+          m_Charge(std::move(other.m_Charge)), m_StorageWidth(std::exchange(other.m_StorageWidth,0)), m_StorageHeight(std::exchange(other.m_StorageHeight,0)),
           m_Context(std::exchange(other.m_Context,0)) {}
 
     Image& Image::operator=(Image&& other) noexcept
@@ -52,6 +52,7 @@ namespace GEngine
             Release();
             m_Width=std::exchange(other.m_Width,0);m_Height=std::exchange(other.m_Height,0);
             m_Format=std::exchange(other.m_Format,ImageFormat::None);m_TexID=std::exchange(other.m_TexID,0);
+            m_Charge=std::move(other.m_Charge);
             m_StorageWidth=std::exchange(other.m_StorageWidth,0);m_StorageHeight=std::exchange(other.m_StorageHeight,0);
             m_Context=std::exchange(other.m_Context,0);
         }
@@ -62,7 +63,7 @@ namespace GEngine
         if (!m_TexID) return;
         GLContextThread::RequireCurrent("Image retirement");
         if (CurrentContext()!=m_Context) GLContextThread::Detail::Fail("Image retirement (owning context)");
-        glDeleteTextures(1,&m_TexID);m_TexID=0;m_Context=0;m_StorageWidth=m_StorageHeight=0;
+        glDeleteTextures(1,&m_TexID);m_TexID=0;m_Context=0;m_StorageWidth=m_StorageHeight=0;m_Charge={};
     }
     Image::~Image()
     {
@@ -93,9 +94,14 @@ namespace GEngine
         if (const auto error=glGetError(); error!=GL_NO_ERROR)
             return std::unexpected(Error(ImageErrorCode::Backend,operation,"Backend error before image allocation",data.size(),error));
         struct Pending {
+            GpuMemoryCharge charge;
             GLuint name=0;
             ~Pending() { if (name) glDeleteTextures(1,&name); }
         } pending;
+        const auto texels=std::uint64_t(m_Width)*m_Height;
+        const unsigned stride=m_Format==ImageFormat::RGBA ? 4u : 16u;
+        if(texels>UINT64_MAX/stride || !pending.charge.Resize(GpuMemoryKind::Texture,texels*stride))
+            return std::unexpected(Error(ImageErrorCode::Allocation,operation,"GPU memory budget exceeded allocating image",data.size()));
         glGenTextures(1,&pending.name);
         if (const auto error=glGetError(); error!=GL_NO_ERROR)
             return std::unexpected(Error(ImageErrorCode::Backend,operation,"Image texture allocation failed",data.size(),error));
@@ -110,7 +116,7 @@ namespace GEngine
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         if (const auto error=glGetError(); error!=GL_NO_ERROR)
             return std::unexpected(Error(ImageErrorCode::Backend,operation,"Image storage upload failed",data.size(),error));
-        Release();m_TexID=std::exchange(pending.name,0);m_Context=CurrentContext();
+        Release();m_TexID=std::exchange(pending.name,0);m_Context=CurrentContext();m_Charge=std::move(pending.charge);
         m_StorageWidth=m_Width;m_StorageHeight=m_Height;
         return {};
     }

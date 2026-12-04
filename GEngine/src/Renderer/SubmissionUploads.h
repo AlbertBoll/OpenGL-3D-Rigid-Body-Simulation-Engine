@@ -3,6 +3,7 @@
 // Backend-private whole-store replacement. GL retains storage needed by already
 // queued commands; no unsynchronized mapping or CPU overwrite of in-flight bytes.
 #include "SubmissionGpuLayout.h"
+#include "Core/GpuMemoryBudget.h"
 #include "Renderer/FrameSubmission.h"
 #include <glad/glad.h>
 #include <bit>
@@ -159,6 +160,7 @@ namespace GEngine::RenderBackend
     class UploadBuffer final
     {
         GLuint name{},spare{};
+        GpuMemoryCharge primaryCharge, spareCharge;
         std::unique_ptr<std::byte[]> previous;
         std::size_t size{};
     public:
@@ -192,6 +194,10 @@ namespace GEngine::RenderBackend
             // Large patches paid both a full GPU copy and a host transfer on the
             // measured dense view. Reserve the two-store path for narrow edits.
             const bool partial=end-first<=16u*1024 && end-first<bytes.size()/4;
+            auto& charge=partial?spareCharge:primaryCharge;
+            std::optional<GpuMemoryCharge> pending;
+            if(charge.Bytes()!=bytes.size() && !pending.emplace().Resize(GpuMemoryKind::Submission,bytes.size()))
+                return UploadError("GPU memory budget exceeded allocating submission buffer",SubmissionCode::Allocation);
             if(partial){
                 // Patch a fresh store. Earlier queued draws keep their original source.
                 if(!spare)glCreateBuffers(1,&spare);
@@ -202,10 +208,12 @@ namespace GEngine::RenderBackend
             }else glNamedBufferData(name,static_cast<GLsizeiptr>(bytes.size()),bytes.data(),usage);
             // A failed replacement never makes its CPU comparison snapshot valid.
             if(const auto error=glGetError();error!=GL_NO_ERROR) {
+                if(pending && pending->Bytes()>charge.Bytes())charge=std::move(*pending);
                 previous.reset();size=0;
                 return std::unexpected(SubmissionError{std::format("packed upload: driver diagnostic 0x{:x}",error),SubmissionCode::Driver});
             }
-            if(partial)std::swap(name,spare);
+            if(pending)charge=std::move(*pending);
+            if(partial){std::swap(name,spare);std::swap(primaryCharge,spareCharge);}
             if(transferred)*transferred=partial?end-first:bytes.size();
             if(candidate)previous=std::move(candidate);
             size=bytes.size();std::memcpy(previous.get(),bytes.data(),size);return {};

@@ -11,6 +11,7 @@ namespace GEngine::Editor
     struct ThumbnailTransfer
     {
         GLuint buffer{};
+        GpuMemoryCharge charge;
         GLsync fence{};
         bool reading{};
         ThumbnailDisk::Entry entry;
@@ -25,13 +26,20 @@ namespace GEngine::Editor
         }
         void Read(const FrameBuffer& framebuffer,bool packedPreview)
         {
+            if (!buffer && !charge.Resize(GpuMemoryKind::Thumbnail, ThumbnailDisk::MaxBytes)) { Clear(); return; }
             GLint old{},binding{},alignment{},length{},rows{},pixels{};
             glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&old);glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&binding);
             glGetIntegerv(GL_PACK_ALIGNMENT,&alignment);glGetIntegerv(GL_PACK_ROW_LENGTH,&length);
             glGetIntegerv(GL_PACK_SKIP_ROWS,&rows);glGetIntegerv(GL_PACK_SKIP_PIXELS,&pixels);
             framebuffer.Bind(FramebufferBinding::Read);
             if(!buffer){glGenBuffers(1,&buffer);glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
-                glBufferData(GL_PIXEL_PACK_BUFFER,ThumbnailDisk::MaxBytes,nullptr,GL_STREAM_READ);}
+                if(buffer)glBufferData(GL_PIXEL_PACK_BUFFER,ThumbnailDisk::MaxBytes,nullptr,GL_STREAM_READ);
+                GLint64 allocated{};if(buffer)glGetBufferParameteri64v(GL_PIXEL_PACK_BUFFER,GL_BUFFER_SIZE,&allocated);
+                if(allocated!=ThumbnailDisk::MaxBytes){
+                    if(buffer)glDeleteBuffers(1,&buffer);
+                    buffer=0;charge={};Clear();
+                    glBindBuffer(GL_PIXEL_PACK_BUFFER,binding);glBindFramebuffer(GL_READ_FRAMEBUFFER,old);return;
+                }}
             else glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
             glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_PACK_ROW_LENGTH,0);
             glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);

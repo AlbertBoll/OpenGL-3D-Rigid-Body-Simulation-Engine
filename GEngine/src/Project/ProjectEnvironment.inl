@@ -3,11 +3,35 @@ namespace
     void SkyFields(Wire::Fields& f,EnvironmentRecord& e)
     {
         f.id("id",e.id);f.str("name",e.name,true);f.num("faceSize",e.edge,true);
-        if(!ValidateName(e.name) || !e.edge || uint64_t(e.edge)*e.edge>CubeBytesLimit/24)f.fail("Invalid environment name or cubemap extent.");
+        if(!ValidateName(e.name) || !e.edge)f.fail("Invalid environment name or cubemap extent.");
         auto fixed=[&](const char* key,const char* supported){
             std::string value=supported;f.str(key,value,true);if(value!=supported)f.fail(std::string("Unsupported ")+key);
         };
-        fixed("type","LdrCubemap");fixed("colorSpace","sRGB");fixed("orientation","OpenGLTopLeft");
+        std::string kind=e.IsHdr()?"RadiancePanorama":"LdrCubemap";
+        f.str("type",kind,true);
+        if(kind=="RadiancePanorama"){
+            fixed("colorSpace","Linear");fixed("orientation","YUpLatLong");
+            f.str("source",e.panorama.uri,true);f.str("originalName",e.panorama.original,true);f.str("revision",e.panorama.revision,true);
+            f.num("sourceWidth",e.width,true);f.num("sourceHeight",e.height,true);
+            f.num("irradianceSize",e.irradianceEdge,true);f.num("specularSize",e.specularEdge,true);
+            f.num("brdfSize",e.brdfEdge);f.num("panoramaPreviewWidth",e.panoramaWidth);
+            std::string quality=EnvironmentQualityNames[static_cast<unsigned>(e.quality)];
+            f.str("qualityPreset",quality);
+            const auto preset=std::ranges::find(EnvironmentQualityNames,quality);
+            if(preset==EnvironmentQualityNames.end())f.fail("Unknown environment quality preset.");
+            e.quality=static_cast<EnvironmentQuality>(preset-EnvironmentQualityNames.begin());
+            auto size=[](unsigned value,unsigned lo,unsigned hi){return value>=lo && value<=hi && std::has_single_bit(value);};
+            if(!ValidateName(e.panorama.original) || !e.panorama.uri.starts_with("project://Assets/") ||
+               e.panorama.revision.size()!=64 || e.panorama.revision.find_first_not_of("0123456789abcdef")!=std::string::npos ||
+               !e.height || e.height>2048 || e.width!=2*e.height || !size(e.edge,128,2048) ||
+               !size(e.irradianceEdge,16,64) || !size(e.specularEdge,64,512) || !size(e.brdfEdge,128,512) ||
+               !size(e.panoramaWidth,512,4096) || (e.quality!=EnvironmentQuality::Custom && e.Sizes()!=EnvironmentPresets[static_cast<unsigned>(e.quality)]))
+                f.fail("Invalid Radiance source or derived environment resolutions.");
+            return;
+        }
+        if(kind!="LdrCubemap")f.fail("Unsupported environment type.");
+        if(uint64_t(e.edge)*e.edge>CubeBytesLimit/24)f.fail("LDR cubemap exceeds its size budget.");
+        fixed("colorSpace","sRGB");fixed("orientation","OpenGLTopLeft");
         f.object("faces",[&](Wire::Fields& rows){
             for(size_t i=0;i<6;++i)rows.object(CubeAxes[i],[&](Wire::Fields& row){
                 auto& face=e.faces[i];row.str("source",face.uri,true);row.str("originalName",face.original,true);
@@ -93,6 +117,10 @@ Result<EnvironmentRecord> ReadEnvironment(const Descriptor& p,std::string_view u
     auto root=Wire::Header(**doc,"GEngineEnvironment",*path);if(!root)return std::unexpected(root.error());
     try{
         EnvironmentRecord e;Wire::Fields f{*root,nullptr,nullptr,"environment"};f.get("format");f.get("version");SkyFields(f,e);f.finish();
+        if(e.IsHdr()){
+            auto resolved=ResolveProjectUri(p.Root(),e.panorama.uri);if(!resolved)return std::unexpected(resolved.error());
+            return e;
+        }
         for(const auto& face:e.faces){
             if(!face.uri.starts_with("project://Assets/"))return Fail(ErrorCode::InvalidPath,*path,"Faces must belong to this project.");
             auto resolved=ResolveProjectUri(p.Root(),face.uri);if(!resolved)return std::unexpected(resolved.error());
@@ -115,6 +143,18 @@ Result<void> WriteEnvironment(const Descriptor& p,std::string_view uri,const Env
 Result<PreparedEnvironment> PrepareEnvironmentFaces(const Descriptor& project,EnvironmentRecord e,const std::atomic_bool* cancel)
 {
     PreparedEnvironment result;auto& cube=result.cube;
+    if(e.IsHdr()){
+        auto path=ResolveProjectUri(project.Root(),e.panorama.uri);if(!path)return std::unexpected(path.error());
+        auto decoded=Asset::DecodeRadiancePanorama(*path,cancel);
+        if(!decoded)return Fail(ErrorCode::InvalidDocument,*path,decoded.error().message);
+        if(!e.panorama.revision.empty() && decoded->sha256!=e.panorama.revision)
+            return Fail(ErrorCode::Conflict,*path,"The HDR source changed. Reimport the environment to accept the new source.");
+        e.panorama.revision=decoded->sha256;e.width=decoded->width;e.height=decoded->height;
+        if(!e.edge)e.SetQuality(EnvironmentQuality::High);
+        result.record=std::move(e);
+        result.radiance=std::make_shared<Asset::RadiancePanorama>(std::move(*decoded));
+        return result;
+    }
     auto& d=cube.description;d.kind=Asset::TextureKind::Cube;d.colorSpace=Asset::TextureColorSpace::SRGB;
     d.orientation=Asset::ImageOrientation::TopLeft;d.mips=Asset::TextureMipIntent::None;
     constexpr size_t side=FacePreviewSize;
@@ -154,5 +194,47 @@ Result<PreparedEnvironment> PrepareEnvironment(const Descriptor& p,const SceneAs
     auto record=ReadEnvironment(p,ref.uri);if(!record)return std::unexpected(record.error());
     if(!ref.id || record->id!=ref.id)return Fail(ErrorCode::Conflict,p.file,"The environment asset identity has changed.");
     return PrepareEnvironmentFaces(p,std::move(*record),stop);
+}
+
+Result<void> WritePanoramaCard(const std::filesystem::path& path,const Asset::RadiancePanorama& image)
+{
+    if(image.height<1 || image.height>2048 || image.width!=2*image.height ||
+       image.rgbe.size()!=std::size_t(image.width)*image.height*4 || image.sha256.size()!=64)
+        return Fail(ErrorCode::InvalidDocument,path,"The panorama thumbnail requires complete verified pixels.");
+    // A small WIC-readable thumbnail travels with the source package. Browsing never
+    // starts a full-resolution decode or admits an environment to the graphics device.
+    constexpr int w=384,h=192;
+    std::array<unsigned char,54> header{};
+    auto field=[&](unsigned offset,std::uint32_t v){for(unsigned i=0;i<4;++i)header[offset+i]=static_cast<unsigned char>(v>>(8*i));};
+    header[0]='B';header[1]='M';field(2,54+w*h*3);field(10,54);field(14,40);field(18,w);field(22,h);
+    header[26]=1;header[28]=24;field(34,w*h*3);
+    static std::atomic_uint64_t nextThumbnail{};
+    auto temporary=path;
+    temporary+=std::format(L".{}.{}.tmp",GetCurrentProcessId(),nextThumbnail.fetch_add(1));
+    std::ofstream output(temporary,std::ios::binary|std::ios::trunc);
+    output.write(reinterpret_cast<const char*>(header.data()),header.size());
+    for(int y=0;y<h;++y){
+        std::array<unsigned char,w*3> row{};
+        const auto sy=(2*(h-1-y)+1)*image.height/(2*h);
+        for(int x=0;x<w;++x){
+            const auto sx=(2*x+1)*image.width/(2*w);
+            const auto* p=image.rgbe.data()+4*(std::size_t(sy)*image.width+sx);
+            const float scale=p[3]?std::ldexp(1.f,int(p[3])-136):0.f;
+            for(int c=0;c<3;++c){
+                const float linear=p[c]*scale;
+                const float mapped=linear/(1.f+linear);
+                const float srgb=mapped<=.0031308f?12.92f*mapped:1.055f*std::pow(mapped,1.f/2.4f)-.055f;
+                row[3*x+2-c]=static_cast<unsigned char>(std::clamp(std::lround(srgb*255.f),0l,255l));
+            }
+        }
+        output.write(reinterpret_cast<const char*>(row.data()),row.size());
+    }
+    output.close();
+    if(!output || !MoveFileExW(temporary.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING)){
+        std::error_code ec;
+        std::filesystem::remove(temporary,ec);
+        return Fail(ErrorCode::Io,path,"Could not replace the environment thumbnail.");
+    }
+    return {};
 }
 

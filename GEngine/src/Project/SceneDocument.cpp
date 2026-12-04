@@ -252,6 +252,10 @@ namespace GEngine::Project
                 w.choice("backgroundType",view.background,{"None","Solid","Gradient","Skybox"});
                 if(w.src || view.skyDegrees!=0)w.num("skyRotationDegrees",view.skyDegrees);
                 if(w.src || view.skyIntensity!=1)w.num("skyIntensity",view.skyIntensity);
+                if(w.src || !view.skyVisible)w.boolean("skyVisible",view.skyVisible);
+                if(w.src || view.iblEnabled)w.boolean("iblEnabled",view.iblEnabled);
+                if(w.src || view.iblIntensity!=1.f)w.num("iblIntensity",view.iblIntensity);
+                if(view.iblIntensity<0 || view.iblIntensity>8)w.fail("IBL intensity must be between 0 and 8.");
                 if(std::abs(view.skyDegrees)>180 || view.skyIntensity<0 || view.skyIntensity>8)w.fail("Invalid skybox rotation or intensity");
                 w.vector("backgroundColor",view.backgroundColor,3);w.vector("gradientTop",view.gradientTop,3);w.vector("gradientBottom",view.gradientBottom,3);
                 for(auto color:{view.backgroundColor,view.gradientTop,view.gradientBottom})

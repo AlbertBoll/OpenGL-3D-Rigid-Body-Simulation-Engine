@@ -27,7 +27,7 @@ void ProjectContent::State::StartEnvironment()
     });
     if(pending!=jobs.end()){ShowJob(int(pending-jobs.begin()));return;}
     ImportJob j;j.request.type=IntakeType::Environment;j.request.name="New Environment";
-    j.request.folder=Destination(IntakeType::Environment);j.request.cubeLimit=cubeLimit;j.origin="External cubemap faces";
+    j.request.folder=Destination(IntakeType::Environment);j.request.cubeLimit=cubeLimit;j.origin="Environment source";
     AddJob(std::move(j));
 }
 void ProjectContent::State::AssignFaces(ImportJob& j,const std::vector<fs::path>& files,int slot)
@@ -35,6 +35,12 @@ void ProjectContent::State::AssignFaces(ImportJob& j,const std::vector<fs::path>
     if(files.empty())return;
     if(slot>=0 && files.size()!=1){j.detail="Choose one image to replace this face.";return;}
     j.stage=JobStage::Draft;j.reviewed=j.allowRepeated=false;j.detail.clear();
+    if(files.size()==1 && slot<0 && IntakeExtension(files.front())==".hdr"){
+        j.request.file=files.front();j.request.faces={};j.ambiguous={};
+        const auto title=Utf8(j.request.file.stem());if(ValidateName(title))j.request.name=title;
+        return;
+    }
+    j.request.file.clear();
     for(const auto& path:files){
         std::error_code ec;auto file=fs::weakly_canonical(path,ec);const auto ext=IntakeExtension(file);
         if(ec || (ext!=".png" && ext!=".jpg" && ext!=".jpeg")){j.detail="Select an individual PNG or JPEG image.";continue;}
@@ -82,6 +88,34 @@ void ProjectContent::State::EnvironmentViewer(const Item& item,float height,Impo
 }
 void ProjectContent::State::DrawFaceSources(ImportJob& job,const EnvironmentRecord* sky,bool editing)
 {
+    if((job.stage==JobStage::Draft || job.stage==JobStage::Failed) && editing){
+        if(D::Action("HDR panorama folder...",D::Icon::Open,D::ButtonKind::Compact)){
+            if(auto folder=BrowsePath(PickerKind::Folder,job.detail)){
+                std::error_code ec;job.candidates.clear();
+                for(const auto& e:fs::directory_iterator(*folder,ec)){
+                    if(e.is_regular_file(ec) && IntakeExtension(e.path())==".hdr")job.candidates.push_back(e.path());
+                    if(job.candidates.size()==32)break;
+                }
+                std::ranges::sort(job.candidates);
+                if(ec)job.detail=ec.message();else if(job.candidates.empty())job.detail="No Radiance HDR files in this folder.";
+                else if(job.candidates.size()==1)AssignFaces(job,{job.candidates.front()});
+            }
+        }
+        if(!job.candidates.empty() && IntakeExtension(job.candidates.front())==".hdr"){
+            const auto label=job.request.file.empty()?std::string("Choose panorama"):Utf8(job.request.file.filename());
+            if(ImGui::BeginCombo("##HDR panorama",label.c_str())){
+                for(const auto& file:job.candidates)if(ImGui::Selectable(Utf8(file.filename()).c_str(),file==job.request.file))AssignFaces(job,{file});
+                ImGui::EndCombo();
+            }
+        }
+    }
+    if(!job.request.file.empty()){
+        ImGui::TextWrapped("%s",Utf8(job.request.file.filename()).c_str());
+        if((job.stage==JobStage::Draft || job.stage==JobStage::Failed) && D::Button("Use cubemap faces",D::ButtonKind::Compact)){
+            job.request.file.clear();job.candidates.clear();
+        }
+        return;
+    }
     auto& request=job.request;
     const float width=std::max(1.f,ImGui::GetContentRegionAvail().x);
     const float gap=E::Px(7),height=std::max(E::Px(44),D::LineHeight(D::Font(D::Type::Medium))+D::LineHeight(D::Font(D::Type::Caption))+gap);
@@ -198,11 +232,12 @@ void ProjectContent::State::DrawEnvironmentSettings(ImportJob& job,const Environ
     }else ImGui::TextWrapped("%s",r.folder.c_str());
     ImGui::Spacing();ImGui::Separator();ImGui::Spacing();D::Label("Source validation",D::Type::Semibold);
     const auto count=std::ranges::count_if(r.faces,[](const auto& p){return !p.empty();});
-    ImGui::Text("Faces supplied   %d / 6",int(count));
-    if(sky){ImGui::Text("Face size   %u x %u px",sky->edge,sky->edge);ImGui::TextUnformatted("Encoding   8-bit sRGB");}
+    if(r.file.empty())ImGui::Text("Faces supplied   %d / 6",int(count));
+    if(sky && sky->IsHdr()){ImGui::Text("Panorama   %u × %u px",sky->width,sky->height);ImGui::TextUnformatted("Radiance RGBE · Linear");}
+    else if(sky){ImGui::Text("Face size   %u x %u px",sky->edge,sky->edge);ImGui::TextUnformatted("Encoding   8-bit sRGB");}
     else ImGui::TextWrapped("Use six upright, square sRGB images of the same size (PNG or JPEG).");
     if(draft){
-        ImGui::BeginDisabled(!editing || count!=6 || !ValidateName(r.name));
+        ImGui::BeginDisabled(!editing || (r.file.empty() && count!=6) || !ValidateName(r.name));
         if(D::Action("Validate and preview",D::Icon::Check,D::ButtonKind::Secondary)){
             job.stage=JobStage::Queued;job.cancel->store(false);job.detail.clear();job.inspectFace=false;job.compactPane=1;
         }
@@ -216,7 +251,7 @@ void ProjectContent::State::DrawEnvironmentSettings(ImportJob& job,const Environ
     ImGui::Spacing();
     if(ImGui::TreeNode("Orientation and layouts")){
         ImGui::TextWrapped("Side images use +Y up. The +Y face uses -Z up. The -Y face uses +Z up.");
-        ImGui::TextWrapped("Convert cross layouts and panoramas to six faces before import.");ImGui::TreePop();
+        ImGui::TextWrapped("Use a 2:1 Radiance HDR panorama or six upright sRGB faces.");ImGui::TreePop();
     }
 
 }

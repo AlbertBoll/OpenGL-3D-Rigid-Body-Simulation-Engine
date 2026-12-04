@@ -255,6 +255,7 @@ namespace GEngine
         std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(
             const Asset::TextureDesc&, std::span<const std::byte> pixels);
         std::expected<void, SceneResourceError> RetireProjectImage(Asset::TextureHandle);
+        std::expected<Asset::TextureView,SceneResourceError> ProjectImageView(Asset::TextureHandle);
         std::expected<void, SceneResourceError> RetainProjectImage(const SceneRenderResources&, Asset::TextureHandle);
         std::expected<void, SceneResourceError> PrepareProjectImageBorder(Asset::TextureHandle);
         // Explicit advanced entry: opaque, unlit, non-shadow-casting material using

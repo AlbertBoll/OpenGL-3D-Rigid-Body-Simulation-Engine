@@ -751,6 +751,8 @@ namespace GEngine::Editor
         std::optional<Project::SceneViewSettings> pendingView;
         std::uint64_t appliedViewRevision=~std::uint64_t{};
         bool authoredProjectSky{};
+        float authoredSkyScale=1.f;
+        std::uint64_t appliedSkyGeneration=~std::uint64_t{};
         E::PerformanceMetrics performance;
         bool profilerExpanded{},moveProfiler{};
         ImGuiID restoreDock{};
@@ -1402,9 +1404,10 @@ namespace GEngine::Editor
                 else if (GetShadowQualityError()) {s.message=GetShadowQualityError()->message;s.viewDraft=s.document->ViewSettings();}
                 s.pendingView.reset();
             }
-            if (s.appliedViewRevision!=s.document->Revision()) {
+            if (s.appliedViewRevision!=s.document->Revision() || s.appliedSkyGeneration!=s.document->SkyGeneration()) {
+                s.appliedSkyGeneration=s.document->SkyGeneration();
                 s.appliedViewRevision=s.document->Revision();
-                s.authoredProjectSky=s.document->UsesProjectSky();
+                s.authoredProjectSky=s.document->UsesProjectSky(&s.authoredSkyScale);
                 if (const auto& settings=s.document->ViewSettings(); settings.shadows!=GetShadowQuality().requested) {
                     if (auto request=RequestShadowQuality(settings.shadows);request) s.pendingView=settings;
                     else s.message=request.error().message;
@@ -1720,8 +1723,9 @@ namespace GEngine::Editor
         targets.shadowByteBudget=settings.shadows.byteBudget;
         targets.externalShadowBytes=GetShadowQuality().memory.allocatedDepthBytes;
         targets.smoothPunctualFalloff=true;
-        targets.skyDegrees=settings.skyDegrees;targets.skyIntensity=settings.skyIntensity;targets.projectSkySrgb=s.authoredProjectSky;
-        targets.hideSkybox=settings.background!=BackgroundType::Skybox;
+        const auto sky=s.content.SkySampling();
+        targets.skyDegrees=sky.x;targets.skyIntensity=sky.y*s.authoredSkyScale;targets.projectSkySrgb=s.authoredProjectSky;
+        targets.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(settings.background==BackgroundType::Solid || settings.background==BackgroundType::Gradient)targets.backgroundColor=&authoredClear;
         else if(!piloting && s.mode==E::EditorMode::Edit)targets.backgroundColor=&workspaceBackground;
         if(settings.background==BackgroundType::Gradient)targets.gradientTop=&settings.gradientTop;
@@ -2619,7 +2623,7 @@ namespace GEngine::Editor
             GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
         if(s.marquee.owner && !popup && ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
             s.marquee.Cancel();
-        } else if (shortcuts && !cancelDrop && !lightOwnsEscape && !s.independentEscapeOwner && ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
+        } else if (shortcuts && !cancelDrop && !lightOwnsEscape && !s.independentEscapeOwner && !s.content.EnvironmentNumberActive() && ImGui::IsKeyPressed(ImGuiKey_Escape,false)) {
             if (s.gizmoActive) s.HideGizmo();
             else if (s.selected) select(0);
         } else if (shortcuts && !s.marquee.owner && (canActivate || (display.transform && s.content.AwaitingViewportDrop())) && !s.dragging && !ImGui::IsAnyItemActive() && !context.IO.WantTextInput &&
@@ -3376,7 +3380,7 @@ namespace GEngine::Editor
                         settings.gradientBottom=s.viewDraft.gradientBottom;Accepted(doc.SetViewSettings(settings),s.message);
                     }
                 }
-                if(settings.background==BackgroundType::Skybox)s.content.EnvironmentSettings(editing,s.message);
+                s.content.EnvironmentSettings(editing,s.message);
                 ImGui::EndDisabled();
             }
             if (D::Section("Rendering",D::Icon::Materials,true)) {
@@ -3615,6 +3619,14 @@ namespace GEngine::Editor
                 E::Tooltip("Logical color, depth, resolve, picking and selection storage. Shared scene assets and shadow pages are counted separately.");
             }
             if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
+            if(ImGui::CollapsingHeader("GPU memory")){
+                const auto memory=GpuMemoryCharge::Usage();constexpr double MiB=1048576.;
+                ImGui::Text("Allocated %.1f MiB  |  Peak %.1f MiB  |  Limit %.0f MiB",memory.live/MiB,memory.peak/MiB,memory.limit/MiB);
+                constexpr std::array labels{"Material textures","Geometry","Shadows","Viewports","Thumbnails","Submission","Transfers","Environment products"};
+                for(std::size_t i=0;i<labels.size();++i)ImGui::Text("%s  %.1f MiB",labels[i],memory.byKind[i]/MiB);
+                if(memory.refused)ImGui::TextWrapped("Last refused allocation: %.1f MiB requested, %.1f MiB available.",memory.lastRequest/MiB,memory.lastAvailable/MiB);
+                E::Tooltip("Logical engine allocations. The graphics driver also manages memory for the desktop and other applications.");
+            }
             if(!s.message.empty())ImGui::TextWrapped("%s",s.message.c_str());
             E::DrawPerformanceDiagnostics(s.performance);
         }

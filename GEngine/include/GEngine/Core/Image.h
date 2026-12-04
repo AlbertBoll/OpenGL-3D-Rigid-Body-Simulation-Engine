@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/ImageError.h"
+#include "Core/GpuMemoryBudget.h"
 #include <span>
 #include <string_view>
 
@@ -38,6 +39,7 @@ namespace GEngine
         uint32_t m_Width = 0, m_Height = 0;
         ImageFormat m_Format = ImageFormat::None;
         uint32_t m_TexID = 0;
+        GpuMemoryCharge m_Charge;
         uint32_t m_StorageWidth = 0, m_StorageHeight = 0;
         std::uintptr_t m_Context = 0;
     };

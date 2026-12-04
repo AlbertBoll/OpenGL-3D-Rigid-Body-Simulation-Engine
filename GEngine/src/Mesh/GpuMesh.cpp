@@ -5,6 +5,7 @@
 #include "Mesh/IndexBuffer.h"
 #include "Mesh/Mesh.h"
 #include "Core/GLContextThread.h"
+#include "Core/GpuMemoryBudget.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -64,6 +65,7 @@ namespace GEngine
 
     namespace {
         struct StaticPage {
+            GpuMemoryCharge charge;
             static constexpr std::size_t vertexLimit=4u<<20,indexLimit=2u<<20;
             SDL_GLContext context=SDL_GL_GetCurrentContext();
             GLuint vao{},vertices{},indices{};
@@ -100,6 +102,8 @@ namespace GEngine
             auto page=std::make_shared<StaticPage>();
             page->format=source.IndexFormat();page->stride=layout.strideBytes;page->attributeCount=layout.attributes.size();
             std::copy(layout.attributes.begin(),layout.attributes.end(),page->attributes.begin());
+            if(!page->charge.Resize(GpuMemoryKind::Mesh,StaticPage::vertexLimit+StaticPage::indexLimit))
+                return Error(Code::Allocation,"Static geometry page exceeds the available GPU memory budget");
             glCreateVertexArrays(1,&page->vao);glCreateBuffers(1,&page->vertices);glCreateBuffers(1,&page->indices);
             if(!page->vao || !page->vertices || !page->indices)return Error(Code::Allocation,"static geometry page allocation");
             glNamedBufferStorage(page->vertices,StaticPage::vertexLimit,nullptr,GL_DYNAMIC_STORAGE_BIT);
@@ -194,6 +198,7 @@ namespace GEngine
 
     struct GpuMesh::Storage
     {
+        GpuMemoryCharge dedicatedStorage;
         // These are the Phase 22 owners. The new path bypasses legacy allocating /
         // exception-based upload APIs; their existing destructors retire each name.
         Buffer::VertexBuffer vertex;
@@ -300,6 +305,8 @@ namespace GEngine
             return result;
         }
 
+        if(!s.dedicatedStorage.Resize(GpuMemoryKind::Mesh,std::uint64_t(source.Vertices().size()) + source.Indices().size()))
+            return Error(Code::Allocation,"Mesh exceeds the available GPU memory budget");
         Bindings previous;
         glGenVertexArrays(1, &s.vao.m_VertexArrayRef);
         if (!s.vao.m_VertexArrayRef) return Error(Code::Allocation, "Driver did not allocate a vertex array");

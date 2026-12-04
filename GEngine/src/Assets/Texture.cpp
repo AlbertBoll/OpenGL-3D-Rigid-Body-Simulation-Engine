@@ -1,6 +1,7 @@
 #include "gepch.h"
 #include "TextureBackend.h"
 #include "Core/GLContextThread.h"
+#include "Core/GpuMemoryBudget.h"
 #include "stb_image/stb_image.h"
 #include <array>
 #include <bit>
@@ -65,8 +66,25 @@ namespace GEngine::Asset
             }
         };
     }
+    namespace
+    {
+        std::uint64_t AllocationBytes(const TextureDesc& desc, const Format& format)
+        {
+            const bool half = desc.format == TextureFormat::RGB16Float || desc.format == TextureFormat::RGBA16Float;
+            const auto stride = (desc.kind == TextureKind::Cube ? 6u : 1u) * format.channels * (half ? 2u : format.element);
+            std::uint64_t total{};
+            int width = desc.width, height = desc.height;
+            for (;;) {
+                total += std::uint64_t(width) * height * stride;
+                if (desc.mips == TextureMipIntent::None || (width == 1 && height == 1)) return total;
+                width = (std::max)(1,width/2);
+                height = (std::max)(1,height/2);
+            }
+        }
+    }
     struct TextureResource::Storage
     {
+        GpuMemoryCharge charge;
         GLuint name = 0;
         GLint unitLimit = 0;
         Storage() { glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &unitLimit); }
@@ -121,6 +139,8 @@ namespace GEngine::Asset
         pending.m_Storage.reset(new (std::nothrow) Storage);
         if (!pending.m_Storage)
             return std::unexpected(TextureError{TextureErrorCode::Allocation, {}, "Texture owner allocation failed"});
+        if (!pending.m_Storage->charge.Resize(desc.kind==TextureKind::Cube?GpuMemoryKind::Environment:GpuMemoryKind::Texture, AllocationBytes(desc,*format)))
+            return std::unexpected(TextureError{TextureErrorCode::Allocation, {}, "Image and mip levels exceed the available GPU memory budget."});
         const auto target = Target(desc.kind);
         UploadState restore(target);
         glGenTextures(1, &pending.m_Storage->name);
@@ -131,7 +151,16 @@ namespace GEngine::Asset
             const GLint mapping[]{GL_ZERO, GL_GREEN, GL_RED, GL_ONE};
             glTexParameteriv(target, GL_TEXTURE_SWIZZLE_RGBA, mapping);
         }
-        for (std::size_t face = 0; face < faces; ++face)
+        const bool mip = desc.mips == TextureMipIntent::Generate;
+        const bool emptyHdrCube = faces == 6 && bytes.empty() && desc.format == TextureFormat::RGB16Float && mip;
+        if (emptyHdrCube)
+        {
+            // Environment processing fills each level before publishing the cube.
+            glTexStorage2D(target, std::bit_width(static_cast<unsigned>(desc.width)), format->internal, desc.width, desc.height);
+            if (glGetError() != GL_NO_ERROR)
+                return std::unexpected(TextureError{TextureErrorCode::Storage, {}, "Could not allocate the HDR cubemap mip chain"});
+        }
+        else for (std::size_t face = 0; face < faces; ++face)
         {
             const auto imageTarget = faces == 6 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(face) : target;
             const void* data = bytes.empty() ? nullptr : bytes.data() + face * tight * std::size_t(desc.height);
@@ -142,8 +171,7 @@ namespace GEngine::Asset
             if (width != desc.width || height != desc.height)
                 return std::unexpected(TextureError{TextureErrorCode::Storage, {}, "Driver failed to allocate complete image storage"});
         }
-        const bool mip = desc.mips == TextureMipIntent::Generate;
-        if (mip)
+        if (mip && !emptyHdrCube)
         {
             glGenerateMipmap(target);
             int level = 0, side = (std::max)(desc.width, desc.height);
@@ -188,6 +216,8 @@ namespace GEngine::Asset
         texture.m_Desc=desc;
         texture.m_Storage.reset(new(std::nothrow) TextureResource::Storage);
         if(!texture.m_Storage)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture owner allocation failed."});
+        if(!texture.m_Storage->charge.Resize(GpuMemoryKind::Texture, AllocationBytes(desc,*format)))
+            return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Cached mip chain exceeds the available GPU memory budget."});
         auto& name=texture.m_Storage->name;
         glCreateTextures(GL_TEXTURE_2D,1,&name);
         if(!name)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture name allocation failed."});
@@ -236,6 +266,10 @@ namespace GEngine::Asset
         desc.mips=TextureMipIntent::None;
         auto full=Create(desc);
         if(!full)return full;
+        auto finalDesc=desc;
+        finalDesc.mips=m_Desc.mips;
+        if(!full->m_Storage->charge.Resize(GpuMemoryKind::Texture,AllocationBytes(finalDesc,*Convert(finalDesc))))
+            return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Expanded material mip chain exceeds the available GPU memory budget."});
         UploadState unpack(GL_TEXTURE_2D);
         struct PackTransfer {
             GLint previous{};
@@ -258,6 +292,9 @@ namespace GEngine::Asset
         const int rowBytes=desc.width*4;
         const int stripe=std::max(1,(4*1024*1024)/rowBytes);
         const int bytes=rowBytes*std::min(stripe,desc.height);
+        GpuMemoryCharge transferCharge;
+        if(!transferCharge.Resize(GpuMemoryKind::Transfer,bytes))
+            return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Material transfer exceeds the available GPU memory budget."});
         if(!transfer.buffer)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Material border transfer unavailable."});
         glNamedBufferData(transfer.buffer,bytes,nullptr,GL_STREAM_COPY);
         GLint allocated{};glGetNamedBufferParameteriv(transfer.buffer,GL_BUFFER_SIZE,&allocated);
@@ -294,6 +331,9 @@ namespace GEngine::Asset
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Staging requires a sampled RGBA8 image."});
         StagedRgbaUpload upload;upload.m_Mips=desc.mips;desc.mips=TextureMipIntent::None;
         auto image=TextureResource::Create(desc);if(!image)return std::unexpected(image.error());
+        desc.mips=upload.m_Mips;
+        if(!image->m_Storage->charge.Resize(desc.kind==TextureKind::Cube?GpuMemoryKind::Environment:GpuMemoryKind::Texture,AllocationBytes(desc,*Convert(desc))))
+            return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Staged image and mip levels exceed the available GPU memory budget."});
         upload.m_Image=std::move(*image);return upload;
     }
     std::expected<void,TextureError> StagedRgbaUpload::Append(std::span<const std::byte> rows)

@@ -20,6 +20,7 @@ namespace GEngine
 
 namespace GEngine::Asset {class TextureResource;}
 
+namespace GEngine { struct EnvironmentGeneration; }
 namespace GEngine::Project
 {
     struct MaterialRecord;
@@ -145,6 +146,8 @@ namespace GEngine::Project
         unsigned anisotropy=16;
         BackgroundType background=BackgroundType::None;
         float skyDegrees{},skyIntensity=1.f;
+        bool skyVisible=true, iblEnabled=false;
+        float iblIntensity=1.f;
         Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
         ShadowQualityDesc shadows{};
         std::array<float,5> cascadeSplits{20,40,100,320,1000};
@@ -189,10 +192,14 @@ namespace GEngine::Project
         SceneRenderResources& Resources() const;
         Result<void> BindPreviewSky(_Scene&,std::uint64_t previewEntity,InstalledVisual);
         Result<void> BindProjectSky(_Scene&,std::uint64_t,const SceneAssetRef&);
-        Result<void> RememberSky(const SceneAssetRef&,Asset::TextureResource&&);
+        Result<void> RememberSky(const SceneAssetRef&,Asset::TextureResource&&,
+            std::shared_ptr<EnvironmentGeneration> processed={},const std::function<Result<void>()>& persist={});
+        std::shared_ptr<const EnvironmentGeneration> EnvironmentProducts(const SceneAssetRef&) const;
+        Result<bool> ReusePreviewEnvironment(const SceneDocument& owner,const SceneAssetRef&);
         std::shared_ptr<void> SkyLease(const SceneAssetRef&) const;
         bool HasSky(const SceneAssetRef& ref) const {return bool(SkyLease(ref));}
-        bool UsesProjectSky() const;
+        bool UsesProjectSky(float* radianceScale=nullptr) const;
+        std::uint64_t SkyGeneration() const{return skyGeneration_;}
         void ForgetSky(const SceneAssetRef&);
         std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;
         void FinishSky(std::uint64_t);
@@ -319,6 +326,6 @@ namespace GEngine::Project
         std::unique_ptr<History> history_;
         bool poseConflict_{};
         std::string diskBytes_;
-        std::uint64_t revision_ = 1, savedRevision_ = 1, nextRevision_ = 2;
+        std::uint64_t revision_ = 1, savedRevision_ = 1, nextRevision_ = 2, skyGeneration_{};
     };
 }

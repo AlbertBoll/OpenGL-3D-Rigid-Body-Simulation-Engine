@@ -372,6 +372,7 @@ namespace GEngine::RenderDetail
         try{
             if(!page){
                 FrameBufferSpecification desc;
+                desc.memoryKind=GpuMemoryKind::Shadow;
                 desc.Width=desc.Height=p.resolution;desc.Kind=p.kind==Kind::Point?FramebufferKind::CubeArray:FramebufferKind::Array;
                 desc.Layers=layers;desc.Depth=FramebufferFormat::Depth32Float;
                 auto target=FrameBuffer::Create(desc);

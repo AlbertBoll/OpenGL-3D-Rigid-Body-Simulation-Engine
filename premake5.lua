@@ -162,6 +162,8 @@ project "GEngine"
 
 
 	systemversion "10.0"
+	-- The engine archive carries the Windows CNG import library for its hash calls.
+	links { "Bcrypt" }
 
 	defines
 	{

@@ -526,8 +526,10 @@ void main() {
             std::uint64_t epoch{},rowWrites{},rowBytes{};
             std::size_t capacity{};
             GLuint objects{};
+            GpuMemoryCharge objectStorage, depthCommandStorage;
             struct Stream {
                 GLuint command{};
+                GpuMemoryCharge storage;
                 std::size_t slots{};
                 struct Batch { GLuint vao;GLenum type;bool cull;std::size_t first,count; };
                 std::vector<ScenePacket> lastInput;
@@ -542,6 +544,7 @@ void main() {
                 if(needed<=stream.slots)return true;
                 const auto slots=std::bit_ceil(needed);
                 if(slots>maxCommands || slots>maxTotal-(totalSlots-stream.slots))return false;
+                if(!stream.storage.Resize(GpuMemoryKind::Submission,slots*sizeof(GeometryArena::Command)))return false;
                 if(!stream.command)glCreateBuffers(1,&stream.command);
                 glNamedBufferData(stream.command,GLsizeiptr(slots*sizeof(GeometryArena::Command)),nullptr,GL_STREAM_DRAW);
                 totalSlots+=slots-stream.slots;stream.slots=slots;stream.lastInput.clear();return true;
@@ -656,7 +659,9 @@ void main() {
                 if(byKey.empty())return false;
                 if(!objects)glCreateBuffers(1,&objects);
                 if(rows.size()>capacity) {
-                    capacity=(std::min)(std::bit_ceil(rows.size()),std::size_t(maxRows+1));
+                    const auto needed=(std::min)(std::bit_ceil(rows.size()),std::size_t(maxRows+1));
+                    if(!objectStorage.Resize(GpuMemoryKind::Submission,needed*sizeof(SceneObjectRow)))return false;
+                    capacity=needed;
                     glNamedBufferData(objects,GLsizeiptr(capacity*sizeof(SceneObjectRow)),nullptr,GL_DYNAMIC_DRAW);
                     glNamedBufferSubData(objects,0,GLsizeiptr(rows.size()*sizeof(SceneObjectRow)),rows.data());
                     rowWrites=rows.size();
@@ -868,6 +873,7 @@ void main() {
         // allocation on the empty-selection path. Capacity survives deselection.
         struct SelectionScratch
         {
+            GpuMemoryCharge charge;
             struct CoverageKey {
                 FramebufferStorageHandle target;
                 std::uint64_t selection{},picking{};
@@ -895,6 +901,8 @@ void main() {
                 if(w<=width && h<=height && s==samples && format==depthFormat && shared==sharedVisibility && multiple==multi) return {};
                 SelectionScratch next;
                 next.width=w;next.height=h;next.samples=s;next.depthFormat=format;next.sharedVisibility=shared;next.multi=multiple;
+                if(!next.charge.Resize(GpuMemoryKind::Viewport,next.Bytes()))
+                    return Error("GPU memory budget exceeded allocating selection storage",Code::Allocation);
                 const GLenum target=s>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D;
                 if(!shared) glCreateTextures(target,1,&next.mask);
                 glCreateTextures(target,1,&next.depth);
@@ -938,6 +946,7 @@ void main() {
                     || glCheckNamedFramebufferStatus(next.resolvedFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
                     return Error("selection scratch storage",Code::Driver);
                 using std::swap;
+                swap(charge,next.charge);
                 swap(mask,next.mask);swap(depth,next.depth);swap(stencil,next.stencil);swap(resolved,next.resolved);
                 swap(occupiedTiles,next.occupiedTiles);
                 swap(maskFbo,next.maskFbo);swap(resolvedFbo,next.resolvedFbo);swap(vao,next.vao);
@@ -1567,6 +1576,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         std::vector<IndirectBatch> indirectBatches;
         SceneResident sceneResident;
         GLuint surfaceIndirect{};
+        GpuMemoryCharge surfaceCommandStorage;
         GLuint backgroundVao{};
         FrameBuffer spotTarget;
         PassInputs spotScratch;
@@ -3362,7 +3372,10 @@ void main(){
                             }
                             if(!resident.depthCommands)glCreateBuffers(1,&resident.depthCommands);
                             if(commands.size()>resident.depthSlots){
-                                resident.depthSlots=std::bit_ceil(commands.size());
+                                const auto needed=std::bit_ceil(commands.size());
+                                if(!resident.depthCommandStorage.Resize(GpuMemoryKind::Submission,needed*sizeof(GeometryArena::Command)))
+                                    return Error("GPU memory budget exceeded allocating depth commands",Code::Allocation);
+                                resident.depthSlots=needed;
                                 glNamedBufferData(resident.depthCommands,GLsizeiptr(resident.depthSlots*sizeof(GeometryArena::Command)),nullptr,GL_DYNAMIC_DRAW);
                             }
                             if(!commands.empty())glNamedBufferSubData(resident.depthCommands,0,GLsizeiptr(commands.size()*sizeof(GeometryArena::Command)),commands.data());
@@ -3430,6 +3443,9 @@ void main(){
                 if(!batches.empty()) {
                     glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING,&previousIndirect);
                     if(!storage.surfaceIndirect)glCreateBuffers(1,&storage.surfaceIndirect);
+                    const auto bytes=commands.size()*sizeof(GeometryArena::Command);
+                    if(storage.surfaceCommandStorage.Bytes()!=bytes && !storage.surfaceCommandStorage.Resize(GpuMemoryKind::Submission,bytes))
+                        return Error("GPU memory budget exceeded allocating indirect surface commands",Code::Allocation);
                     glNamedBufferData(storage.surfaceIndirect,commands.size()*sizeof(GeometryArena::Command),commands.data(),GL_STREAM_DRAW);
                     glBindBuffer(GL_DRAW_INDIRECT_BUFFER,storage.surfaceIndirect);
                 }

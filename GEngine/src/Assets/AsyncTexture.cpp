@@ -11,6 +11,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <fstream>
+#include <sstream>
+#include <bcrypt.h>
 #include <io.h>
 #include <new>
 #include <tuple>
@@ -63,6 +66,132 @@ namespace
 
 namespace GEngine::Asset
 {
+    std::expected<RadiancePanorama,TextureError> DecodeRadiancePanorama(const std::filesystem::path& path,const std::atomic_bool* cancel,bool identityOnly)
+    {
+        auto reject=[&](TextureErrorCode code,std::string message){
+            return std::unexpected(TextureError{code,path.string(),std::move(message)});
+        };
+        auto stopped=[&]{return cancel && cancel->load(std::memory_order_relaxed);};
+        try {
+            // Existing generic image jobs keep their 64 MiB limit. HDR pixels can
+            // outlive a worker (import review); admission follows those pixels.
+            static std::atomic_uint activePanoramas{};
+            struct Slot {
+                bool acquired{};
+                ~Slot(){if(acquired)activePanoramas.fetch_sub(1,std::memory_order_relaxed);}
+            };
+            auto slot=std::make_shared<Slot>();
+            auto used=activePanoramas.load(std::memory_order_relaxed);
+            do {
+                if(used>=2)return reject(TextureErrorCode::Allocation,"Two HDR preparations are active. Finish or close one and retry.");
+            }while(!activePanoramas.compare_exchange_weak(used,used+1,std::memory_order_relaxed));
+            slot->acquired=true;
+            std::ifstream file(path,std::ios::binary|std::ios::ate);
+            if(!file)return reject(TextureErrorCode::FileSystem,"Could not open the Radiance source.");
+            const std::streamoff length=file.tellg();
+            if(length<=0 || length>40*1024*1024)return reject(TextureErrorCode::Allocation,"Radiance source must fit the 40 MiB encoded limit.");
+            file.seekg(0);
+            std::vector<unsigned char> input(static_cast<std::size_t>(length));
+            for(std::size_t at=0;at<input.size();){
+                if(stopped())return reject(TextureErrorCode::Decode,"Environment preparation cancelled.");
+                const auto count=(std::min)(input.size()-at,std::size_t(1024*1024));
+                if(!file.read(reinterpret_cast<char*>(input.data()+at),count))return reject(TextureErrorCode::FileSystem,"Truncated Radiance source.");
+                at+=count;
+            }
+            std::size_t at=0;
+            auto line=[&]()->std::optional<std::string_view>{
+                const auto start=at;
+                while(at<input.size() && at<8192 && input[at]!='\n')++at;
+                if(at>=input.size() || at>=8192)return {};
+                const auto end=at++;
+                return std::string_view(reinterpret_cast<const char*>(input.data()+start),end-start-(end>start && input[end-1]=='\r'));
+            };
+            const auto magic=line();
+            if(!magic || (*magic!="#?RADIANCE" && *magic!="#?RGBE"))return reject(TextureErrorCode::Decode,"Expected a Radiance RGBE header.");
+            bool rgbe=false;
+            for(;;){
+                const auto field=line();if(!field)return reject(TextureErrorCode::Decode,"Invalid Radiance header.");
+                if(field->empty())break;
+                if(field->starts_with("FORMAT=")){
+                    if(*field!="FORMAT=32-bit_rle_rgbe")return reject(TextureErrorCode::Decode,"Use RGBE Radiance encoding.");
+                    rgbe=true;
+                }
+            }
+            auto extent=line();
+            RadiancePanorama image;
+            image.preparationLease=std::move(slot);
+            std::string yAxis,xAxis,extra;
+            std::istringstream parse{std::string(extent.value_or(""))};
+            if(!rgbe || !(parse>>yAxis>>image.height>>xAxis>>image.width) || (parse>>extra) ||
+               (yAxis!="-Y" && yAxis!="+Y") || (xAxis!="+X" && xAxis!="-X"))
+                return reject(TextureErrorCode::Decode,"Expected a Y/X Radiance panorama with a declared RGBE format.");
+            if(image.height<1 || image.height>2048 || image.width!=2*image.height)
+                return reject(TextureErrorCode::InvalidDescription,"Use a 2:1 panorama up to 4096 × 2048 pixels.");
+            const auto rowBytes=std::size_t(image.width)*4, pixelBytes=rowBytes*image.height;
+            image.encodedBytes=input.size();image.peakPreparationBytes=image.encodedBytes+rowBytes+pixelBytes+8192;
+            if(image.peakPreparationBytes>RadianceRequestBytes)return reject(TextureErrorCode::Allocation,"Radiance decode exceeds the 144 MiB HDR preparation budget.");
+            std::array<unsigned char,32> digest{};
+            if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,input.data(),static_cast<ULONG>(input.size()),digest.data(),static_cast<ULONG>(digest.size()))<0)
+                return reject(TextureErrorCode::Decode,"Could not verify the HDR source revision.");
+            constexpr char hex[]="0123456789abcdef";
+            for(const auto b:digest){image.sha256.push_back(hex[b>>4]);image.sha256.push_back(hex[b&15]);}
+            if(identityOnly){
+                image.preparationLease.reset();image.peakPreparationBytes=input.size()+8192;
+                return image;
+            }
+            image.rgbe.resize(pixelBytes);
+            std::vector<unsigned char> scan(rowBytes);
+            for(int row=0;row<image.height;++row){
+                if(stopped())return reject(TextureErrorCode::Decode,"Environment preparation cancelled.");
+                if(input.size()-at<4)return reject(TextureErrorCode::Decode,"Missing Radiance scanline.");
+                if(image.width>=8 && input[at]==2 && input[at+1]==2 && !(input[at+2]&128)){
+                    if(int(input[at+2])*256+input[at+3]!=image.width)return reject(TextureErrorCode::Decode,"Incorrect Radiance scanline width.");
+                    at+=4;
+                    for(int channel=0;channel<4;++channel){
+                        auto dst=scan.data()+std::size_t(channel)*image.width;
+                        for(int x=0;x<image.width;){
+                            if(at>=input.size())return reject(TextureErrorCode::Decode,"Incomplete RGBE channel.");
+                            const auto token=input[at++];const int count=token>128?token-128:token;
+                            if(!count || count>image.width-x || input.size()-at<std::size_t(token>128?1:count))
+                                return reject(TextureErrorCode::Decode,"Invalid Radiance run length.");
+                            if(token>128)std::fill_n(dst+x,count,input[at++]);
+                            else {std::copy_n(input.data()+at,count,dst+x);at+=count;}
+                            x+=count;
+                        }
+                    }
+                } else {
+                    // Original interleaved RGBE, including its repeated-previous-pixel encoding.
+                    unsigned shift=0;
+                    for(int x=0;x<image.width;){
+                        if(input.size()-at<4)return reject(TextureErrorCode::Decode,"Incomplete RGBE scanline.");
+                        const auto* px=input.data()+at;at+=4;
+                        if(px[0]==1 && px[1]==1 && px[2]==1){
+                            if(x==0 || shift>16)return reject(TextureErrorCode::Decode,"Invalid legacy RGBE run.");
+                            const auto count=unsigned(px[3])<<shift;
+                            if(count>unsigned(image.width-x))return reject(TextureErrorCode::Decode,"RGBE run exceeds its scanline.");
+                            for(int c=0;c<4;++c)std::fill_n(scan.data()+c*image.width+x,count,scan[c*image.width+x-1]);
+                            x+=static_cast<int>(count);shift+=8;
+                        } else {
+                            for(int c=0;c<4;++c)scan[c*image.width+x]=px[c];
+                            ++x;shift=0;
+                        }
+                    }
+                }
+                const int y=yAxis=="-Y"?row:image.height-1-row;
+                for(int x=0;x<image.width;++x){
+                    const int exponent=scan[3*image.width+x];
+                    const float scale=exponent?std::ldexp(1.f,exponent-136):0.f;
+                    auto target=image.rgbe.data()+4*(std::size_t(y)*image.width+(xAxis=="+X"?x:image.width-1-x));
+                    target[3]=static_cast<unsigned char>(exponent);
+                    for(int c=0;c<3;++c){
+                        target[c]=scan[c*image.width+x];
+                        image.maximum=(std::max)(image.maximum,target[c]*scale);
+                    }
+                }
+            }
+            return image;
+        }catch(const std::bad_alloc&){return reject(TextureErrorCode::Allocation,"Insufficient memory for the HDR panorama.");}
+    }
     namespace
     {
         UploadError QueueError(UploadCode code) { return {code}; }

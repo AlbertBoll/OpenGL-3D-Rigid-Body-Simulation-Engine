@@ -119,6 +119,7 @@ namespace
             std::uint64_t document{},assets{},assignments{},selection{},primary{},transformPreview{},simulation{};
             unsigned shadowResolution{},samples{};
             bool grid{},inspection{},sky{};
+            glm::vec2 skySampling{};
             bool operator==(const Stamp&)const=default;
         } stamp;
         // One rectangle drives the image, its camera snapshot, and all pointer operations.

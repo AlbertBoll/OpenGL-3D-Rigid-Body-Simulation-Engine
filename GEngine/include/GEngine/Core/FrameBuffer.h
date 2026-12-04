@@ -1,5 +1,6 @@
 #pragma once
 #include "Assets/Textures/Texture.h"
+#include "Core/GpuMemoryBudget.h"
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -28,6 +29,7 @@ namespace GEngine
         std::uint32_t ColorCount = 0;
         FramebufferFormat Depth = FramebufferFormat::None;
         bool DepthRenderbuffer = false;
+        GpuMemoryKind memoryKind = GpuMemoryKind::Viewport;
         bool operator==(const FrameBufferSpecification&) const = default;
     };
     namespace FramebufferDetail { struct Backend; }

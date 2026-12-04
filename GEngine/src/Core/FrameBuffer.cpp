@@ -102,6 +102,7 @@ namespace GEngine
         FrameBufferSpecification desc;
         GLuint name = 0, depth = 0, renderbuffer = 0;
         std::array<GLuint, 4> colors{};
+        std::array<GpuMemoryCharge, 5> attachments;
         // Prepared replacements borrow unchanged names until Commit transfers
         // ownership. Failure only destroys newly allocated storage.
         std::array<bool, 4> borrowedColors{};
@@ -197,7 +198,17 @@ namespace GEngine
         s.identity = {0, 1, *identity};
         const auto& previous = Description();
         const bool sameShape = m_Storage && d.Width == previous.Width && d.Height == previous.Height
-            && d.Samples == previous.Samples && d.Kind == previous.Kind && d.Layers == previous.Layers;
+            && d.Samples == previous.Samples && d.Kind == previous.Kind && d.Layers == previous.Layers
+            && d.memoryKind == previous.memoryKind;
+        const auto kind = d.Kind == FramebufferKind::Image2D ? d.memoryKind : GpuMemoryKind::Shadow;
+        // All currently admitted color/depth formats occupy one four-byte slot.
+        const auto bytes = std::uint64_t(d.Width) * d.Height * d.Samples * d.Layers * 4;
+        for (unsigned i = 0; i < d.ColorCount; ++i)
+            if (!(sameShape && d.Colors[i] == previous.Colors[i]) && !s.attachments[i].Resize(kind, bytes))
+                return std::unexpected(Error(FramebufferErrorCode::Allocation, "GPU memory budget exceeded allocating color attachment", d));
+        if (d.Depth != Format::None && !(sameShape && d.Depth == previous.Depth && d.DepthRenderbuffer == previous.DepthRenderbuffer)
+            && !s.attachments.back().Resize(kind, bytes))
+            return std::unexpected(Error(FramebufferErrorCode::Allocation, "GPU memory budget exceeded allocating depth attachment", d));
         glGenFramebuffers(1, &s.name);
         if (!s.name) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Framebuffer name allocation failed", d));
         glBindFramebuffer(GL_FRAMEBUFFER, s.name);
@@ -326,9 +337,15 @@ namespace GEngine
         {
             auto& s = *candidate.m_Storage;
             for (unsigned i = 0; i < s.colors.size(); ++i)
-                if (s.borrowedColors[i]) { m_Storage->colors[i] = 0; s.borrowedColors[i] = false; }
+                if (s.borrowedColors[i]) {
+                    s.attachments[i] = std::move(m_Storage->attachments[i]);
+                    m_Storage->colors[i] = 0; s.borrowedColors[i] = false;
+                }
             if (s.borrowedDepth)
-            { m_Storage->depth = m_Storage->renderbuffer = 0; s.borrowedDepth = false; }
+            {
+                s.attachments.back() = std::move(m_Storage->attachments.back());
+                m_Storage->depth = m_Storage->renderbuffer = 0; s.borrowedDepth = false;
+            }
         }
         const auto count = m_Reallocations + (bool(candidate) && m_HasAllocated);
         const bool allocated = m_HasAllocated || bool(candidate);

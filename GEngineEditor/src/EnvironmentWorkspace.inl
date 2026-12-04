@@ -17,6 +17,13 @@ void ProjectContent::State::OpenEnvironment(const Item& item)
         }
     }
     inspectedSky=item;
+    previewNumber={};previewHistory.clear();previewCursor=0;
+    environmentMode=EnvironmentPreview::Panorama;environmentEv=0;environmentMip=0;environmentFraming={};originalPanorama=false;
+    environmentMessage.clear();environmentDraft.reset();
+    if(item.ref.id){
+        auto record=ReadEnvironment(item.collection?*item.collection:doc.Project(),item.ref.uri);
+        if(record && record->id==item.ref.id && record->IsHdr())environmentDraft=std::move(*record);
+    }
     inspectedFace=-1;
     compactSkyDetails=false;
     focusEnvironment=true;
@@ -24,6 +31,10 @@ void ProjectContent::State::OpenEnvironment(const Item& item)
 
 void ProjectContent::State::LeaveEnvironment()
 {
+    if(inspectedSky && environmentDraft){
+        thumbs.CancelEnvironmentBake(inspectedSky->ref);
+        thumbs.ReleaseSky(inspectedSky->ref,true);
+    }
     inspectedSky.reset();
     skyViewFrame=-2;
     // The last resolved image and its bounded render targets belong to the studio.
@@ -72,6 +83,22 @@ void ProjectContent::State::DrawEnvironmentStrip(const EnvironmentRecord* record
     }
 }
 
+float& ProjectContent::State::PreviewValue(EnvironmentValue field)
+{
+    if(field==EnvironmentValue::Rotation)return skyView.environment.skyDegrees;
+    if(field==EnvironmentValue::Brightness)return skyView.environment.skyIntensity;
+    if(field==EnvironmentValue::Zoom)return environmentFraming.zoom;
+    return environmentEv;
+}
+void ProjectContent::State::PreviewControl(EnvironmentValue field,const char* id,float speed,float low,float high,float reset,const char* format)
+{
+    auto& value=PreviewValue(field);
+    if(auto original=previewNumber.Draw(field,id,value,speed,low,high,reset,format)){
+        previewHistory.resize(previewCursor);
+        if(previewHistory.size()==32)previewHistory.erase(previewHistory.begin());
+        previewHistory.push_back({field,*original,value});previewCursor=previewHistory.size();
+    }
+}
 void ProjectContent::State::DrawEnvironmentDetails(const Item& item,const EnvironmentRecord* record)
 {
     D::Label("Environment details",D::Type::PanelHeading);
@@ -84,8 +111,8 @@ void ProjectContent::State::DrawEnvironmentDetails(const Item& item,const Enviro
     if(D::Section("Preview settings",D::Icon::Settings,true)){
         ImGui::BeginDisabled(inspectedFace>=0 || !requestedView || requestedView->ref!=item.ref);
         auto& env=skyView.environment;
-        {E::PropertyRow row("Rotation","Rotates the look-around preview.");ImGui::SliderFloat("##rotation",&env.skyDegrees,-180.f,180.f,"%.1f deg",ImGuiSliderFlags_AlwaysClamp);}
-        {E::PropertyRow row("Intensity","Adjusts brightness in the look-around preview.");ImGui::SliderFloat("##intensity",&env.skyIntensity,0.f,8.f,"%.2f",ImGuiSliderFlags_AlwaysClamp);}
+        {E::PropertyRow row("Rotation",EnvironmentDragTip);PreviewControl(EnvironmentValue::Rotation,"##rotation",.35f,-180,180,0,"%.1f deg");}
+        {E::PropertyRow row("Intensity",EnvironmentDragTip);PreviewControl(EnvironmentValue::Brightness,"##intensity",.02f,0,8,1,"%.2f");}
         if(D::Button("Reset preview",D::ButtonKind::Compact)){
             env.skyDegrees=0;env.skyIntensity=1;skyView.azimuth=3.14159265f;skyView.elevation=0;
         }
@@ -118,10 +145,149 @@ void ProjectContent::State::DrawEnvironmentWorkspace()
     if(!ImGui::Begin("Environment Editor###PublishedEnvironmentWorkspace",nullptr,flags)){ImGui::End();return;}
 
     const auto& item=*inspectedSky;
+    if(ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive() && !previewNumber.Active() &&
+       !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId|ImGuiPopupFlags_AnyPopupLevel)){
+        if(previewCursor && ImGui::IsKeyPressed(ImGuiKey_Z,false)){
+            const auto& edit=previewHistory[--previewCursor];PreviewValue(edit.field)=edit.before;
+        }else if(previewCursor<previewHistory.size() && ImGui::IsKeyPressed(ImGuiKey_Y,false)){
+            const auto& edit=previewHistory[previewCursor++];PreviewValue(edit.field)=edit.after;
+        }
+    }
     const char* back=skyOrigin.page==EditorPage::Model?"Model Editor":skyOrigin.page==EditorPage::Material?"Material Editor":
         skyOrigin.page==EditorPage::Import?"Import Assets":"Scene Editor";
     if(D::Action(back,D::Icon::Back,D::ButtonKind::Compact)){LeaveEnvironment();ImGui::End();return;}
     ImGui::SameLine();D::ContentTab("Environment Editor",true);
+    if(environmentDraft){
+        auto& draft=*environmentDraft;
+        ImGui::SameLine();ImGui::BeginDisabled(item.collection!=nullptr || doc.Project().installedView);
+        if(D::Button("Save",D::ButtonKind::Compact)){
+            const auto* published=thumbs.SkyDetails(item.ref);
+            if(published && published->Sizes()==draft.Sizes() && published->panorama==draft.panorama){
+                auto saved=WriteEnvironment(doc.Project(),item.ref.uri,draft);
+                environmentMessage=saved?"Saved":saved.error().detail;
+            }else{
+                environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,false,true);
+            }
+        }
+        ImGui::SameLine();
+        if(D::Button("Reimport",D::ButtonKind::Compact)){environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,true);}
+        ImGui::SameLine();
+        if(D::Button("Bake",D::ButtonKind::Primary)){environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,false);}
+        ImGui::EndDisabled();ImGui::Separator();
+        D::Header(item.label.c_str(),"",D::Icon::Environments);
+        const auto ready=thumbs.PrepareSky(item.ref);
+        std::string status;const float progress=thumbs.EnvironmentProgress(item.ref,status);
+        if(const auto* admitted=thumbs.SkyDetails(item.ref);admitted && progress==1 && draft.panorama.revision!=admitted->panorama.revision){
+            draft.panorama=admitted->panorama;draft.width=admitted->width;draft.height=admitted->height;
+        }
+        constexpr const char* views[]{"Panorama","Cubemap","Diffuse irradiance","GGX prefiltered","BRDF LUT"};
+        const auto h=std::max(E::Px(140),ImGui::GetContentRegionAvail().y-E::Px(42));
+        if(ImGui::BeginTable("HDR environment panes",2,ImGuiTableFlags_Resizable|ImGuiTableFlags_SizingStretchProp|ImGuiTableFlags_NoHostExtendY,{0,h})){
+            ImGui::TableSetupColumn("Preview",ImGuiTableColumnFlags_WidthStretch,.71f);
+            ImGui::TableSetupColumn("Details",ImGuiTableColumnFlags_WidthStretch,.29f);
+            ImGui::TableNextRow();ImGui::TableNextColumn();
+            int mode=static_cast<int>(environmentMode);
+            ImGui::SetNextItemWidth(E::Px(165));
+            if(ImGui::Combo("##Product",&mode,views,IM_ARRAYSIZE(views)))environmentMode=static_cast<EnvironmentPreview>(mode);
+            if(environmentMode==EnvironmentPreview::Panorama){
+                ImGui::SameLine();ImGui::Checkbox("Original",&originalPanorama);
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("Inspect the original HDRI at full resolution.");
+                ImGui::SameLine();ImGui::SetNextItemWidth(E::Px(105));
+                PreviewControl(EnvironmentValue::Zoom,"Zoom",.04f,1,16,1,"%.1f×");
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",EnvironmentDragTip);
+            }
+            if(environmentMode==EnvironmentPreview::Prefiltered){
+                ImGui::SameLine();ImGui::SetNextItemWidth(E::Px(126));
+                ImGui::SliderInt("Mip level",&environmentMip,0,int(std::bit_width(draft.specularEdge))-1);
+            }
+            const float width=std::max(1.f,ImGui::GetContentRegionAvail().x);
+            const float aspect=environmentMode==EnvironmentPreview::Brdf?1.f:environmentMode==EnvironmentPreview::Cubemap?1.5f:2.f;
+            const bool showFaces=width>=E::Px(275) && h>=E::Px(265);
+            const float faceHeight=showFaces?std::min(width/6.f,E::Px(70)):0;
+            const float imageWidth=std::min(width,std::max(E::Px(80),h-E::Px(88)-faceHeight)*aspect);
+            auto a=ImGui::GetCursorScreenPos();a.x+=(width-imageWidth)*.5f;
+            const ImVec2 b{a.x+imageWidth,a.y+imageWidth/aspect};
+            ImGui::Dummy({width,imageWidth/aspect});
+            if(environmentMode==EnvironmentPreview::Panorama){
+                const auto& io=ImGui::GetIO();const float z=environmentFraming.zoom;
+                if(ImGui::IsItemHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)){
+                    environmentFraming.x-=io.MouseDelta.x/(imageWidth*z);
+                    environmentFraming.y-=io.MouseDelta.y/((b.y-a.y)*z);
+                }
+                const float border=.5f/z;
+                environmentFraming.x=std::clamp(environmentFraming.x,border,1.f-border);
+                environmentFraming.y=std::clamp(environmentFraming.y,border,1.f-border);
+            }
+            auto rendered=thumbs.DrawEnvironmentProduct(item.ref,environmentMode,unsigned(environmentMip),environmentEv,a,b,
+                environmentMode==EnvironmentPreview::Panorama?&environmentFraming:nullptr,environmentMode==EnvironmentPreview::Panorama && originalPanorama);
+            if(!rendered)environmentMessage=rendered.error().detail;
+            if(showFaces){
+                const float stripWidth=6*faceHeight;
+                auto start=ImGui::GetCursorScreenPos();start.x+=(width-stripWidth)*.5f;
+                auto end=ImVec2{start.x+stripWidth,start.y+faceHeight};
+                ImGui::Dummy({width,faceHeight+ImGui::GetTextLineHeight()});
+                auto faces=thumbs.DrawEnvironmentProduct(item.ref,EnvironmentPreview::FaceStrip,0,environmentEv,start,end);
+                if(!faces)environmentMessage=faces.error().detail;
+                for(unsigned i=0;i<6;++i)D::CenteredLabel(*ImGui::GetWindowDrawList(),{start.x+i*faceHeight,end.y},{start.x+(i+1)*faceHeight,end.y+ImGui::GetTextLineHeight()},CubeAxes[i],D::Font(D::Type::Caption),ImGui::GetTextLineHeight(),D::Muted);
+            }
+            ImGui::TableNextColumn();
+            D::Label("Source",D::Type::PanelHeading);
+            E::ReadOnly("File",draft.panorama.original.c_str());
+            E::ReadOnly("Resolution",std::format("{} × {}",draft.width,draft.height).c_str());
+            E::ReadOnly("Encoding","Radiance RGBE · Linear");
+            ImGui::Separator();D::Label("Bake settings",D::Type::PanelHeading);
+            {
+                E::PropertyRow row("Quality preset");
+                int preset=static_cast<int>(draft.quality);
+                if(ImGui::Combo("##quality",&preset,EnvironmentQualityNames.data(),int(EnvironmentQualityNames.size())))
+                    draft.SetQuality(static_cast<EnvironmentQuality>(preset));
+            }
+            auto sizeControl=[](const char* label,unsigned& value,std::span<const unsigned> choices){
+                E::PropertyRow row(label);const auto number=std::to_string(value);
+                if(ImGui::BeginCombo("##size",number.c_str())){
+                    for(auto option:choices)if(ImGui::Selectable(std::to_string(option).c_str(),option==value))value=option;
+                    ImGui::EndCombo();
+                }
+            };
+            if(draft.quality==EnvironmentQuality::Custom){
+                constexpr std::array sky{128u,256u,512u,1024u,2048u};
+                constexpr std::array preview{512u,1024u,2048u,4096u};
+                constexpr std::array diffuse{16u,32u,64u},lut{128u,256u,512u};
+                constexpr std::array specular{64u,128u,256u,512u};
+                sizeControl("Skybox",draft.edge,sky);sizeControl("Diffuse irradiance",draft.irradianceEdge,diffuse);
+                sizeControl("GGX prefilter",draft.specularEdge,specular);sizeControl("BRDF LUT",draft.brdfEdge,lut);
+                sizeControl("Panorama width",draft.panoramaWidth,preview);
+            }
+            if(auto product=doc.EnvironmentProducts(item.ref)){
+                const auto sizes=product->Sizes();
+                E::ReadOnly("Published skybox",std::format("{} × {}",sizes.sky,sizes.sky).c_str());
+                E::ReadOnly("Irradiance / GGX / LUT",std::format("{} / {} / {} px",sizes.irradiance,sizes.specular,sizes.brdf).c_str());
+                E::ReadOnly("Panorama preview",std::format("{} × {}",sizes.panorama,sizes.panorama/2).c_str());
+            }
+            const auto memory=EstimateEnvironmentMemory(draft);
+            E::ReadOnly("Estimated GPU",std::format("{:.1f} MiB",(memory.products+memory.sharedLut)/1048576.).c_str());
+            if(ImGui::IsItemHovered())ImGui::SetTooltip("Includes the shared BRDF LUT. Cold processing also uses %.1f MiB of source storage.",memory.source/1048576.);
+            ImGui::Separator();
+            {E::PropertyRow row("Preview exposure",EnvironmentDragTip);PreviewControl(EnvironmentValue::Exposure,"##ev",.025f,-6,6,0,"%.2f EV");}
+            D::Label("Processing",D::Type::PanelHeading);
+            if(progress>=0 && progress<1){
+                ImGui::ProgressBar(progress,{-1,0},status.c_str());
+                if(D::Button("Cancel",D::ButtonKind::Compact))thumbs.CancelEnvironmentBake(item.ref);
+            }else ImGui::TextWrapped("%s",status.c_str());
+            if(!ready && ready.error().detail!=status)ImGui::TextWrapped("%s",ready.error().detail.c_str());
+            if(!environmentMessage.empty())ImGui::TextWrapped("%s",environmentMessage.c_str());
+            if(originalPanorama && environmentMode==EnvironmentPreview::Panorama && *thumbs.OriginalPanoramaStatus())
+                ImGui::TextWrapped("%s",thumbs.OriginalPanoramaStatus());
+            if(D::Section("Runtime information",D::Icon::Display)){
+                E::ReadOnly("Derived cache",thumbs.EnvironmentCacheStatus(item.ref));
+                if(auto product=doc.EnvironmentProducts(item.ref))E::ReadOnly("Last load",product->Restored()?"Verified cache":"Baked from HDRI");
+                E::ReadOnly("Estimated cache file",std::format("{:.1f} MiB",memory.cachePayload/1048576.).c_str());
+                E::ReadOnly("Cache limit","512 MiB");E::ReadOnly("Upload / readback","512 / 256 KiB");
+            }
+            ImGui::EndTable();
+        }
+        ImGui::End();return;
+    }
     ImGui::Separator();
     D::Header(item.label.c_str(),item.collection?"Installed collection  /  Read-only":item.ref.id?"Project environment":"Engine Content  /  Read-only",D::Icon::Environments);
     ImGui::Separator();

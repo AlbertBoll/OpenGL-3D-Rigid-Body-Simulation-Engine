@@ -1,5 +1,9 @@
 #include "ThumbnailService.h"
 #include "ProjectEditorHost.h"
+#include <deque>
+#include "../../GEngine/src/Assets/TextureBackend.h"
+#include "DerivedMipTransfer.h"
+#include <fstream>
 #include "Core/Utf8Path.h"
 #include "ThumbnailPreparation.h"
 #include "ThumbnailTransfers.h"
@@ -33,6 +37,7 @@ namespace GEngine::Editor
         struct Card {
             std::optional<FrameBuffer> pixels;
             std::optional<Asset::Texture> image;
+            GLuint packedPreview{}; // Raw attachment has blue/red exchanged by the source blit.
             glm::ivec2 size{Pixels,Pixels};
             bool topLeft{};
             std::set<std::uint64_t> dependencies;
@@ -49,7 +54,7 @@ namespace GEngine::Editor
         }
         // This local GL boundary copies a live source image to bounded display storage.
         // Restore all affected state before returning to scene submission.
-        bool ReduceImage(const Asset::TextureView& src,glm::ivec2 extent,const FrameBuffer& dest,GLuint& fbo)
+        bool ReduceImage(const Asset::TextureView& src,glm::ivec2 extent,const FrameBuffer& dest,GLuint& fbo,GLuint* packedPreview)
         {
             GLint read{},draw{},unit{},bound{};
             glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
@@ -67,6 +72,13 @@ namespace GEngine::Editor
                     glDisable(GL_SCISSOR_TEST);glDisable(GL_FRAMEBUFFER_SRGB);
                     const auto& s=dest.Description();
                     glBlitFramebuffer(0,0,extent.x,extent.y,0,0,s.Width,s.Height,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+                    if(packedPreview){
+                        GLint image{};
+                        glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&image);
+                        const GLint logical[]{GL_BLUE,GL_GREEN,GL_RED,GL_ALPHA};
+                        glTextureParameteriv(image,GL_TEXTURE_SWIZZLE_RGBA,logical);
+                        *packedPreview=static_cast<GLuint>(image);
+                    }
                 }
             }
             if(scissor)glEnable(GL_SCISSOR_TEST);if(gamma)glEnable(GL_FRAMEBUFFER_SRGB);
@@ -233,7 +245,8 @@ namespace GEngine::Editor
         static constexpr size_t ImageChunk=4*1024*1024;
         std::optional<Job> active;
         std::unique_ptr<ThumbnailPreparation::Prepared> pending,reply;
-        std::optional<Asset::UploadTicket> ticket,writeTicket,authorTicket;
+        std::optional<Asset::UploadTicket> ticket,writeTicket,authorTicket,prefetchTicket;
+        size_t openingImageBytes{};
         std::unique_ptr<Asset::AsyncUploadQueue> ownedQueue;
         Asset::AsyncUploadQueue* queue{};
         std::array<ThumbnailTransfer,2> transfers;
@@ -241,8 +254,8 @@ namespace GEngine::Editor
         GLuint imageReadFbo{};
         static constexpr size_t Reservation=DefaultModelRequestBytes+1024*1024;
 
-        State(SceneDocument& owner,std::filesystem::path directory,Asset::AsyncUploadQueue* sharedWorker)
-            :doc(owner),cacheDirectory(std::move(directory)),queue(sharedWorker),queueChecked(sharedWorker!=nullptr)
+        State(SceneDocument& owner,std::filesystem::path directory,Asset::AsyncUploadQueue* sharedWorker,size_t openingBytes)
+            :doc(owner),cacheDirectory(std::move(directory)),openingImageBytes(openingBytes),queue(sharedWorker),queueChecked(sharedWorker!=nullptr)
         {
             visible.reserve(MaxPending);sceneExposure.reserve(MaxPending);
             auto string=[](GLenum field){auto s=glGetString(field);return s?reinterpret_cast<const char*>(s):"";};
@@ -254,6 +267,11 @@ namespace GEngine::Editor
             queueChecked=true;
             Asset::UploadLimits limits;limits.workers=1;limits.requests=3;limits.decodedPayloads=2;limits.queuedRequests=2;
             limits.frameBytes=limits.decodedBytes=limits.queuedBytes=Reservation+ThumbnailDisk::MaxBytes;
+            if(openingImageBytes){
+                limits.workers=2;
+                limits.decodedBytes=std::max(limits.decodedBytes,2*openingImageBytes);
+                limits.queuedBytes=limits.frameBytes=std::max(limits.queuedBytes,openingImageBytes);
+            }
             auto created=Asset::AsyncUploadQueue::Create(doc.Resources().Publication(),limits);
             if(created){ownedQueue=std::move(*created);queue=ownedQueue.get();}
             return bool(queue);
@@ -383,13 +401,14 @@ namespace GEngine::Editor
         void Render(const AssetItem&,Card&,SceneRenderResources&,MaterialCache&,ModelCache&,
             MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&, const MaterialStudioView* interactive=nullptr,const ModelStudioView* modelView=nullptr);
     };
-    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker)
-        :state(std::make_unique<State>(d,directory,sharedWorker)){}
+    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker,size_t openingBytes)
+        :state(std::make_unique<State>(d,directory,sharedWorker,openingBytes)){}
     ThumbnailService::ThumbnailService(ThumbnailService&&) noexcept=default;
     Asset::AsyncUploadQueue* ThumbnailService::Queue() const
     {
         if(const auto& opening=state->scenePreview.opening)
             if(auto* queue=opening->worker.Queue())return queue;
+        if(state->prefetchTicket && !state->Poll(state->prefetchTicket))return state->queue;
         return state->ticket||state->writeTicket||state->authorTicket?state->queue:nullptr;
     }
     ThumbnailService::~ThumbnailService()=default;
@@ -474,6 +493,26 @@ namespace GEngine::Editor
             return std::unique_ptr<ThumbnailPreparation::Prepared>{};
         },nullptr,s.authorTicket,reservation);
     }
+    bool ThumbnailService::ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation)
+    {
+        auto& s=*state;
+        if(!s.openingImageBytes || !s.Poll(s.prefetchTicket))return false;
+        return s.Start([work=std::move(work)](const Asset::UploadCancellation& stop){
+            if(!stop.StopRequested())work();
+            return std::unique_ptr<ThumbnailPreparation::Prepared>{};
+        },nullptr,s.prefetchTicket,reservation);
+    }
+    bool ThumbnailService::OpeningPrefetchAvailable(){return state->openingImageBytes && state->Poll(state->prefetchTicket);}
+    void ThumbnailService::FinishOpeningJobs()
+    {
+        auto& s=*state;
+        if(!s.openingImageBytes)return;
+        // All opening futures have been consumed. Return the live browser to its
+        // original single-worker, thumbnail-sized budget on its next request.
+        s.ownedQueue.reset();
+        s.authorTicket.reset();s.prefetchTicket.reset();
+        s.queue=nullptr;s.queueChecked=false;s.openingImageBytes=0;
+    }
     void ThumbnailService::QueueRequest(const AssetItem& item,bool priority,bool needResource)
     {
         auto& s=*state;const int frame=ImGui::GetFrameCount();
@@ -530,7 +569,7 @@ namespace GEngine::Editor
             if(!transfer.reading){
                 auto it=cards.find(transfer.uri);
                 if(it==cards.end()||it->second.revision!=transfer.revision||!it->second.pixels){transfer.Clear();continue;}
-                transfer.Read(*it->second.pixels);return;
+                transfer.Read(*it->second.pixels,it->second.packedPreview!=0);return;
             }
             if(transfer.Copy()){
                 auto work=[directory=cacheDirectory,project=doc.Project(),entry=std::move(transfer.entry)](const Asset::UploadCancellation& stop) mutable {
@@ -538,7 +577,7 @@ namespace GEngine::Editor
                         auto path=ThumbnailDisk::DependencyPath(project,uri);
                         std::error_code error;
                         if(stop.StopRequested() || !path || std::filesystem::last_write_time(*path,error)>entry.started ||
-                           error || !entry.Track(project,uri,&stop))return std::unique_ptr<ThumbnailPreparation::Prepared>{};
+                           error || !entry.Append(project,uri,&stop))return std::unique_ptr<ThumbnailPreparation::Prepared>{};
                     }
                     if(!stop.StopRequested())ThumbnailDisk::Save(directory,entry);
                     return std::unique_ptr<ThumbnailPreparation::Prepared>{};
@@ -626,6 +665,7 @@ namespace GEngine::Editor
                     const auto& i=entry.second;
                     auto known=signatures.find(entry.first);
                     return image.content && i.revision==revisionText &&
+                        (!i.digest || *i.digest==image.content->sha256) &&
                         (i.record.source==t.source || (known!=signatures.end() && known->second==*image.content)) &&
                         i.record.colorSpace==t.colorSpace &&
                         i.record.mips==t.mips && i.record.orientation==t.orientation;
@@ -633,7 +673,13 @@ namespace GEngine::Editor
                 const MaterialCache::Image* shared=nullptr;
                 if(auto it=std::ranges::find_if(surfaces.textures,matches);it!=surfaces.textures.end())shared=&it->second;
                 else if(auto it=std::ranges::find_if(doc.MaterialAssets().textures,matches);it!=doc.MaterialAssets().textures.end())shared=&it->second;
-                if(shared)surfaces.textures.emplace(image.uri,MaterialCache::Image{t,shared->revision,shared->handle});
+                if(shared){
+                    if(t.Sampling().UsesBorder2D()){
+                        auto full=resources.PrepareProjectImageBorder(shared->handle);
+                        if(!full){card.error=DescribeSceneResourceError(full.error());return true;}
+                    }
+                    surfaces.textures.emplace(image.uri,MaterialCache::Image{t,shared->revision,shared->handle,shared->digest});
+                }
                 else{
                     if(!image.decoded && !decodingImage){
                         if(!Start([project,t](const Asset::UploadCancellation& stop){
@@ -883,7 +929,8 @@ namespace GEngine::Editor
                     entry.pendingFiles.insert(std::string("runtime://Images/")+sky+face);
         }
         card.dependencies=entry.ids;entry.w=width;entry.h=height;
-        if(entry.pendingFiles.size()<ThumbnailDisk::MaxFiles)transfer->Arm(std::move(entry),job.item.ref.uri,card.revision);
+        if(entry.Fits(entry.files.size()+entry.pendingFiles.size(),entry.ids.size()))
+            transfer->Arm(std::move(entry),job.item.ref.uri,card.revision);
         return true;
     }
 
@@ -910,7 +957,13 @@ namespace GEngine::Editor
             if(match==s.visible.end()){
                 if(!s.obsolete && s.active->item.kind==AssetKind::Scene && ImGui::GetTime()-s.lastSceneDemand<.15)return;
                 s.obsolete=true;
-            }else {s.lastSceneDemand=ImGui::GetTime();s.active->frame=match->frame;s.active->priority|=match->priority;s.active->needResource|=match->needResource;}
+            }else {
+                s.lastSceneDemand=ImGui::GetTime();s.active->frame=match->frame;
+                s.active->priority|=match->priority;s.active->needResource|=match->needResource;
+                if(s.active->item.kind==AssetKind::Scene && !s.active->priority && s.scenePreview.opening &&
+                   std::ranges::any_of(s.visible,[](const auto& job){return job.priority && job.item.kind==AssetKind::Scene;}))
+                    s.obsolete=true;
+            }
             if(s.obsolete && s.scenePreview.opening){
                 auto& opening=*s.scenePreview.opening;
                 opening.cancelled.store(true,std::memory_order_release);
@@ -944,7 +997,13 @@ namespace GEngine::Editor
             auto oldest=std::ranges::min_element(s.cards,{},[](const auto& x){return x.second.lastFrame;});
             if(oldest!=s.cards.end()){
                 oldest->second.image.reset();
-                if(oldest->second.pixels)s.spare.emplace(std::move(*oldest->second.pixels));
+                if(oldest->second.pixels){
+                    if(oldest->second.packedPreview){
+                        const GLint identity[]{GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA};
+                        glTextureParameteriv(oldest->second.packedPreview,GL_TEXTURE_SWIZZLE_RGBA,identity);
+                    }
+                    s.spare.emplace(std::move(*oldest->second.pixels));
+                }
                 s.cards.erase(oldest);
             }
         }
@@ -986,7 +1045,8 @@ namespace GEngine::Editor
             auto out=Buffer(card.size.x,card.size.y);
             if(!out){card.error=out.error().message;return;}
             Asset::TextureView lease(std::move(*img));
-            if(!ReduceImage(lease,{desc.width,desc.height},*out,imageReadFbo)){card.error="Image could not be sampled.";return;}
+            if(!ReduceImage(lease,{desc.width,desc.height},*out,imageReadFbo,
+                desc.format==Asset::TextureFormat::PackedMaterialBG8?&card.packedPreview:nullptr)){card.error="Image could not be sampled.";return;}
             card.pixels.emplace(std::move(*out));
         } else Render(item,card,resources,mats,modelCache,picking,point,sun);
     }

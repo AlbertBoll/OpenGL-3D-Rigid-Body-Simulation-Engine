@@ -62,7 +62,7 @@ namespace GEngine::Editor
     public:
         // A visual-only scene borrows its parent service's worker and publication domain.
         ThumbnailService(Project::SceneDocument&,const std::filesystem::path& cacheDirectory,
-                         Asset::AsyncUploadQueue* sharedWorker=nullptr);
+                         Asset::AsyncUploadQueue* sharedWorker=nullptr,size_t openingImageBytes=0);
         ThumbnailService(ThumbnailService&&) noexcept;
         Asset::AsyncUploadQueue* Queue() const;
         ~ThumbnailService();
@@ -95,6 +95,9 @@ namespace GEngine::Editor
         size_t ModelFrames() const;
         double ModelSubmitMs() const;
         bool ScheduleAuthoring(std::function<void()> work,size_t reservation);
+        bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
+        bool OpeningPrefetchAvailable();
+        void FinishOpeningJobs();
         void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer);
         void Invalidate(const Project::SceneAssetRef&);
         const Project::ModelCache::Published* Model(const Project::SceneAssetRef&) const;

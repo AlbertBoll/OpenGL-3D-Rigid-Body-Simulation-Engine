@@ -21,6 +21,7 @@ namespace GEngine
         MissingMeshUVs uvs = MissingMeshUVs::Zero;
         MissingMeshTangents tangents = MissingMeshTangents::Generate;
         bool flipV = false;
+        bool retainDegenerateWithTangentFrame = false;
     };
 
     // One triangle-list instance, in caller order. Optional arrays are empty or

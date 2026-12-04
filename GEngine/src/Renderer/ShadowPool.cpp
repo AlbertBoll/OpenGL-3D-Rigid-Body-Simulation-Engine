@@ -9,7 +9,72 @@ namespace GEngine::RenderDetail
     namespace
     {
         using Kind=Component::RenderLightKind;
+        // Per-layer visibility needs only outside versus retained. Precompute plane signs
+        // and bound magnitudes once; use the original conservative arithmetic for unusual inputs.
+        struct LayerPlanes {
+            struct Plane {glm::dvec4 value{};std::array<unsigned,3> positive{};};
+            std::array<Plane,6> planes{};bool valid{};
+            void Fit(const glm::dmat4& projection){
+                const auto clip=glm::dmat4(projection);
+                const double det=glm::determinant(clip);
+                if(!std::isfinite(det) || det==0)return;
+                const auto row=glm::transpose(clip);
+                for(unsigned i=0;i<6;++i){
+                    auto p=row[3]+((i&1)?-row[i/2]:row[i/2]);
+                    const auto len=std::hypot(p.x,p.y,p.z);
+                    if(!std::isfinite(len) || len==0)return;
+                    p/=len;
+                    if(!(std::abs(p.w)<1e200))return;
+                    planes[i]={p,{p.x>=0,p.y>=0,p.z>=0}};
+                }
+                valid=true;
+            }
+            bool Excludes(const std::array<std::array<double,2>,3>& edges,const std::array<double,3>& maximum) const{
+                for(const auto& plane:planes){
+                    const auto& p=plane.value;const auto& side=plane.positive;
+                    double high=p.w,mag=std::abs(p.w);
+                    for(unsigned k=0;k<3;++k){high+=p[k]*edges[k][side[k]];mag+=std::abs(p[k])*maximum[k];}
+                    if(high < -32*std::numeric_limits<float>::epsilon()*(1+mag))return true;
+                }
+                return false;
+            }
+        };
+
         std::uint64_t PageBytes(unsigned width,unsigned layers) {return std::uint64_t(width)*width*layers*sizeof(float);}
+        // The cache represents the complete map. Limit a write only when the previous
+        // image is exclusively held and the complete set of changed casters is known.
+        bool ExtendDirtyRect(const WorldBounds& bounds,const glm::mat4& projection,
+                             unsigned resolution,std::array<int,4>& rect)
+        {
+            if(!CullableShadowBounds(bounds))return false;
+            const auto matrix=glm::dmat4(projection);
+            glm::dvec2 lower(1),upper(-1);
+            for(unsigned corner=0;corner<8;++corner){
+                glm::dvec4 point(1);
+                for(unsigned axis=0;axis<3;++axis)
+                    point[axis]=(corner&(1u<<axis))?bounds.maximum[axis]:bounds.minimum[axis];
+                const auto clip=matrix*point;
+                glm::dvec4 error(1);
+                for(unsigned axis=0;axis<4;++axis)error+=glm::abs(matrix[axis]*point[axis]);
+                error*=64*std::numeric_limits<float>::epsilon();
+                if(!(clip.w>error.w) || !std::isfinite(clip.w))return false;
+                for(unsigned axis=0;axis<2;++axis){
+                    const double ndc=clip[axis]/clip.w;
+                    const double pad=(error[axis]+std::abs(ndc)*error.w)/(clip.w-error.w);
+                    if(!std::isfinite(ndc) || !std::isfinite(pad))return false;
+                    lower[axis]=std::min(lower[axis],ndc-pad);
+                    upper[axis]=std::max(upper[axis],ndc+pad);
+                }
+            }
+            for(unsigned axis=0;axis<2;++axis){
+                const double low=(std::clamp(lower[axis],-1.,1.)*.5+.5)*resolution;
+                const double high=(std::clamp(upper[axis],-1.,1.)*.5+.5)*resolution;
+                rect[axis]=std::min(rect[axis],std::max(0,int(std::floor(low))-2));
+                rect[axis+2]=std::max(rect[axis+2],std::min(int(resolution),int(std::ceil(high))+2));
+            }
+            return true;
+        }
+
         void Count(ShadowCasterStats& stats,bool visible,bool conservative)
         {
             ++stats.candidates;
@@ -36,7 +101,7 @@ namespace GEngine::RenderDetail
         ++serial_;
         for(auto& entry:cache_)entry.used=false;
         for(auto& next:std::span(work).first(workCount)){
-            next.depth=nullptr;next.dirtyMask=0;next.visibility={};next.reused=false;
+            next.depth=nullptr;next.dirtyMask=0;next.rectangle={};next.visibility={};next.reused=false;
             next.draws.clear();next.masks.clear();
         }
         workCount=FirstSpot;spotBindingCount=0;spotBindings.fill(nullptr);
@@ -44,14 +109,29 @@ namespace GEngine::RenderDetail
     }
     void ShadowPool::FinishCasters()
     {
-        if(!casterRevision || casters.size()!=priorCasters.size() || !std::ranges::equal(casters,priorCasters,
-            [](const ShadowCasterInput& a,const ShadowCasterInput& b){return a.key==b.key;}))
-            ++casterRevision;
+        // One ticket certifies one full depth-producing value at this caster position.
+        // Layers retain ordered, collision-free tickets; fresh/changed keys cannot reuse depth.
+        const bool wrap=casters.size()>UINT64_MAX-nextDepthVersion_;
+        if(wrap){Invalidate();fits={};projectionBounds={};nextDepthVersion_=0;}
+        priorRevision_=casterRevision;
+        changedCount_=wrap || casters.size()!=priorCasters.size()?changes_.size()+1:0;
+        bool changed=wrap || !casterRevision || casters.size()!=priorCasters.size();
+        for(std::size_t i=0;i<casters.size();++i){
+            auto& row=casters[i];
+            if(!wrap && i<priorCasters.size() && row.key==priorCasters[i].key)
+                row.depthVersion=priorCasters[i].depthVersion;
+            else {
+                if(changedCount_<changes_.size())changes_[changedCount_]=i;
+                if(changedCount_<=changes_.size())++changedCount_;
+                row.depthVersion=++nextDepthVersion_;changed=true;
+            }
+        }
+        if(changed)++casterRevision;
     }
     std::uint64_t ShadowPool::Bytes() const noexcept
     {
         std::uint64_t bytes=0;
-        for(const auto& entry:cache_)if(entry.image && entry.kind!=Kind::Spot)bytes+=PageBytes(entry.resolution,6);
+        for(const auto& entry:cache_)if(entry.image && entry.kind!=Kind::Spot)bytes+=PageBytes(entry.resolution,entry.layers);
         for(const auto& weak:spotPages_)if(auto page=weak.lock())bytes+=page->bytes;
         return bytes;
     }
@@ -110,9 +190,9 @@ namespace GEngine::RenderDetail
             return {};
         };
         if(previous && previous->valid && sameRadialDepth && previous->casterRevision==casterRevision &&
-           previous->casterLayers==p.receiverLayers && previous->culled==cull){
+           previous->casterLayers==p.receiverLayers && previous->culled==cull && previous->validLayers==p.requiredLayers){
             bool equal=true;
-            for(unsigned i=0;i<p.layers;++i)equal&=previous->layer[i].matrix==p.matrix[i];
+            for(unsigned i=0;i<p.requiredLayers;++i)equal&=previous->layer[i].matrix==p.matrix[i];
             if(equal){
                 next.visibility=previous->visibility;next.reused=true;previous->used=true;
                 return bind(*previous);
@@ -122,34 +202,114 @@ namespace GEngine::RenderDetail
         // The scratch layer lists belong to the candidate projection until Commit.
         // Bounds that cannot be classified retain the caster in the relevant layers.
         std::array<CameraFrustum,6> frusta;
-        for(unsigned i=0;i<p.layers;++i){
+        std::array<LayerPlanes,6> fastPlanes;
+        const bool broad=cull && casters.size()>=128;
+        for(unsigned i=0;i<p.requiredLayers;++i){
             FrameCamera camera;camera.view=glm::mat4(1);camera.projection=p.matrix[i];
-            frusta[i]=CameraFrustum::FromCamera(camera);
+            frusta[i]=CameraFrustum::FromCamera(camera);if(broad)fastPlanes[i].Fit(glm::dmat4(p.matrix[i]));
         }
         Cache* entry=previous;
         if(!entry){auto allocated=Acquire(p,previous,budget,externalBytes);if(!allocated)return std::unexpected(allocated.error());entry=*allocated;}
+        const bool samePlacement=cull && entry->valid && sameRadialDepth && entry->casterLayers==p.receiverLayers &&
+            entry->culled==cull && p.requiredLayers==entry->validLayers &&
+            (p.kind==Kind::Directional || (entry->pointOrigin==p.position && entry->pointRange==p.range)) &&
+            std::equal(p.matrix.begin(),p.matrix.begin()+p.requiredLayers,entry->layer.begin(),
+                       [](const auto& matrix,const auto& layer){return matrix==layer.matrix;});
+        const bool store=broad && casters.size()<=8192;
+        const bool incremental=store && samePlacement && entry->casterRevision==priorRevision_ &&
+            priorCasters.size()==casters.size() && entry->masks.size()==casters.size();
+        entry->pendingMasks.clear();if(store)entry->pendingMasks.resize(casters.size());
+        membership.clear();
+        const bool track=store && samePlacement && entry->casterRevision==priorRevision_ && changedCount_ &&
+            changedCount_<=changes_.size() && p.kind!=Kind::Spot;
         for(unsigned i=0;i<p.layers;++i)entry->layer[i].next.clear();
         for(const auto& caster:casters){
             if(!(caster.key.layers&p.receiverLayers))continue;
+            const auto ordinal=std::size_t(&caster-casters.data());
+            unsigned mask=0,uncertainMask=0;
+            if(incremental && caster.depthVersion==priorCasters[ordinal].depthVersion){
+                const unsigned saved=entry->masks[ordinal];mask=saved&63u;uncertainMask=saved>>6;
+            }else{
             const auto range=p.kind!=Kind::Directional?TestShadowRange(caster.bounds,{p.position,p.range}):BoundsVisibility::Intersecting;
-            unsigned mask=0;bool conservative=false;
-            for(unsigned i=0;i<p.layers;++i){
-                const auto test=cull?TestShadowVolume(caster.bounds,frusta[i],range):BoundsVisibility::Inside;
-                const bool visible=test!=BoundsVisibility::Outside,uncertain=test==BoundsVisibility::Conservative;
-                Count(stats.layers[i],visible,uncertain);conservative|=uncertain;
-                if(visible){mask|=1u<<i;entry->layer[i].next.push_back(caster.key);}
+            std::array<std::array<double,2>,3> edges{};
+            std::array<double,3> maximum{};
+            bool bounded=broad && range!=BoundsVisibility::Conservative && CullableShadowBounds(caster.bounds);
+            if(bounded)for(unsigned k=0;k<3;++k){
+                edges[k]={caster.bounds.minimum[k],caster.bounds.maximum[k]};
+                maximum[k]=std::max(std::abs(edges[k][0]),std::abs(edges[k][1]));
+                bounded&=maximum[k]<1e100;
             }
-            Count(stats.total,mask!=0,conservative);
-            if(mask){next.draws.push_back(caster.ordinal);next.masks.push_back(mask);}
+
+            for(unsigned i=0;i<p.requiredLayers;++i){
+                const auto test=bounded && fastPlanes[i].valid ?
+                    (range==BoundsVisibility::Outside || fastPlanes[i].Excludes(edges,maximum)?BoundsVisibility::Outside:BoundsVisibility::Intersecting) :
+                    (cull?TestShadowVolume(caster.bounds,frusta[i],range):BoundsVisibility::Inside);
+                const bool visible=test!=BoundsVisibility::Outside,uncertain=test==BoundsVisibility::Conservative;
+                if(visible)mask|=1u<<i;
+                if(uncertain)uncertainMask|=1u<<i;
+            }
+            }
+            if(store)entry->pendingMasks[ordinal]=std::uint16_t(mask|(uncertainMask<<6));
+            for(unsigned i=0;i<p.requiredLayers;++i){
+                const bool visible=(mask&(1u<<i))!=0;
+                Count(stats.layers[i],visible,(uncertainMask&(1u<<i))!=0);
+                if(visible)entry->layer[i].next.push_back(caster.depthVersion);
+            }
+            Count(stats.total,mask!=0,uncertainMask!=0);
+            if(mask){if(track)membership.push_back(ordinal);next.draws.push_back(caster.ordinal);next.masks.push_back(mask);}
         }
-        for(unsigned i=0;i<p.layers;++i){
+        for(unsigned i=0;i<p.requiredLayers;++i){
             const auto& layer=entry->layer[i];
-            if(!entry->valid || !sameRadialDepth || layer.matrix!=p.matrix[i] || layer.keys!=layer.next)next.dirtyMask|=1u<<i;
+            if(!entry->valid || i>=entry->validLayers || !sameRadialDepth || layer.matrix!=p.matrix[i] || layer.keys!=layer.next)next.dirtyMask|=1u<<i;
         }
+        if(track && next.dirtyMask && entry->valid && entry->image.use_count()==1){
+            std::array<int,4> rect{int(p.resolution),int(p.resolution),0,0};
+            bool valid=true;
+            for(unsigned i=0;valid && i<changedCount_;++i){
+                const auto index=changes_[i];
+                for(const auto* row:{&priorCasters[index],&casters[index]}){
+                    if(!(row->key.layers&p.receiverLayers))continue;
+                    for(unsigned face=0;valid && face<p.requiredLayers;++face){
+                        if(!(next.dirtyMask&(1u<<face)))continue;
+                        if(TestShadowVolume(row->bounds,frusta[face],BoundsVisibility::Intersecting)==BoundsVisibility::Outside)continue;
+                        valid=ExtendDirtyRect(row->bounds,p.matrix[face],p.resolution,rect);
+                    }
+                }
+            }
+            const int width=rect[2]-rect[0],height=rect[3]-rect[1];
+            if(valid && width>0 && height>0 && std::int64_t(width)*height<std::int64_t(p.resolution)*p.resolution/2){
+                next.rectangle={rect[0],rect[1],width,height};
+                // Keep uncertain geometry. A caster entirely outside these four clip-space
+                // side planes cannot write a texel in the rectangle being restored.
+                auto crop=glm::dmat4(1);
+                crop[0][0]=double(p.resolution)/width;crop[1][1]=double(p.resolution)/height;
+                crop[3][0]=double(int(p.resolution)-rect[0]-rect[2])/width;
+                crop[3][1]=double(int(p.resolution)-rect[1]-rect[3])/height;
+                std::array<LayerPlanes,6> cropped{};
+                for(unsigned face=0;face<p.requiredLayers;++face)if(next.dirtyMask&(1u<<face))
+                    cropped[face].Fit(crop*glm::dmat4(p.matrix[face]));
+                for(std::size_t n=0;n<next.masks.size();++n){
+                    const auto& bounds=casters[membership[n]].bounds;
+                    if(!CullableShadowBounds(bounds))continue;
+                    std::array<std::array<double,2>,3> edges{};
+                    std::array<double,3> magnitude{};
+                    bool bounded=true;
+                    for(unsigned axis=0;axis<3;++axis){
+                        edges[axis]={bounds.minimum[axis],bounds.maximum[axis]};
+                        magnitude[axis]=std::max(std::abs(edges[axis][0]),std::abs(edges[axis][1]));
+                        bounded&=magnitude[axis]<1e100;
+                    }
+                    for(unsigned face=0;bounded && face<p.requiredLayers;++face)
+                        if((next.masks[n]&next.dirtyMask&(1u<<face)) && cropped[face].valid && cropped[face].Excludes(edges,magnitude))
+                            next.masks[n]&=~(1u<<face);
+                }
+            }
+        }
+
         if(next.dirtyMask && entry->image.use_count()>1){
             auto allocated=Acquire(p,previous,budget,externalBytes);if(!allocated)return std::unexpected(allocated.error());
             for(unsigned i=0;i<p.layers;++i)(*allocated)->layer[i].next.swap(entry->layer[i].next);
-            entry=*allocated;next.dirtyMask=(1u<<p.layers)-1;
+            (*allocated)->pendingMasks.swap(entry->pendingMasks);entry=*allocated;next.dirtyMask=(1u<<p.requiredLayers)-1;
         }
         // A retained generation always gets fresh storage before a write. The
         // receiver binds only this submission's inspected generation and matrices.
@@ -190,7 +350,7 @@ namespace GEngine::RenderDetail
                 if(page){entry={};break;}
             }
         }
-        const auto layers=spot?SpotShadowPageLayers:6u;
+        const auto layers=spot?SpotShadowPageLayers:p.layers;
         const auto bytes=page?0:PageBytes(p.resolution,layers);
         auto fits=[&]{return externalBytes<=budget && liveDepthBytes_<=budget-externalBytes &&
             bytes<=budget-externalBytes-liveDepthBytes_;};
@@ -254,11 +414,17 @@ namespace GEngine::RenderDetail
     {
         auto& next=work[slot];if(!next.depth)return;
         auto& entry=cache_[next.cache];const auto& p=next.projection;
-        entry.valid=true;entry.touched=serial_;entry.casterRevision=casterRevision;entry.casterLayers=p.receiverLayers;
+        if(!next.reused)entry.masks.swap(entry.pendingMasks);
+        entry.valid=true;entry.validLayers=p.requiredLayers;entry.touched=serial_;entry.casterRevision=casterRevision;entry.casterLayers=p.receiverLayers;
         entry.pointOrigin=p.position;entry.pointRange=p.range;
         for(unsigned i=0;i<p.layers;++i){
             auto& layer=entry.layer[i];layer.matrix=p.matrix[i];if(!next.reused)layer.keys.swap(layer.next);
             next.visibility.layers[i].submittedCasters=(next.dirtyMask&(1u<<i))?next.visibility.layers[i].visible:0;
+        }
+        if(next.rectangle[2]){
+            for(unsigned layer=0;layer<p.requiredLayers;++layer)next.visibility.layers[layer].submittedCasters=0;
+            for(const auto mask:next.masks)for(unsigned layer=0;layer<p.requiredLayers;++layer)
+                next.visibility.layers[layer].submittedCasters+=(mask>>layer)&1u;
         }
         next.visibility.total.submittedCasters=next.draws.size();
         entry.visibility=next.visibility;

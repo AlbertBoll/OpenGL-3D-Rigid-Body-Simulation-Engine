@@ -10,6 +10,8 @@
 #include <cstring>
 #include <new>
 
+#include "GeometryArena.h"
+
 namespace GEngine
 {
     namespace
@@ -60,6 +62,136 @@ namespace GEngine
         };
     }
 
+    namespace {
+        struct StaticPage {
+            static constexpr std::size_t vertexLimit=4u<<20,indexLimit=2u<<20;
+            SDL_GLContext context=SDL_GL_GetCurrentContext();
+            GLuint vao{},vertices{},indices{};
+            std::array<VertexAttribute,MeshAttributeSlots> attributes{};
+            std::size_t attributeCount{},stride{},vertexUsed{},indexUsed{};
+            MeshIndexFormat format{};
+            ~StaticPage() {
+                GLContextThread::RequireCurrent("static geometry page retirement");
+                Asset::AssetDetail::RequireInvariant(context==SDL_GL_GetCurrentContext());
+                if(vao)glDeleteVertexArrays(1,&vao);
+                if(vertices)glDeleteBuffers(1,&vertices);
+                if(indices)glDeleteBuffers(1,&indices);
+            }
+        };
+        // Eight weak page slots bound slab capacity to 48 MiB per graphics thread.
+        // Ranges are append-only; published meshes and outstanding leases determine lifetime.
+        thread_local std::array<std::weak_ptr<StaticPage>,8> geometryPages;
+        thread_local std::unordered_map<const VertexAttribute*,GeometryArena::Range> geometryRanges;
+        std::expected<std::shared_ptr<StaticPage>,GpuMeshError> StaticRangePage(const MeshAsset& source) {
+            const auto layout=source.Layout();
+            const auto v=source.Vertices().size(),i=source.Indices().size();
+            if(source.UpdateIntent()!=MeshUpdateIntent::Static || source.IndexFormat()==MeshIndexFormat::None ||
+               !v || !i || v>StaticPage::vertexLimit/4 || i>StaticPage::indexLimit/4)
+                return std::shared_ptr<StaticPage>{};
+            std::weak_ptr<StaticPage>* free=nullptr;
+            for(auto& slot:geometryPages) {
+                if(auto page=slot.lock()) {
+                    if(page->context==SDL_GL_GetCurrentContext() && page->format==source.IndexFormat() &&
+                       v<=StaticPage::vertexLimit-page->vertexUsed && i<=StaticPage::indexLimit-page->indexUsed &&
+                       SameLayout(layout,{page->stride,{page->attributes.data(),page->attributeCount}}))return page;
+                } else if(!free)free=&slot;
+            }
+            if(!free)return std::shared_ptr<StaticPage>{};
+            auto page=std::make_shared<StaticPage>();
+            page->format=source.IndexFormat();page->stride=layout.strideBytes;page->attributeCount=layout.attributes.size();
+            std::copy(layout.attributes.begin(),layout.attributes.end(),page->attributes.begin());
+            glCreateVertexArrays(1,&page->vao);glCreateBuffers(1,&page->vertices);glCreateBuffers(1,&page->indices);
+            if(!page->vao || !page->vertices || !page->indices)return Error(Code::Allocation,"static geometry page allocation");
+            glNamedBufferStorage(page->vertices,StaticPage::vertexLimit,nullptr,GL_DYNAMIC_STORAGE_BIT);
+            glNamedBufferStorage(page->indices,StaticPage::indexLimit,nullptr,GL_DYNAMIC_STORAGE_BIT);
+            glVertexArrayElementBuffer(page->vao,page->indices);
+            glVertexArrayVertexBuffer(page->vao,0,page->vertices,0,static_cast<GLsizei>(page->stride));
+            for(const auto& a:layout.attributes) {
+                glEnableVertexArrayAttrib(page->vao,a.slot);
+                glVertexArrayAttribBinding(page->vao,a.slot,0);
+                if(a.interpretation==VertexInterpretation::Integer)
+                    glVertexArrayAttribIFormat(page->vao,a.slot,a.components,Scalar(a.scalar),static_cast<GLuint>(a.offsetBytes));
+                else glVertexArrayAttribFormat(page->vao,a.slot,a.components,Scalar(a.scalar),
+                    a.interpretation==VertexInterpretation::Normalized,static_cast<GLuint>(a.offsetBytes));
+            }
+            GLint64 vb{},ib{};
+            glGetNamedBufferParameteri64v(page->vertices,GL_BUFFER_SIZE,&vb);
+            glGetNamedBufferParameteri64v(page->indices,GL_BUFFER_SIZE,&ib);
+            if(DriverFailed("static geometry page") || vb!=StaticPage::vertexLimit || ib!=StaticPage::indexLimit)
+                return Error(Code::Driver,"static geometry page storage");
+            *free=page;return page;
+        }
+    }
+    bool GeometryArena::SupportsObjectDraws()
+    {
+        if (SDL_GL_ExtensionSupported("GL_ARB_shader_draw_parameters") != SDL_TRUE ||
+            SDL_GL_ExtensionSupported("GL_ARB_shader_viewport_layer_array") != SDL_TRUE)
+            return false;
+        GLint bindings{}, vertexBlocks{};
+        glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &bindings);
+        glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &vertexBlocks);
+        // Object records occupy binding 4. The vertex receiver also reads material data.
+        return bindings >= 5 && vertexBlocks >= 2;
+    }
+
+    GeometryArena::Range GeometryArena::Resolve(const GpuMesh& mesh) {
+        const auto it=geometryRanges.find(mesh.Layout().attributes.data());
+        return it==geometryRanges.end()?Range{}:it->second;
+    }
+
+    namespace {
+        thread_local std::unordered_map<const VertexAttribute*,std::vector<ShadowGeometry::Geometry>> shadowGeometry;
+        bool RegisterShadowRanges(const MeshAsset& source,const VertexAttribute* identity,GLuint vao,GLint base,unsigned first) {
+            if(source.UpdateIntent()!=MeshUpdateIntent::Static || source.IndexFormat()==MeshIndexFormat::None ||
+                source.IndexCount()<3*2048 || source.Submeshes().size()>64)return false;
+            const auto layout=source.Layout();
+            auto pos=std::ranges::find_if(layout.attributes,[](const auto& a){return a.semantic==VertexSemantic::Position;});
+            if(pos==layout.attributes.end() || pos->scalar!=VertexScalarFormat::Float32 || pos->components!=3)return false;
+            auto indexed=source.Indices();
+            const bool shortIndex=source.IndexFormat()==MeshIndexFormat::UInt16;
+            constexpr unsigned maxParts=512;
+            unsigned available=maxParts;
+            std::vector<ShadowGeometry::Geometry> groups;
+            for(const auto& sub:source.Submeshes()){
+                auto& group=groups.emplace_back();
+                if(sub.elementCount<3*2048 || sub.elementCount%3 || available<2)continue;
+                group.vao=vao;group.type=shortIndex?GL_UNSIGNED_SHORT:GL_UNSIGNED_INT;group.base=base;group.first=first;
+                const auto parts=(std::min)({(sub.elementCount/3+383)/384,std::size_t{192},std::size_t(available)});
+                const auto step=((sub.elementCount/3+parts-1)/parts)*3;
+                for(auto start=sub.firstElement;start<sub.firstElement+sub.elementCount;start+=step) {
+                    auto& part=group.parts.emplace_back();--available;
+                    part.first=static_cast<unsigned>(start);
+                    part.count=static_cast<unsigned>((std::min)(step,sub.firstElement+sub.elementCount-start));
+                    for(std::size_t j=start;j<start+part.count;++j) {
+                        std::uint32_t index{};
+                        if(shortIndex){std::uint16_t v;std::memcpy(&v,indexed.data()+2*j,2);index=v;}
+                        else std::memcpy(&index,indexed.data()+4*j,4);
+                        float p[3];std::memcpy(p,source.Vertices().data()+index*layout.strideBytes+pos->offsetBytes,sizeof(p));
+                        for(unsigned a=0;a<3;++a){
+                            const auto value=double(p[a]);
+                            if(part.local.empty)part.local.minimum[a]=part.local.maximum[a]=value;
+                            else {part.local.minimum[a]=(std::min)(part.local.minimum[a],value);
+                                  part.local.maximum[a]=(std::max)(part.local.maximum[a],value);}
+                        }
+                        part.local.empty=false;
+                    }
+                }
+            }
+            if(available==maxParts)return false;
+            shadowGeometry.emplace(identity,std::move(groups));return true;
+        }
+    }
+    ShadowGeometry::Geometry* ShadowGeometry::Find(const GpuMesh& mesh,std::size_t submesh,const Math::Mat4& world) {
+        const auto it=shadowGeometry.find(mesh.Layout().attributes.data());
+        if(it==shadowGeometry.end()||submesh>=it->second.size())return nullptr;
+        auto& g=it->second[submesh];if(g.parts.empty())return nullptr;
+        if(!g.transformed || g.matrix!=world) {
+            for(auto& p:g.parts)p.world=TransformBounds(p.local,world);
+            g.matrix=world;g.transformed=true;
+        }
+        return &g;
+    }
+
     struct GpuMesh::Storage
     {
         // These are the Phase 22 owners. The new path bypasses legacy allocating /
@@ -75,13 +207,16 @@ namespace GEngine
         std::uint32_t materialSlots = 0;
         MeshIndexFormat indexFormat = MeshIndexFormat::None;
         MeshUpdateIntent intent = MeshUpdateIntent::Static;
+        std::shared_ptr<StaticPage> page;
+        GeometryArena::Range range;
+        bool hasShadowRanges{};
         LocalBounds bounds;
         void RequireContext() const
         {
             GLContextThread::RequireCurrent("GpuMesh operation/retirement");
             Asset::AssetDetail::RequireInvariant(context == SDL_GL_GetCurrentContext());
         }
-        ~Storage() { RequireContext(); }
+        ~Storage() { RequireContext(); if(hasShadowRanges)shadowGeometry.erase(attributes.data()); if(range.vao)geometryRanges.erase(attributes.data()); }
     };
 
     GpuMesh::GpuMesh() noexcept = default;
@@ -149,6 +284,22 @@ namespace GEngine
         s.vertices = source.VertexCount(); s.indices = source.IndexCount();
         s.indexFormat = source.IndexFormat(); s.intent = source.UpdateIntent();
         s.bounds = source.Bounds();
+        auto allocation=StaticRangePage(source);
+        if(!allocation)return std::unexpected(allocation.error());
+        if(auto page=std::move(*allocation)) {
+            const bool small=s.indexFormat==MeshIndexFormat::UInt16;
+            const auto first=static_cast<unsigned>(page->indexUsed/(small?2:4));
+            const auto base=static_cast<GLint>(page->vertexUsed/s.stride);
+            glNamedBufferSubData(page->vertices,page->vertexUsed,source.Vertices().size(),source.Vertices().data());
+            glNamedBufferSubData(page->indices,page->indexUsed,source.Indices().size(),source.Indices().data());
+            if(DriverFailed("static geometry upload"))return Error(Code::Driver,"static geometry upload");
+            page->vertexUsed+=source.Vertices().size();page->indexUsed+=source.Indices().size();
+            s.page=std::move(page);s.range={s.page->vao,GLenum(small?GL_UNSIGNED_SHORT:GL_UNSIGNED_INT),first,base};
+            geometryRanges.emplace(s.attributes.data(),s.range);
+            s.hasShadowRanges=RegisterShadowRanges(source,s.attributes.data(),s.range.vao,s.range.baseVertex,s.range.firstIndex);
+            return result;
+        }
+
         Bindings previous;
         glGenVertexArrays(1, &s.vao.m_VertexArrayRef);
         if (!s.vao.m_VertexArrayRef) return Error(Code::Allocation, "Driver did not allocate a vertex array");
@@ -197,6 +348,11 @@ namespace GEngine
                 return Error(Code::Driver, "Index upload/storage verification failed");
         }
         if (DriverFailed("mesh creation")) return Error(Code::Driver, "Driver rejected mesh creation");
+        if(s.intent==MeshUpdateIntent::Static && s.indexFormat!=MeshIndexFormat::None) {
+            s.range={s.vao.m_VertexArrayRef,s.indexFormat==MeshIndexFormat::UInt16?GLenum(GL_UNSIGNED_SHORT):GLenum(GL_UNSIGNED_INT),0,0};
+            geometryRanges.emplace(s.attributes.data(),s.range);
+        }
+        s.hasShadowRanges=RegisterShadowRanges(source,s.attributes.data(),s.vao.m_VertexArrayRef,0,0);
         return result;
     }
 
@@ -272,9 +428,14 @@ namespace GEngine
         // A retained submission restores the incoming VAO once at its boundary.
         // Standalone draws keep the existing preserve-binding contract.
         std::optional<Bindings> previous;
-        if(auto* state=RenderBackend::GLStateCache::Current()) state->VertexArray(s.vao.m_VertexArrayRef);
-        else { previous.emplace(); glBindVertexArray(s.vao.m_VertexArrayRef); }
-        if (s.indexFormat == MeshIndexFormat::None)
+        const auto vao=s.page?s.range.vao:s.vao.m_VertexArrayRef;
+        if(auto* state=RenderBackend::GLStateCache::Current()) state->VertexArray(vao);
+        else { previous.emplace(); glBindVertexArray(vao); }
+        if (s.page) {
+            const auto offset=std::uintptr_t(s.range.firstIndex+range.firstElement)*(s.indexFormat==MeshIndexFormat::UInt16?2:4);
+            glDrawElementsInstancedBaseVertex(mode,static_cast<GLsizei>(range.elementCount),s.range.type,
+                reinterpret_cast<const void*>(offset),static_cast<GLsizei>(instances),s.range.baseVertex);
+        } else if (s.indexFormat == MeshIndexFormat::None)
         {
             if (instances == 1) glDrawArrays(mode, static_cast<GLint>(range.firstElement), static_cast<GLsizei>(range.elementCount));
             else glDrawArraysInstanced(mode, static_cast<GLint>(range.firstElement),

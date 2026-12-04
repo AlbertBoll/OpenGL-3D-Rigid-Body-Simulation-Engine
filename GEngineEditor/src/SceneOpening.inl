@@ -7,28 +7,49 @@ struct SceneOpening
     size_t entity{}, mesh{}, material{}, binding{};
     bool selected{}, admittedAssets{};
     std::optional<ModelCache::Published> model;
-    std::future<Result<ModelRecord>> modelRead;
+    struct ModelBatch {ModelRecord first;std::deque<ModelRecord> next;};
+    std::future<Result<ModelBatch>> modelRead;
+    std::deque<ModelRecord> readyModels;
+    size_t workerReads{},batchHits{},residentImages{};
+    Clock::duration rendererPrepareTime{};
     std::future<ProjectContent::LibraryResult> libraryRead;
     std::optional<ProjectContent::LibraryResult> installedLibrary;
     const bool thumbnail;
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
-    struct Image { TextureRecord record; OpeningImage pixels; };
+    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; };
+    std::optional<Asset::TextureResource> storedTexture;
+    unsigned storedLevel{};
+    int storedRow{};
+    size_t storedOffset{};
     std::future<Result<Image>> imageRead;
+    std::future<Result<Image>> prefetched;
+    SceneAssetRef prefetchRef;
+    SceneDocument* previous{};
+    size_t imageBudget{},queuedBytes{};
     std::optional<Image> image;
     std::optional<Asset::StagedRgbaUpload> upload;
     std::optional<FrameSubmission> submission;
     bool coverageReady{}, selectionMultisample{};
     unsigned selectionVariants{};
     std::function<void()> queuedWork;
+    const std::filesystem::path derivedDirectory;
+    const std::string mipDriver;
+    DerivedMipTransfer mipTransfer;
+    std::array<bool,3> checkedMipFormat{};
     // Destroy/join the queue before releasing anything borrowed by a request.
     std::atomic_bool cancelled{};
     ThumbnailService worker;
 
-    SceneOpening(std::unique_ptr<SceneDocument> document,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker=nullptr)
+    SceneOpening(std::unique_ptr<SceneDocument> document,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker=nullptr,
+        SceneDocument* active=nullptr)
         : doc(std::move(document)),thumbnail(sharedWorker!=nullptr),
-          libraryRoots(thumbnail?std::vector<std::filesystem::path>{}:ProjectContent::InstalledLibraryRoots()),worker(*doc,directory,sharedWorker) {}
+          libraryRoots(thumbnail?std::vector<std::filesystem::path>{}:ProjectContent::InstalledLibraryRoots()),
+          previous(active && active->Project().id==doc->Project().id && active->Project().file==doc->Project().file?active:nullptr),
+          imageBudget(thumbnail?0:OpeningImageBudget()),
+          derivedDirectory(thumbnail || directory.empty()?std::filesystem::path{}:directory.parent_path()/"DerivedTextures-v1"),
+          mipDriver(derivedDirectory.empty()?std::string{}:DerivedMipTransfer::Driver()),worker(*doc,directory,sharedWorker,imageBudget) {}
 
     ~SceneOpening(){cancelled.store(true,std::memory_order_release);}
 
@@ -36,13 +57,15 @@ struct SceneOpening
     // Retry its successor at that boundary, before sleeping until the next update.
     void Dispatch()
     {
-        if(queuedWork && worker.ScheduleAuthoring(queuedWork,DefaultModelRequestBytes))queuedWork={};
+        if(queuedWork && worker.ScheduleAuthoring(queuedWork,queuedBytes))queuedWork={};
+        if(mipTransfer.pending || mipTransfer.writing.valid())mipTransfer.Pump(worker);
     }
     template<class T,class F> Result<bool> Poll(std::future<Result<T>>& future,F work)
     {
         if(!future.valid()){
             auto task=std::make_shared<std::packaged_task<Result<T>()>>(std::move(work));
             future=task->get_future();
+            queuedBytes=DefaultModelRequestBytes;
             queuedWork=[task]{(*task)();};
             Dispatch();
         }
@@ -106,32 +129,121 @@ struct SceneOpening
         return {};
     }
 
+    std::vector<SceneAssetRef> FollowingModels(const SceneAssetRef& first) const
+    {
+        std::vector<SceneAssetRef> next;
+        if(prefetched.valid())return next;
+        const auto package=[](const std::string& uri){return std::string_view(uri).substr(0,uri.rfind('/')+1);};
+        const auto& known=doc->ModelAssets().models;
+        for(size_t n=entity+1;n<doc->Entities().size() && next.size()<7;++n){
+            const auto& entry=doc->Entities()[n];
+            if(!entry.model)break;
+            const auto& ref=entry.model->asset;
+            const auto directory=package(ref.uri);
+            const auto sibling=known.lower_bound(std::string(directory));
+            if(directory==package(first.uri) || (sibling!=known.end() && sibling->first.starts_with(directory)) ||
+               std::ranges::any_of(next,[&](const auto& earlier){return package(earlier.uri)==directory;}))break;
+            next.push_back(ref);
+        }
+        return next;
+    }
+
+    Result<ModelBatch> ReadModels(const SceneAssetRef& first,const std::vector<SceneAssetRef>& following)
+    {
+        MeshImportControl control{DefaultModelRequestBytes,&cancelled,[](const void* flag) noexcept {
+            return static_cast<const std::atomic_bool*>(flag)->load(std::memory_order_acquire);
+        }};
+        const auto& project=doc->Project();
+        auto required=OpenModel(project,first.uri,control);
+        if(!required)return std::unexpected(required.error());
+        auto remaining=std::min(DefaultModelRequestBytes-std::min(DefaultModelRequestBytes,required->model.peakRequestBytes),
+                                size_t{4}*1024*1024);
+        ModelBatch batch{std::move(*required),{}};
+        for(const auto& ref:following){
+            if(remaining<65536 || control.Stopped())break;
+            control.maxEngineBytes=remaining;
+            auto next=OpenModel(project,ref.uri,control);
+            // Oversize and failed speculative reads are retried under the ordinary full request budget.
+            if(!next || next->id!=ref.id || next->model.peakRequestBytes>remaining)break;
+            remaining-=next->model.peakRequestBytes;
+            batch.next.push_back(std::move(*next));
+        }
+        return batch;
+    }
+
     Result<bool> Select(const EntityRecord& e)
     {
-        if(e.mesh)materials.push_back(e.mesh->material);
-        if(!e.model)return true;
+        if(!e.model){if(e.mesh)materials.push_back(e.mesh->material);return true;}
         const auto& ref=e.model->asset;
         auto& cache=doc->ModelAssets();
-        auto existing=FindModelGeometry(doc->Project(),ref,cache);
-        if(!existing)return std::unexpected(existing.error());
-        if(!*existing){
-            const auto& project=doc->Project();
-            auto ready=Poll(modelRead,[this,&project,ref]{
-                MeshImportControl control{DefaultModelRequestBytes,&cancelled,[](const void* flag) noexcept {
-                    return static_cast<const std::atomic_bool*>(flag)->load(std::memory_order_acquire);
-                }};
-                return OpenModel(project,ref.uri,control);
-            });
-            if(!ready || !*ready)return ready;
-            auto cpu=modelRead.get();
-            if(!cpu)return std::unexpected(cpu.error());
-            if(cpu->id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Model asset ID mismatch."});
-            model.emplace();model->record=std::move(*cpu);
+        ModelCache::Published* existing=nullptr;
+        if(!modelRead.valid()){
+            auto found=FindModelGeometry(doc->Project(),ref,cache);
+            if(!found)return std::unexpected(found.error());
+            existing=*found;
+        }
+        if(!existing){
+            if(!readyModels.empty() && readyModels.front().uri==ref.uri && readyModels.front().id==ref.id){
+                model.emplace();model->record=std::move(readyModels.front());readyModels.pop_front();++batchHits;
+            }else{
+                if(!modelRead.valid()){
+                    readyModels.clear();
+                    auto ready=Poll(modelRead,[this,ref,following=FollowingModels(ref)]{return ReadModels(ref,following);});
+                    if(!ready || !*ready)return ready;
+                }else if(modelRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
+                auto batch=modelRead.get();
+                if(!batch)return std::unexpected(batch.error());
+                if(batch->first.id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Model asset ID mismatch."});
+                model.emplace();model->record=std::move(batch->first);++workerReads;
+                readyModels=std::move(batch->next);
+            }
             model->mirrored.resize(model->record.model.meshes.size());
         }
-        auto result=ListMaterials(*e.model,model?*model:**existing);
+        if(e.mesh)materials.push_back(e.mesh->material);
+        auto result=ListMaterials(*e.model,model?*model:*existing);
         if(!result)return std::unexpected(result.error());
         return true;
+    }
+
+    auto ImageTask(const SceneAssetRef& ref,bool ahead)
+    {
+        std::optional<MaterialCache::Image> old;
+        if(previous){
+            const auto& textures=previous->MaterialAssets().textures;
+            if(auto it=textures.find(ref.uri);it!=textures.end() && it->second.record.id==ref.id && it->second.digest)old=it->second;
+        }
+        auto* prepared=!ahead && model?&model->record:nullptr;
+        auto* cache=ahead?nullptr:&doc->MaterialAssets();
+        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache]()->Result<Image>{
+            const auto& project=doc->Project();
+            auto t=ReadTexture(project,ref.uri);
+            if(!t)return std::unexpected(t.error());
+            if(t->id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Texture reference ID mismatch."});
+            const MaterialCache empty;
+            DerivedTexture::Request derived;
+            if(!thumbnail){derived.directory=derivedDirectory;derived.driver=mipDriver;derived.cancelled=&cancelled;}
+            auto decoded=DerivedTexture::Prepare(project,*t,cache?*cache:empty,prepared,false,old?&*old:nullptr,
+                imageBudget?imageBudget:SIZE_MAX,thumbnail?nullptr:&derived);
+            if(!decoded)return std::unexpected(decoded.error());
+            if(!derived.baseKey.empty())DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
+                derived,decoded->Pixels().size());
+            return Image{std::move(*t),std::move(*decoded),std::move(derived)};
+        });
+    }
+
+    void PrefetchNext(const SceneAssetRef& current)
+    {
+        // Embedded importer pixels may be moved by the foreground job. Keep that path serial.
+        if(thumbnail || prefetched.valid() || !surface || (model && !model->record.model.images.empty()) || !worker.OpeningPrefetchAvailable())return;
+        for(size_t i=binding+1;i<surface->bindings.size();++i){
+            const auto& slot=surface->bindings[i];
+            if(!slot || slot->asset==current || doc->MaterialAssets().textures.contains(slot->asset.uri))continue;
+            auto task=ImageTask(slot->asset,true);
+            if(worker.ScheduleOpeningPrefetch([task]{(*task)();},imageBudget)){
+                prefetched=task->get_future();prefetchRef=slot->asset;
+            }
+            break;
+        }
     }
 
     Result<bool> Texture(const SceneAssetRef& ref)
@@ -142,30 +254,77 @@ struct SceneOpening
             return true;
         }
         if(!image){
-            const auto& project=doc->Project();
-            auto* prepared=model?&model->record:nullptr;
-            auto ready=Poll(imageRead,[&project,&cache,prepared,ref]()->Result<Image>{
-                auto t=ReadTexture(project,ref.uri);
-                if(!t)return std::unexpected(t.error());
-                if(t->id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Texture reference ID mismatch."});
-                auto decoded=PrepareOpeningImage(project,*t,cache,prepared);
-                if(!decoded)return std::unexpected(decoded.error());
-                return Image{std::move(*t),std::move(*decoded)};
-            });
-            if(!ready || !*ready)return ready;
+            if(!imageRead.valid()){
+                // Give texture jobs their full original reservation.
+                readyModels.clear();
+                if(prefetched.valid() && prefetchRef==ref)imageRead=std::move(prefetched);
+                else {
+                    auto task=ImageTask(ref,false);imageRead=task->get_future();
+                    queuedBytes=thumbnail?DefaultModelRequestBytes:imageBudget;
+                    queuedWork=[task]{(*task)();};
+                }
+            }
+            Dispatch();
+            if(queuedWork && !thumbnail && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
+            PrefetchNext(ref);
+            if(imageRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
             auto next=imageRead.get();if(!next)return std::unexpected(next.error());
             image.emplace(std::move(*next));
+            // A sibling binding may have published the same bytes while this job ran.
+            auto& p=image->pixels;
+            if(!p.existing && p.digest)for(const auto& [uri,im]:cache.textures){
+                if(im.digest==p.digest && im.record.colorSpace==image->record.colorSpace &&
+                   im.record.mips==image->record.mips && im.record.orientation==image->record.orientation){p.existing=im.handle;break;}
+            }
         }
-        auto& [t,pixels]=*image;
+        auto& t=image->record;auto& pixels=image->pixels;
+        PrefetchNext(ref);
         auto handle=pixels.existing;
+        if(pixels.previousDocument){
+            auto retained=doc->Resources().RetainProjectImage(previous->Resources(),handle);
+            if(!retained)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},DescribeSceneResourceError(retained.error())});
+            ++residentImages;
+        }
+        if(handle && t.Sampling().UsesBorder2D()){
+            auto full=doc->Resources().PrepareProjectImageBorder(handle);
+            if(!full)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(full.error())});
+        }
         if(!handle){
             auto& im=pixels.image;
+            const auto data=pixels.Pixels();
             Asset::TextureDesc d;
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
+            d.format=pixels.format;
             std::expected<Asset::TextureHandle,SceneResourceError> published;
-            if(im.rgba.size()<=UploadBytes){
-                if(!AdmitUpload(im.rgba.size()))return false;
-                published=doc->Resources().PublishProjectImage(d,im.rgba);
+            if(!image->derived.mips.empty()){
+                auto& saved=image->derived;
+                if(!storedTexture){
+                    if(!AdmitUpload(0))return false;
+                    auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d);
+                    if(!next)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},next.error().message});
+                    storedTexture.emplace(std::move(*next));storedLevel=0;storedRow=0;storedOffset=0;
+                }
+                const auto levels=static_cast<unsigned>(std::bit_width(unsigned(std::max(d.width,d.height))));
+                while(storedLevel<levels){
+                    const auto h=std::max(1,d.height>>storedLevel);
+                    const size_t rowBytes=size_t(std::max(1,d.width>>storedLevel))*saved.channels;
+                    const auto rows=int(std::min(remainingBytes/rowBytes,size_t(h-storedRow)));
+                    const size_t bytes=rows*rowBytes;
+                    if(!rows || !AdmitUpload(bytes))return false;
+                    const auto source=storedLevel?std::span(saved.mips):data;
+                    auto sent=Asset::AssetDetail::TextureBackend::AppendStoredRows(*storedTexture,storedLevel,storedRow,rows,
+                        source.subspan(storedOffset,bytes));
+                    if(!sent)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},sent.error().message});
+                    storedRow+=rows;storedOffset+=bytes;
+                    if(storedRow==h){++storedLevel;storedRow=0;if(storedLevel==1)storedOffset=0;}
+                }
+                if(!AdmitUpload(0))return false;
+                published=doc->Resources().PublishProjectImage(std::move(*storedTexture));storedTexture.reset();
+                DerivedTexture::Trace("mip-used",saved,saved.mips.size());
+            }else
+            if(data.size()<=UploadBytes){
+                if(!AdmitUpload(data.size()))return false;
+                published=doc->Resources().PublishProjectImage(d,data);
             }
             else{
                 if(!upload){
@@ -175,11 +334,11 @@ struct SceneOpening
                     upload.emplace(std::move(*started));
                 }
                 if(upload->Rows()<im.height){
-                    const size_t stride=size_t(im.width)*4,offset=size_t(upload->Rows())*stride;
+                    const size_t stride=pixels.Stride(),offset=size_t(upload->Rows())*stride;
                     if(remainingBytes<stride && (uploadCalls || stride<=UploadBytes))return false;
-                    const auto bytes=std::min(im.rgba.size()-offset,std::max<size_t>(1,remainingBytes/stride)*stride);
+                    const auto bytes=std::min(data.size()-offset,std::max<size_t>(1,remainingBytes/stride)*stride);
                     if(!AdmitUpload(bytes))return false;
-                    auto wrote=upload->Append(std::span(im.rgba).subspan(offset,bytes));
+                    auto wrote=upload->Append(data.subspan(offset,bytes));
                     if(!wrote)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},std::string(wrote.error().message)});
                     if(upload->Rows()<im.height)return false;
                 }
@@ -190,8 +349,14 @@ struct SceneOpening
             }
             if(!published)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(published.error())});
             handle=*published;++cache.uploads;
+            auto& saved=image->derived;
+            const size_t format=saved.channels==2?0:(t.colorSpace==Asset::TextureColorSpace::SRGB?1:2);
+            const bool verify=!saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
+            if(saved.capture || verify){
+                if(mipTransfer.Start(saved,handle,verify)){if(verify)checkedMipFormat[format]=true;}
+            }
         }
-        cache.textures.emplace(ref.uri,MaterialCache::Image{std::move(t),std::move(pixels.revision),handle});
+        cache.textures.emplace(ref.uri,MaterialCache::Image{std::move(t),std::move(pixels.revision),handle,pixels.digest});
         image.reset();return true;
     }
 
@@ -211,7 +376,18 @@ struct SceneOpening
                     if(!library)return std::unexpected(library.error());
                     auto done=doc->AdmitOpeningStep();
                     if(!done)return done;
-                    if(*done && *library){installedLibrary.emplace(libraryRead.get());return true;}
+                    if(*done && *library){
+                        // Keep the UI pumping while the last optional write returns its worker ticket.
+                        if(mipTransfer.writing.valid()){mipTransfer.Pump(worker);if(mipTransfer.writing.valid())return false;}
+                        installedLibrary.emplace(libraryRead.get());
+                        if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+                            std::ofstream log(PathFromUtf8(path),std::ios::app);
+                            log<<"scene,"<<doc->Entities().size()<<','<<workerReads<<','<<batchHits<<','
+                               <<residentImages<<','<<doc->MaterialAssets().uploads<<','
+                               <<std::chrono::duration<double,std::milli>(rendererPrepareTime).count()<<'\n';
+                        }
+                        return true;
+                    }
                     if(*done)return false;
                     continue;
                 }

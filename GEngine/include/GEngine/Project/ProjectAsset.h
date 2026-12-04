@@ -69,7 +69,8 @@ namespace GEngine::Project
     };
     struct MaterialCache
     {
-        struct Image { TextureRecord record; std::string revision; Asset::TextureHandle handle; };
+        using Digest=std::array<unsigned char,32>;
+        struct Image { TextureRecord record; std::string revision; Asset::TextureHandle handle; std::optional<Digest> digest{}; };
         struct Material { MaterialRecord record; MaterialHandle handle; };
         std::map<std::string, Image> textures;
         std::map<std::string, Material> materials;
@@ -119,10 +120,24 @@ namespace GEngine::Project
     // CPU-only texture preparation. Publication remains on the render context owner.
     struct PreparedProjectImage { ModelImage image; std::string revision; };
     struct ModelRecord;
-    struct OpeningImage { ModelImage image; std::string revision; Asset::TextureHandle existing; };
+    struct ImagePixelDeleter { void operator()(std::byte*) const noexcept; };
+    struct OpeningImage {
+        ModelImage image;
+        std::string revision;
+        Asset::TextureHandle existing;
+        std::optional<MaterialCache::Digest> digest{};
+        std::unique_ptr<std::byte,ImagePixelDeleter> allocation;
+        Asset::TextureFormat format=Asset::TextureFormat::RGBA8;
+        bool previousDocument{};
+        size_t Stride() const {return size_t(image.width)*(format==Asset::TextureFormat::PackedMaterialBG8?2u:4u);}
+        std::span<std::byte> Pixels() {
+            return {allocation?allocation.get():image.rgba.data(),Stride()*size_t(image.height)};
+        }
+    };
+    size_t OpeningImageBudget();
     // CPU preparation may borrow importer pixels after checking the exact bound file.
     Result<OpeningImage> PrepareOpeningImage(const Descriptor&,const TextureRecord&,const MaterialCache&,
-        ModelRecord*,bool reload=false);
+        ModelRecord*,bool reload=false,const MaterialCache::Image* previous=nullptr,size_t budget=SIZE_MAX);
     Result<PreparedProjectImage> PrepareProjectImage(const Descriptor&, const TextureRecord&);
     // Binds only already-published images. Draft previews must never decode on the render thread.
     Result<MaterialAuthoringDesc> BindPreparedMaterial(const Descriptor&, const MaterialRecord&, SceneRenderResources&, MaterialCache&);

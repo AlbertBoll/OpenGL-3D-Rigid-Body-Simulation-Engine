@@ -1,4 +1,5 @@
 #include "gepch.h"
+#include <deque>
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
 #include "Core/FrameSpikeCapture.h"
 #endif
@@ -1308,17 +1309,27 @@ namespace GEngine
 
 		WorldTransformUpdate result;
 		result.transforms.reserve(nodes.size());
-		std::vector<CachedWorldTransform> candidate(nodes.size());
-        std::vector<bool> modified(nodes.size());
+		std::vector<const CachedWorldTransform*> evaluated(nodes.size());
+        std::deque<std::pair<std::size_t, CachedWorldTransform>> modified;
 		for (auto index : order)
 		{
 			const auto& node = nodes[index];
 			const auto& local = m_Registry.get<Transform3DComponent>(node.handle);
-			auto& cache = candidate[index];
-			if (const auto* previous = m_Registry.try_get<CachedWorldTransform>(node.handle)) cache = *previous;
-			const bool localChanged = !cache.revision || cache.translation != local.Translation
-				|| cache.rotation != local.QuatRotation || cache.scale != local.Scale;
-			if (localChanged)
+			const auto* prior = m_Registry.try_get<CachedWorldTransform>(node.handle);
+            const bool anchor = m_Registry.all_of<RigidBody3DComponent>(node.handle);
+            const bool compose = node.parent != SIZE_MAX && !anchor;
+            const auto parentRevision = compose ? evaluated[node.parent]->revision : 0;
+            const bool localChanged = !prior || !prior->revision || prior->translation != local.Translation
+                || prior->rotation != local.QuatRotation || prior->scale != local.Scale;
+            if (!localChanged && prior->parent == node.parentIdentity && prior->parentRevision == parentRevision
+                && prior->worldAnchor == anchor) {
+                evaluated[index] = prior;
+                result.transforms.push_back({node.identity, prior->world, prior->revision});
+                continue;
+            }
+            auto& cache = modified.emplace_back(index, prior ? *prior : CachedWorldTransform{}).second;
+            evaluated[index] = &cache;
+            if (localChanged)
 			{
 				const auto lengthSquared = glm::dot(local.QuatRotation, local.QuatRotation);
 				if (!std::isfinite(lengthSquared) || lengthSquared <= 0.0f)
@@ -1331,14 +1342,8 @@ namespace GEngine
 				cache.rotation = local.QuatRotation;
 				cache.scale = local.Scale;
 			}
-			const bool anchor = m_Registry.all_of<RigidBody3DComponent>(node.handle);
-			const bool compose = node.parent != SIZE_MAX && !anchor;
-			const auto parentRevision = compose ? candidate[node.parent].revision : 0;
-			if (localChanged || cache.parent != node.parentIdentity || cache.parentRevision != parentRevision
-				|| cache.worldAnchor != anchor)
 			{
-                modified[index] = true;
-				const Mat4 world = compose ? candidate[node.parent].world * cache.local : cache.local;
+                const Mat4 world = compose ? evaluated[node.parent]->world * cache.local : cache.local;
 				if (!FiniteMatrix(world))
 					return std::unexpected(TransformError{TransformErrorCode::NonFiniteTransform, node.uuid});
 				++result.recomputed;
@@ -1355,8 +1360,8 @@ namespace GEngine
 			result.transforms.push_back({node.identity, cache.world, cache.revision});
 		}
 		// Publish caches only after the whole graph, including composed matrices, is valid.
-		for (std::size_t i = 0; i != nodes.size(); ++i)
-            if (modified[i]) m_Registry.emplace_or_replace<CachedWorldTransform>(nodes[i].handle, candidate[i]);
+		for (const auto& [index, value] : modified)
+            m_Registry.emplace_or_replace<CachedWorldTransform>(nodes[index].handle, value);
         if (!sameGraph)
         {
             if (previousGraph) *previousGraph = std::move(nextGraph);

@@ -23,7 +23,7 @@ namespace GEngine::Editor
         {
             entry=std::move(stamp);uri=key;revision=generation;fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         }
-        void Read(const FrameBuffer& framebuffer)
+        void Read(const FrameBuffer& framebuffer,bool packedPreview)
         {
             GLint old{},binding{},alignment{},length{},rows{},pixels{};
             glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&old);glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&binding);
@@ -35,7 +35,7 @@ namespace GEngine::Editor
             else glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
             glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_PACK_ROW_LENGTH,0);
             glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-            glReadPixels(0,0,entry.w,entry.h,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+            glReadPixels(0,0,entry.w,entry.h,packedPreview?GL_BGRA:GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
             glDeleteSync(fence);fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);reading=true;
             glPixelStorei(GL_PACK_ALIGNMENT,alignment);glPixelStorei(GL_PACK_ROW_LENGTH,length);
             glPixelStorei(GL_PACK_SKIP_ROWS,rows);glPixelStorei(GL_PACK_SKIP_PIXELS,pixels);

@@ -14,6 +14,7 @@
 #include "DrawOrdering.h"
 #include "ShadowCulling.h"
 #include "ShadowPool.h"
+#include "RenderCpuBacking.h"
 #include "SubmissionUploads.h"
 #include "LightAssignment.h"
 #include <format>
@@ -21,7 +22,9 @@
 #include <bit>
 #include <map>
 #include <cstdlib>
-#include "../../../runtime/tmp/gpu-capture-tools/RenderDoc_1.46_64/RenderDoc_1.46_64/renderdoc_app.h"
+#include <renderdoc/renderdoc_app.h>
+
+#include "../Mesh/GeometryArena.h"
 
 namespace GEngine
 {
@@ -203,7 +206,7 @@ namespace GEngine
                 glBindVertexArray(vao);
             }
         };
-        std::expected<Shader, SubmissionError> CoverageProgram(RenderPass pass, bool multiSelection = false, bool sampleSelection = false)
+        std::expected<Shader, SubmissionError> CoverageProgram(RenderPass pass, bool multiSelection = false, bool sampleSelection = false, bool vertexLayers = false)
         {
             const bool selection=pass==RenderPass::SelectionMask, spot=pass==RenderPass::SpotShadow;
             const bool picking=pass==RenderPass::Picking || selection, point=pass==RenderPass::PointShadow;
@@ -223,6 +226,18 @@ void main() { geShadowMask=geInstanced ? geInstances[geInstanceBase+uint(gl_Inst
 gePickingPixel=geInstanced ? int(geInstances[geInstanceBase+uint(gl_InstanceID)].identity1.y) : u_EntityID;
 vertexUV=uv; vertexLocalPosition=position; vertexLocalNormal=normal; gl_Position=)") + (picking?"u_projection*u_view*":spot?"(geOwnedDepth?geSpotDepthMatrix:geSpotMatrix)*":"") + "u_model*vec4(position,1.0); }";
             if(spot)vertex.insert(vertex.find("void main()"),"uniform bool geOwnedDepth; uniform mat4 geSpotDepthMatrix;\n");
+            if (vertexLayers) {
+                std::string declarations = "uniform mat4 geDepthMatrices[6];\n";
+                if (point) declarations += "out vec4 FragPos;\n";
+                vertex.insert(vertex.find("void main()"), declarations);
+                std::string projection =
+                    "uint mask=geShadowLayers; for(int n=0;n<gl_InstanceID;++n) mask &= mask-1u; "
+                    "int layer=findLSB(mask); gl_Layer=layer; vec4 world=u_model*vec4(position,1.0); ";
+                if (point) projection += "FragPos=world; ";
+                projection += "gl_Position=geDepthMatrices[layer]*world;";
+                RenderBackend::ReplaceAll(vertex,"gl_Position=u_model*vec4(position,1.0);",projection);
+            }
+
             if(ownerIds)RenderBackend::ReplaceAll(vertex,".identity1.y)",".identity1.w)");
             const std::string geometry=point?R"(#version 450 core
 layout(triangles) in;
@@ -260,9 +275,9 @@ for(int i=0;i<3;++i) { gl_Layer=gl_InvocationID;
   EmitVertex(); } EndPrimitive(); }
 )";
             std::string fragment="#version 450 core\n";
-            fragment+=(picking || spot)?"in vec2 vertexUV;\n#define fragmentUV vertexUV\nflat in int gePickingPixel;\n":"in vec2 fragmentUV;\n";
+            fragment+=(picking || spot || vertexLayers)?"in vec2 vertexUV;\n#define fragmentUV vertexUV\nflat in int gePickingPixel;\n":"in vec2 fragmentUV;\n";
             if(picking) fragment+=selection?"layout(location=0) out vec2 selectedCoverage;\n":"layout(location=0) out int pixel;\n";
-            fragment+=(picking || spot)?"in vec3 vertexLocalPosition, vertexLocalNormal;\n#define fragmentLocalPosition vertexLocalPosition\n#define fragmentLocalNormal vertexLocalNormal\n":
+            fragment+=(picking || spot || vertexLayers)?"in vec3 vertexLocalPosition, vertexLocalNormal;\n#define fragmentLocalPosition vertexLocalPosition\n#define fragmentLocalNormal vertexLocalNormal\n":
                 "in vec3 fragmentLocalPosition, fragmentLocalNormal;\n";
             if(point) fragment+="in vec4 FragPos; uniform vec3 lightPos; uniform float far_plane; uniform bool geOwnedDepth; uniform vec4 geDepthOriginRange;\n";
             fragment+=R"(
@@ -303,12 +318,15 @@ void main() {
                 {Asset::ShaderStage::Fragment,fragment,"frame coverage fragment"},
                 {Asset::ShaderStage::Geometry,geometry,"frame coverage geometry"}}};
             std::array<std::string,3> packed;
-            for(std::size_t i=0;i<((picking || spot)?2u:3u);++i) {
+            for(std::size_t i=0;i<((picking || spot || vertexLayers)?2u:3u);++i) {
                 auto adapted=RenderBackend::PackedStage(std::string(stages[i].source),false,{},stages[i].type);
                 if(!adapted) return Error("coverage packed shader",Code::UnsupportedPipeline);
-                packed[i]=std::move(*adapted);stages[i].source=packed[i];
+                packed[i]=std::move(*adapted);
+                if(vertexLayers && stages[i].type==Asset::ShaderStage::Vertex)
+                    packed[i].insert(packed[i].find('\n')+1,"#extension GL_ARB_shader_viewport_layer_array : require\n");
+                stages[i].source=packed[i];
             }
-            auto result=Shader::Create({std::span(stages).first((picking || spot)?2:3)});
+            auto result=Shader::Create({std::span(stages).first((picking || spot || vertexLayers)?2:3)});
             if(!result) return std::unexpected(SubmissionError{"coverage shader",result.error()});
             if(point && PointDiagnosticEnabled()) Log::GetCoreLogger()->info("PH09_POINT_DIAG_GEOMETRY program={} source_begin\n{}\nPH09_POINT_DIAG_GEOMETRY source_end",Asset::ShaderBackendAccess::Program(*result),packed[2]);
             return std::move(*result);
@@ -335,7 +353,8 @@ void main() {
                                                               const FrameSubmissionDesc& desc,
                                                               glm::vec3 direction, double nearPlane,
                                                               double farPlane,unsigned resolution=0,
-                                                              std::span<const RenderDetail::ShadowCasterInput> casters={})
+                                                              std::span<const RenderDetail::ShadowCasterInput> casters={},
+                    std::span<const RenderDetail::ShadowPool::ProjectedBounds> projected={})
         {
             std::array<glm::vec4, 8> corners;
             if (const auto* snapshot = camera.Snapshot())
@@ -382,7 +401,13 @@ void main() {
                 const auto c=glm::vec3(basis*glm::vec4(center,1));
                 const auto xy=resolution>2?glm::round(glm::vec2(c)/texel)*texel:glm::vec2(c);
                 float lo=c.z-radius,hi=c.z+radius;
-                for(const auto& caster:casters){
+                if(!projected.empty()){
+                    for(const auto& bounds:projected){
+                        if(!bounds.valid){lo=std::min(lo,c.z-10.f*radius);hi=std::max(hi,c.z+10.f*radius);continue;}
+                        if(glm::any(glm::greaterThan(glm::abs(glm::vec2(bounds.center)-xy),glm::vec2(extent)+glm::vec2(bounds.radius))))continue;
+                        lo=std::min(lo,bounds.center.z-bounds.radius.z);hi=std::max(hi,bounds.center.z+bounds.radius.z);
+                    }
+                }else for(const auto& caster:casters){
                     if(!RenderDetail::CullableShadowBounds(caster.bounds)){
                         lo=std::min(lo,c.z-10.f*radius);hi=std::max(hi,c.z+10.f*radius);continue;
                     }
@@ -463,8 +488,205 @@ void main() {
             int pixel = -1;
             std::array<unsigned,2> shadowMasks{};
             unsigned selectionClass{};
-            unsigned outlineOwner{};
+            unsigned outlineOwner{},sceneSlot{},packetOwners{};
+            GeometryArena::Range sceneRange{};
         };
+        struct alignas(16) SceneObjectRow {
+            RenderBackend::MatrixWords model{};
+            std::array<GLuint,4> range{},surface{},entityId{},meshId{},materialId{},domains{};
+            bool operator==(const SceneObjectRow&) const = default;
+        };
+        static_assert(offsetof(SceneObjectRow,range)==64 && offsetof(SceneObjectRow,surface)==80 &&
+                      offsetof(SceneObjectRow,entityId)==96 && offsetof(SceneObjectRow,meshId)==112 &&
+                      offsetof(SceneObjectRow,materialId)==128 && offsetof(SceneObjectRow,domains)==144 &&
+                      sizeof(SceneObjectRow)==160);
+        template<class Tag> std::array<GLuint,4> SceneHandle(const Asset::AssetHandle<Tag>& h) {
+            return {h.index,GLuint(h.generation),GLuint(h.generation>>32),GLuint(h.registry)};
+        }
+        struct SceneSlotKey {
+            EntityRenderId entity;
+            Asset::MeshHandle mesh;
+            Asset::MaterialInstanceHandle material;
+            std::size_t submesh{};
+            auto operator<=>(const SceneSlotKey&) const = default;
+        };
+        struct SceneSeed { GLuint slot, delta, count, mask; bool operator==(const SceneSeed&) const=default; };
+        static_assert(sizeof(SceneSeed)==16);
+        struct ScenePacket { GLuint vao{}; GLenum indexType{}; bool cull{}; SceneSeed seed{}; bool operator==(const ScenePacket&) const=default; };
+        struct SceneResident {
+            static constexpr unsigned maxRows=8192,maxCommands=16384;
+            static constexpr GLuint noSlot=0;
+            struct Slot { SceneSlotKey key{}; std::uint64_t seen{}; };
+            std::map<SceneSlotKey,GLuint> byKey;
+            std::vector<Slot> slots{1};
+            std::vector<SceneObjectRow> rows{1};
+            std::vector<GLuint> ordinals,unused,changed;
+            std::vector<ScenePacket> packets;
+            std::vector<GeometryArena::Command> commands;
+            std::uint64_t epoch{},rowWrites{},rowBytes{};
+            std::size_t capacity{};
+            GLuint objects{};
+            struct Stream {
+                GLuint command{};
+                std::size_t slots{};
+                struct Batch { GLuint vao;GLenum type;bool cull;std::size_t first,count; };
+                std::vector<ScenePacket> lastInput;
+                std::vector<Batch> batches;
+                std::uint64_t rangeVersion{};
+            };
+            std::array<Stream,RenderDetail::ShadowPool::MaxOwners> streams{};
+            std::size_t totalSlots{};
+            static constexpr std::size_t maxTotal=32768;
+            bool Admit(unsigned owner,std::size_t needed) {
+                auto& stream=streams[owner];
+                if(needed<=stream.slots)return true;
+                const auto slots=std::bit_ceil(needed);
+                if(slots>maxCommands || slots>maxTotal-(totalSlots-stream.slots))return false;
+                if(!stream.command)glCreateBuffers(1,&stream.command);
+                glNamedBufferData(stream.command,GLsizeiptr(slots*sizeof(GeometryArena::Command)),nullptr,GL_STREAM_DRAW);
+                totalSlots+=slots-stream.slots;stream.slots=slots;stream.lastInput.clear();return true;
+            }
+
+            Shader projective,radial,occluder;
+            GLuint depthCommands{},fragmentQuery{};
+            std::uint64_t rangeVersion{1},pickTableHits{},stageEntry{},setupTicks{},poolTicks{};
+            bool queryPending{},queryActive{};
+            bool probe=SDL_getenv("GENGINE_STUDY_WORK_PROBE") && SDL_GL_ExtensionSupported("GL_ARB_pipeline_statistics_query");
+            std::vector<ScenePacket> occluders,previousDepthInputs;
+            std::vector<Stream::Batch> depthBatches;
+            std::uint64_t depthVersion{},depthTriangles{};
+            std::size_t depthSlots{};
+            std::vector<GeometryArena::Command> depthDraws;
+            std::uint64_t partialOwners{},fullLayerPixels{},updatedLayerPixels{},reusedCommands{},prepassDraws{},prepassTriangles{},fragmentInvocations{},fragmentEpoch{};
+            void BeginFragmentCount(){
+                if(!probe)return;
+                if(queryPending){
+                    GLint ready{};glGetQueryObjectiv(fragmentQuery,GL_QUERY_RESULT_AVAILABLE,&ready);
+                    if(ready){
+                        GLuint64 result{};glGetQueryObjectui64v(fragmentQuery,GL_QUERY_RESULT,&result);
+                        fragmentInvocations=result;queryPending=false;
+                    }
+                }
+                if(!queryPending && epoch%101==0){
+                    if(!fragmentQuery)glGenQueries(1,&fragmentQuery);
+                    glBeginQuery(GL_FRAGMENT_SHADER_INVOCATIONS_ARB,fragmentQuery);queryActive=true;fragmentEpoch=epoch;
+                }
+            }
+            void EndFragmentCount(){
+                if(queryActive){glEndQuery(GL_FRAGMENT_SHADER_INVOCATIONS_ARB);queryPending=true;queryActive=false;}
+            }
+            bool log=SDL_getenv("GENGINE_STUDY_FRAME_CLOCK")!=nullptr;
+            FILE* counts{};
+            std::uint64_t shadowInput{},shadowIssued{},shadowCalls{},shadowCommands{},surfaceItems{},surfaceCalls{},dispatches{},verified{};
+            bool capable=GeometryArena::SupportsObjectDraws();
+            ~SceneResident() {
+                if(counts)std::fclose(counts);
+                if(depthCommands)glDeleteBuffers(1,&depthCommands);
+                if(fragmentQuery)glDeleteQueries(1,&fragmentQuery);
+                if(objects)glDeleteBuffers(1,&objects);
+                for(const auto& stream:streams){if(stream.command)glDeleteBuffers(1,&stream.command);}
+            }
+            void ResetClockCounters() {
+                partialOwners=fullLayerPixels=updatedLayerPixels=0;reusedCommands=prepassDraws=prepassTriangles=fragmentInvocations=0;
+                shadowInput=shadowIssued=shadowCalls=shadowCommands=surfaceItems=surfaceCalls=dispatches=verified=rowWrites=rowBytes=0;
+            }
+            void WriteCounters() {
+                if(!log)return;
+                if(!counts) {
+                    fopen_s(&counts,"gpu-scene.csv","w");
+                    if(!counts)return;
+                    std::fputs("qpc,epoch,residentSlots,objectCapacityBytes,uploadedRows,uploadedBytes,shadowInputTriangleLayers,shadowIssuedTriangleLayers,shadowApiCalls,shadowCommandRecords,surfaceItems,surfaceApiCalls,computeDispatches,verifiedCommands,reusedCommands,prepassDraws,prepassTriangles,fragmentInvocations,fragmentEpoch,gridDispatches,gridBytes,pickingTableHits,staticSetupUs,shadowPoolUs,partialOwners,fullLayerPixels,updatedLayerPixels\n",counts);
+                }
+                std::fprintf(counts,"%.9f,%llu,%zu,%zu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%zu,%llu,%.3f,%.3f,%llu,%llu,%llu\n",
+                    double(SDL_GetPerformanceCounter())/double(SDL_GetPerformanceFrequency()),epoch,byKey.size(),capacity*sizeof(SceneObjectRow),rowWrites,rowBytes,
+                    shadowInput,shadowIssued,shadowCalls,shadowCommands,surfaceItems,surfaceCalls,dispatches,verified,reusedCommands,prepassDraws,prepassTriangles,fragmentInvocations,fragmentEpoch,0ull,std::size_t{},pickTableHits,
+                    setupTicks*(1e6/double(SDL_GetPerformanceFrequency())),poolTicks*(1e6/double(SDL_GetPerformanceFrequency())),partialOwners,fullLayerPixels,updatedLayerPixels);
+            }
+            void DropTable() {
+                if(!objects && byKey.empty())return;
+                if(objects)glDeleteBuffers(1,&objects);
+                objects=0;capacity=0;++rangeVersion;byKey.clear();unused.clear();ordinals.clear();slots.resize(1);rows.resize(1);
+            }
+            bool Prepare(PreparedDraw* draws,std::size_t count,const RenderBackend::MaterialBatch& materials) {
+                ++epoch;ResetClockCounters();changed.clear();
+                if(!capable || count<96 || count>maxRows){DropTable();return false;}
+                ordinals.resize(count);
+                bool membership=false;
+                for(std::size_t i=0;i<count;++i) {
+                    auto& p=draws[i];const auto& draw=*p.draw;
+                    const auto range=GeometryArena::Resolve(*p.resources->Mesh().Get());
+                    if(!range.vao || !p.role->typedMaterial || !draw.entity || !draw.material ||
+                       draw.submesh.firstElement>UINT_MAX-range.firstIndex || draw.submesh.elementCount>UINT_MAX) {
+                        if(ordinals[i])membership=true;
+                        ordinals[i]=0;continue;
+                    }
+                    SceneSlotKey key{draw.entity,draw.mesh,draw.material,p.submesh};
+                    GLuint id=ordinals[i];
+                    if(!id || slots[id].key!=key) {
+                        membership=true;
+                        if(const auto it=byKey.find(key);it!=byKey.end())id=it->second;
+                        else {
+                            if(!unused.empty()){id=unused.back();unused.pop_back();}
+                            else if(slots.size()<=maxRows){id=GLuint(slots.size());slots.emplace_back();rows.emplace_back();}
+                            else {ordinals[i]=0;continue;}
+                            slots[id]={key,0};byKey.emplace(key,id);
+                        }
+                        ordinals[i]=id;
+                    }
+                    SceneObjectRow row;
+                    std::copy_n(glm::value_ptr(draw.worldTransform),16,row.model.begin());
+                    row.range={range.firstIndex+GLuint(draw.submesh.firstElement),GLuint(draw.submesh.elementCount),std::bit_cast<GLuint>(range.baseVertex),GLuint(p.submesh)};
+                    row.surface={materials.offsets[draw.resources],draw.layers,draw.receiveShadows?1u:0u,draw.submesh.materialSlot};
+                    row.entityId=SceneHandle(draw.entity);row.meshId=SceneHandle(draw.mesh);row.materialId=SceneHandle(draw.material);
+                    row.domains={GLuint(draw.entity.registry>>32),GLuint(draw.mesh.registry>>32),GLuint(draw.material.registry>>32),0};
+                    // One authored entity may contain multiple independently transformed parts with matching handles.
+                    // An ambiguous duplicate takes the existing per-draw path without replacing the first row.
+                    if(slots[id].seen==epoch && rows[id]!=row)continue;
+                    slots[id].seen=epoch;
+                    if(rows[id]!=row){if(rows[id].range!=row.range)++rangeVersion;rows[id]=row;changed.push_back(id);}
+                    p.sceneSlot=id;p.sceneRange=range;
+                }
+                if(membership || lastCount!=count || byKey.size()>count) {
+                    for(auto it=byKey.begin();it!=byKey.end();) {
+                        if(slots[it->second].seen==epoch){++it;continue;}
+                        unused.push_back(it->second);slots[it->second].key={};it=byKey.erase(it);
+                    }
+                }
+                lastCount=count;
+                if(byKey.empty())return false;
+                if(!objects)glCreateBuffers(1,&objects);
+                if(rows.size()>capacity) {
+                    capacity=(std::min)(std::bit_ceil(rows.size()),std::size_t(maxRows+1));
+                    glNamedBufferData(objects,GLsizeiptr(capacity*sizeof(SceneObjectRow)),nullptr,GL_DYNAMIC_DRAW);
+                    glNamedBufferSubData(objects,0,GLsizeiptr(rows.size()*sizeof(SceneObjectRow)),rows.data());
+                    rowWrites=rows.size();
+                } else if(!changed.empty()) {
+                    std::sort(changed.begin(),changed.end());
+                    for(std::size_t i=0;i<changed.size();) {
+                        std::size_t end=i+1;while(end<changed.size() && changed[end]==changed[end-1]+1)++end;
+                        glNamedBufferSubData(objects,GLintptr(changed[i])*sizeof(SceneObjectRow),GLsizeiptr(end-i)*sizeof(SceneObjectRow),rows.data()+changed[i]);
+                        rowWrites+=end-i;i=end;
+                    }
+                }
+                rowBytes=rowWrites*sizeof(SceneObjectRow);
+                return true;
+            }
+            std::size_t lastCount{};
+        };
+        struct SceneBindings {
+            using Binding=RenderBackend::UploadBindings::Binding;
+            std::array<Binding,3> old{};
+            GLint indirect{};
+            SceneBindings() {
+                for(unsigned i=0;i<old.size();++i)old[i]=RenderBackend::UploadBindings::Capture(GL_SHADER_STORAGE_BUFFER_BINDING,GL_SHADER_STORAGE_BUFFER_START,GL_SHADER_STORAGE_BUFFER_SIZE,4+i);
+                glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING,&indirect);
+            }
+            ~SceneBindings(){
+                for(unsigned i=0;i<old.size();++i)RenderBackend::UploadBindings::Restore(GL_SHADER_STORAGE_BUFFER,4+i,old[i]);
+                glBindBuffer(GL_DRAW_INDIRECT_BUFFER,GLuint(indirect));
+            }
+        };
+
         unsigned ShadowResolution(Component::LightShadowQuality quality,unsigned inherited) noexcept
         {
             using Q=Component::LightShadowQuality;
@@ -474,6 +696,40 @@ void main() {
             case Q::High:return 4096;
             default:return inherited;
             }
+        }
+        unsigned RequiredDirectionalCascades(const RenderFrame& frame,const FrameSubmissionDesc& desc,
+            const PreparedDraw* draws,std::span<const std::size_t> visible,double cameraNear)
+        {
+            constexpr unsigned layers=5;
+            if(!desc.shadowCullingEnabled || desc.retainShadowDepth)return layers;
+            const auto* storage=RenderCpu::FrameAccess::Storage(frame);
+            const auto* snapshot=storage?std::get_if<RenderCpu::CpuOwner<const RenderCpu::DrawSnapshot>>(&storage->rows):nullptr;
+            if(!snapshot || !*snapshot)return layers;
+            // The receiver samples the next cascade throughout the final tenth of each split.
+            std::array<double,layers-1> blendStart;
+            for(unsigned i=0;i<blendStart.size();++i){
+                const double end=desc.cascadeSplits[i],start=i?desc.cascadeSplits[i-1]:cameraNear;
+                blendStart[i]=end-.1*(end-start);
+            }
+            const auto& view=frame.Cameras().front().view;
+            unsigned required=1;
+            for(auto i:visible){
+                if(!draws[i].draw->receiveShadows || draws[i].role->kind!=SceneMaterialKind::Lit)continue;
+                const auto& bounds=(*snapshot)->inputs->values[i].bounds;
+                if(!RenderDetail::CullableShadowBounds(bounds))return layers;
+                double farDepth=-double(view[3][2]),magnitude=std::abs(farDepth);
+                for(unsigned axis=0;axis<3;++axis){
+                    const double weight=-double(view[axis][2]);
+                    farDepth+=weight*(weight<0?bounds.minimum[axis]:bounds.maximum[axis]);
+                    magnitude+=std::abs(weight)*std::max(std::abs(bounds.minimum[axis]),std::abs(bounds.maximum[axis]));
+                }
+                // Include touching bounds and floating point error in the shader's view transform.
+                farDepth+=32*std::numeric_limits<float>::epsilon()*(1+magnitude);
+                if(!std::isfinite(farDepth))return layers;
+                while(required<layers && farDepth>=blendStart[required-1])++required;
+                if(required==layers)break;
+            }
+            return required;
         }
         std::expected<void,SubmissionError> PrepareProjectShadows(RenderDetail::ShadowPool& pool,
             const RenderFrame& frame,const FrameSubmissionDesc& desc,const PreparedDraw* draws,
@@ -513,6 +769,7 @@ void main() {
             }
             pool.FinishCasters();
             const auto& camera=frame.Cameras().front();
+            unsigned directionalLayers=0;
             auto addKind=[&](auto sources,unsigned firstSlot,unsigned ordinalBase)->std::expected<void,SubmissionError>{
                 using Light=std::remove_cv_t<typename decltype(sources)::element_type>;
                 constexpr bool point=std::is_same_v<Light,PointLightData>;
@@ -562,16 +819,39 @@ void main() {
                         std::copy_n(desc.cascadeSplits.begin(),key.splits.size(),key.splits.begin());
                         key.resolution=p.resolution;key.casters=pool.casterRevision;
                         if(key==pool.fits[admitted])p.matrix=pool.fittedMatrices[admitted];
-                        else for(unsigned n=0;n<p.layers;++n){
+                        else {
+                          auto& cache=pool.projectionBounds[admitted];
+                          if(pool.casters.size()<=8192){
+                              const bool moved=cache.direction!=p.direction;
+                              cache.direction=p.direction;cache.rows.resize(pool.casters.size());
+                              const auto up=std::abs(p.direction.y)>.99f?glm::vec3(0,0,1):glm::vec3(0,1,0);
+                              const auto basis=glm::lookAt(glm::vec3(0),-p.direction,up);
+                              const glm::mat3 axes(glm::abs(glm::vec3(basis[0])),glm::abs(glm::vec3(basis[1])),glm::abs(glm::vec3(basis[2])));
+                              for(std::size_t j=0;j<pool.casters.size();++j){
+                                  const auto& caster=pool.casters[j];auto& row=cache.rows[j];
+                                  if(!moved && row.version==caster.depthVersion)continue;
+                                  row.version=caster.depthVersion;row.valid=RenderDetail::CullableShadowBounds(caster.bounds);
+                                  if(!row.valid)continue;
+                                  const glm::vec3 low(glm::make_vec3(caster.bounds.minimum.data())),high(glm::make_vec3(caster.bounds.maximum.data()));
+                                  row.center=glm::vec3(basis*glm::vec4((low+high)*.5f,1));row.radius=axes*((high-low)*.5f);
+                              }
+                          }else cache.rows.clear();
+                          for(unsigned n=0;n<p.layers;++n){
                             const double start=n?desc.cascadeSplits[n-1]:cameraNear;
                             const double prior=n>1?desc.cascadeSplits[n-2]:cameraNear;
                             const double nearEdge=n?std::max(cameraNear,start-.1*(start-prior)):cameraNear;
                             const double farEdge=n+1==p.layers?cameraFar:desc.cascadeSplits[n];
-                            auto fit=LightMatrix(camera,desc,p.direction,nearEdge,farEdge,p.resolution,pool.casters);
+                            auto fit=LightMatrix(camera,desc,p.direction,nearEdge,farEdge,p.resolution,pool.casters,cache.rows);
                             if(!fit)return std::unexpected(fit.error());
                             p.matrix[n]=*fit;
+                          }
                         }
                         pool.fits[admitted]=key;pool.fittedMatrices[admitted]=p.matrix;
+                    }
+                    p.requiredLayers=p.layers;
+                    if constexpr(!point && !spot){
+                        if(!directionalLayers)directionalLayers=RequiredDirectionalCascades(frame,desc,draws,visible,cameraNear);
+                        p.requiredLayers=directionalLayers;
                     }
                     if(auto ready=pool.Prepare(firstSlot+admitted,p,desc.shadowByteBudget,externalBytes,desc.shadowCullingEnabled);!ready)return ready;
                     ++admitted;
@@ -996,22 +1276,64 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             }
             return true;
         }
+        bool SameSurfaceState(const PreparedDraw& a,const PreparedDraw& b)
+        {
+            const auto& x=*a.draw;const auto& y=*b.draw;
+            const auto& am=a.resources->Material();const auto& bm=b.resources->Material();
+            if(a.role->kind!=SceneMaterialKind::Lit || b.role->kind!=SceneMaterialKind::Lit
+                || am.Pipeline().Alpha()==AlphaMode::Transparent || bm.Pipeline().Alpha()==AlphaMode::Transparent
+                || x.pipeline!=y.pipeline || x.material!=y.material
+                || x.worldTransform!=y.worldTransform || x.layers!=y.layers || x.receiveShadows!=y.receiveShadows
+                || am.PublicationRevision()!=bm.PublicationRevision() || am.Revision()!=bm.Revision()
+                || am.Program().Identity()!=bm.Program().Identity() || am.Program().Revision()!=bm.Program().Revision()
+                || am.Textures().size()!=bm.Textures().size()) return false;
+            for(std::size_t i=0;i<am.Textures().size();++i) {
+                const auto& at=am.Textures()[i];const auto& bt=bm.Textures()[i];
+                if(at.texture.Identity()!=bt.texture.Identity() || at.texture.Revision()!=bt.texture.Revision()
+                    || at.sampler.Identity()!=bt.sampler.Identity() || at.sampler.Revision()!=bt.sampler.Revision()) return false;
+            }
+            return true;
+        }
+        bool SamePacketState(const PreparedDraw& a,const PreparedDraw& b)
+        {
+            const auto& x=*a.draw;const auto& y=*b.draw;
+            const auto& am=a.resources->Material();const auto& bm=b.resources->Material();
+            if(a.role->kind!=SceneMaterialKind::Lit || b.role->kind!=SceneMaterialKind::Lit
+                || am.Pipeline().Alpha()==AlphaMode::Transparent || bm.Pipeline().Alpha()==AlphaMode::Transparent
+                || x.pipeline!=y.pipeline || am.Source()->Declaration().Get()!=bm.Source()->Declaration().Get()
+                || am.Program().Identity()!=bm.Program().Identity() || am.Program().Revision()!=bm.Program().Revision()
+                || am.Textures().size()!=bm.Textures().size()) return false;
+            for(std::size_t i=0;i<am.Textures().size();++i) {
+                const auto& at=am.Textures()[i];const auto& bt=bm.Textures()[i];
+                if(at.texture.Identity()!=bt.texture.Identity() || at.texture.Revision()!=bt.texture.Revision()
+                    || at.sampler.Identity()!=bt.sampler.Identity() || at.sampler.Revision()!=bt.sampler.Revision()) return false;
+            }
+            return true;
+        }
         struct InstancePlan
         {
             std::unique_ptr<InstanceGroup[]> groups;
             std::unique_ptr<RenderBackend::PackedInstance[]> instances;
             std::size_t groupCount{}, instanceCount{}, capacity{};
-            static std::expected<InstancePlan,SubmissionError> Create(std::size_t draws,std::size_t byteLimit,bool enabled,std::size_t partitions)
+            std::size_t groupStorage{}, instanceStorage{};
+            std::expected<void,SubmissionError> Reserve(std::size_t draws,std::size_t byteLimit,bool enabled,std::size_t partitions)
             {
                 constexpr auto maximum=(std::numeric_limits<std::size_t>::max)();
-                if(draws>maximum/partitions/sizeof(InstanceGroup)) return Error("instance group capacity",Code::InvalidDraw);
-                InstancePlan result;
-                result.groups.reset(new(std::nothrow) InstanceGroup[draws*partitions]);
-                result.capacity=enabled?(std::min)({draws*partitions,byteLimit/sizeof(RenderBackend::PackedInstance),
-                    std::size_t((std::numeric_limits<unsigned>::max)())}):0;
-                result.instances.reset(new(std::nothrow) RenderBackend::PackedInstance[(std::max)(result.capacity,std::size_t{1})]);
-                if((draws && !result.groups) || !result.instances) return Error("instance plan allocation",Code::Allocation);
-                return result;
+                if(draws>maximum/partitions/sizeof(InstanceGroup))return Error("instance group capacity",Code::InvalidDraw);
+                const auto groupsNeeded=(std::max)(std::size_t{1},draws*partitions);
+                const auto limit=enabled?(std::min)({draws*partitions,byteLimit/sizeof(RenderBackend::PackedInstance),std::size_t(UINT_MAX)}):0;
+                const auto instancesNeeded=(std::max)(std::size_t{1},limit);
+                if(groupsNeeded>groupStorage){
+                    auto next=std::unique_ptr<InstanceGroup[]>(new(std::nothrow) InstanceGroup[groupsNeeded]);
+                    if(!next)return Error("instance group allocation",Code::Allocation);
+                    groups=std::move(next);groupStorage=groupsNeeded;
+                }
+                if(instancesNeeded>instanceStorage){
+                    auto next=std::unique_ptr<RenderBackend::PackedInstance[]>(new(std::nothrow) RenderBackend::PackedInstance[instancesNeeded]);
+                    if(!next)return Error("instance data allocation",Code::Allocation);
+                    instances=std::move(next);instanceStorage=instancesNeeded;
+                }
+                instanceCount=groupCount=0;capacity=limit;return {};
             }
             std::span<const InstanceGroup> Append(std::span<const std::size_t> indices,const PreparedDraw* draws,
                                                   const FrameSubmissionDesc* selected=nullptr,bool colorInstances=false)
@@ -1042,7 +1364,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 return {groups.get()+first,groupCount-first};
             }
             std::span<const std::byte> Bytes() const
-            { return std::as_bytes(std::span(instances.get(),(std::max)(instanceCount,std::size_t{1}))); }
+            { static const RenderBackend::PackedInstance empty{};return std::as_bytes(std::span<const RenderBackend::PackedInstance>(instanceCount?instances.get():&empty,(std::max)(instanceCount,std::size_t{1}))); }
         };
         // Exact scalar sequences, split by cause. No padding, hashes, native
         // names, addresses, live scene references or retained heavy resources.
@@ -1236,7 +1558,15 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
     }
     struct FrameSubmission::Storage
     {
+        InstancePlan instanceScratch;
         Shader point, cascade, pick, debug, spot, backgroundGradient;
+        Shader pointVertexLayers, directionalVertexLayers;
+        bool supportsVertexLayers = SDL_GL_ExtensionSupported("GL_ARB_shader_viewport_layer_array") == SDL_TRUE;
+        struct IndirectBatch { std::size_t first, offset, count; GeometryArena::Range range; bool scene; };
+        std::vector<GeometryArena::Command> indirectCommands;
+        std::vector<IndirectBatch> indirectBatches;
+        SceneResident sceneResident;
+        GLuint surfaceIndirect{};
         GLuint backgroundVao{};
         FrameBuffer spotTarget;
         PassInputs spotScratch;
@@ -1246,6 +1576,9 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             SelectionOwnerEdges ownerEdges;
             std::uint64_t pickGeneration{};
             PassInputs picking,projectedInputs,projectedWork;
+            struct PickOrdinal { EntityRenderId entity;std::int32_t pixel; };
+            std::vector<PickOrdinal> pickOrdinals;
+            EntityPickTable ordinalTable;
             std::vector<std::size_t> projectedDraws;
             std::array<SelectionScratch,8> scratch;
             void Invalidate() {
@@ -1283,6 +1616,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         {
             GLContextThread::RequireOwner(owner,"frame submission destruction");
             Asset::AssetDetail::RequireInvariant(SDL_GL_GetCurrentContext() == context);
+            if(surfaceIndirect)glDeleteBuffers(1,&surfaceIndirect);
             if(backgroundVao)glDeleteVertexArrays(1,&backgroundVao);
             if (debugVao) glDeleteVertexArrays(1,&debugVao);
             if(!rectangleQueries.empty())glDeleteQueries(GLsizei(rectangleQueries.size()),rectangleQueries.data());
@@ -1676,6 +2010,9 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         if(directionalShadow && std::abs(glm::dot(lightDirection,glm::vec3(0,1,0)))>.99999f)
             return Error("cascade up vector",Code::InvalidShadowSettings);
         const glm::vec3 position=point?point->position:glm::vec3(0,15,-10);
+        auto& clocks=m_Storage->sceneResident;
+        clocks.stageEntry=clocks.log?SDL_GetPerformanceCounter():0;
+        clocks.pickTableHits=0;
         const auto count=frame.Draws().size();
         std::unique_ptr<PreparedDraw[]> draws(new (std::nothrow) PreparedDraw[count]);
         std::unique_ptr<std::size_t[]> conservative(new (std::nothrow) std::size_t[count]);
@@ -1755,7 +2092,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             } catch(const std::bad_alloc&) {return Error("editor visibility",Code::Allocation);}
         }
         auto pickCoverage=pickVisible;
-        if(desc.solidPickOcclusion && pickVisible.size()!=mainVisible.size()){
+        if(desc.pickingEnabled && desc.solidPickOcclusion && pickVisible.size()!=mainVisible.size()){
             // Retain draw order and alpha coverage. Unselectable opaque/masked surfaces write
             // the background ID at their real depth; the ordinary CPU pick table stays compact.
             auto& coverage=m_Storage->solidPickCoverage;coverage.clear();
@@ -1780,7 +2117,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         constexpr RenderPass cachedPasses[]{RenderPass::DirectionalShadow,RenderPass::PointShadow,RenderPass::Picking,RenderPass::SpotShadow};
         const bool requested[]{directionalShadow,pointShadow,desc.pickingEnabled,spotShadow};
         for(std::size_t i=0;i<candidateInputs.size();++i) {
-            if((i==3 && !spotShadow) || (projectShadows && i<2)){stats.decisions[i].pass=cachedPasses[i];continue;}
+            if((i==2 && !desc.pickingEnabled) || (i==3 && !spotShadow) || (projectShadows && i<2)){stats.decisions[i].pass=cachedPasses[i];continue;}
             auto captured=CaptureInputs(cachedPasses[i],frame,desc,draws.get(),*visibility,m_Storage->spotTarget,pickCoverage,
                 i==3?std::move(m_Storage->spotScratch):PassInputs{});
             if(!captured) return std::unexpected(captured.error());
@@ -1828,10 +2165,30 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             shadowLists[light]=std::move(*lists);
         }
         EntityPickTable candidatePicks;
-        if(desc.pickingEnabled) for(auto index:pickVisible) {
-            auto pixel=candidatePicks.Encode(draws[index].draw->entity);
-            if(!pixel) return std::unexpected(SubmissionError{"pick encoding",pixel.error()});
-            draws[index].pixel=*pixel;
+        if(desc.pickingEnabled){
+            // The signed pixel indexes only the ordered pickable identities. Transforms,
+            // mesh revisions and camera changes independently govern the actual picking image.
+            const bool cacheable=pickVisible.size()>=64 && pickVisible.size()<=SceneResident::maxRows;
+            const bool reuse=cacheable && history.pickOrdinals.size()==pickVisible.size() &&
+                std::equal(pickVisible.begin(),pickVisible.end(),history.pickOrdinals.begin(),
+                    [&](std::size_t i,const auto& row){return draws[i].draw->entity==row.entity;});
+            if(reuse){
+                for(std::size_t i=0;i<pickVisible.size();++i)draws[pickVisible[i]].pixel=history.pickOrdinals[i].pixel;
+                candidatePicks=history.ordinalTable;++clocks.pickTableHits;
+            }else{
+                history.pickOrdinals.clear();
+                for(auto index:pickVisible){
+                    auto& draw=draws[index];
+                    auto pixel=candidatePicks.Encode(draw.draw->entity);
+                    if(!pixel)return std::unexpected(SubmissionError{"pick encoding",pixel.error()});
+                    draw.pixel=*pixel;
+                }
+                if(cacheable){
+                    history.ordinalTable=candidatePicks;
+                    history.pickOrdinals.reserve(pickVisible.size());
+                    for(auto i:pickVisible)history.pickOrdinals.push_back({draws[i].draw->entity,draws[i].pixel});
+                }
+            }
         }
         // Disjoint pass partitions fit in count ordinals. Allocate before GL;
         // failure returns a typed error without partially submitting the frame.
@@ -1858,17 +2215,21 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         }
         auto& materialBatch=m_Storage->materials;
         auto& pool=m_Storage->pool;
+        const auto poolStart=clocks.log?SDL_GetPerformanceCounter():0;
+        clocks.setupTicks=poolStart-clocks.stageEntry;
         if(projectShadows){
             const auto spotEdge=std::uint64_t(AllocatedSpotShadowWidth());
             if(auto ready=PrepareProjectShadows(pool,frame,desc,draws.get(),casters,mainVisible,*materialBatch,
                 cameraNear,cameraFar,desc.externalShadowBytes+4*spotEdge*spotEdge);!ready)return std::unexpected(ready.error());
         }
+        clocks.poolTicks=clocks.log?SDL_GetPerformanceCounter()-poolStart:0;
         unsigned partitions=2u+unsigned(stats.decisions[3].executed);
         if(projectShadows){
             for(const auto& job:std::span(pool.work).first(pool.workCount))partitions+=unsigned(job.dirtyMask!=0);
         }else partitions+=unsigned(stats.decisions[0].executed)+unsigned(stats.decisions[1].executed);
-        auto instancePlan=InstancePlan::Create(count,m_Storage->materialLimit,desc.instancingEnabled,partitions);
-        if(!instancePlan) return std::unexpected(instancePlan.error());
+        auto* instancePlan=&m_Storage->instanceScratch;
+        if(auto space=instancePlan->Reserve(count,m_Storage->materialLimit,desc.instancingEnabled,partitions);!space)
+            return std::unexpected(space.error());
         const auto* stencilSelected=desc.color.Description().Storage.Depth==FramebufferFormat::Depth24Stencil8
             && (desc.selectedEntity || !desc.selectedEntities.empty() || desc.hoveredEntity) ? &desc : nullptr;
         if(stencilSelected) {
@@ -1965,6 +2326,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             const auto& records=*lights->records;
             const auto& assignment=*lights->assignment;
             std::copy_n(assignment.begin()+4,4,packedFrame.receiverCounts.begin());
+            if(desc.smoothPunctualFalloff && assignment[7]){
+                const auto tileWords=std::size_t(assignment[6])*((assignment[3]-1)/16+1)*assignment[7];
+                if(assignment.size()>8+tileWords)
+                    packedFrame.splits[5][2]=static_cast<float>(tileWords);
+            }
             if(records.packed.size()<=packedFrame.receiverLights.size())
                 std::ranges::copy(records.packed,packedFrame.receiverLights.begin());
             // One unrestricted light of each type already has exact frame-uniform
@@ -2203,6 +2569,15 @@ void main(){ color=lineColor; }
         glBindBufferBase(GL_UNIFORM_BUFFER,1,storage.frameUpload.Name());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,storage.materialUpload.Name());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,storage.instanceUpload.Name());
+        bool sceneReady=false;
+        try {
+            if(projectShadows && desc.instancingEnabled)sceneReady=storage.sceneResident.Prepare(draws.get(),count,*materialBatch);
+        } catch(const std::bad_alloc&) { storage.sceneResident.DropTable(); }
+        if(sceneReady && glGetError()!=GL_NO_ERROR)return Error("persistent scene upload",Code::Driver);
+        std::optional<SceneBindings> sceneBindings;
+        if(sceneReady){sceneBindings.emplace();glBindBufferBase(GL_SHADER_STORAGE_BUFFER,4,storage.sceneResident.objects);}
+        struct SceneCounters {SceneResident& scene;bool eligible;~SceneCounters(){if(eligible)scene.WriteCounters();}} sceneCounters{storage.sceneResident,sceneReady};
+
         struct ViewBindings {
             RenderBackend::UploadBindings::Binding binding[2];
             ViewBindings(){
@@ -2349,7 +2724,190 @@ void main(){ color=lineColor; }
                 glActiveTexture(active);
             }
         };
+        // Assemble only singleton, indexed opaque casters. The normal masked, transparent,
+        // instanced and non-indexed paths consume the remainder of this same immutable owner job.
+        auto issueShadowPackets=[&](unsigned slot,unsigned kind,const Shader& previous)->std::expected<void,SubmissionError> {
+            auto& resident=storage.sceneResident;
+            const auto& job=pool.work[slot];
+            if(!sceneReady || !job.depth || !job.dirtyMask || job.draws.size()<32)return {};
+            auto& packets=resident.packets;packets.clear();
+            std::array<CameraFrustum,6> frusta{};
+            bool fitted=false;
+            std::uint64_t admittedTriangles=0,issuedTriangles=0,represented=0,instances=0;
+            std::size_t sourceIndex=0;
+            for(const auto& group:ownedGroups[slot]){
+                const auto index=sourceIndex;sourceIndex+=group.count;
+                auto& p=draws[group.index];
+                if(group.count!=1 || !p.sceneSlot || p.resources->Material().Pipeline().Alpha()!=AlphaMode::Opaque)continue;
+                const auto mask=job.masks[index]&job.dirtyMask;
+                if(!mask)continue;
+                const auto& sub=p.draw->submesh;
+                const bool cull=p.resources->Material().Pipeline().Description().cull!=CullMode::None;
+                const auto emit=[&](unsigned first,unsigned count,unsigned kept){
+                    if(!kept || !count)return;
+                    packets.push_back({p.sceneRange.vao,p.sceneRange.type,cull,{p.sceneSlot,first,count,kept}});
+                    const unsigned copies=std::popcount(kept);
+                    issuedTriangles+=std::uint64_t(count/3)*copies;instances+=copies;
+                };
+                // Restrict finer classification to genuinely large immutable ranges. The bounds
+                // cover original triangles in light space, including off-camera shadow casters.
+                auto* region=desc.shadowCullingEnabled && sub.elementCount>=3*2048 ?
+                    ShadowGeometry::Find(*p.resources->Mesh().Get(),p.submesh,p.draw->worldTransform):nullptr;
+                if(region) {
+                    if(!fitted){
+                        for(unsigned face=0;face<job.projection.requiredLayers;++face){
+                            FrameCamera view;view.view=glm::mat4(1.f);view.projection=job.projection.matrix[face];
+                            frusta[face]=CameraFrustum::FromCamera(view);
+                        }
+                        fitted=true;
+                    }
+                    unsigned inside=0;
+                    const auto parentBounds=TransformBounds(p.resources->Mesh()->Bounds(),p.draw->worldTransform);
+                    for(unsigned face=0;face<job.projection.requiredLayers;++face)
+                        if((mask&(1u<<face)) && frusta[face].Test(parentBounds)==BoundsVisibility::Inside)inside|=1u<<face;
+                    unsigned start=0,count=0,previousMask=0;
+                    for(const auto& part:region->parts){
+                        auto kept=mask;
+                        const auto range=kind?RenderDetail::TestShadowRange(part.world,{job.projection.position,job.projection.range}):BoundsVisibility::Intersecting;
+                        for(unsigned face=0;face<job.projection.requiredLayers;++face)
+                            if((kept&(1u<<face)) && (range==BoundsVisibility::Outside || (!(inside&(1u<<face)) && RenderDetail::TestShadowVolume(part.world,frusta[face],range)==BoundsVisibility::Outside)))kept&=~(1u<<face);
+                        if(!count || kept!=previousMask){
+                            emit(start,count,previousMask);start=part.first-GLuint(sub.firstElement);count=0;previousMask=kept;
+                        }
+                        count+=part.count;
+                    }
+                    emit(start,count,previousMask);
+                } else emit(0,GLuint(sub.elementCount),mask);
+                admittedTriangles+=std::uint64_t(sub.elementCount/3)*std::popcount(mask);++represented;
+                if(packets.size()>SceneResident::maxCommands)return {};
+            }
+            if(!represented || packets.empty() || !resident.Admit(slot,packets.size()))return {};
+            auto& program=kind==1?resident.radial:resident.projective;
+            if(!program.IsLinked()) {
+                const std::string defines=kind==1?"#define RADIAL 1\n":"";
+                auto specialize=[&](std::string shader){shader.insert(shader.find('\n')+1,defines);return shader;};
+                const auto vs=specialize(R"SHADER(#version 450 core
+#extension GL_ARB_shader_draw_parameters : require
+#extension GL_ARB_shader_viewport_layer_array : require
+struct StudyObject {
+    mat4 model;
+    uvec4 range;
+    uvec4 surface;
+    uvec4 entityId;
+    uvec4 meshId;
+    uvec4 materialId;
+    uvec4 domains;
+};
+layout(std430,binding=4) readonly buffer StudyObjects { StudyObject geObjects[]; };
+
+layout(location=0) in vec3 position;
+uniform mat4 layerMatrices[6];
+#ifdef RADIAL
+out vec4 worldPosition;
+#endif
+void main(){
+    uint address=uint(gl_BaseInstanceARB),mask=address&63u;
+    for(int i=0;i<gl_InstanceID;++i)mask&=mask-1u;
+    int layer=findLSB(mask);
+    gl_Layer=layer;
+    vec4 p=geObjects[address>>6u].model*vec4(position,1.0);
+#ifdef RADIAL
+    worldPosition=p;
+#endif
+    gl_Position=layerMatrices[layer]*p;
+}
+)SHADER");
+                const auto fs=specialize(R"SHADER(#version 450 core
+#ifdef RADIAL
+in vec4 worldPosition;
+uniform vec4 originRange;
+#endif
+void main() {
+#ifdef RADIAL
+    gl_FragDepth=length(worldPosition.xyz-originRange.xyz)/originRange.w;
+#endif
+}
+)SHADER");
+                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Vertex,vs,"indirect shadow vertex"},{Asset::ShaderStage::Fragment,fs,"indirect shadow depth"}};
+                auto linked=Shader::Create({stages});if(!linked)return std::unexpected(SubmissionError{"shadow packet program",linked.error()});
+                program=std::move(*linked);
+            }
+            auto& stream=resident.streams[slot];
+            // Depth-only opaque geometry can share a call across materials. Identical fixed-function
+            // state and an actual shared VAO / index type are still required.
+            const bool unchanged=stream.rangeVersion==resident.rangeVersion && stream.lastInput==packets;
+            if(unchanged)resident.reusedCommands+=packets.size();
+            else {
+            stream.rangeVersion=0;stream.lastInput=packets;
+            std::sort(packets.begin(),packets.end(),[](const auto& a,const auto& b){
+                return std::tie(a.vao,a.indexType,a.cull,a.seed.slot,a.seed.delta)<std::tie(b.vao,b.indexType,b.cull,b.seed.slot,b.seed.delta);
+            });
+            const auto command=[&](const SceneSeed& seed){
+                const auto& range=resident.rows[seed.slot].range;
+                return GeometryArena::Command{seed.count,GLuint(std::popcount(seed.mask)),range[0]+seed.delta,std::bit_cast<GLint>(range[2]),(seed.slot<<6)|seed.mask};
+            };
+            auto& native=resident.commands;native.clear();
+            for(const auto& p:packets)native.push_back(command(p.seed));
+            glNamedBufferSubData(stream.command,0,GLsizeiptr(native.size()*sizeof(GeometryArena::Command)),native.data());
+            stream.batches.clear();
+            for(std::size_t i=0;i<packets.size();){
+                const auto& a=packets[i];auto end=i+1;
+                while(end<packets.size() && packets[end].vao==a.vao && packets[end].indexType==a.indexType && packets[end].cull==a.cull)++end;
+                stream.batches.push_back({a.vao,a.indexType,a.cull,i,end-i});i=end;
+            }
+            stream.rangeVersion=resident.rangeVersion;
+            }
+            BindProgram(program);glUniformMatrix4fv(Location(program,"layerMatrices[0]"),job.projection.layers,GL_FALSE,glm::value_ptr(job.projection.matrix.front()));
+            if(kind==1)glUniform4f(Location(program,"originRange"),job.projection.position.x,job.projection.position.y,job.projection.position.z,job.projection.range);
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER,stream.command);
+            for(const auto& batch:stream.batches){
+                Toggle(GL_CULL_FACE,batch.cull);state.VertexArray(batch.vao);
+                glMultiDrawElementsIndirect(GL_TRIANGLES,batch.type,reinterpret_cast<const void*>(batch.first*sizeof(GeometryArena::Command)),GLsizei(batch.count),0);
+                PassTiming::Submitted(0,1);++stats.submittedDrawCalls;++resident.shadowCalls;
+            }
+            if(glGetError()!=GL_NO_ERROR){stream.rangeVersion=0;stream.lastInput.clear();return Error("shadow packet submission",Code::Driver);}
+            sourceIndex=0;
+            for(const auto& group:ownedGroups[slot]) {
+                const auto i=sourceIndex;sourceIndex+=group.count;auto& p=draws[group.index];
+                if(group.count==1 && p.sceneSlot && p.resources->Material().Pipeline().Alpha()==AlphaMode::Opaque &&
+                   (job.masks[i]&job.dirtyMask))p.packetOwners|=1u<<slot;
+            }
+            PassTiming::Submitted(instances,0);
+            stats.shadowDraws+=static_cast<decltype(stats.shadowDraws)>(represented);
+            stats.submittedTriangles+=issuedTriangles;stats.submittedInstances+=static_cast<decltype(stats.submittedInstances)>(instances);
+            resident.shadowInput+=admittedTriangles;resident.shadowIssued+=issuedTriangles;resident.shadowCommands+=packets.size();
+            BindProgram(previous);return {};
+        };
+
         std::optional<ShadowTextureBindings> ownedBindings;
+        const auto clearOwner=[&](const RenderDetail::ShadowWork& job) {
+            const auto fbo=FramebufferDetail::Backend::Name(*job.depth);
+            const auto texture=FramebufferDetail::Backend::Depth(*job.depth);
+            const auto& rect=job.rectangle;
+            if(storage.sceneResident.log){
+                auto& counter=storage.sceneResident;
+                const auto layers=std::popcount(job.dirtyMask);
+                const std::uint64_t area=std::uint64_t(job.projection.resolution)*job.projection.resolution;
+                counter.fullLayerPixels+=area*layers;
+                counter.updatedLayerPixels+=(rect[2]?std::uint64_t(rect[2])*rect[3]:area)*layers;
+                counter.partialOwners+=rect[2]!=0;
+            }
+            if(rect[2]){
+                state.Scissor(rect[0],rect[1],rect[2],rect[3]);
+                Toggle(GL_SCISSOR_TEST,true);
+            }
+            constexpr GLfloat clear=1.f;
+            if(job.dirtyMask==((1u<<job.projection.layers)-1u)){
+                glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,texture,0);
+                glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
+            }else{
+                for(unsigned layer=0;layer<job.projection.layers;++layer)if(job.dirtyMask&(1u<<layer)){
+                    glNamedFramebufferTextureLayer(fbo,GL_DEPTH_ATTACHMENT,texture,0,layer);
+                    glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
+                }
+                glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,texture,0);
+            }
+        };
         if(projectShadows){
             for(unsigned kind=0;kind<2;++kind){
                 const auto pass=kind?RenderPass::PointShadow:RenderPass::DirectionalShadow;
@@ -2358,7 +2916,50 @@ void main(){ color=lineColor; }
                 for(unsigned slot=kind*2;slot<kind*2+2;++slot){
                     auto& job=pool.work[slot];if(!job.depth || !job.dirtyMask)continue;
                     if(!timing)timing.emplace(pass);
+                    struct RestoreScissor{bool used;~RestoreScissor(){if(used)Toggle(GL_SCISSOR_TEST,false);}} restore{job.rectangle[2]!=0};
                     transaction.ownsDepthWrites=true;
+                    // A multi-instance batch may carry different masks. Keep its established path.
+                    if (storage.supportsVertexLayers && !ownedGroups[slot].empty() &&
+                        std::ranges::all_of(ownedGroups[slot], [](const auto& batch){return batch.count==1;})) {
+                        auto& layered = kind ? storage.pointVertexLayers : storage.directionalVertexLayers;
+                        if (!layered.IsLinked()) {
+                            auto program = CoverageProgram(pass,false,false,true);
+                            if (!program) return std::unexpected(program.error());
+                            layered=std::move(*program);
+                        }
+                        auto contract=DescribePass(pass,desc);
+                        contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
+                        contract.depthLoad=PassLoad::Load;
+                        job.depth->Bind();stats.trace.Pass(contract);Apply(contract);
+                    clearOwner(job);
+                        BindProgram(layered);
+                        Uniform(layered,"geOwnedDepth",1);Uniform(layered,"geInstanced",0);
+                        glUniformMatrix4fv(Location(layered,"geDepthMatrices[0]"),job.projection.layers,GL_FALSE,
+                            glm::value_ptr(job.projection.matrix.front()));
+                        if(kind)glUniform4f(Location(layered,"geDepthOriginRange"),job.projection.position.x,
+                            job.projection.position.y,job.projection.position.z,job.projection.range);
+                        RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
+                        if(auto batched=issueShadowPackets(slot,kind,layered);!batched)return std::unexpected(batched.error());
+                        for(std::size_t i=0;i<job.draws.size();++i){
+                            if(draws[job.draws[i]].packetOwners&(1u<<slot))continue;
+                            const unsigned mask=job.masks[i]&job.dirtyMask;
+                            if(!mask)continue;
+                            const auto& prepared=draws[job.draws[i]];
+                            if(auto applied=coverage(prepared,layered);!applied)return std::unexpected(applied.error());
+                            Uniform(layered,"geShadowLayers",mask);
+                            Uniform(layered,"u_model",prepared.draw->worldTransform);
+                            Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
+                            const auto copies=std::popcount(mask);
+                            auto issued=prepared.resources->Mesh()->DrawSubmeshInstanced(prepared.submesh,copies,MeshPrimitive::Triangles);
+                            if(!issued)return std::unexpected(SubmissionError{"layered vertex submission",issued.error()});
+                            ++stats.shadowDraws;++stats.submittedDrawCalls;stats.submittedInstances+=copies;
+                            stats.submittedTriangles+=std::uint64_t(prepared.draw->submesh.elementCount/3)*copies;
+                            if(copies>1)++stats.instancedDrawCalls;
+                            PassTiming::Submitted(copies,1);
+                        }
+                        continue;
+                    }
+
                     BindProgram(shader);Uniform(shader,"geOwnedDepth",1);
                     glUniformMatrix4fv(Location(shader,"geDepthMatrices[0]"),job.projection.layers,GL_FALSE,
                         glm::value_ptr(job.projection.matrix.front()));
@@ -2367,17 +2968,13 @@ void main(){ color=lineColor; }
                     auto contract=DescribePass(pass,desc);
                     contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
                     job.depth->Bind();contract.depthLoad=PassLoad::Load;stats.trace.Pass(contract);Apply(contract);
-                    const GLuint fbo=FramebufferDetail::Backend::Name(*job.depth),texture=FramebufferDetail::Backend::Depth(*job.depth);
-                    constexpr GLfloat clear=1.f;
-                    for(unsigned layer=0;layer<job.projection.layers;++layer)if(job.dirtyMask&(1u<<layer)){
-                        glNamedFramebufferTextureLayer(fbo,GL_DEPTH_ATTACHMENT,texture,0,layer);
-                        glClearNamedFramebufferfv(fbo,GL_DEPTH,0,&clear);
-                    }
-                    glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,texture,0);
+                    clearOwner(job);
                     Uniform(shader,"geShadowKind",kind+2);
                     for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[kind]=job.masks[i];
                     RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
+                    if(auto batched=issueShadowPackets(slot,kind,shader);!batched)return std::unexpected(batched.error());
                     for(auto group:ownedGroups[slot]){
+                        if(draws[group.index].packetOwners&(1u<<slot))continue;
                         const auto& prepared=draws[group.index];
                         Uniform(shader,"geShadowLayers",prepared.shadowMasks[kind]);
                         if(auto r=coverage(prepared,shader);!r)return std::unexpected(r.error());
@@ -2402,7 +2999,9 @@ void main(){ color=lineColor; }
                 contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
                 stats.trace.Pass(contract);Apply(contract);
                 RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
+                if(auto batched=issueShadowPackets(slot,2,storage.spot);!batched)return std::unexpected(batched.error());
                 for(const auto& group:ownedGroups[slot]){
+                    if(draws[group.index].packetOwners&(1u<<slot))continue;
                     const auto& prepared=draws[group.index];
                     if(auto applied=coverage(prepared,storage.spot);!applied)return std::unexpected(applied.error());
                     Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
@@ -2479,6 +3078,7 @@ void main(){ color=lineColor; }
             packedFrame.ownerFilters[2][0] != contactFilter && packedFrame.ownerFilters[3][0] != contactFilter;
         const PreparedMaterialBinding* previousSurface = nullptr;
         const Shader* previousReceiver = nullptr;
+        const Storage::IndirectBatch* activeBatch=nullptr;
         const auto colorDraw=[&](InstanceGroup group,RenderPass pass)->std::expected<void,SubmissionError> {
             const auto& prepared=draws[group.index]; const auto kind=prepared.role->kind;
             const bool sky=kind==SceneMaterialKind::Sky, helper=kind==SceneMaterialKind::Helper || kind==SceneMaterialKind::PointLight;
@@ -2561,7 +3161,22 @@ void main(){ color=lineColor; }
                 glStencilFunc(GL_ALWAYS,reference,mask);
                 glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
             }
-            if(auto result=Draw(prepared,shader,group,stats);!result) return result;
+            if(activeBatch) {
+                Uniform(shader,"geInstanced",0);Uniform(shader,"u_model",prepared.draw->worldTransform);
+                if(activeBatch->scene)Uniform(shader,"geSceneDraw",1);
+                state.VertexArray(activeBatch->range.vao);
+                glMultiDrawElementsIndirect(GL_TRIANGLES,activeBatch->range.type,
+                    reinterpret_cast<const void*>(activeBatch->offset*sizeof(GeometryArena::Command)),
+                    static_cast<GLsizei>(activeBatch->count),0);
+                if(activeBatch->scene) {
+                    Uniform(shader,"geSceneDraw",0);
+                    storage.sceneResident.surfaceItems+=activeBatch->count;++storage.sceneResident.surfaceCalls;
+                }
+                if(glGetError()!=GL_NO_ERROR)return Error("ordered indirect surfaces",Code::InvalidDraw);
+                ++stats.submittedDrawCalls;stats.submittedInstances+=activeBatch->count;
+                for(std::size_t j=0;j<activeBatch->count;++j)stats.submittedTriangles+=storage.indirectCommands[activeBatch->offset+j].count/3;
+                PassTiming::Submitted(activeBatch->count,1);
+            } else if(auto result=Draw(prepared,shader,group,stats);!result) return result;
             if (profile && !ShaderAccess::Submitted(shader)) ShaderAccess::RecordSubmission(shader);
             if (prepare) {
                 // A single-group view, or one already using local Contact, has
@@ -2586,10 +3201,10 @@ void main(){ color=lineColor; }
                 ShaderAccess::RecordSubmission(*prepare);
             }
             if(sky) ++stats.skyDraws; else if(helper) ++stats.helperDraws; else {
-                stats.colorDraws+=group.count;
-                if(pass==RenderPass::Opaque) stats.opaqueDraws+=group.count;
-                if(pass==RenderPass::Masked) stats.maskedDraws+=group.count;
-                if(pass==RenderPass::Transparent) stats.transparentDraws+=group.count;
+                stats.colorDraws+=(activeBatch?activeBatch->count:group.count);
+                if(pass==RenderPass::Opaque) stats.opaqueDraws+=(activeBatch?activeBatch->count:group.count);
+                if(pass==RenderPass::Masked) stats.maskedDraws+=(activeBatch?activeBatch->count:group.count);
+                if(pass==RenderPass::Transparent) stats.transparentDraws+=(activeBatch?activeBatch->count:group.count);
             }
             return {};
         };
@@ -2679,8 +3294,144 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
             std::span<const std::size_t> indices=pass==RenderPass::Opaque?opaque:pass==RenderPass::Masked?masked:
                 pass==RenderPass::Transparent?std::span<const std::size_t>(transparent):mainVisible;
             if(pass==RenderPass::Opaque || pass==RenderPass::Masked) {
-                for(const auto group:pass==RenderPass::Opaque?opaqueGroups:maskedGroups)
-                    if(auto result=colorDraw(group,pass);!result) return std::unexpected(result.error());
+                const auto groups=pass==RenderPass::Opaque?opaqueGroups:maskedGroups;
+                // The optional prepass writes the active view's actual multisampled depth.
+                // A positive offset lets the ordinary LESS material pass win equal-depth ties
+                // in its original submission order. Coverage-sensitive surfaces stay in color.
+                auto& resident=storage.sceneResident;
+                if(pass==RenderPass::Opaque && sceneReady &&
+                   lights && lights->records->packed.size()>=16 && !stencilSelected && groups.size()>=32 && groups.size()<=SceneResident::maxRows){
+                    auto& occluders=resident.occluders;
+                    occluders.clear();
+                    for(const auto& group:groups){
+                        const auto& draw=draws[group.index];
+                        const auto& material=draw.resources->Material();
+                        if(group.count!=1 || !draw.sceneSlot || !draw.role->typedMaterial ||
+                           draw.role->kind!=SceneMaterialKind::Lit || !material.Pipeline().Depth().write ||
+                           material.Pipeline().Blend().enabled || !ShaderAccess::ProfileReceiver(*material.Program()))continue;
+                        const auto& range=draw.sceneRange;
+                        occluders.push_back({range.vao,range.type,material.Pipeline().Description().cull!=CullMode::None,
+                            {draw.sceneSlot,0,GLuint(draw.draw->submesh.elementCount),0}});
+                    }
+                    if(!occluders.empty()){
+                        if(!resident.occluder.IsLinked()){
+                            std::string vertex=std::string("#version 450 core\n#extension GL_ARB_shader_draw_parameters : require\n")+
+                                RenderBackend::FrameBlock+R"DEPTH(
+struct ObjectRow {mat4 model;uvec4 range,surface,entityId,meshId,materialId,domains;};
+layout(std430,binding=4) readonly buffer DepthObjects { ObjectRow objects[]; };
+layout(location=0) in vec3 position;
+void main(){
+    gl_Position=geProjection*geView*objects[uint(gl_BaseInstanceARB)>>6u].model*vec4(position,1.0);
+})DEPTH";
+                            const Asset::ShaderSource stages[]{{Asset::ShaderStage::Vertex,vertex,"scene depth prepass"},
+                                {Asset::ShaderStage::Fragment,"#version 450 core\nvoid main(){}","opaque depth only"}};
+                            auto linked=Shader::Create({stages});
+                            if(!linked)return std::unexpected(SubmissionError{"scene depth prepass",linked.error()});
+                            resident.occluder=std::move(*linked);
+                        }
+                        if(resident.depthVersion!=resident.rangeVersion || resident.previousDepthInputs!=occluders){
+                            resident.previousDepthInputs=occluders;
+                            std::sort(occluders.begin(),occluders.end(),[](const auto& a,const auto& b){
+                                return std::tie(a.vao,a.indexType,a.cull)<std::tie(b.vao,b.indexType,b.cull);});
+                            auto& commands=resident.depthDraws;commands.clear();
+                            resident.depthBatches.clear();resident.depthTriangles=0;
+                            for(std::size_t first=0;first<occluders.size();){
+                                const auto& p=occluders[first];auto end=first+1;
+                                while(end<occluders.size() && occluders[end].vao==p.vao &&
+                                      occluders[end].indexType==p.indexType && occluders[end].cull==p.cull)++end;
+                                if(occluders.size()<256 || end>first+1 || p.seed.count>=3*512){
+                                    resident.depthBatches.push_back({p.vao,p.indexType,p.cull,commands.size(),end-first});
+                                    for(auto i=first;i<end;++i){
+                                        const auto slot=occluders[i].seed.slot;
+                                        const auto& range=resident.rows[slot].range;
+                                        commands.push_back({range[1],1,range[0],std::bit_cast<GLint>(range[2]),slot<<6});
+                                        resident.depthTriangles+=range[1]/3;
+                                    }
+                                }
+                                first=end;
+                            }
+                            if(!resident.depthCommands)glCreateBuffers(1,&resident.depthCommands);
+                            if(commands.size()>resident.depthSlots){
+                                resident.depthSlots=std::bit_ceil(commands.size());
+                                glNamedBufferData(resident.depthCommands,GLsizeiptr(resident.depthSlots*sizeof(GeometryArena::Command)),nullptr,GL_DYNAMIC_DRAW);
+                            }
+                            if(!commands.empty())glNamedBufferSubData(resident.depthCommands,0,GLsizeiptr(commands.size()*sizeof(GeometryArena::Command)),commands.data());
+                            if(glGetError()!=GL_NO_ERROR){resident.depthSlots=resident.depthVersion=0;return Error("depth prepass command upload",Code::Driver);}
+                            resident.depthVersion=resident.rangeVersion;
+                        }
+                        resident.prepassTriangles+=resident.depthTriangles;
+                        GLint previous{};glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING,&previous);
+                        glBindBuffer(GL_DRAW_INDIRECT_BUFFER,resident.depthCommands);
+                        BindProgram(resident.occluder);
+                        state.ColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+                        Toggle(GL_POLYGON_OFFSET_FILL,true);glPolygonOffset(1.f,4.f);
+                        for(const auto& batch:resident.depthBatches){
+                            state.VertexArray(batch.vao);Toggle(GL_CULL_FACE,batch.cull);
+                            glMultiDrawElementsIndirect(GL_TRIANGLES,batch.type,reinterpret_cast<const void*>(batch.first*sizeof(GeometryArena::Command)),GLsizei(batch.count),0);
+                            ++resident.prepassDraws;++stats.submittedDrawCalls;
+                            PassTiming::Submitted(batch.count,1);
+                        }
+                        stats.submittedTriangles+=resident.prepassTriangles;
+                        glBindBuffer(GL_DRAW_INDIRECT_BUFFER,GLuint(previous));
+                        Toggle(GL_POLYGON_OFFSET_FILL,false);
+                        state.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+                    }
+                }
+                if(pass==RenderPass::Opaque && sceneReady)resident.BeginFragmentCount();
+
+                // Retain the ordinary path for small passes. Render plans and all individual bounds stay authoritative.
+                auto& commands=storage.indirectCommands;
+                auto& batches=storage.indirectBatches;
+                commands.clear();batches.clear();
+                if(groups.size()>=32 && groups.size()<=8192 && !stencilSelected && desc.instancingEnabled) {
+                    for(std::size_t i=0;i<groups.size();) {
+                        const auto& first=draws[groups[i].index];
+                        if(groups[i].count!=1 || first.role->kind!=SceneMaterialKind::Lit){++i;continue;}
+                        const auto range=GeometryArena::Resolve(*first.resources->Mesh().Get());
+                        if(!range.vao){++i;continue;}
+                        const auto& material=first.resources->Material();
+                        const auto& program=*material.Program();
+                        const auto* profile=projectShadows&&pass==RenderPass::Opaque?ShaderAccess::ProfileReceiver(program):nullptr;
+                        if((profile&&(!ShaderAccess::Submitted(*profile)||!ShaderAccess::Submitted(program))) ||
+                           Location(profile&&profileView?*profile:program,"u_EntityID")>=0){++i;continue;}
+                        const bool scenePackets=sceneReady && first.sceneSlot && Location(profile&&profileView?*profile:program,"geSceneDraw")>=0;
+                        const auto start=commands.size();
+                        for(std::size_t j=i;j<groups.size();++j) {
+                            const auto& d=draws[groups[j].index];
+                            if(groups[j].count!=1 || (scenePackets ? (!d.sceneSlot || !SamePacketState(first,d)) :
+                                (!SameSurfaceState(first,d) || materialBatch->offsets[d.draw->resources]!=materialBatch->offsets[first.draw->resources])))break;
+                            const auto current=j==i?range:GeometryArena::Resolve(*d.resources->Mesh().Get());
+                            if(current.vao!=range.vao || current.type!=range.type)break;
+                            const auto& sub=d.draw->submesh;
+                            commands.push_back({static_cast<GLuint>(sub.elementCount),1,
+                                current.firstIndex+static_cast<GLuint>(sub.firstElement),current.baseVertex,scenePackets?(d.sceneSlot<<6):0u});
+                        }
+                        const auto count=commands.size()-start;
+                        if(count>=2)batches.push_back({i,start,count,range,scenePackets});
+                        else commands.resize(start);
+                        i+=(std::max)(count,std::size_t{1});
+                    }
+                }
+                GLint previousIndirect{};
+                struct IndirectBinding {
+                    bool used{};GLint& previous;
+                    ~IndirectBinding(){if(used)glBindBuffer(GL_DRAW_INDIRECT_BUFFER,static_cast<GLuint>(previous));}
+                } restoreIndirect{!batches.empty(),previousIndirect};
+                if(!batches.empty()) {
+                    glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING,&previousIndirect);
+                    if(!storage.surfaceIndirect)glCreateBuffers(1,&storage.surfaceIndirect);
+                    glNamedBufferData(storage.surfaceIndirect,commands.size()*sizeof(GeometryArena::Command),commands.data(),GL_STREAM_DRAW);
+                    glBindBuffer(GL_DRAW_INDIRECT_BUFFER,storage.surfaceIndirect);
+                }
+                std::size_t next=0;
+                for(std::size_t i=0;i<groups.size();) {
+                    activeBatch=next<batches.size()&&batches[next].first==i?&batches[next++]:nullptr;
+                    if(auto result=colorDraw(groups[i],pass);!result)return std::unexpected(result.error());
+                    i+=activeBatch?activeBatch->count:1;
+                }
+                activeBatch=nullptr;
+                if(pass==RenderPass::Opaque)storage.sceneResident.EndFragmentCount();
+
             } else for(auto index:indices)
                 if(auto result=colorDraw({index},pass);!result) return std::unexpected(result.error());
             if (pass==RenderPass::Debug && !frame.DebugLines().empty())

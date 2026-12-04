@@ -75,6 +75,7 @@ namespace GEngine::Editor::ThumbnailPreparation
         }
         if(stop.StopRequested())return out;
         if(item.kind==AssetKind::Scene){
+            entry.w=ThumbnailDisk::SceneWidth;entry.h=ThumbnailDisk::SceneHeight;
             entry.started=std::filesystem::file_time_type::clock::now();
             if(!entry.Track(project,uri,&stop)){out->error="The saved scene is unavailable.";return out;}
             auto scene=SceneDocument::ReadPreview(project,uri);

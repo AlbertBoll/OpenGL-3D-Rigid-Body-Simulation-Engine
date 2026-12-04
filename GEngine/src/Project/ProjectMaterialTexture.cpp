@@ -2,8 +2,17 @@
 #include "Project/ProjectAsset.h"
 #include "Core/Log.h"
 #include "ProjectJson.h"
+#include "Core/Utf8Path.h"
+#include "DerivedTextureCache.h"
+#include <bit>
+#include <sdl2/SDL.h>
 #include "Managers/AssetsManager.h"
 #include <fstream>
+#include <Windows.h>
+#include <bcrypt.h>
+#include <compressapi.h>
+#pragma comment(lib,"bcrypt.lib")
+#pragma comment(lib,"cabinet.lib")
 
 namespace GEngine::Project
 {
@@ -134,13 +143,14 @@ namespace GEngine::Project
         Result<Decoded> Decode(const fs::path& path)
         {
             PreparedModel model;
-            const MeshImportControl control{DefaultModelRequestBytes};
+            const MeshImportControl control{ImportDetail::Context::StandaloneImageLimit()};
             std::error_code ec;
             auto absolute=fs::absolute(path,ec);if (ec) return Failure(path,ec.message(),ErrorCode::Io);
-            ImportDetail::Context context{absolute.parent_path(),model,control,DefaultModelRequestBytes};
+            ImportDetail::Context context{absolute.parent_path(),model,control,control.maxEngineBytes};
             auto src=context.Capture(Utf8(absolute.filename()));
             if (!src) return std::unexpected(src.error());
             auto& bytes=model.sources[*src].bytes;
+            if (auto admitted=context.BudgetStandaloneImage(bytes); !admitted) return std::unexpected(admitted.error());
             auto image=context.Image("source",{},bytes.data(),bytes.size());
             if (!image) return std::unexpected(image.error());
             auto revision=ImageRevision(bytes);
@@ -151,6 +161,64 @@ namespace GEngine::Project
         bool SamePixels(const TextureRecord& a,const TextureRecord& b)
         {
             return a.colorSpace==b.colorSpace && a.mips==b.mips && a.orientation==b.orientation;
+        }
+        struct OpeningSource {
+            std::unique_ptr<std::byte[]> bytes;
+            size_t size{};
+        };
+        Result<OpeningSource> ReadOpeningSource(const fs::path& path,ImportDetail::Context& context)
+        {
+            // The published record never keeps the encoded file. Read directly into the final
+            // worker buffer, under the same source + descriptor charge as Context::Capture.
+            HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                    FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+            if(file==INVALID_HANDLE_VALUE)return Failure(path,"Cannot open image source.",ErrorCode::Io);
+            struct Owner {HANDLE file;~Owner(){CloseHandle(file);}} owner{file};
+            LARGE_INTEGER length{};
+            if(!GetFileSizeEx(file,&length))return Failure(path,"Cannot read image length.",ErrorCode::Io);
+            if(length.QuadPart<=0 || length.QuadPart>INT_MAX)return Failure(path,"Invalid project image length.",ErrorCode::Limit);
+            const auto size=static_cast<size_t>(length.QuadPart);
+            if(!context.Reserve(size) || !context.Reserve(sizeof(ModelSource)+Utf8(path.filename()).size()+1))
+                return Failure(path,"Image source exceeds the opening budget.",ErrorCode::Limit);
+            OpeningSource result{std::make_unique_for_overwrite<std::byte[]>(size),size};
+            DWORD read{};
+            if(!ReadFile(file,result.bytes.get(),static_cast<DWORD>(size),&read,nullptr) || read!=size)
+                return Failure(path,"Cannot read complete image source.",ErrorCode::Io);
+            return result;
+        }
+        std::optional<MaterialCache::Digest> CapturedDigest(std::span<const std::byte> bytes)
+        {
+            MaterialCache::Digest digest{};
+            if(bytes.size()>ULONG_MAX || BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,
+                reinterpret_cast<PUCHAR>(const_cast<std::byte*>(bytes.data())),static_cast<ULONG>(bytes.size()),
+                digest.data(),static_cast<ULONG>(digest.size()))<0)return {};
+            return digest;
+        }
+        // Verify a resident image without materializing its entire encoded source again.
+        std::optional<MaterialCache::Digest> ResidentSourceDigest(const fs::path& path,size_t budget)
+        {
+            HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                    FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+            if(file==INVALID_HANDLE_VALUE)return {};
+            struct FileOwner {HANDLE file;~FileOwner(){CloseHandle(file);}} owner{file};
+            LARGE_INTEGER length{};
+            if(!GetFileSizeEx(file,&length) || length.QuadPart<=0 ||
+               static_cast<std::uint64_t>(length.QuadPart)>budget)return {};
+            BCRYPT_HASH_HANDLE hash{};
+            if(BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE,&hash,nullptr,0,nullptr,0,0)<0)return {};
+            struct HashOwner {BCRYPT_HASH_HANDLE hash;~HashOwner(){BCryptDestroyHash(hash);}} hashOwner{hash};
+            std::array<unsigned char,64*1024> block;
+            auto remaining=static_cast<std::uint64_t>(length.QuadPart);
+            while(remaining){
+                const auto count=static_cast<DWORD>(std::min<std::uint64_t>(remaining,block.size()));
+                DWORD read{};
+                if(!ReadFile(file,block.data(),count,&read,nullptr) || read!=count ||
+                   BCryptHashData(hash,block.data(),read,0)<0)return {};
+                remaining-=read;
+            }
+            MaterialCache::Digest result{};
+            if(BCryptFinishHash(hash,result.data(),static_cast<ULONG>(result.size()),0)<0)return {};
+            return result;
         }
         bool ExactBytes(const fs::path& path,std::span<const std::byte> expected)
         {
@@ -163,7 +231,7 @@ namespace GEngine::Project
             }
             return input.peek()==EOF && !input.bad();
         }
-        Result<Decoded> DecodeBinding(const fs::path& path,std::string_view sourceUri,ModelRecord* prepared)
+        std::optional<Decoded> TakePrepared(const fs::path& path,std::string_view sourceUri,ModelRecord* prepared)
         {
             if (prepared) {
                 const auto directory=std::string_view(prepared->uri).substr(0,prepared->uri.rfind('/')+1);
@@ -182,21 +250,26 @@ namespace GEngine::Project
                     }
                 }
             }
-            return Decode(path);
+            return {};
         }
         Result<MaterialCache::Image> StageImage(const Descriptor& project,const TextureRecord& t,
             SceneRenderResources& resources,MaterialCache& cache,bool reload,ModelRecord* prepared=nullptr)
         {
             auto ready=PrepareOpeningImage(project,t,cache,prepared,reload);
             if(!ready)return std::unexpected(ready.error());
-            if(ready->existing)return MaterialCache::Image{t,std::move(ready->revision),ready->existing};
+            if(ready->existing){
+                if(t.Sampling().UsesBorder2D())
+                    if(auto full=resources.PrepareProjectImageBorder(ready->existing);!full)return Failure(project.file,DescribeSceneResourceError(full.error()));
+                return MaterialCache::Image{t,std::move(ready->revision),ready->existing,ready->digest};
+            }
             auto& im=ready->image;
             Asset::TextureDesc d;
             d.width=im.width; d.height=im.height; d.colorSpace=t.colorSpace; d.mips=t.mips; d.orientation=t.orientation;
-            auto handle=resources.PublishProjectImage(d,im.rgba);
+            d.format=ready->format;
+            auto handle=resources.PublishProjectImage(d,ready->Pixels());
             if(!handle)return Failure(project.file,DescribeSceneResourceError(handle.error()));
             ++cache.uploads;
-            return MaterialCache::Image{t,std::move(ready->revision),*handle};
+            return MaterialCache::Image{t,std::move(ready->revision),*handle,ready->digest};
         }
         Result<Asset::SamplerHandle> GetSampler(const TextureRecord& t,const Asset::SamplerDesc& sampler)
         {
@@ -309,27 +382,111 @@ namespace GEngine::Project
         }
     }
 
-    Result<OpeningImage> PrepareOpeningImage(const Descriptor& project,const TextureRecord& t,
-        const MaterialCache& cache,ModelRecord* prepared,bool reload)
+#include "DerivedTextureCache.inl"
+
+    Result<OpeningImage> DerivedTexture::Prepare(const Descriptor& project,const TextureRecord& t,
+        const MaterialCache& cache,ModelRecord* prepared,bool reload,const MaterialCache::Image* previous,size_t budget,
+        Request* request)
     {
         for (auto& [uri,image]:cache.textures)
-            if (!reload && image.record.source==t.source && SamePixels(image.record,t)) return OpeningImage{{},image.revision,image.handle};
+            if (!reload && image.record.source==t.source && SamePixels(image.record,t)) return OpeningImage{{},image.revision,image.handle,image.digest};
         auto path=ResolveAssetUri(project,t.source); if (!path) return std::unexpected(path.error());
-        auto decoded=DecodeBinding(*path,t.source,prepared); if (!decoded) return std::unexpected(decoded.error());
-        for (auto& [uri,image]:cache.textures) {
-            if (!SamePixels(image.record,t) || image.revision!=decoded->revision) continue;
-            auto existing=ResolveAssetUri(project,image.record.source);
-            if (existing && ExactBytes(*existing,decoded->source.bytes)) return OpeningImage{{},image.revision,image.handle};
+        auto imported=TakePrepared(*path,t.source,prepared);
+        PreparedModel source;
+        const MeshImportControl control{std::min(budget,OpeningImageBudget()),request,
+            [](const void* p) noexcept {return p && static_cast<const Request*>(p)->Stopped();}};
+        if(!imported && previous && previous->digest && SamePixels(previous->record,t) &&
+           ResidentSourceDigest(*path,control.maxEngineBytes)==previous->digest){
+            OpeningImage retained{{},previous->revision,previous->handle,previous->digest};
+            retained.previousDocument=true;
+            return retained;
         }
-        auto& im=decoded->image;
-        const auto stride=std::size_t(im.width)*4;
-        if (t.orientation==Asset::ImageOrientation::BottomLeft) {
-            for (int y=0;y<im.height/2;++y) {
-                auto row=im.rgba.begin()+stride*y;
-                std::swap_ranges(row,row+stride,im.rgba.begin()+stride*(im.height-1-y));
+        ImportDetail::Context context{path->parent_path(),source,control,control.maxEngineBytes};
+        OpeningSource standalone;
+        std::span<const std::byte> encoded;
+        if(imported)encoded=imported->source.bytes;
+        else {
+            auto captured=ReadOpeningSource(*path,context);
+            if(!captured)return std::unexpected(captured.error());
+            standalone=std::move(*captured);
+            encoded={standalone.bytes.get(),standalone.size};
+        }
+        OpeningImage result;
+        result.digest=CapturedDigest(encoded);
+        const auto matches=[&](const MaterialCache::Image& candidate){
+            return result.digest && candidate.digest==result.digest && SamePixels(candidate.record,t);
+        };
+        if(previous && matches(*previous)){
+            result.existing=previous->handle;result.revision=previous->revision;result.previousDocument=true;return result;
+        }
+        for(const auto& [uri,candidate]:cache.textures)if(matches(candidate)){
+            result.existing=candidate.handle;result.revision=candidate.revision;return result;
+        }
+        const bool compact=t.role==TextureRole::PackedORM && t.colorSpace==Asset::TextureColorSpace::Linear && !t.Sampling().UsesBorder2D();
+        bool eligible=false;
+        if(request && !imported && result.digest){
+            try{
+                eligible=Identify(*request,project,t,*result.digest,encoded,control.maxEngineBytes);
+                if(eligible && Read(*request,false,compact,result.image.rgba,control.maxEngineBytes-encoded.size())){
+                    request->baseHit=true;
+                    result.revision=request->revision;
+                    result.image.width=request->width;result.image.height=request->height;
+                    if(request->channels==2)result.format=Asset::TextureFormat::PackedMaterialBG8;
+                    SetMipKey(*request,t);
+                    if(!request->mipKey.empty()){
+                        const auto remaining=control.maxEngineBytes-encoded.size()-result.image.rgba.size();
+                        request->capture=!Read(*request,true,compact,request->mips,remaining);
+                    }
+                    return result;
+                }
+            }catch(const std::exception&){
+                if(request->baseHit)return result;
+                eligible=false;
             }
         }
-        return OpeningImage{std::move(im),std::move(decoded->revision),{}};
+        if(control.Stopped())return Failure(*path,"Image preparation cancelled.");
+        result.revision=imported?std::move(imported->revision):ImageRevision(encoded);
+        if(imported)result.image=std::move(imported->image);
+        else {
+            auto pixels=context.DecodeOpeningPixels(encoded,result.image.width,result.image.height);
+            if(!pixels)return std::unexpected(pixels.error());
+            result.allocation.reset(*pixels);
+        }
+        auto pixels=result.Pixels();
+        if(t.role==TextureRole::PackedORM && t.colorSpace==Asset::TextureColorSpace::Linear && !t.Sampling().UsesBorder2D()){
+            size_t i=0;
+            for(;i<pixels.size();i+=4)if(pixels[i]!=std::byte{0} || pixels[i+3]!=std::byte{255})break;
+            if(i==pixels.size()){
+                for(size_t from=0,to=0;from<pixels.size();from+=4,to+=2){
+                    const auto green=pixels[from+1];
+                    pixels[to]=pixels[from+2];pixels[to+1]=green;
+                }
+                result.format=Asset::TextureFormat::PackedMaterialBG8;
+                pixels=result.Pixels();
+            }
+        }
+        if (t.orientation==Asset::ImageOrientation::BottomLeft) {
+            const auto stride=result.Stride();
+            for(int y=0;y<result.image.height/2;++y){
+                auto row=pixels.begin()+stride*y;
+                std::swap_ranges(row,row+stride,pixels.begin()+stride*(result.image.height-1-y));
+            }
+        }
+        if(eligible && request->width==result.image.width && request->height==result.image.height){
+            try{
+                request->channels=result.format==Asset::TextureFormat::PackedMaterialBG8?2:4;
+                request->revision=result.revision;
+                request->baseStored=Store(*request,false,pixels);
+                if(request->baseStored){SetMipKey(*request,t);request->capture=!request->mipKey.empty();}
+            }catch(const std::exception&){}
+        }
+        return result;
+    }
+
+    Result<OpeningImage> PrepareOpeningImage(const Descriptor& project,const TextureRecord& t,const MaterialCache& cache,
+            ModelRecord* prepared,bool reload,const MaterialCache::Image* previous,size_t budget)
+    {
+        return DerivedTexture::Prepare(project,t,cache,prepared,reload,previous,budget,nullptr);
     }
 
     Result<PreparedProjectImage> PrepareProjectImage(const Descriptor& project,const TextureRecord& record)

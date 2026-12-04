@@ -82,7 +82,10 @@ namespace GEngine
         if (!std::isfinite(desc.nearPlane) || !std::isfinite(desc.farPlane) ||
             desc.nearPlane >= desc.farPlane)
             return Error(Code::InvalidProjection, "camera clip interval");
-        const double aspect = double(viewport.pixelSize.x) / viewport.pixelSize.y;
+        if ((viewport.framingPixelSize.x == 0) != (viewport.framingPixelSize.y == 0))
+            return Error(Code::InvalidViewport, "camera framing extent");
+        const auto framingPixels = viewport.framingPixelSize.x ? viewport.framingPixelSize : viewport.pixelSize;
+        const double aspect = double(framingPixels.x) / framingPixels.y;
         glm::dmat4 projection;
         if (desc.projection == Component::CameraProjection::Perspective)
         {

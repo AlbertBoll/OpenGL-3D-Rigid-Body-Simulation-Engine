@@ -307,7 +307,7 @@ namespace GEngine::Project::ImportDetail
                 parts.push_back(std::move(*part));
             }
             const auto scratch=c.used-before;
-            auto mesh=c.Normalize(name,parts);
+            auto mesh=c.Normalize(name,parts,true);
             if (!mesh) return mesh;
             c.Release(scratch);
         }

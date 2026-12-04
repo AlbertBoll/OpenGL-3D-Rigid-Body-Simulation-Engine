@@ -38,6 +38,30 @@ namespace GEngine::RenderBackend
             return result;
         }
 
+        constexpr unsigned DepthSlices=64;
+        // Four mantissa intervals per binary exponent. End slices remain open-ended.
+        unsigned DepthSlice(double distance)
+        {
+            const float value=static_cast<float>(std::clamp(distance,0.0625,4096.0));
+            return std::min((std::bit_cast<unsigned>(value)>>21u)-492u,DepthSlices-1);
+        }
+        void AssignDepth(const PackedLight& light,const glm::dvec4& row,unsigned local,
+            unsigned words,std::span<std::uint32_t> masks)
+        {
+            const auto& p=light.positionRange;
+            const glm::dvec3 center(p[0],p[1],p[2]),normal(row);
+            const double depth=-(glm::dot(normal,center)+row.w);
+            const double radius=glm::length(normal)*p[3];
+            const double error=64*std::numeric_limits<float>::epsilon()*
+                (1.+glm::dot(glm::abs(center),glm::abs(normal))+std::abs(row.w)+radius);
+            unsigned first=0,last=DepthSlices-1;
+            if(std::isfinite(depth) && std::isfinite(radius) && std::isfinite(error)){
+                first=DepthSlice(depth-radius-error);
+                last=DepthSlice(depth+radius+error);
+            }
+            for(unsigned slice=first;slice<=last;++slice)
+                masks[slice*words+local/32]|=1u<<(local%32);
+        }
         struct TileBounds { unsigned left{},bottom{},right{},top{}; };
         TileBounds Project(const PackedLight& light,const glm::dmat4& rows,unsigned w,unsigned h)
         {
@@ -154,7 +178,9 @@ namespace GEngine::RenderBackend
             const std::uint64_t tiles=std::uint64_t(cols)*rows;
             if(words && tiles>(MaxTileBytes/sizeof(std::uint32_t)-8)/words)
                 return std::unexpected(FrameError{FrameErrorCode::CapacityExceeded,FrameSection::Lights});
-            auto masks=std::make_shared<std::vector<std::uint32_t>>(8+std::size_t(tiles*words),0);
+            const auto tileEnd=8+std::size_t(tiles*words);
+            const bool depthMasks=words && tileEnd+DepthSlices*words<=MaxTileBytes/sizeof(std::uint32_t);
+            auto masks=std::make_shared<std::vector<std::uint32_t>>(tileEnd+(depthMasks?DepthSlices*words:0),0);
             std::copy(port.begin(),port.end(),masks->begin());
             (*masks)[4]=dirs;(*masks)[5]=locals;(*masks)[6]=cols;(*masks)[7]=words;
             if(words){
@@ -164,7 +190,10 @@ namespace GEngine::RenderBackend
                 const bool projectable=std::isfinite(determinant) && determinant!=0;
                 const TileBounds full{0,0,cols-1,rows-1};
                 std::array<std::uint32_t,(MaxFrameLights+31)/32> fullScreen{};
+                const auto depthRow=glm::transpose(glm::dmat4(camera.view))[2];
                 for(unsigned i=0;i<locals;++i){
+                    if(depthMasks)AssignDepth(next->records->packed[dirs+i],depthRow,i,words,
+                        std::span(*masks).subspan(tileEnd));
                     const auto bounds=projectable?Project(next->records->packed[dirs+i],clipRows,port[2],port[3]):full;
                     if(!bounds.left && !bounds.bottom && bounds.right==full.right && bounds.top==full.top){
                         fullScreen[i/32]|=1u<<(i%32);
@@ -175,7 +204,7 @@ namespace GEngine::RenderBackend
                             (*masks)[8+(std::size_t(y)*cols+x)*words+i/32]|=1u<<(i%32);
                 }
                 if(std::any_of(fullScreen.begin(),fullScreen.begin()+words,[](auto mask){return mask!=0;}))
-                    for(std::size_t tile=8;tile<masks->size();tile+=words)
+                    for(std::size_t tile=8;tile<tileEnd;tile+=words)
                         for(unsigned word=0;word<words;++word)(*masks)[tile+word]|=fullScreen[word];
             }
             next->assignment=std::move(masks);

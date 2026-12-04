@@ -1,6 +1,9 @@
 #include <future>
 #include "Core/Utf8Path.h"
 #include "ProjectEditorHost.h"
+#include <deque>
+#include "../../GEngine/src/Assets/TextureBackend.h"
+#include "DerivedMipTransfer.h"
 #include "ThumbnailService.h"
 #include "GEngineEditorCore/EditorDesign.h"
 #include "Project/SceneDocument.h"
@@ -1467,7 +1470,7 @@ namespace GEngine::Editor
             if(!preparing){
                 auto next=SceneDocument::BeginOpen(*pendingDescriptor,GetEngineContext());
                 if(!next){fail(Describe(next.error()));return;}
-                preparing=std::make_unique<SceneOpening>(std::move(*next),preferences/"Thumbnails-v1");
+                preparing=std::make_unique<SceneOpening>(std::move(*next),preferences/"Thumbnails-v1",nullptr,session?session->document.get():nullptr);
                 const auto& view=preparing->doc->ViewSettings();
                 if(!m_RenderTarget){
                     // The scene dock owns the extent. Its first real layout supplies the pixels.
@@ -1490,7 +1493,9 @@ namespace GEngine::Editor
             // Interleave required GL preparation with an outstanding CPU request.
             // Each step admits at most one shader program on the context owner.
             if(preparing->installedLibrary || preparing->modelRead.valid() || preparing->imageRead.valid() || preparing->libraryRead.valid()){
+                const auto prepareStart=SceneOpening::Clock::now();
                 auto ready=preparing->PrepareRenderer(m_RenderTarget->Description().Storage.Depth==FramebufferFormat::Depth24Stencil8);
+                preparing->rendererPrepareTime+=SceneOpening::Clock::now()-prepareStart;
                 if(!ready){fail(DescribeSubmissionError(ready.error()));return;}
             }
             if(!preparing->installedLibrary || preparing->selectionVariants<2){
@@ -1500,7 +1505,7 @@ namespace GEngine::Editor
             if (!view) { fail("Could not create the Editor camera identity."); return; }
             auto next=std::move(preparing->doc);
             auto library=std::move(*preparing->installedLibrary);
-            // The candidate's worker and its publication domain continue in the live Content Browser.
+            preparing->worker.FinishOpeningJobs();
             pendingSession=std::make_unique<Session>(std::move(next),std::move(*preparing->submission),*view,
                 std::move(preparing->worker),std::move(library));
             preparing.reset();
@@ -1695,6 +1700,7 @@ namespace GEngine::Editor
         desc.viewport.logicalOrigin = pane.bounds[0];
         desc.viewport.logicalSize = {pane.logical.Width,pane.logical.Height};
         desc.viewport.pixelSize = {color->GetWidth(),color->GetHeight()};
+        desc.viewport.framingPixelSize = {pane.framingPixels.Width,pane.framingPixels.Height};
         auto snapshot = CameraSnapshot::Create(desc);
         if (!snapshot) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Camera",{},"Editor viewport",{},"Invalid viewport pose or dimensions"}); return; }
         pane.snapshot = *snapshot;
@@ -1704,7 +1710,7 @@ namespace GEngine::Editor
         const auto authored=s.document->ViewSettings().cascadeSplits;
         const auto splits=E::CameraCascadeSplits(authored,.1,1000,desc.nearPlane,desc.farPlane).value_or(authored);
         FrameSubmissionDesc targets{*color,*picking,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
-            {},splits,float(desc.verticalFovRadians),float(camera.viewportWidth)/camera.viewportHeight,
+            {},splits,float(desc.verticalFovRadians),float(pane.framingPixels.Width)/pane.framingPixels.Height,
             float(desc.nearPlane),float(desc.farPlane),.1f,100.f};
         static constexpr glm::vec4 workspaceBackground{.147f,.160f,.184f,1.f};
         const auto& settings=s.document->ViewSettings();
@@ -1729,6 +1735,9 @@ namespace GEngine::Editor
         // checks the current camera against the last rendered picking image.
         targets.auxiliaryView=slot?pane.view:EntityRenderId{};
         targets.pickingEnabled=slot!=s.activeView || GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
+        // The splitter owns the pointer. One selected root gets its visible outline
+        // from the selection mask. Multiple roots can still use picking for their boundaries.
+        if(pane.resizeOwner && s.outlineOwners.empty())targets.pickingEnabled=false;
         FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,pane.picks,{&camera,1}};
         if(targets.pickingEnabled)input.pickingReadback={&pane,[](void* p)->ScheduleResult {
             static_cast<SceneViewport*>(p)->pickValid=true;return {};
@@ -3005,20 +3014,27 @@ namespace GEngine::Editor
         const bool hasArea=viewportVisible && panelSize.x>0 && panelSize.y>0;
         if(hasArea && !pane.visible)pane.imageValid=pane.pickValid=false;
         pane.visible=hasArea;pane.overlayHovered=false;
+        if(pane.resizeOwner && (pane.resizeOwner!=context.ActiveId || !hasArea))pane.resizeOwner=0;
         if(auto scale=UI::CurrentViewportFramebufferScale();scale && (!selectInitialContentTab || HasVisibleViewport() || slot)){
             const EditorViewportLogicalSize extent=hasArea?EditorViewportLogicalSize{panelSize.x,panelSize.y}:EditorViewportLogicalSize{};
             if(auto pixels=ToFramebufferPixels(extent,*scale)){
                 const auto start=ImGui::GetCursorScreenPos();
                 const Vec2f pos{start.x,start.y},size{extent.Width,extent.Height};
                 const bool layoutChanged=pane.panelOrigin!=pos || pane.panelSize!=size || *pixels!=pane.pixels;
-                if(*pixels!=pane.pixels){
-                    pane.stableSizeFrames=0;pane.sizePending=true;pane.pixels=*pixels;
-                }else pane.stableSizeFrames=std::min(2u,pane.stableSizeFrames+1);
                 if(layoutChanged){
-                    pane.panelOrigin=pos;pane.panelSize=size;
-                    const EditorViewportPixelSize storage=target?EditorViewportPixelSize{unsigned(target->GetWidth()),unsigned(target->GetHeight())}:EditorViewportPixelSize{};
-                    pane.FitImage(storage);
-                    if(!slot)SetEditorViewportPixels(pane.logical,storage);
+                    if(*pixels!=pane.pixels && context.ActiveId && ImGui::IsMouseDown(ImGuiMouseButton_Left)){
+                        const auto cursor=ImGui::GetMouseCursor();
+                        if(cursor==ImGuiMouseCursor_ResizeEW || cursor==ImGuiMouseCursor_ResizeNS)
+                            pane.resizeOwner=context.ActiveId;
+                    }
+                    pane.panelOrigin=pos;pane.panelSize=size;pane.pixels=*pixels;pane.sizePending=true;
+                    // Scene submission precedes UI. Present its completed framing until
+                    // the next scene pass consumes this layout, even if storage is reused.
+                    if(!pane.resolution.FollowsPanel() || !hasArea || !pane.snapshot){
+                        const EditorViewportPixelSize storage=target?EditorViewportPixelSize{unsigned(target->GetWidth()),unsigned(target->GetHeight())}:EditorViewportPixelSize{};
+                        pane.FitImage(storage);
+                        if(!slot)SetEditorViewportPixels(pane.logical,storage);
+                    }
                 }
             }
         }
@@ -3029,6 +3045,11 @@ namespace GEngine::Editor
             doc.Revision()!=s.marquee.revision))s.marquee.Cancel();
         if (hasArea && pane.logical.Width>0 && pane.logical.Height>0 && target && *target && pick) {
             const ImVec2 origin{pane.bounds[0].x,pane.bounds[0].y},available{pane.logical.Width,pane.logical.Height};
+            // A moving splitter can cover a portion of the last completed image.
+            // Clip its input and overlays along with its pixels, including the toolbar edge.
+            const bool clipToPanel=pane.sizePending && pane.resolution.FollowsPanel();
+            if(clipToPanel)ImGui::PushClipRect({pane.panelOrigin.x,pane.panelOrigin.y},
+                {pane.panelOrigin.x+panelSize.x,pane.panelOrigin.y+panelSize.y},true);
             if(pane.panelOrigin!=pane.bounds[0]){
                 ImGui::GetWindowDrawList()->AddRectFilled({pane.panelOrigin.x,pane.panelOrigin.y},
                     {pane.panelOrigin.x+panelSize.x,pane.panelOrigin.y+panelSize.y},IM_COL32(18,21,26,255));
@@ -3237,10 +3258,15 @@ namespace GEngine::Editor
             if(!owned && !pane.focused && (clicked||ImGui::IsAnyItemActive()||ImGui::GetIO().WantTextInput))s.viewportActive=false;
             }
             auto& draw=*ImGui::GetWindowDrawList();
-            const ImVec2 end{origin.x+available.x,origin.y+available.y};
+            ImVec2 edge=origin,end{origin.x+available.x,origin.y+available.y};
+            if(clipToPanel){
+                edge.x=std::max(edge.x,pane.panelOrigin.x);edge.y=std::max(edge.y,pane.panelOrigin.y);
+                end.x=std::max(edge.x,std::min(end.x,pane.panelOrigin.x+panelSize.x));
+                end.y=std::max(edge.y,std::min(end.y,pane.panelOrigin.y+panelSize.y));
+            }
             auto scale=UI::CurrentViewportFramebufferScale();
             const float sx=scale?scale->X:1.f,sy=scale?scale->Y:1.f,dpi=ImGui::GetWindowViewport()->DpiScale;
-            const ImVec2 a{std::ceil(origin.x*sx)/sx,std::ceil(origin.y*sy)/sy};
+            const ImVec2 a{std::ceil(edge.x*sx)/sx,std::ceil(edge.y*sy)/sy};
             const ImVec2 b{std::floor(end.x*sx)/sx,std::floor(end.y*sy)/sy};
             auto ring=[&](float width,ImU32 color){
                 const float px=std::max(1.f,std::round(width*dpi));
@@ -3248,12 +3274,13 @@ namespace GEngine::Editor
                 draw.PrimReserve(24,16);draw.PrimRect(a,{b.x,a.y+y},color);draw.PrimRect({a.x,b.y-y},b,color);
                 draw.PrimRect({a.x,a.y+y},{a.x+x,b.y-y},color);draw.PrimRect({b.x-x,a.y+y},{b.x,b.y-y},color);
             };
-            draw.PushClipRect(origin,end,true);
+            draw.PushClipRect(edge,end,true);
             if(slot==s.activeView && (s.openViews!=1 || s.viewportActive)){ring(3,IM_COL32(56,189,248,255));
                 const float t=std::clamp(float(1.-(ImGui::GetTime()-s.borderActivated)/.25),0.f,1.f);
                 if(t>0)ring(4,IM_COL32(125,211,252,int(255*t*t*(3-2*t))));
             }else if(pane.hovered)ring(2,E::ControlAccent);else ring(1,IM_COL32(71,85,105,255));
             draw.PopClipRect();
+            if(clipToPanel)ImGui::PopClipRect();
         }else{
             if(hasArea)ImGui::Dummy(panelSize);
             if(slot==s.activeView && !hasArea){s.viewportActive=false;s.HideGizmo();}

@@ -20,6 +20,7 @@ namespace GEngine::Asset
         SamplerAnisotropy anisotropy = SamplerAnisotropy::Disabled;
         float maxAnisotropy = 1;
         std::array<float, 4> borderColor{};
+        bool UsesBorder2D() const noexcept {return wrapU==SamplerWrap::ClampToBorder || wrapV==SamplerWrap::ClampToBorder;}
         bool operator==(const SamplerDesc&) const = default;
     };
     enum class SamplerErrorCode { InvalidDescription, Unsupported, Allocation, Driver, Registry, InvalidSampler, InvalidUnit };

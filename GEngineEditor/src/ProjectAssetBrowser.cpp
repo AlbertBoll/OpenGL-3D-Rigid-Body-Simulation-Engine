@@ -3,6 +3,7 @@
 #include "Project/AssetIntake.h"
 #include "Core/RuntimeAssets.h"
 #include "ThumbnailService.h"
+#include "BrowserMetadataIndex.h"
 #include "Physics/PhysicsSystem.h"
 #include "GEngineEditorCore/EditorDesign.h"
 #include <imgui/imgui_internal.h>
@@ -221,7 +222,7 @@ namespace GEngine::Editor
         void DrawEnvironmentDraft(ImportJob&,const EnvironmentRecord*);
         void DrawEnvironmentSettings(ImportJob&,const EnvironmentRecord*,bool);
         ImVec2 dropMin{},dropMax{};
-        ~State(){for(auto& j:jobs)j.cancel->store(true);}
+        ~State(){if(inventoryStop)inventoryStop->store(true);for(auto& j:jobs)j.cancel->store(true);}
         bool Writable() const {return history[historyAt]=="Assets" || history[historyAt].starts_with("Assets/");}
         std::string Destination(IntakeType type) const;
         void QueueFiles(const std::vector<fs::path>&);
@@ -438,7 +439,18 @@ namespace GEngine::Editor
             std::map<std::string,fs::file_time_type> stamps;
             std::string diagnostic;
         };
-        static void Discover(const Descriptor& project,const fs::path& folder,AssetListing& listing)
+        bool initialInventory=true;
+        std::shared_ptr<std::atomic_bool> inventoryStop;
+        std::shared_ptr<std::packaged_task<AssetListing()>> inventoryTask;
+        std::future<AssetListing> inventory;
+        struct FolderSnapshot {
+            std::vector<std::string> directories;
+            std::vector<Item> scenes;
+        };
+        std::future<FolderSnapshot> rootFolders,allFolders;
+        struct DescriptorEntry {fs::path path;Kind kind;fs::file_time_type stamp;};
+        static void Collect(const Descriptor& project,const fs::path& folder,AssetListing& listing,
+                            std::vector<DescriptorEntry>* records,const std::atomic_bool* stop=nullptr)
         {
             auto& [next,directories,stamps,diagnostic]=listing;
             const auto root=project.Root();
@@ -447,16 +459,19 @@ namespace GEngine::Editor
             const auto reparse=[](const fs::path& path){return (GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT)!=0;};
             if(reparse(folder)){listing.diagnostic="Linked asset folders are outside project discovery.";return;}
             for (fs::recursive_directory_iterator it(folder,e),end; it!=end && !e; it.increment(e)) {
+                if(stop && stop->load(std::memory_order_relaxed))break;
                 const auto& path=it->path();
                 if (it->is_symlink(e)) {it.disable_recursion_pending();continue;}
                 if (it->is_directory(e)) {
+                    if(!records)it.disable_recursion_pending();
                     if(reparse(path)){it.disable_recursion_pending();continue;}
                     const auto name=path.filename();
                     const auto package=path.parent_path()/path.parent_path().filename();
+                    std::error_code probe;
                     const bool sourceFiles=(name=="Source" || name=="Sources" || name=="Images") &&
-                        (fs::is_regular_file(fs::path(package).concat(L".gemodel")) || fs::is_regular_file(fs::path(package).concat(L".getexture")) || fs::is_regular_file(fs::path(package).concat(L".geenvironment")));
+                        (fs::is_regular_file(fs::path(package).concat(L".gemodel"),probe) || fs::is_regular_file(fs::path(package).concat(L".getexture"),probe) || fs::is_regular_file(fs::path(package).concat(L".geenvironment"),probe));
                     if (sourceFiles || Utf8(name).starts_with(".")) it.disable_recursion_pending();
-                    else if(!fs::is_regular_file(path/fs::path(name).concat(L".geenvironment")))directories.push_back(Utf8(path.lexically_relative(root)));
+                    else if(!fs::is_regular_file(path/fs::path(name).concat(L".geenvironment"),probe))directories.push_back(Utf8(path.lexically_relative(root)));
                     continue;
                 }
                 if(path.extension()==".gescene"){
@@ -466,23 +481,52 @@ namespace GEngine::Editor
                         Utf8(path.parent_path().lexically_relative(root)),"Project scene"});
                     continue;
                 }
+                if(!records)continue;
                 const auto kind=std::ranges::find(Extensions,Utf8(path.extension()));
-                if(kind==Extensions.end())continue;
-                const auto uri="project://"+Utf8(path.lexically_relative(root));
-                Item item{{0,uri},AssetType(static_cast<IntakeType>(kind-Extensions.begin())),{}};
-                if(item.kind==Kind::Texture){
-                    auto texture=ReadTexture(project,uri);if(!Check(texture,diagnostic))continue;
-                    item.ref.id=texture->id;item.label=texture->name;item.semantic=Roles.at(int(texture->role));
-                }else{
-                    auto ref=InspectAsset(project,uri,&item.label);if(!Check(ref,diagnostic))continue;item.ref=*ref;
-                }
-                if(item.label.empty())item.label=Utf8(path.stem());
-                item.folder=Utf8(path.parent_path().lexically_relative(root));
-                if(item.kind==Kind::Environment){item.semantic="LDR cubemap";if(path.parent_path().filename()==path.stem())item.folder=Utf8(path.parent_path().parent_path().lexically_relative(root));}
-                const auto stamp=it->last_write_time(e);
-                stamps[uri]=stamp;next.push_back(std::move(item));
+                if(kind!=Extensions.end())records->push_back({path,AssetType(static_cast<IntakeType>(kind-Extensions.begin())),it->last_write_time(e)});
             }
             if(e)diagnostic=e.message();
+        }
+        static void ReadEntries(const Descriptor& project,AssetListing& listing,std::span<const DescriptorEntry> records,
+                                BrowserMetadata::Index* index,const std::atomic_bool* stop=nullptr)
+        {
+            const auto root=project.Root();
+            for(const auto& [path,kind,stamp]:records){
+                if(stop && stop->load(std::memory_order_relaxed))break;
+                const auto uri="project://"+Utf8(path.lexically_relative(root));
+                Item item{{0,uri},kind,{}};
+                std::optional<BrowserMetadata::StableDescriptor> locked;
+                std::optional<BrowserMetadata::Digest> digest;
+                if(index){locked.emplace(path);digest=locked->Fingerprint();}
+                const auto* row=index?index->Find(uri,digest):nullptr;
+                if(row && ((kind==Kind::Texture)!=(row->textureRole>=0)))row=nullptr;
+                if(row && kind==Kind::Texture && !ResolveProjectUri(root,row->textureSource))row=nullptr;
+                BrowserMetadata::Row decoded;
+                if(row){
+                    item.ref.id=row->id;item.label=row->label;
+                    if(kind==Kind::Texture)item.semantic=Roles.at(row->textureRole);
+                }else if(item.kind==Kind::Texture){
+                    auto texture=ReadTexture(project,uri);if(!Check(texture,listing.diagnostic))continue;
+                    item.ref.id=texture->id;item.label=texture->name;item.semantic=Roles.at(int(texture->role));
+                    decoded.textureRole=int(texture->role);decoded.textureSource=texture->source;
+                }else{
+                    auto ref=InspectAsset(project,uri,&item.label);if(!Check(ref,listing.diagnostic))continue;item.ref=*ref;
+                }
+                if(item.label.empty())item.label=Utf8(path.stem());
+                if(index && digest){
+                    if(row)index->Keep(uri,*row,true);
+                    else{decoded.digest=*digest;decoded.label=item.label;decoded.id=item.ref.id;index->Keep(uri,decoded,false);}
+                }
+                item.folder=Utf8(path.parent_path().lexically_relative(root));
+                if(item.kind==Kind::Environment){item.semantic="LDR cubemap";if(path.parent_path().filename()==path.stem())item.folder=Utf8(path.parent_path().parent_path().lexically_relative(root));}
+                listing.stamps[uri]=stamp;listing.items.push_back(std::move(item));
+            }
+        }
+        static void Discover(const Descriptor& project,const fs::path& folder,AssetListing& listing)
+        {
+            std::vector<DescriptorEntry> records;
+            Collect(project,folder,listing,&records);
+            ReadEntries(project,listing,records,nullptr);
         }
         struct ModelPlacement {
             Item item;
@@ -494,16 +538,74 @@ namespace GEngine::Editor
             bool cancelled{},cancelledByUser{},viewportDrop{},selectOnPublish=true;
         };
         std::optional<ModelPlacement> placing;
-        void Refresh()
+        static AssetListing ReadInventory(const Descriptor& project,const std::atomic_bool* stop,
+                                          std::promise<FolderSnapshot>& rootReady,std::promise<FolderSnapshot>& treeReady)
         {
-            refresh=false;
-            AssetListing listing;Discover(doc.Project(),doc.Project().Root()/"Assets",listing);
-            const auto legacy=doc.Project().Root()/"Scenes";
+            const auto start=std::chrono::steady_clock::now();
+            const auto assets=project.Root()/"Assets";
+            const auto legacy=project.Root()/"Scenes";
             std::error_code ec;
+            AssetListing quick;
+            Collect(project,assets,quick,nullptr,stop);
+            // Read actual folders and saved scene names. No project descriptor or image is opened here.
+            if(std::ranges::contains(quick.directories,"Assets/Scenes"))Collect(project,assets/"Scenes",quick,nullptr,stop);
+            if(fs::is_directory(legacy,ec)){
+                quick.directories.emplace_back("Scenes");Collect(project,legacy,quick,nullptr,stop);
+            }
+            rootReady.set_value({std::move(quick.directories),std::move(quick.items)});
+            AssetListing listing;std::vector<DescriptorEntry> records;
+            Collect(project,assets,listing,&records,stop);
             if(fs::is_directory(legacy,ec)){
                 listing.directories.emplace_back("Scenes");
-                Discover(doc.Project(),legacy,listing);
+                Collect(project,legacy,listing,&records,stop);
             }
+            treeReady.set_value({listing.directories,listing.items});
+            if(!stop->load(std::memory_order_relaxed)){
+                BrowserMetadata::Index index(project);ReadEntries(project,listing,records,&index,stop);
+                if(!stop->load(std::memory_order_relaxed)){
+                    index.Complete();
+                    if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+                        std::ofstream log(PathFromUtf8(path),std::ios::app);
+                        log<<"index,"<<index.hits<<','<<index.parsed<<','<<records.size()<<','
+                           <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<'\n';
+                    }
+                }
+            }
+            return listing;
+        }
+        void ShowFolders(std::future<FolderSnapshot>& pending)
+        {
+            if(!pending.valid() || pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+            auto partial=pending.get();
+            if(!initialInventory || refresh)return;
+            directories=std::move(partial.directories);directories.emplace_back("Assets");
+            std::ranges::sort(directories);directories.erase(std::unique(directories.begin(),directories.end()),directories.end());
+            items=std::move(partial.scenes);std::ranges::sort(items,{},&Item::label);++generation;
+        }
+        void Refresh()
+        {
+            if(!refresh && !inventory.valid())return;
+            if(!inventory.valid()){
+                inventoryStop=std::make_shared<std::atomic_bool>(false);
+                std::promise<FolderSnapshot> roots,tree;
+                rootFolders=roots.get_future();allFolders=tree.get_future();
+                inventoryTask=std::make_shared<std::packaged_task<AssetListing()>>(
+                    [project=doc.Project(),stop=inventoryStop,roots=std::move(roots),tree=std::move(tree)]() mutable {
+                        return ReadInventory(project,stop.get(),roots,tree);
+                    });
+                inventory=inventoryTask->get_future();
+                refresh=false;
+            }
+            if(refresh)inventoryStop->store(true,std::memory_order_relaxed);
+            if(inventoryTask && thumbs.ScheduleAuthoring([task=inventoryTask]{(*task)();},DefaultModelRequestBytes))
+                inventoryTask.reset();
+            ShowFolders(rootFolders);ShowFolders(allFolders);
+            if(inventory.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+            auto listing=inventory.get();
+            inventoryStop.reset();
+            // An asset changed during discovery. Keep the old catalogue until its replacement is ready.
+            if(refresh)return;
+            initialInventory=false;
             auto& next=listing.items;
             if(!listing.diagnostic.empty())diagnostic=listing.diagnostic;
             for(const auto& item:next){
@@ -937,7 +1039,8 @@ namespace GEngine::Editor
                 IM_COL32(53,60,72,255),IM_COL32(53,60,72,255),IM_COL32(31,35,43,255),IM_COL32(31,35,43,255));
             ImVec2 lo{a.x+E::Px(2),a.y+E::Px(2)},hi{b.x-E::Px(2),a.y+picture-E::Px(2)};
             if(!item)D::FolderArt(draw,lo,hi,icon);
-            else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene)thumbs.Draw(*item,lo,hi,chosen);
+            else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene)
+                thumbs.Draw(*item,lo,hi,chosen || (item->kind==Kind::Scene && hover && ImGui::GetCurrentContext()->HoveredIdTimer>.25f));
             else D::Glyph(draw,icon,{(a.x+b.x)*.5f,a.y+picture*.5f},picture*.54f,D::Muted);
             D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+E::Px(2)},{b.x-E::Px(4),b.y},title,D::Font(D::Type::Medium),D::Ink);
             D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+titleHeight+E::Px(4)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),D::Muted);
@@ -1012,7 +1115,7 @@ namespace GEngine::Editor
     {
         std::string openScene;
         auto& s=*state;
-        if(s.refresh)s.Refresh();
+        s.Refresh();
         s.dropFrame=ImGui::GetFrameCount();s.dropMin=ImGui::GetWindowPos();const auto browserSize=ImGui::GetWindowSize();s.dropMax={s.dropMin.x+browserSize.x,s.dropMin.y+browserSize.y};
         s.Actions(editing);
         if(!s.jobs.empty()){
@@ -1069,7 +1172,7 @@ namespace GEngine::Editor
         int count=0;
         {
             if(path=="Assets" && !s.search[0] && s.typeFilter<0 &&
-                !s.haveOwnedAssets){
+                !s.initialInventory && !s.haveOwnedAssets){
                 D::Label("Your project assets",D::Type::Semibold);
                 ImGui::TextDisabled("Drop files here or choose Import.");
                 ImGui::BeginDisabled(!editing);
@@ -1098,7 +1201,8 @@ namespace GEngine::Editor
                 }
             }
         }
-        if(!count && path=="Assets/Environments" && !s.search[0]){
+        if(!count && s.initialInventory)ImGui::TextDisabled("Loading assets...");
+        else if(!count && path=="Assets/Environments" && !s.search[0]){
             D::EmptyState("Project environments","Import six images to create a skybox.",D::Icon::Environments);
             ImGui::BeginDisabled(!editing);if(D::Button("Import Environment...",D::ButtonKind::Primary))s.StartEnvironment();s.MarkImportControl();ImGui::EndDisabled();
         }else if(!count) D::EmptyState("No matching assets","Try another search or folder.",D::Icon::Search);
@@ -1139,7 +1243,7 @@ namespace GEngine::Editor
 
     std::optional<SceneAssetRef> ProjectContent::PickMaterial(const char* label,const SceneAssetRef& current)
     {
-        if(state->refresh)state->Refresh();
+        state->Refresh();
         return state->MaterialPicker(label,current);
     }
 
@@ -1168,7 +1272,7 @@ namespace GEngine::Editor
     }
     void ProjectContent::EnvironmentSettings(bool editing,std::string& message)
     {
-        auto& s=*state;if(s.refresh)s.Refresh();
+        auto& s=*state;s.Refresh();
         if(s.skyRevision!=s.doc.Revision()){
             s.skyId=0;for(const auto& entity:s.doc.Entities())if(entity.IsSky()){s.skyId=entity.id;break;}
             s.skyRevision=s.doc.Revision();

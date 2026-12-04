@@ -37,6 +37,9 @@ namespace GEngine
         glm::dvec2 logicalSize{1280, 720};
         glm::uvec2 pixelOrigin{};
         glm::uvec2 pixelSize{1280, 720};
+        // A resizable Editor view can present this aspect while reusing its raster
+        // storage. Both zero selects pixelSize. Input and readback always use pixelSize.
+        glm::uvec2 framingPixelSize{};
     };
 
     struct CameraSnapshotDesc

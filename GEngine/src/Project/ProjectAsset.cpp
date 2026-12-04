@@ -256,6 +256,56 @@ namespace GEngine::Project
         return id;
     }
 
+    std::size_t ImportDetail::Context::StandaloneImageLimit()
+    {
+        MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
+        if (!GlobalMemoryStatusEx(&memory)) return DefaultModelRequestBytes;
+        // Scene opening and its independent preview can overlap. Bound each decode
+        // by available host memory, even for very compressed or malformed input.
+        return std::size_t(std::min(memory.ullAvailPhys / 8, memory.ullTotalPhys / 32));
+    }
+
+    std::size_t OpeningImageBudget(){return ImportDetail::Context::StandaloneImageLimit();}
+
+    void ImagePixelDeleter::operator()(std::byte* pixels) const noexcept
+    {
+        if(pixels)std::free(pixels-sizeof(std::max_align_t));
+    }
+
+    Result<std::byte*> ImportDetail::Context::DecodeOpeningPixels(std::span<const std::byte> bytes,int& width,int& height)
+    {
+        if(auto bound=BudgetStandaloneImage(bytes);!bound)return std::unexpected(bound.error());
+        ImageBudgetScope scope(*this);
+        int channels{};
+        auto* pixels=stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()),int(bytes.size()),&width,&height,&channels,4);
+        if(!pixels)return Fail(ErrorCode::InvalidDocument,root,std::string("PNG/JPEG decode failed: ")+stbi_failure_reason());
+        // All decoder temporaries have been released. The returned allocation stays charged
+        // to this job's reservation and can be freed without the worker-local Context.
+        return reinterpret_cast<std::byte*>(pixels);
+    }
+
+    Result<void> ImportDetail::Context::BudgetStandaloneImage(std::span<const std::byte> encoded)
+    {
+        if (encoded.empty() || encoded.size() > INT_MAX)
+            return Fail(ErrorCode::Limit,root,"Invalid project image length.");
+        ImageBudgetScope scope(*this);
+        const auto* data = reinterpret_cast<const stbi_uc*>(encoded.data());
+        const auto length = static_cast<int>(encoded.size());
+        int w{}, h{}, channels{};
+        if (!stbi_info_from_memory(data,length,&w,&h,&channels) || w<=0 || h<=0 || channels<1 || channels>4)
+            return Fail(ErrorCode::InvalidDocument,root,"Invalid project image header.");
+        const auto pixels = std::uint64_t(w) * std::uint64_t(h);
+        if (pixels > (limit - used) / 4)
+            return Fail(ErrorCode::Limit,root,"Decoded RGBA8 pixels exceed the available image memory budget.");
+        const unsigned sampleBytes = stbi_is_16_bit_from_memory(data,length) ? 2u : 1u;
+        // Charge compressed input and inflater growth, filtered source rows, the
+        // source-depth RGBA conversion and the retained RGBA8 publication copy.
+        const auto perPixel = (3u * unsigned(channels) + 4u) * sampleBytes + 6u;
+        const auto estimate = 3ull * encoded.size() + pixels * perPixel + 65536;
+        limit = std::min(limit, std::size_t(std::max<std::uint64_t>(DefaultModelRequestBytes, estimate)));
+        return {};
+    }
+
     Result<std::size_t> ImportDetail::Context::Image(std::string key,std::string name,const void* data,std::size_t length)
     {
         const bool embedded=key.starts_with("#image/");
@@ -285,7 +335,7 @@ namespace GEngine::Project
         return index;
     }
 
-    Result<void> ImportDetail::Context::Normalize(std::string name,const std::vector<Primitive>& parts)
+    Result<void> ImportDetail::Context::Normalize(std::string name,const std::vector<Primitive>& parts,bool retainDegenerateWithTangentFrame)
     {
         if (parts.size()>(limit-used)/sizeof(MeshImportPart) || !Reserve(parts.size()*sizeof(MeshImportPart)))
             return Fail(ErrorCode::Limit,root,"Primitive array exceeds model request budget.");
@@ -304,7 +354,9 @@ namespace GEngine::Project
             ranges.push_back({p.positions,p.normals,p.tangents,p.bitangents,p.uvs,p.indices,p.material});
         }
         auto gate=control; gate.maxEngineBytes=limit-used;
-        auto mesh=NormalizeImportedMesh(ranges,static_cast<std::uint32_t>(model.materials.size()),{},gate);
+        MeshImportOptions options;
+        options.retainDegenerateWithTangentFrame=retainDegenerateWithTangentFrame;
+        auto mesh=NormalizeImportedMesh(ranges,static_cast<std::uint32_t>(model.materials.size()),options,gate);
         if (!mesh) return Fail(mesh.error().code==MeshImportErrorCode::MemoryBudgetExceeded ? ErrorCode::Limit : ErrorCode::InvalidDocument,
             root,std::format("{} normalization failed at primitive {}, element {} (code {}).",name,mesh.error().part,mesh.error().element,int(mesh.error().code)));
         // NormalizeImportedMesh checked the simultaneously live copies and 3 double-vector

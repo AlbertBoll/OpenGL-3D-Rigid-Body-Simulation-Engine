@@ -2,6 +2,7 @@
 
 #include "Renderer/FrameSubmission.h"
 #include "ShadowCulling.h"
+#include <sdl2/SDL.h>
 
 namespace GEngine::RenderDetail
 {
@@ -27,12 +28,14 @@ namespace GEngine::RenderDetail
         DepthCaster key;
         WorldBounds bounds;
         std::size_t ordinal{};
+        std::uint64_t depthVersion{};
     };
     struct ShadowProjection
     {
         EntityRenderId light, view;
         Component::RenderLightKind kind{};
         unsigned resolution{}, layers{}, receiverLayers{};
+        unsigned requiredLayers{}; // Leading depth layers reachable by this view's receivers.
         unsigned record{};
         std::array<glm::mat4,6> matrix{};
         glm::vec3 position{}, direction{};
@@ -47,6 +50,7 @@ namespace GEngine::RenderDetail
         ShadowVisibilityStats visibility;
         FrameBuffer* depth{};
         unsigned dirtyMask{};
+        std::array<int,4> rectangle{};
         unsigned imageLayer{},pageBinding{};
         bool reused{};
         std::size_t cache{};
@@ -76,6 +80,13 @@ namespace GEngine::RenderDetail
             std::uint64_t casters{};
             bool operator==(const Fit&) const = default;
         };
+        struct ProjectedBounds {
+            std::uint64_t version{};
+            glm::vec3 center{},radius{};
+            bool valid{};
+        };
+        struct BoundsCache {glm::vec3 direction{};std::vector<ProjectedBounds> rows;};
+        std::array<BoundsCache,2> projectionBounds;
         std::array<Fit,2> fits;
         std::array<std::array<glm::mat4,6>,2> fittedMatrices;
         std::uint64_t casterRevision{};
@@ -95,20 +106,21 @@ namespace GEngine::RenderDetail
         struct Layer
         {
             glm::mat4 matrix{1.f};
-            std::vector<DepthCaster> keys, next;
+            std::vector<std::uint64_t> keys, next;
         };
         struct Cache
         {
             EntityRenderId light,view;
             Component::RenderLightKind kind{};
             bool valid{},used{};
-            unsigned resolution{},layers{};
+            unsigned resolution{},layers{},validLayers{};
             unsigned imageLayer{};
             unsigned casterLayers{};
             glm::vec3 pointOrigin{};
             float pointRange{};
             bool culled{};
             std::uint64_t casterRevision{};
+            std::vector<std::uint16_t> masks,pendingMasks;
             ShadowVisibilityStats visibility;
             std::shared_ptr<FrameBuffer> image;
             std::array<Layer,6> layer;
@@ -119,7 +131,10 @@ namespace GEngine::RenderDetail
         std::array<std::weak_ptr<SpotPage>,MaxGenerations> spotPages_;
         std::expected<Cache*,SubmissionError> Acquire(const ShadowProjection&,Cache* previous,
             std::uint64_t budget,std::uint64_t externalBytes);
-        std::uint64_t serial_{};
+        std::uint64_t serial_{}, nextDepthVersion_{},priorRevision_{};
+        std::array<std::size_t,8> changes_{};
+        std::size_t changedCount_{};
+        std::vector<std::size_t> membership;
         // Project sessions may overlap on this graphics owner during replacement.
         inline static thread_local std::uint64_t liveDepthBytes_{};
     };

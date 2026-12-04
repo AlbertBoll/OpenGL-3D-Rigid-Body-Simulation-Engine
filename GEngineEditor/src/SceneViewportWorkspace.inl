@@ -111,11 +111,25 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     const auto choice=view.requestedResolution.value_or(view.resolution);
     const auto desired=choice.Target(view.pixels);
     const bool newSize=!color || color->GetWidth()!=int(desired.Width) || color->GetHeight()!=int(desired.Height);
-    if(newSize && !view.requestedResolution && color && *color && view.stableSizeFrames<2 &&
-        (slot || ImGui::IsMouseDown(ImGuiMouseButton_Left)))return;
+    // The layout supplies the latest physical size once per frame. During a splitter
+    // drag admit at most one replacement per interval, then catch up on release.
+    constexpr double dragResizeInterval=1./30.;
+    if(newSize && !view.requestedResolution && color && *color && choice.FollowsPanel() &&
+        ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::GetTime()-view.lastResizeTime<dragResizeInterval){
+        // Only storage is rate-limited. Render this layout's frustum using the
+        // existing attachments and keep their true dimensions for raster and input.
+        view.FitImage(view.pixels);
+        if(!slot)SetEditorViewportPixels(view.logical,{unsigned(color->GetWidth()),unsigned(color->GetHeight())});
+        return;
+    }
     view.sizePending=false;view.resolutionSamples=samples;
     const auto reject=[&](std::string_view reason){
         view.resolutionError=reason;
+        if(color && *color){
+            const EditorViewportPixelSize retained{unsigned(color->GetWidth()),unsigned(color->GetHeight())};
+            view.FitImage(retained);
+            if(!slot)SetEditorViewportPixels(view.logical,retained);
+        }
         // A saved preference can fail on another device before this view ever owned an image.
         if((!color || !*color) && view.requestedResolution && choice!=view.resolution)view.sizePending=true;
         view.restoringResolution=false;
@@ -148,12 +162,15 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
             else view.picking.emplace(std::move(*nextPick));
         }
         view.imageValid=view.pickValid=false;++view.targetSets;
+        if(newSize)view.lastResizeTime=ImGui::GetTime();
     }
     if(view.requestedResolution){
         s.preferencesDirty|=view.resolution!=choice;
         view.resolution=choice;view.requestedResolution.reset();view.restoringResolution=false;view.resolutionError.clear();
     }
-    view.FitImage(desired);
+    // Render Scale rounds each storage dimension separately. Frame the full panel
+    // at its physical aspect so this rounding never introduces a moving inset.
+    view.FitImage(choice.FollowsPanel()?view.pixels:desired);
     if(!slot)SetEditorViewportPixels(view.logical,desired);
 }
 
@@ -188,9 +205,11 @@ void ProjectEditorHost::RenderSceneViews()
             was->projection!=lens.projection || was->orthographicHeight!=lens.orthographicHeight ||
             was->verticalFovRadians!=lens.verticalFovRadians || was->nearPlane!=lens.nearPlane || was->farPlane!=lens.farPlane ||
             was->viewport.logicalOrigin!=glm::dvec2(v.bounds[0]) || was->viewport.logicalSize!=glm::dvec2(v.logical.Width,v.logical.Height) ||
-            was->viewport.pixelSize!=glm::uvec2(target->GetWidth(),target->GetHeight());
+            was->viewport.pixelSize!=glm::uvec2(target->GetWidth(),target->GetHeight()) ||
+            was->viewport.framingPixelSize!=glm::uvec2(v.framingPixels.Width,v.framingPixels.Height);
         auto staticStamp=shared;staticStamp.simulation=v.stamp.simulation;
-        const bool needsPicking=active && !v.pickValid && GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
+        const bool needsPicking=active && !v.pickValid && (!v.resizeOwner || !s.outlineOwners.empty()) &&
+            GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
         const bool dirty=!v.imageValid || v.stamp!=staticStamp || projectionChanged || needsPicking;
         const bool animated=v.stamp.simulation!=shared.simulation;
         const bool due=s.updates==ViewUpdates::AllLive || dirty ||

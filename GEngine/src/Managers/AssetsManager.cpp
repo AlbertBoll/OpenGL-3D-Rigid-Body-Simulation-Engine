@@ -239,11 +239,11 @@ namespace GEngine::Manager
         auto& self = **manager;
         if (auto found = self.m_Fallbacks.find(requested); found != self.m_Fallbacks.end())
             return found->second;
-        if (requested.format == TextureFormat::Depth32Float)
+        if (requested.format == TextureFormat::Depth32Float || requested.format == TextureFormat::PackedMaterialBG8)
             return std::unexpected(
                 TextureError{TextureErrorCode::InvalidDescription,
                              {},
-                             "Color fallback cannot replace a depth attachment"});
+                             "Color fallback requires an ordinary color format"});
         auto desc = requested;
         desc.width = desc.height = 4;
         const bool floating =

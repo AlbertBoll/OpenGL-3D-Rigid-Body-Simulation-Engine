@@ -14,6 +14,7 @@
 #include <cstring>
 #include <limits>
 #include "SubmissionGpuLayout.h"
+#include "../Mesh/GeometryArena.h"
 #include "../Assets/ShaderBackend.h"
 // Focused checks execute only under the RBS validation opt-in. Their native
 // observation/shader probes compile here so normal application includes stay semantic.
@@ -123,6 +124,37 @@ void main() {
             auto packedFragment = RenderBackend::PackedStage(fragmentSource, false, parameters);
             if (!packedFragment)
                 return std::unexpected(packedFragment.error());
+            if(kind==SceneMaterialKind::Lit && typed && GeometryArena::SupportsObjectDraws()) {
+                auto& vs=*packedVertex;auto& fs=*packedFragment;
+                const std::string vsInputs=R"BLOCK(#extension GL_ARB_shader_draw_parameters : require
+struct StudyObject {
+    mat4 model;
+    uvec4 range;
+    uvec4 surface;
+    uvec4 entityId;
+    uvec4 meshId;
+    uvec4 materialId;
+    uvec4 domains;
+};
+layout(std430,binding=4) readonly buffer StudyObjects { StudyObject geObjects[]; };
+
+uniform bool geSceneDraw;
+flat out uvec2 geSceneSurfaceData;
+)BLOCK";
+                vs.insert(vs.find('\n')+1,vsInputs);
+                RenderBackend::ReplaceAll(vs,"uniform uint geMaterialOffset;","uniform uint geMaterialOffset;\n#define geMaterialOffset (geSceneDraw?geObjects[uint(gl_BaseInstanceARB)>>6u].surface.x:geMaterialOffset)\n");
+                RenderBackend::ReplaceAll(vs,"return geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].model : u_model;",
+                    "return geSceneDraw ? geObjects[uint(gl_BaseInstanceARB)>>6u].model : (geInstanced ? geInstances[geInstanceBase+uint(gl_InstanceID)].model : u_model);");
+                RenderBackend::ReplaceAll(vs,"    geSurfaceVertex();",R"GLSL(    geSurfaceVertex();
+    if(geSceneDraw) {
+        uvec4 surface=geObjects[uint(gl_BaseInstanceARB)>>6u].surface;
+        geSurfaceLayers=surface.y;geSceneSurfaceData=surface.xz;return;
+    }
+    geSceneSurfaceData=uvec2(0u);)GLSL");
+                fs.insert(fs.find('\n')+1,"uniform bool geSceneDraw;\nflat in uvec2 geSceneSurfaceData;\n");
+                RenderBackend::ReplaceAll(fs,"uniform uint geMaterialOffset;","uniform uint geMaterialOffset;\n#define geMaterialOffset (geSceneDraw?geSceneSurfaceData.x:geMaterialOffset)\n");
+                RenderBackend::ReplaceAll(fs,"uniform bool geReceiveShadows;","uniform bool geReceiveShadows;\n#define geReceiveShadows (geSceneDraw?(geSceneSurfaceData.y!=0u):geReceiveShadows)\n");
+            }
             const Asset::ShaderSource stages[]{
                 {Asset::ShaderStage::Vertex, *packedVertex,
                  "semantic vertex / packed frame-material input"},
@@ -333,8 +365,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         (void)m_Publication.CanPublish(); // Existing owner-thread lifetime requirement.
         m_Reload.reset();
         CollectReloadVersions();
-        for (std::size_t i = 0; i < m_SourceCount; ++i)
-            Asset::AssetDetail::RequireInvariant(m_Sources[i].owners == 0);
+        for (const auto& source : m_Sources)
+            Asset::AssetDetail::RequireInvariant(source.owners == 0);
         if (m_GeometryDomain)
         {
             auto** link = &s_GeometryObservers[m_GeometryDomain % s_GeometryObservers.size()];
@@ -345,8 +377,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         // No per-Entity reclamation: successful CPU source remains until teardown.
         if (!m_ProjectImages.empty()) {
             auto access = m_Publication.BeginPublication();
-            for (auto image : m_ProjectImages)
-                Asset::AssetDetail::RequireInvariant(bool(m_ProjectImageRegistry.Destroy(access, image)));
+            for (const auto& image : m_ProjectImages)
+                if (image.use_count()==1) Asset::AssetDetail::RequireInvariant(bool(m_ProjectImageRegistry.Destroy(access, *image)));
             m_ProjectImageRegistry.Collect(access);
         }
     }
@@ -365,7 +397,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"project image publication",SceneResourceCode::PublicationBusy});
         if(!gpu)return std::unexpected(SceneResourceError{"project image publication",Asset::TextureError{Asset::TextureErrorCode::InvalidDescription,{},"Missing completed image."}});
-        try { m_ProjectImages.emplace_back(); }
+        try { m_ProjectImages.push_back(std::make_shared<Asset::TextureHandle>()); }
         catch (const std::bad_alloc&) {
             return std::unexpected(SceneResourceError{"project image ownership", SceneResourceCode::Allocation});
         }
@@ -375,20 +407,55 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             m_ProjectImages.pop_back();
             return std::unexpected(SceneResourceError{"project image publication", handle.error()});
         }
-        m_ProjectImages.back() = *handle;
+        *m_ProjectImages.back() = *handle;
         return *handle;
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::RetainProjectImage(const SceneRenderResources& source,Asset::TextureHandle handle)
+    {
+        if(!m_Publication.CanPublish() || &m_ProjectImageRegistry!=&source.m_ProjectImageRegistry || &m_Publication!=&source.m_Publication)
+            return std::unexpected(SceneResourceError{"share project image",SceneResourceCode::PublicationBusy});
+        const auto matches=[handle](const auto& image){return *image==handle;};
+        const auto found=std::ranges::find_if(source.m_ProjectImages,matches);
+        if(found==source.m_ProjectImages.end())return std::unexpected(SceneResourceError{"share project image",Asset::RegistryError::InvalidHandle});
+        if(!std::ranges::any_of(m_ProjectImages,matches)){
+            try {m_ProjectImages.push_back(*found);}
+            catch(const std::bad_alloc&){return std::unexpected(SceneResourceError{"share project image",SceneResourceCode::Allocation});}
+        }
+        return {};
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::PrepareProjectImageBorder(Asset::TextureHandle handle)
+    {
+        if(!m_Publication.CanPublish())return std::unexpected(SceneResourceError{"material border",SceneResourceCode::PublicationBusy});
+        std::expected<Asset::TextureResource,Asset::TextureError> expanded;
+        {
+            auto read=m_Publication.BeginFrame();
+            auto lease=m_ProjectImageRegistry.Acquire(read,handle);
+            if(!lease)return std::unexpected(SceneResourceError{"material border",lease.error()});
+            if((*lease)->Description().format!=Asset::TextureFormat::PackedMaterialBG8)return {};
+            expanded=(*lease)->ExpandPackedMaterial();
+        }
+        if(!expanded)return std::unexpected(SceneResourceError{"material border",expanded.error()});
+        auto write=m_Publication.BeginPublication();
+        auto result=m_ProjectImageRegistry.Replace(write,handle,std::move(*expanded));
+        if(!result)return std::unexpected(SceneResourceError{"material border",result.error()});
+        m_ProjectImageRegistry.Collect(write);
+        return {};
     }
 
     std::expected<void, SceneResourceError> SceneRenderResources::RetireProjectImage(Asset::TextureHandle handle)
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"retire project image", SceneResourceCode::PublicationBusy});
-        const auto it = std::find(m_ProjectImages.begin(), m_ProjectImages.end(), handle);
+        const auto it = std::ranges::find_if(m_ProjectImages,[handle](const auto& image){return *image==handle;});
         if (it == m_ProjectImages.end())
             return std::unexpected(SceneResourceError{"project image ownership", Asset::RegistryError::InvalidHandle});
         auto access = m_Publication.BeginPublication();
-        auto retired = m_ProjectImageRegistry.Destroy(access, handle);
-        if (!retired) return std::unexpected(SceneResourceError{"retire project image", retired.error()});
+        if(it->use_count()==1){
+            auto retired = m_ProjectImageRegistry.Destroy(access, handle);
+            if (!retired) return std::unexpected(SceneResourceError{"retire project image", retired.error()});
+        }
         *it = m_ProjectImages.back();
         m_ProjectImages.pop_back();
         m_ProjectImageRegistry.Collect(access);
@@ -420,7 +487,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     SceneRenderResources::SourceRecord*
     SceneRenderResources::FindSource(Asset::MeshHandle handle, bool ownershipQuery) const
     {
-        std::size_t first = 0, last = m_SourceCount;
+        std::size_t first = 0, last = m_Sources.size();
         while (first < last)
         {
             const auto middle = first + (last - first) / 2;
@@ -428,7 +495,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (m_Sources[middle].handle < handle) first = middle + 1;
             else last = middle;
         }
-        if (first == m_SourceCount) return nullptr;
+        if (first == m_Sources.size()) return nullptr;
         if (ownershipQuery) ++m_GeometryWork.ownershipKeyComparisons;
         return m_Sources[first].handle == handle ? &m_Sources[first] : nullptr;
     }
@@ -521,15 +588,23 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     SceneRenderResources::CheckSourceBudget(const MeshAsset& mesh, SourceKind kind) const
     {
         const auto vertices = mesh.Vertices().size(), indices = mesh.Indices().size();
+        if (kind == SourceKind::Imported) {
+            // Charge retained geometry, ranges and table growth. reserve() can hold
+            // up to twice the peak record count. Registries retain their own guards.
+            const auto metadata = sizeof(MeshAsset) + 2 * sizeof(SourceRecord) + mesh.Submeshes().size_bytes();
+            const auto available = m_ImportedBudget - m_ImportedBytes;
+            if (metadata > available || vertices > available - metadata || indices > available - metadata - vertices)
+                return std::unexpected(SceneResourceError{"project geometry memory budget", GeometryAuthoringCode::SourceCapacity});
+            return {};
+        }
         if (vertices > MaximumPayloadBytes || indices > MaximumPayloadBytes - vertices ||
             mesh.Submeshes().size() > 64 ||
-            sizeof(MeshAsset) + mesh.Submeshes().size() * sizeof(SubmeshRange) > 4096 ||
-            m_SourceCount == MaximumSources)
+            sizeof(MeshAsset) + mesh.Submeshes().size() * sizeof(SubmeshRange) > 4096)
             return std::unexpected(SceneResourceError{"geometry source limit", GeometryAuthoringCode::SourceCapacity});
         const auto bytes = vertices + indices;
         if ((kind == SourceKind::Legacy && m_LegacySourceCount == 32) ||
             (kind == SourceKind::Template && m_SharedTemplateCount == 128) ||
-            ((kind == SourceKind::Independent || kind == SourceKind::Imported) &&
+            (kind == SourceKind::Independent &&
              (m_GeometryWork.independentSources >= m_GeometryLimits.independentSources ||
               bytes > m_GeometryLimits.independentPayloadBytes - m_GeometryWork.independentPayloadBytes)))
             return std::unexpected(SceneResourceError{"geometry source limit", GeometryAuthoringCode::SourceCapacity});
@@ -540,25 +615,29 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     SceneRenderResources::PublishAuthored(MeshAsset mesh, SourceKind kind)
     {
         if (auto budget = CheckSourceBudget(mesh, kind); !budget) return std::unexpected(budget.error());
+        if (m_Sources.size() == m_Sources.capacity()) {
+            try { m_Sources.reserve(m_Sources.empty() ? 1 : 2 * m_Sources.size()); }
+            catch (const std::bad_alloc&) {
+                return std::unexpected(SceneResourceError{"geometry record storage", GeometryAuthoringCode::Allocation});
+            }
+        }
         std::unique_ptr<MeshAsset> retained(new (std::nothrow) MeshAsset(std::move(mesh)));
         if (!retained) return std::unexpected(SceneResourceError{"geometry source", GeometryAuthoringCode::Allocation});
         auto publication = m_Publication.BeginPublication();
         auto handle = PublishMesh(m_Meshes, publication, *retained);
         if (!handle) return std::unexpected(SceneResourceError{"geometry publication", handle.error()});
         ++m_AuthoredMeshUploads;
-        // Fixed record storage, no fallible step after publication. Sorted insertion
-        // moves owners of CPU payload; immutable MeshAsset addresses never move.
-        std::size_t position = 0;
-        while (position < m_SourceCount && m_Sources[position].handle < *handle) ++position;
-        for (std::size_t i = m_SourceCount; i > position; --i) m_Sources[i] = std::move(m_Sources[i - 1]);
+        // Capacity was reserved before GPU publication. MeshAsset addresses stay stable.
+        auto position = std::ranges::lower_bound(m_Sources, *handle, {}, &SourceRecord::handle);
         const auto bytes = retained->Vertices().size() + retained->Indices().size();
         const GeometryIdentity result{*handle, 1, retained->Bounds()};
-        m_Sources[position] = {*handle, 1, 0, kind, std::move(retained)};
-        ++m_SourceCount;
-        m_GeometryWork.sourceRecords = m_SourceCount;
+        if (kind == SourceKind::Imported)
+            m_ImportedBytes += bytes + sizeof(MeshAsset) + 2 * sizeof(SourceRecord) + retained->Submeshes().size_bytes();
+        m_Sources.insert(position, SourceRecord{*handle, 1, 0, kind, std::move(retained)});
+        m_GeometryWork.sourceRecords = m_Sources.size();
         m_GeometryWork.sourcePayloadBytes += bytes;
         if (kind == SourceKind::Legacy) ++m_LegacySourceCount;
-        if (kind == SourceKind::Independent || kind == SourceKind::Imported)
+        if (kind == SourceKind::Independent)
         {
             ++m_GeometryWork.independentSources;
             m_GeometryWork.independentPayloadBytes += bytes;
@@ -573,16 +652,17 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         Asset::AssetDetail::RequireInvariant(record && record->owners == 0);
         const auto position = std::size_t(record - m_Sources.data());
         const auto bytes = record->source->Vertices().size() + record->source->Indices().size();
-        if (record->kind == SourceKind::Independent || record->kind == SourceKind::Imported)
+        if (record->kind == SourceKind::Imported)
+            m_ImportedBytes -= bytes + sizeof(MeshAsset) + 2 * sizeof(SourceRecord) + record->source->Submeshes().size_bytes();
+        if (record->kind == SourceKind::Independent)
         {
             --m_GeometryWork.independentSources;
             m_GeometryWork.independentPayloadBytes -= bytes;
         }
         if (record->kind == SourceKind::Legacy) --m_LegacySourceCount;
         m_GeometryWork.sourcePayloadBytes -= bytes;
-        for (std::size_t i = position; i + 1 < m_SourceCount; ++i) m_Sources[i] = std::move(m_Sources[i + 1]);
-        m_Sources[--m_SourceCount] = {};
-        m_GeometryWork.sourceRecords = m_SourceCount;
+        m_Sources.erase(m_Sources.begin() + position);
+        m_GeometryWork.sourceRecords = m_Sources.size();
         auto publication = m_Publication.BeginPublication();
         auto destroyed = m_Meshes.Destroy(publication, handle);
         Asset::AssetDetail::RequireInvariant(bool(destroyed));
@@ -593,6 +673,18 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"project mesh upload", SceneResourceCode::PublicationBusy});
+        if (!m_ImportedBudget) {
+            // Sample once on first use. Leave headroom for the live scene, its
+            // replacement, textures, render targets and transient import work.
+            MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
+            m_ImportedBudget = GlobalMemoryStatusEx(&memory)
+                ? std::size_t(std::min(memory.ullTotalPhys / 32, memory.ullAvailPhys / 8)) : m_GeometryLimits.independentPayloadBytes;
+            if (GLAD_GL_NVX_gpu_memory_info) {
+                GLint kib = 0;
+                glGetIntegerv(GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &kib);
+                if (kib > 0) m_ImportedBudget = std::min(m_ImportedBudget, std::size_t(kib) * 1024 / 8);
+            }
+        }
         return PublishAuthored(std::move(mesh), SourceKind::Imported);
     }
 
@@ -1231,26 +1323,33 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     }
 
     std::expected<void, SceneResourceError>
-    SceneRenderResources::ValidateMaterial(const MaterialAuthoringDesc& d) const
+    SceneRenderResources::PrepareMaterialTextures(const MaterialAuthoringDesc& d)
     {
         if (auto valid=ValidateMaterialFactors(d); !valid) return valid;
-        auto access = m_Publication.BeginFrame();
-        for (std::size_t i = 0; i < d.textures.size(); ++i)
+        std::array<Asset::TextureHandle,6> borders{};
+        size_t count{};
         {
-            if (!d.textures[i]) continue;
-            const auto value = *d.textures[i];
-            auto texture = m_Bindings->textures.Acquire(access, value.texture);
-            if (!texture) return std::unexpected(SceneResourceError{"material texture identity", texture.error()});
-            auto sampler = m_Bindings->samplers.Acquire(access, value.sampler);
-            if (!sampler) return std::unexpected(SceneResourceError{"material sampler identity", sampler.error()});
-            const auto& description = (*texture)->Description();
-            if (description.kind != Asset::TextureKind::Image2D || description.usage != Asset::TextureUsage::Sampled ||
-                description.format == Asset::TextureFormat::Depth32Float)
-                return MaterialFailure("surface texture requires a sampled color/data Image2D");
-            if (i && i < static_cast<std::size_t>(MaterialTextureSemantic::Emissive) &&
-                description.colorSpace != Asset::TextureColorSpace::Linear)
-                return MaterialFailure("normal and scalar textures require linear data");
+            auto access = m_Publication.BeginFrame();
+            for (std::size_t i = 0; i < d.textures.size(); ++i)
+            {
+                if (!d.textures[i]) continue;
+                const auto value = *d.textures[i];
+                auto texture = m_Bindings->textures.Acquire(access, value.texture);
+                if (!texture) return std::unexpected(SceneResourceError{"material texture identity", texture.error()});
+                auto sampler = m_Bindings->samplers.Acquire(access, value.sampler);
+                if (!sampler) return std::unexpected(SceneResourceError{"material sampler identity", sampler.error()});
+                const auto& description = (*texture)->Description();
+                if(description.format==Asset::TextureFormat::PackedMaterialBG8 && (*sampler)->Description().UsesBorder2D())
+                    borders[count++]=value.texture;
+                if (description.kind != Asset::TextureKind::Image2D || description.usage != Asset::TextureUsage::Sampled ||
+                    description.format == Asset::TextureFormat::Depth32Float)
+                    return MaterialFailure("surface texture requires a sampled color/data Image2D");
+                if (i && i < static_cast<std::size_t>(MaterialTextureSemantic::Emissive) &&
+                    description.colorSpace != Asset::TextureColorSpace::Linear)
+                    return MaterialFailure("normal and scalar textures require linear data");
+            }
         }
+        for(size_t i=0;i<count;++i)if(auto ready=PrepareProjectImageBorder(borders[i]);!ready)return ready;
         return {};
     }
 
@@ -1259,7 +1358,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"material preparation", SceneResourceCode::PublicationBusy});
-        if (auto valid = ValidateMaterial(desc); !valid) return std::unexpected(valid.error());
+        if (auto valid = PrepareMaterialTextures(desc); !valid) return std::unexpected(valid.error());
         Asset::MaterialTemplateHandle declaration;
         const bool extended = UsesExtendedPbr(desc);
         for (std::size_t i = 0; i < m_MaterialWork.templates; ++i)
@@ -1413,7 +1512,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     {
         auto previous = DescribeMaterial(handle);
         if (!previous) return std::unexpected(previous.error());
-        if (auto valid = ValidateMaterial(desc); !valid) return std::unexpected(valid.error());
+        if (auto valid = PrepareMaterialTextures(desc); !valid) return std::unexpected(valid.error());
         if (*previous == desc) return false;
         auto candidate = PrepareMaterial(desc);
         if (!candidate) return std::unexpected(candidate.error());
@@ -1558,6 +1657,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     if (binding != static_cast<GLint>(expected))
                         return failure(ShaderErrorCode::BindingType, item.name, "Packed view light storage binding differs from renderer");
                 }
+                else if(item.name=="StudyObjects" && !material) {
+                    const auto program=ShaderBackendAccess::Program(*shader);
+                    auto idx=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
+                    constexpr GLenum key=GL_BUFFER_BINDING;GLint binding=-1;
+                    glGetProgramResourceiv(program,GL_SHADER_STORAGE_BLOCK,idx,1,&key,1,nullptr,&binding);
+                    if(binding!=4)return failure(ShaderErrorCode::BindingType,item.name,"Scene object binding differs from renderer ABI");
+                }
                 else if (item.name != "GEngineMaterials" && item.name != "GEngineInstances")
                     return failure(ShaderErrorCode::Validation, item.name, "Unsupported packed storage block");
             }
@@ -1582,6 +1688,10 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     if (field == members.end() || field->type != item.type || field->offset != item.byteOffset || field->stride != item.arrayStride)
                         return failure(ShaderErrorCode::BindingType, item.name, "Packed view light member differs from renderer ABI");
                 }
+                if(item.block=="StudyObjects" && (item.arrayStride!=160 ||
+                    (item.name.ends_with(".model") && (item.type!=ShaderValueType::Matrix4 || item.matrixStride!=16 || item.byteOffset!=0)) ||
+                    (item.name.ends_with(".surface") && (item.type!=ShaderValueType::UInt4 || item.byteOffset!=80))))
+                    return failure(ShaderErrorCode::BindingType,item.name,"Scene object layout differs from renderer ABI");
                 if (item.block == "GEngineMaterials" && (item.type != ShaderValueType::UInt4 || item.byteOffset != 0 || item.arrayStride != 16))
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed material word layout differs from shared material storage");
                 if (item.block == "GEngineInstances" && item.arrayStride != sizeof(RenderBackend::PackedInstance))

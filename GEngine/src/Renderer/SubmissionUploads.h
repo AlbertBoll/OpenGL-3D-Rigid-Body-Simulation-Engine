@@ -51,11 +51,18 @@ namespace GEngine::RenderBackend
             if(role==roles.end())return {};
             std::uint32_t mask=MeshTangentBasis(resource)?64u:0u;
             constexpr std::string_view names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
+            const ResolvedMaterialTexture* metal=nullptr;
+            const ResolvedMaterialTexture* rough=nullptr;
             const auto slots=decl.Textures();
             for(std::size_t j=0;j<slots.size();++j)if(m.Textures()[j].texture){
                 const auto found=std::ranges::find(names,slots[j].declaration.name);
                 if(found!=std::end(names))mask|=1u<<unsigned(found-std::begin(names));
+                if(found==std::begin(names)+2)metal=&m.Textures()[j];
+                if(found==std::begin(names)+3)rough=&m.Textures()[j];
             }
+            if(metal && rough && metal->texture.Get()==rough->texture.Get() &&
+               metal->sampler.Identity()==rough->sampler.Identity() && metal->sampler.Revision()==rough->sampler.Revision())
+                mask|=128u;
             return Key{m.Instance(),m.PublicationRevision(),m.Revision(),mask,std::bit_cast<std::uint32_t>(role->opacity),role->typedMaterial};
         }
         bool Matches(const RenderFrame& frame,std::span<const ScenePipeline> roles) const

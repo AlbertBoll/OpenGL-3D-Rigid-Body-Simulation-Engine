@@ -68,6 +68,8 @@ namespace GEngine
         bool qualificationMinimal = std::getenv("GENGINE_PHASE24_OBSERVER_MINIMAL")!=nullptr;
 #endif
         FILE* output{};
+        FILE* frameClock{};
+        Uint64 frameBegin{};
         void RequireContext() const noexcept
         {
             GLContextThread::RequireOwner(thread,"pass timing");
@@ -90,6 +92,7 @@ namespace GEngine
                 if(slot.pending) {slot.sample.gpu=GpuTiming::Abandoned; Write(slot.sample);}
                 if(slot.queries[0] || slot.queries[1]) glDeleteQueries(2,slot.queries.data());
             }
+            if(frameClock && std::fclose(frameClock)!=0) healthy=false;
             if(output && std::fclose(output)!=0) healthy=false;
             if(!healthy) GENGINE_CORE_ERROR("Pass timing output failed; capture is incomplete");
         }
@@ -141,6 +144,11 @@ namespace GEngine
         }
         if(output) {
             if(fopen_s(&next->output,output,"w")!=0) return std::unexpected(TimingError::Output);
+            if (SDL_getenv("GENGINE_STUDY_FRAME_CLOCK")) {
+                const auto file = std::string(output) + ".clock.csv";
+                if (fopen_s(&next->frameClock,file.c_str(),"w")!=0) return std::unexpected(TimingError::Output);
+                std::fprintf(next->frameClock,"frame,begin_qpc,end_qpc,frequency\n");
+            }
             next->healthy=std::fprintf(next->output,"frame,collected_frame,pass,cpu_ns,items,draws,items_known,draws_known,gpu_status,gpu_ns,completed\n")>=0;
             if(!next->healthy) return std::unexpected(TimingError::Output);
         }
@@ -155,6 +163,7 @@ namespace GEngine
             return std::unexpected(TimingError::Context);
         if(s.active) return std::unexpected(TimingError::FrameActive);
         if(!s.healthy) return std::unexpected(TimingError::Output);
+        if(s.frameClock)s.frameBegin=SDL_GetPerformanceCounter();
         ++s.frame;s.previousCount=s.count;s.count=0;s.collectedCount=0;
         for(auto& slot:std::span(s.slots).first(s.allocated)) {
             if(!slot.pending || s.frame-slot.sample.frame<CollectionDelay) continue;
@@ -183,6 +192,8 @@ namespace GEngine
         Asset::AssetDetail::RequireInvariant(!scope || scope->owner!=this);
         for(const auto& sample:Current()) if(sample.gpu!=GpuTiming::Pending) storage->Write(sample);
         if(storage->output) storage->healthy &= std::fflush(storage->output)==0;
+        if(storage->frameClock)storage->healthy &= std::fprintf(storage->frameClock,"%llu,%llu,%llu,%llu\n",
+            storage->frame,storage->frameBegin,SDL_GetPerformanceCounter(),SDL_GetPerformanceFrequency())>=0;
         storage->active=false;
     }
     std::span<const PassTimingSample> PassTiming::Current() const noexcept

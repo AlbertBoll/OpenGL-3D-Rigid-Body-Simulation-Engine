@@ -255,6 +255,8 @@ namespace GEngine
         std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(
             const Asset::TextureDesc&, std::span<const std::byte> pixels);
         std::expected<void, SceneResourceError> RetireProjectImage(Asset::TextureHandle);
+        std::expected<void, SceneResourceError> RetainProjectImage(const SceneRenderResources&, Asset::TextureHandle);
+        std::expected<void, SceneResourceError> PrepareProjectImageBorder(Asset::TextureHandle);
         // Explicit advanced entry: opaque, unlit, non-shadow-casting material using
         // the same packed submission and exact-version resources as ordinary materials.
         std::expected<MaterialHandle, SceneResourceError>
@@ -367,7 +369,7 @@ namespace GEngine
             Asset::MaterialTemplateHandle declaration;
             bool extendedPbr = false;
         };
-        std::expected<void, SceneResourceError> ValidateMaterial(const MaterialAuthoringDesc&) const;
+        std::expected<void, SceneResourceError> PrepareMaterialTextures(const MaterialAuthoringDesc&);
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
@@ -382,7 +384,6 @@ namespace GEngine
             std::unique_ptr<MeshAsset> source;
             std::optional<bool> localProjection;
         };
-        static constexpr std::size_t MaximumSources = 128 + 32 + 64;
         static constexpr std::size_t MaximumPayloadBytes = 8 * 1024 * 1024;
         static constexpr std::size_t MaximumTemporaryBytes = 24 * 1024 * 1024;
         SceneRenderResources(Asset::AssetPublication&, Manager::ShapeManager&, Asset::TextureRegistry&,
@@ -406,13 +407,15 @@ namespace GEngine
         SceneRenderResources* m_NextGeometryObserver = nullptr;
         std::uint64_t m_GeometryDomain = 0;
         GeometryAuthoringLimits m_GeometryLimits;
-        mutable std::array<SourceRecord, MaximumSources> m_Sources{};
-        std::size_t m_SourceCount = 0, m_LegacySourceCount = 0;
+        mutable std::vector<SourceRecord> m_Sources;
+        std::size_t m_LegacySourceCount = 0;
+        std::size_t m_ImportedBudget = 0, m_ImportedBytes = 0;
         mutable GeometryAuthoringWork m_GeometryWork;
         Asset::AssetPublication& m_Publication;
         Manager::ShapeManager& m_Shapes;
         Asset::TextureRegistry& m_ProjectImageRegistry;
-        std::vector<Asset::TextureHandle> m_ProjectImages;
+        // Each document holds one ownership claim per image. Frames still pin exact registry versions.
+        std::vector<std::shared_ptr<Asset::TextureHandle>> m_ProjectImages;
         // Reverse destruction follows dependency order; no cached leases here.
         ShaderProgramRegistry m_Programs;
         PipelineRegistry m_Pipelines;

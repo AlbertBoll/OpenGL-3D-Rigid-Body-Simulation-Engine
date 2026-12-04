@@ -1,4 +1,5 @@
 #include "gepch.h"
+#include <deque>
 #include "Scene/_Scene.h"
 #include "Component/Component.h"
 #include "Core/RenderTarget.h"
@@ -410,17 +411,19 @@ namespace GEngine
         std::vector<std::shared_ptr<RenderCpu::SemanticPage>> stagedPages((count+127)/128);
         auto semanticEpoch=old.semanticEpoch;
         std::size_t transformedRows{};
-        std::vector<std::pair<std::size_t,CachedRenderEntity>> changes; changes.reserve(count);
+        std::deque<std::pair<std::size_t,CachedRenderEntity>> changes;
         bool transformChanged=false,meshChanged=false,materialChanged=false,lightChanged=false,cameraChanged=false,boundsChanged=false,sceneChanged=!previous;
         const CachedRenderEntity blank;
         for(std::size_t i=0;i<count;++i)
         {
             const auto& o=observations[i];const auto id=authoritative->transforms[i].entity;
-            const auto oldIt=old.index.find(id);
-            const bool added=oldIt==old.index.end();
-            const auto& before=added?blank:old.entities[oldIt->second];
+            const CachedRenderEntity* prior = nullptr;
+            if (!rebuild) prior = &old.entities[i];
+            else if (const auto it = old.index.find(id); it != old.index.end()) prior = &old.entities[it->second];
+            const bool added = prior == nullptr;
+            const auto& before = prior ? *prior : blank;
             const auto mg=graph->entities[i].meshGroup, ag=graph->entities[i].materialGroup;
-            const auto parentOrdinal=o.parent&&!o.anchor?graph->index.at(o.parent):SIZE_MAX;
+            const auto parentOrdinal = !rebuild && o.parent==before.parent && o.anchor==before.anchor ? before.parentOrdinal : (o.parent&&!o.anchor?graph->index.at(o.parent):SIZE_MAX);
             const Mat4& parentWorld=parentOrdinal==SIZE_MAX?blank.parentWorld:evaluated[parentOrdinal]->world;
             const auto meshVersion=mg==SIZE_MAX?0:meshes[mg].mesh.Revision();
             const auto* priorMaterial=before.materialGroup==SIZE_MAX?nullptr:&old.materials[before.materialGroup];
@@ -439,7 +442,7 @@ namespace GEngine
             cache.input=o.input;cache.parent=o.parent;cache.anchor=o.anchor;
             const bool sampleChanged=added||!SameInput(cache.input,before.input);
             if(sampleChanged){cache.sample=EvaluateRenderPresentation(cache.input);}
-            cache.parentOrdinal=cache.parent&&!cache.anchor?graph->index.at(cache.parent):SIZE_MAX;
+            cache.parentOrdinal=parentOrdinal;
             cache.parentWorld=parentWorld;
             if(sampleChanged||cache.parent!=before.parent||cache.anchor!=before.anchor||!SameMatrix(cache.parentWorld,before.parentWorld))
                 cache.world=cache.parentOrdinal==SIZE_MAX?cache.sample:cache.parentWorld*cache.sample;
@@ -507,7 +510,7 @@ namespace GEngine
             RW_COUNT(semanticRows,1);
 
         }
-        for(const auto& removed:old.entities)if(!graph->index.contains(removed.identity))
+        if(rebuild) for(const auto& removed:old.entities)if(!graph->index.contains(removed.identity))
         {
             sceneChanged=transformChanged=true;meshChanged|=removed.mesh.has_value();materialChanged|=removed.mesh.has_value();
             boundsChanged|=removed.mesh.has_value();lightChanged|=removed.light.has_value();cameraChanged|=removed.camera.has_value();

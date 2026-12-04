@@ -112,6 +112,7 @@ project "GEngine"
 		"%{prj.name}/include/**.h",
 		"%{prj.name}/include/**.cpp",
 		"%{prj.name}/include/**.hpp",
+		"%{prj.name}/src/**.inl",
 		"%{prj.name}/src/**.h",
 		"%{prj.name}/src/**.cpp",
 		"external/yyjson/src/yyjson.c",
@@ -283,7 +284,8 @@ project "GEngineEditor"
 	{
 		"GEngineEditor/src/main.cpp",
 		"GEngineEditor/src/ProjectEditorHost.h", "GEngineEditor/src/ProjectEditorHost.cpp",
-		"GEngineEditor/src/SceneOpening.inl",
+		"GEngineEditor/src/SceneOpening.inl", "GEngineEditor/src/DerivedMipTransfer.h",
+		"GEngineEditor/src/BrowserMetadataIndex.h",
 		"GEngineEditor/src/ProjectBrowser.cpp", "GEngineEditor/src/ProjectAssetBrowser.cpp",
 		"GEngineEditor/src/ThumbnailService.h", "GEngineEditor/src/ThumbnailService.cpp",
 		"GEngineEditor/src/ThumbnailPreparation.h", "GEngineEditor/src/ThumbnailDiskCache.h", "GEngineEditor/src/ThumbnailTransfers.h"

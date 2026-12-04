@@ -17,6 +17,9 @@ namespace GEngine::Editor::ThumbnailDisk
     constexpr int Side=192;
     constexpr int SceneWidth=512,SceneHeight=288;
     constexpr size_t MaxBytes=SceneWidth*SceneHeight*4, MaxFiles=1024;
+    // Large scene cards have thousands of independently editable source files.
+    // Bound their dependency inventory in bytes, including vector growth and set nodes.
+    constexpr size_t SceneMetadataBytes=4*MaxBytes;
     inline bool ValidExtent(int w,int h)
     {
         return (w>0 && w<=Side && h>0 && h<=Side) || (w==SceneWidth && h==SceneHeight);
@@ -61,6 +64,7 @@ namespace GEngine::Editor::ThumbnailDisk
         return result;
     }
     struct Dependency {std::string uri;Signature hash;};
+    constexpr size_t FileCost=2*sizeof(Dependency),IdCost=sizeof(uint64_t)+4*sizeof(void*);
     struct Entry
     {
         std::string key;
@@ -71,15 +75,31 @@ namespace GEngine::Editor::ThumbnailDisk
         std::filesystem::file_time_type started{};
         int w=Side,h=Side;
         bool topLeft{};
+        size_t fileBytes{};
         std::vector<std::byte> pixels;
-        bool Track(const Project::Descriptor& project,const std::string& uri,const Asset::UploadCancellation* stop=nullptr)
+        bool Fits(size_t fileCount,size_t idCount) const
         {
-            if(std::ranges::any_of(files,[&](const auto& d){return d.uri==uri;}))return true;
-            if(files.size()>=MaxFiles)return false;
+            if(w!=SceneWidth)return fileCount<=MaxFiles && idCount<=MaxFiles;
+            return fileCount<=SceneMetadataBytes/FileCost && idCount<=(SceneMetadataBytes-fileBytes)/IdCost;
+        }
+        bool ChargeFile(size_t length)
+        {
+            if(w!=SceneWidth)return Fits(files.size()+1,ids.size());
+            if(length>8192 || FileCost+length+1>SceneMetadataBytes-fileBytes)return false;
+            fileBytes+=FileCost+length+1;
+            return Fits(files.size()+1,ids.size());
+        }
+        bool Append(const Project::Descriptor& project,const std::string& uri,const Asset::UploadCancellation* stop)
+        {
+            if(!ChargeFile(uri.size()))return false;
             auto path=DependencyPath(project,uri);
             auto hash=path?Fingerprint(*path,stop):std::nullopt;
             if(hash)files.push_back({uri,*hash});
             return hash.has_value();
+        }
+        bool Track(const Project::Descriptor& project,const std::string& uri,const Asset::UploadCancellation* stop=nullptr)
+        {
+            return std::ranges::any_of(files,[&](const auto& d){return d.uri==uri;}) || Append(project,uri,stop);
         }
     };
     inline std::filesystem::path Slot(const std::filesystem::path& directory,std::string_view key,int way)
@@ -101,15 +121,15 @@ namespace GEngine::Editor::ThumbnailDisk
             std::ifstream in(Slot(directory,dst.key,way),std::ios::binary);
             Entry e;uint32_t files{},ids{},origin{};uint64_t sum{};
             if(!String(in,e.key)||e.key!=dst.key||!Read(in,e.w)||!Read(in,e.h)||!Read(in,origin)
-                ||!ValidExtent(e.w,e.h)||origin>1||!Read(in,files)||!files||files>MaxFiles)continue;
+                ||!ValidExtent(e.w,e.h)||origin>1||!Read(in,files)||!files||!e.Fits(files,0))continue;
             e.topLeft=origin!=0;
             for(uint32_t i=0;i<files;++i){
-                Dependency d;if(!String(in,d.uri)||!Read(in,d.hash))return false;
+                Dependency d;if(!String(in,d.uri)||!e.ChargeFile(d.uri.size())||!Read(in,d.hash))return false;
                 auto path=DependencyPath(project,d.uri);
                 if(!path||Fingerprint(*path,&stop)!=d.hash)return false;
                 e.files.push_back(std::move(d));
             }
-            if(!Read(in,ids)||ids>MaxFiles)return false;
+            if(!Read(in,ids)||!e.Fits(files,ids))return false;
             for(uint32_t i=0;i<ids;++i){uint64_t id;if(!Read(in,id))return false;e.ids.insert(id);}
             e.pixels.resize(size_t(e.w)*e.h*4);
             if(!Read(in,sum)||!in.read(reinterpret_cast<char*>(e.pixels.data()),e.pixels.size())||Hash(e.pixels)!=sum)return false;
@@ -119,7 +139,7 @@ namespace GEngine::Editor::ThumbnailDisk
     }
     inline void Save(const std::filesystem::path& directory,const Entry& e)
     {
-        if(!ValidExtent(e.w,e.h)||e.files.empty()||e.files.size()>MaxFiles||e.ids.size()>MaxFiles||e.pixels.size()!=size_t(e.w)*e.h*4)return;
+        if(!ValidExtent(e.w,e.h)||e.files.empty()||!e.Fits(e.files.size(),e.ids.size())||e.pixels.size()!=size_t(e.w)*e.h*4)return;
         std::error_code ec;std::filesystem::create_directories(directory,ec);if(ec)return;
         auto path=Slot(directory,e.key,0);
         auto oldest=std::filesystem::file_time_type::max();

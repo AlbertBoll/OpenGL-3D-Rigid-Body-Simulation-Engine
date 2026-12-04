@@ -150,7 +150,12 @@ namespace GEngine
                 const V e1=Sub(ToDouble(b.position),ToDouble(a.position)), e2=Sub(ToDouble(c.position),ToDouble(a.position));
                 const V cross=Cross(e1,e2);
                 V direction=cross;
-                if (!Unit(direction)) return Error(Code::DegenerateTriangle,p,i/3,Field::Position);
+                if (!Unit(direction)) {
+                    // A zero-area primitive covers no pixels. Its indices and bounds
+                    // remain meaningful to the asset, and no frame needs generating.
+                    if (options.retainDegenerateWithTangentFrame && normals && tangents && cross==V{}) continue;
+                    return Error(Code::DegenerateTriangle,p,i/3,Field::Position);
+                }
                 if (!normals) for (auto v:triangle) Add(frames[base+v].normal,cross);
                 if (!tangents && uvs)
                 {

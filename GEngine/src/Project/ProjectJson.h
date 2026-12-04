@@ -190,8 +190,11 @@ namespace GEngine::Project::ImportDetail
         void Release(std::size_t bytes);
         void* Allocate(std::size_t bytes);
         void Free(void* data);
-        Result<void> Normalize(std::string name, const std::vector<Primitive>& parts);
+        Result<void> Normalize(std::string name, const std::vector<Primitive>& parts, bool retainDegenerateWithTangentFrame=false);
         Result<std::size_t> Capture(std::string_view relativePath);
+        static std::size_t StandaloneImageLimit();
+        Result<void> BudgetStandaloneImage(std::span<const std::byte> encoded);
+        Result<std::byte*> DecodeOpeningPixels(std::span<const std::byte>,int& width,int& height);
         Result<std::size_t> Image(std::string key, std::string name, const void* data, std::size_t length);
     };
     Result<void> DecodeGltf(Context&);

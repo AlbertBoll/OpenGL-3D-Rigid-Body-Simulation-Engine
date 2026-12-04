@@ -10,7 +10,7 @@
 namespace GEngine::Asset
 {
     enum class TextureKind { Image2D, Cube };
-    enum class TextureFormat { R8, RGB8, RGBA8, RGB16Float, RGBA16Float, Depth32Float };
+    enum class TextureFormat { R8, RGB8, RGBA8, RGB16Float, RGBA16Float, Depth32Float, PackedMaterialBG8 };
     enum class TextureColorSpace { Linear, SRGB };
     enum class TextureMipIntent { None, Generate };
     enum class ImageOrientation { TopLeft, BottomLeft };
@@ -61,6 +61,8 @@ namespace GEngine::Asset
         static std::expected<TextureResource, TextureError> Load(const std::filesystem::path&,
             const TextureDesc& = {}, const std::string& cubeExtension = ".png");
         const TextureDesc& Description() const noexcept { return m_Desc; }
+        // Restore ordinary RGBA sampling for an authored border, including every existing mip.
+        std::expected<TextureResource, TextureError> ExpandPackedMaterial() const;
         explicit operator bool() const noexcept;
     private:
         friend struct AssetDetail::TextureBackend;

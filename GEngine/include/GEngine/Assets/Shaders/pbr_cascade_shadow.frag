@@ -203,7 +203,7 @@ vec3 directBRDF(DirectSurface s, vec3 L)
     if (squareLength <= 1e-12) return vec3(0);
     vec3 H = sum * inversesqrt(squareLength);
     float nh = clamp(dot(s.N, H), 0.0, 1.0);
-    // |N x H|² retains the narrow glossy peak when N.H rounds to one.
+    // |N x H|Â² retains the narrow glossy peak when N.H rounds to one.
     vec3 perpendicular = cross(s.N, H);
     float width = dot(perpendicular, perpendicular) + s.alphaSquared * nh * nh;
     float distribution = s.alphaSquared / (PI * width * width);
@@ -717,17 +717,24 @@ vec3 viewDirect(DirectSurface s)
     }
     uint words = GE_VIEW_COUNTS.w;
     uint firstWord = 0u;
+    uint depthWord = 0u;
     if (words != 0u) {
         uvec2 pixel = uvec2(gl_FragCoord.xy) - geLightViewport.xy;
         if (any(greaterThanEqual(pixel, geLightViewport.zw))) return sum;
         uvec2 tile = pixel / 16u;
         firstWord = (tile.y * GE_VIEW_COUNTS.z + tile.x) * words;
+        if (geSplits[5].z > 0.0) {
+            float distance = -(geView * vec4(fs_in.FragPos,1.0)).z;
+            uint slice = min((floatBitsToUint(max(distance,0.0625)) >> 21u)-492u,63u);
+            depthWord = uint(geSplits[5].z) + slice*words;
+        }
     }
     // Sparse views have at most eight local lights. The implicit first word
     // enumerates them in the same order as each stored tile mask.
     uint sparseMask = (1u << (GE_VIEW_COUNTS.y & 31u)) - 1u;
     for (uint w = 0u; w < max(1u,words); ++w) {
         uint bits = words == 0u ? sparseMask : geTileMasks[firstWord+w];
+        if (depthWord != 0u) bits &= geTileMasks[depthWord+w];
         while (bits != 0u) {
             uint index = dirs + 32u*w + uint(findLSB(bits));
             sum += viewLocal(s,index);
@@ -772,11 +779,17 @@ void main()
 #ifdef GENGINE_TYPED_MATERIAL
     albedo *= baseColor.rgb;
     float metallic = metallicFactor;
+    float roughness = roughnessScale;
+    if ((frameTextureMask & 128u) != 0u) {
+        vec4 packedMR=geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal);
+        metallic*=packedMR[SCALAR_CHANNEL(0u)];
+        roughness*=packedMR[SCALAR_CHANNEL(2u)];
+    } else {
     if ((frameTextureMask & 4u) != 0u)
         metallic *= geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(0u)];
-    float roughness = roughnessScale;
     if ((frameTextureMask & 8u) != 0u)
         roughness *= geSampleSurface(roughnessMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
+    }
     float ao = (frameTextureMask & 16u) != 0u ? mix(1.0,
         geSampleSurface(aoMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
     vec3 N = unitOr(fs_in.Normal, vec3(0, 1, 0));

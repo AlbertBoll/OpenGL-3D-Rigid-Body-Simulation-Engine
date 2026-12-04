@@ -3,6 +3,7 @@
 #include "Core/GLContextThread.h"
 #include "stb_image/stb_image.h"
 #include <array>
+#include <bit>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -26,6 +27,10 @@ namespace GEngine::Asset
             case TextureFormat::R8: if (!srgb) return Format{GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1, 1}; break;
             case TextureFormat::RGB8: return Format{srgb ? GL_SRGB8 : GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, 3, 1};
             case TextureFormat::RGBA8: return Format{srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, 4, 1};
+            case TextureFormat::PackedMaterialBG8:
+                if (!srgb && d.kind == TextureKind::Image2D && d.usage == TextureUsage::Sampled)
+                    return Format{GL_RG8, GL_RG, GL_UNSIGNED_BYTE, 2, 1};
+                break;
             case TextureFormat::RGB16Float: if (!srgb) return Format{GL_RGB16F, GL_RGB, GL_FLOAT, 3, 4}; break;
             case TextureFormat::RGBA16Float: if (!srgb) return Format{GL_RGBA16F, GL_RGBA, GL_FLOAT, 4, 4}; break;
             case TextureFormat::Depth32Float: if (!srgb) return Format{GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, 1, 4}; break;
@@ -122,6 +127,10 @@ namespace GEngine::Asset
         if (!pending.m_Storage->name)
             return std::unexpected(TextureError{TextureErrorCode::Allocation, {}, "Driver did not allocate a texture name"});
         glBindTexture(target, pending.m_Storage->name);
+        if (desc.format == TextureFormat::PackedMaterialBG8) {
+            const GLint mapping[]{GL_ZERO, GL_GREEN, GL_RED, GL_ONE};
+            glTexParameteriv(target, GL_TEXTURE_SWIZZLE_RGBA, mapping);
+        }
         for (std::size_t face = 0; face < faces; ++face)
         {
             const auto imageTarget = faces == 6 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(face) : target;
@@ -165,9 +174,122 @@ namespace GEngine::Asset
         return pending;
     }
 
+    std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc)
+    {
+        GLContextThread::RequireCurrent("Stored texture mip allocation");
+        if(desc.kind!=TextureKind::Image2D || desc.usage!=TextureUsage::Sampled || desc.mips!=TextureMipIntent::Generate ||
+           (desc.format!=TextureFormat::PackedMaterialBG8 && desc.format!=TextureFormat::RGBA8))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid stored mip texture."});
+        const auto format=Convert(desc);
+        GLint limit{};glGetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
+        if(!format || desc.width<1 || desc.height<1 || desc.width>limit || desc.height>limit || !glTextureStorage2D)
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Stored texture exceeds device capabilities."});
+        TextureResource texture;
+        texture.m_Desc=desc;
+        texture.m_Storage.reset(new(std::nothrow) TextureResource::Storage);
+        if(!texture.m_Storage)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture owner allocation failed."});
+        auto& name=texture.m_Storage->name;
+        glCreateTextures(GL_TEXTURE_2D,1,&name);
+        if(!name)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture name allocation failed."});
+        const int levels=std::bit_width(unsigned(std::max(desc.width,desc.height)));
+        glTextureStorage2D(name,levels,static_cast<GLenum>(format->internal),desc.width,desc.height);
+        if(desc.format==TextureFormat::PackedMaterialBG8){
+            const GLint mapping[]{GL_ZERO,GL_GREEN,GL_RED,GL_ONE};
+            glTextureParameteriv(name,GL_TEXTURE_SWIZZLE_RGBA,mapping);
+        }
+        glTextureParameteri(name,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+        glTextureParameteri(name,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTextureParameteri(name,GL_TEXTURE_WRAP_S,GL_REPEAT);glTextureParameteri(name,GL_TEXTURE_WRAP_T,GL_REPEAT);
+        if(GLAD_GL_EXT_texture_filter_anisotropic){
+            GLfloat af=1;glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&af);
+            glTextureParameterf(name,GL_TEXTURE_MAX_ANISOTROPY_EXT,af);
+        }
+        if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Stored mip allocation failed."});
+        return texture;
+    }
+    std::expected<void,TextureError> AssetDetail::TextureBackend::AppendStoredRows(TextureResource& texture,
+        int level,int row,int count,std::span<const std::byte> bytes)
+    {
+        GLContextThread::RequireCurrent("Stored texture mip upload");
+        const auto& d=texture.m_Desc;
+        if(!texture || texture.m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 ||
+           level>=int(std::bit_width(unsigned(std::max(d.width,d.height)))))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid stored mip level."});
+        const auto format=Convert(d);
+        const int w=std::max(1,d.width>>level),h=std::max(1,d.height>>level);
+        if(!format || row<0 || count<1 || count>h || row>h-count || bytes.size()!=size_t(w)*count*format->channels)
+            return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip rows."});
+        UploadState unpack(GL_TEXTURE_2D);
+        glTextureSubImage2D(texture.m_Storage->name,level,0,row,w,count,format->external,GL_UNSIGNED_BYTE,bytes.data());
+        if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Stored mip upload failed."});
+        return {};
+    }
+
+    std::expected<TextureResource,TextureError> TextureResource::ExpandPackedMaterial() const
+    {
+        if (!*this || m_Desc.format != TextureFormat::PackedMaterialBG8)
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, {}, "Expected a packed material image."});
+        GLContextThread::RequireCurrent("Packed material border conversion");
+        AssetDetail::RequireInvariant(m_Storage->context == SDL_GL_GetCurrentContext());
+        auto desc=m_Desc;
+        desc.format=TextureFormat::RGBA8;
+        desc.mips=TextureMipIntent::None;
+        auto full=Create(desc);
+        if(!full)return full;
+        UploadState unpack(GL_TEXTURE_2D);
+        struct PackTransfer {
+            GLint previous{};
+            GLuint buffer{};
+            static constexpr std::array<GLenum,8> Keys() {return {GL_PACK_ALIGNMENT,GL_PACK_ROW_LENGTH,GL_PACK_SKIP_ROWS,GL_PACK_SKIP_PIXELS,
+                GL_PACK_IMAGE_HEIGHT,GL_PACK_SKIP_IMAGES,GL_PACK_SWAP_BYTES,GL_PACK_LSB_FIRST};}
+            std::array<GLint,8> saved{};
+            PackTransfer() {
+                glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&previous);
+                auto keys=Keys();
+                for(size_t i=0;i<keys.size();++i){glGetIntegerv(keys[i],&saved[i]);glPixelStorei(keys[i],i==0?1:0);}
+                glCreateBuffers(1,&buffer);
+            }
+            ~PackTransfer() {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER,previous);
+                auto keys=Keys();for(size_t i=0;i<keys.size();++i)glPixelStorei(keys[i],saved[i]);
+                if(buffer)glDeleteBuffers(1,&buffer);
+            }
+        } transfer;
+        const int rowBytes=desc.width*4;
+        const int stripe=std::max(1,(4*1024*1024)/rowBytes);
+        const int bytes=rowBytes*std::min(stripe,desc.height);
+        if(!transfer.buffer)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Material border transfer unavailable."});
+        glNamedBufferData(transfer.buffer,bytes,nullptr,GL_STREAM_COPY);
+        GLint allocated{};glGetNamedBufferParameteriv(transfer.buffer,GL_BUFFER_SIZE,&allocated);
+        if(allocated!=bytes)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Material border transfer allocation failed."});
+        glBindBuffer(GL_PIXEL_PACK_BUFFER,transfer.buffer);
+        glBindTexture(GL_TEXTURE_2D,full->m_Storage->name);
+        for(int level=0,w=desc.width,h=desc.height;;++level,w=std::max(1,w/2),h=std::max(1,h/2)){
+            if(level){
+                glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+                glTexImage2D(GL_TEXTURE_2D,level,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+                GLint actual{};glGetTexLevelParameteriv(GL_TEXTURE_2D,level,GL_TEXTURE_WIDTH,&actual);
+                if(actual!=w)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Material border mip allocation failed."});
+            }
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER,transfer.buffer);
+            for(int y=0;y<h;y+=stripe){
+                const int rows=std::min(stripe,h-y);
+                // Raw RG stores logical blue/green. BGRA transfer reconstructs (0,G,B,255).
+                // Both ends use the same GPU buffer. No mapping, CPU readback or fence wait.
+                glGetTextureSubImage(m_Storage->name,level,0,y,0,w,rows,1,GL_BGRA,GL_UNSIGNED_BYTE,bytes,nullptr);
+                glTexSubImage2D(GL_TEXTURE_2D,level,0,y,w,rows,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+            }
+            if(m_Desc.mips==TextureMipIntent::None || (w==1 && h==1))break;
+        }
+        full->m_Desc.mips=m_Desc.mips;
+        if(m_Desc.mips==TextureMipIntent::Generate)glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+        return full;
+    }
+
     std::expected<StagedRgbaUpload,TextureError> StagedRgbaUpload::Begin(TextureDesc desc)
     {
-        if((desc.kind!=TextureKind::Image2D && !(desc.kind==TextureKind::Cube && desc.mips==TextureMipIntent::None)) || desc.format!=TextureFormat::RGBA8 || desc.usage!=TextureUsage::Sampled ||
+        if((desc.kind!=TextureKind::Image2D && !(desc.kind==TextureKind::Cube && desc.mips==TextureMipIntent::None)) ||
+            (desc.format!=TextureFormat::RGBA8 && desc.format!=TextureFormat::PackedMaterialBG8) || desc.usage!=TextureUsage::Sampled ||
             (desc.mips!=TextureMipIntent::None && desc.mips!=TextureMipIntent::Generate))
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Staging requires a sampled RGBA8 image."});
         StagedRgbaUpload upload;upload.m_Mips=desc.mips;desc.mips=TextureMipIntent::None;
@@ -179,7 +301,8 @@ namespace GEngine::Asset
         GLContextThread::RequireCurrent("Staged RGBA upload");
         if(!m_Image)return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Missing staged image."});
         AssetDetail::RequireInvariant(m_Image.m_Storage->context==SDL_GL_GetCurrentContext());
-        const auto& d=m_Image.m_Desc;const size_t stride=size_t(d.width)*4;
+        const auto& d=m_Image.m_Desc;const bool packed=d.format==TextureFormat::PackedMaterialBG8;
+        const size_t stride=size_t(d.width)*(packed?2u:4u);
         const bool cube=d.kind==TextureKind::Cube;
         const int face=cube?m_Rows/d.height:0, row=cube?m_Rows%d.height:m_Rows;
         if(face>=6 || rows.empty() || rows.size()%stride || rows.size()/stride>size_t(d.height-row))
@@ -187,7 +310,7 @@ namespace GEngine::Asset
         const GLenum target=Target(d.kind);
         UploadState state(target);glBindTexture(target,m_Image.m_Storage->name);
         const int count=int(rows.size()/stride);
-        glTexSubImage2D(cube?GL_TEXTURE_CUBE_MAP_POSITIVE_X+face:target,0,0,row,d.width,count,GL_RGBA,GL_UNSIGNED_BYTE,rows.data());
+        glTexSubImage2D(cube?GL_TEXTURE_CUBE_MAP_POSITIVE_X+face:target,0,0,row,d.width,count,packed?GL_RG:GL_RGBA,GL_UNSIGNED_BYTE,rows.data());
         m_Rows+=count;return {};
     }
     std::expected<TextureResource,TextureError> StagedRgbaUpload::Finish()
@@ -216,7 +339,7 @@ namespace GEngine::Asset
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, path.string(), "File loads use decoded dimensions"});
         auto format = Convert(requested);
         if (!format) return std::unexpected(format.error());
-        if (requested.format == TextureFormat::Depth32Float)
+        if (requested.format == TextureFormat::Depth32Float || requested.format == TextureFormat::PackedMaterialBG8)
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, path.string(), "Depth images cannot be decoded as color files"});
         static constexpr std::array<const char*, 6> suffixes{"posx", "negx", "posy", "negy", "posz", "negz"};
         const std::size_t faces = requested.kind == TextureKind::Cube ? 6 : 1;

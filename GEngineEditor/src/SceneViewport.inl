@@ -67,6 +67,7 @@ namespace
         ResolutionMode mode=ResolutionMode::Match;
         int percent=100, fixedPreset=1, width=1920, height=1080;
         bool operator==(const ViewResolution&) const = default;
+        bool FollowsPanel() const { return mode==ResolutionMode::Match || mode==ResolutionMode::Scale; }
         bool Valid() const {
             return mode>=ResolutionMode::Match && mode<=ResolutionMode::Custom &&
                 std::find(renderScales.begin(),renderScales.end(),percent)!=renderScales.end() &&
@@ -97,6 +98,7 @@ namespace
         EntityPickTable picks;
         EditorViewportLogicalSize logical{};
         EditorViewportPixelSize pixels{};
+        EditorViewportPixelSize framingPixels{};
         ViewResolution resolution;
         std::optional<ViewResolution> requestedResolution;
         int draftWidth=1920,draftHeight=1080;
@@ -108,8 +110,9 @@ namespace
         std::optional<RenderTarget> color;
         std::optional<MousePickFrameBuffer> picking;
         bool visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{};
-        unsigned stableSizeFrames{};
+        double lastResizeTime=-1.;
         ImGuiID dockNode{};
+        ImGuiID resizeOwner{};
         std::uint64_t renders{},reuses{},targetSets{};
         std::size_t draws{},triangles{},dirtyShadows{},selectionBytes{};
         struct Stamp {
@@ -119,11 +122,12 @@ namespace
             bool operator==(const Stamp&)const=default;
         } stamp;
         // One rectangle drives the image, its camera snapshot, and all pointer operations.
-        void FitImage(EditorViewportPixelSize storage){
+        void FitImage(EditorViewportPixelSize framing){
+            framingPixels=framing;
             Vec2f size=panelSize;
-            if(pixels.Width && pixels.Height && storage.Width && storage.Height){
-                const auto across=std::uint64_t(storage.Width)*pixels.Height;
-                const auto down=std::uint64_t(storage.Height)*pixels.Width;
+            if(pixels.Width && pixels.Height && framing.Width && framing.Height){
+                const auto across=std::uint64_t(framing.Width)*pixels.Height;
+                const auto down=std::uint64_t(framing.Height)*pixels.Width;
                 if(across>down)size.y*=float(double(down)/double(across));
                 if(down>across)size.x*=float(double(across)/double(down));
             }

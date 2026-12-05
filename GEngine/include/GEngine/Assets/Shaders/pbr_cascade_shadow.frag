@@ -194,6 +194,31 @@ DirectSurface directSurface(vec3 N, vec3 V, vec3 albedo, float metallic, float r
         alpha * alpha, k, nv > 0.0 ? 0.25 / (nv * (1.0 - k) + k) : 0.0);
 }
 
+#ifdef GENGINE_VIEW_LIGHTS
+layout(binding = 19) uniform samplerCube geIrradiance;
+layout(binding = 20) uniform samplerCube gePrefiltered;
+layout(binding = 21) uniform sampler2D geBrdfLut;
+
+vec3 environmentDirection(vec3 v, vec2 yaw)
+{
+    return vec3(yaw.x * v.x - yaw.y * v.z, v.y, yaw.y * v.x + yaw.x * v.z);
+}
+
+vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float roughness,
+                 float ao, vec2 yaw, float radiance, float lastMip)
+{
+    float r = clamp(roughness, 0.0, 1.0);
+    vec2 ab = textureLod(geBrdfLut, vec2(clamp(dot(N,V), 0.0, 1.0), r), 0.0).rg;
+    vec3 specularWeight = clamp(F0 * ab.x + ab.y, 0.0, 1.0);
+    vec3 diffuseWeight = (1.0 - specularWeight) * (1.0 - metallic) * albedo;
+    // The irradiance cube stores E/pi. Both cubes share a radiance scale; the LUT is dimensionless.
+    vec3 diffuse = textureLod(geIrradiance, environmentDirection(N, yaw), 0.0).rgb;
+    vec3 reflected = environmentDirection(reflect(-V,N), yaw);
+    vec3 specular = textureLod(gePrefiltered, reflected, r * lastMip).rgb;
+    return (diffuseWeight * diffuse + specularWeight * specular) * (ao * radiance);
+}
+#endif
+
 vec3 directBRDF(DirectSurface s, vec3 L)
 {
     float nl = dot(s.N, L);
@@ -809,6 +834,11 @@ void main()
     preparePrimaryShadows(surface.N);
     vec3 color = 0.05 * albedo * ao;
 #ifdef GENGINE_VIEW_LIGHTS
+    // Unused yzw lanes of the last two cascade slots carry view-owned sampling inputs.
+    // A zero mip count retains the legacy ambient for unassigned or disabled environments.
+    if (gl_MaxTextureImageUnits >= 19 && geSplits[14].w > 0.0)
+        color = indirectPBR(surface.N, surface.V, surface.F0, albedo, metallic, roughness, ao,
+                            geSplits[15].yz, geSplits[15].w, geSplits[14].w - 1.0);
     if (any(notEqual(geShadowOwners, uvec4(0xffffffffu))) || geSplits[0].w>0.) gePrepareSurfaceShadows(surface.N);
 #ifdef PROFILE_SHADOW_RECEIVER
     color += geSplits[0].z != 0.0 ? viewDirect(surface) : uniformDirect(surface);

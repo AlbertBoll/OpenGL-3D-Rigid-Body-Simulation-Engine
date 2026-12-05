@@ -198,7 +198,8 @@ namespace GEngine::Project
         Result<bool> ReusePreviewEnvironment(const SceneDocument& owner,const SceneAssetRef&);
         std::shared_ptr<void> SkyLease(const SceneAssetRef&) const;
         bool HasSky(const SceneAssetRef& ref) const {return bool(SkyLease(ref));}
-        bool UsesProjectSky(float* radianceScale=nullptr) const;
+        bool UsesProjectSky(float* radianceScale=nullptr,
+            std::shared_ptr<const EnvironmentGeneration>* lighting=nullptr) const;
         std::uint64_t SkyGeneration() const{return skyGeneration_;}
         void ForgetSky(const SceneAssetRef&);
         std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;

@@ -11,6 +11,7 @@
 #include "../Assets/TextureBackend.h"
 #include "../Core/FramebufferBackend.h"
 #include "GLPassState.h"
+#include "EnvironmentProcessing.h"
 #include "DrawOrdering.h"
 #include "ShadowCulling.h"
 #include "ShadowPool.h"
@@ -46,10 +47,10 @@ namespace GEngine
             const auto found = locations.find(std::string_view(name));
             return found == locations.end() ? -1 : found->second;
         }
-        void Uniform(const Shader& s, const char* n, int v) { glUniform1i(Location(s, n), v); }
-        void Uniform(const Shader& s, const char* n, unsigned v) { glUniform1ui(Location(s, n), v); }
-        void Uniform(const Shader& s, const char* n, bool v) { Uniform(s, n, int(v)); }
-        void Uniform(const Shader& s, const char* n, const glm::mat4& v) { glUniformMatrix4fv(Location(s, n), 1, GL_FALSE, glm::value_ptr(v)); }
+        void SetUniform(const Shader& s, const char* n, int v) { glUniform1i(Location(s, n), v); }
+        void SetUniform(const Shader& s, const char* n, unsigned v) { glUniform1ui(Location(s, n), v); }
+        void SetUniform(const Shader& s, const char* n, bool v) { SetUniform(s, n, int(v)); }
+        void SetUniform(const Shader& s, const char* n, const glm::mat4& v) { glUniformMatrix4fv(Location(s, n), 1, GL_FALSE, glm::value_ptr(v)); }
 
         // Owner-authorized, single-run Phase 09 diagnostics. Queries/readback only;
         // no attachment, clear, shader, matrix or coverage substitution.
@@ -460,7 +461,7 @@ void main() {
             {
                 const auto& texture = material.Textures()[i];
                 const auto unit = slots[i].bindingIndex;
-                if (assignUnits) Uniform(shader, slots[i].declaration.name.c_str(), int(unit));
+                if (assignUnits) SetUniform(shader, slots[i].declaration.name.c_str(), int(unit));
                 // Slots use consecutive units. Leases distinguish different published versions.
                 if (i < prior.size() && texture.texture.Get() == prior[i].texture.Get() &&
                     texture.sampler.Get() == prior[i].sampler.Get()) continue;
@@ -1547,11 +1548,11 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         std::expected<void, SubmissionError> Draw(const PreparedDraw& draw, const Shader& shader,
             InstanceGroup group, FrameSubmissionStats& stats, bool ownerIds=false)
         {
-            Uniform(shader,"geInstanced",group.count>1);
-            if(group.count>1) Uniform(shader,"geInstanceBase",group.base);
+            SetUniform(shader,"geInstanced",group.count>1);
+            if(group.count>1) SetUniform(shader,"geInstanceBase",group.base);
             else {
-                Uniform(shader,"u_model",draw.draw->worldTransform);
-                Uniform(shader,"u_EntityID",ownerIds?int(draw.outlineOwner):draw.pixel);
+                SetUniform(shader,"u_model",draw.draw->worldTransform);
+                SetUniform(shader,"u_EntityID",ownerIds?int(draw.outlineOwner):draw.pixel);
             }
             const auto primitive = draw.role->kind == SceneMaterialKind::Helper ? MeshPrimitive::Lines : MeshPrimitive::Triangles;
             if(primitive==MeshPrimitive::Lines) State::Get().LineWidth(draw.role->lineWidth);
@@ -1611,6 +1612,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         RenderBackend::PackedFrame lastFrame;
         RenderDetail::ShadowPool pool;
         bool projectShadowBindings{};
+        bool environmentBindings{};
         std::array<PassInputs,4> inputs;
         std::array<ShadowVisibilityStats,3> shadowVisibility;
         struct CameraDepthCache { PassInputs inputs; decltype(RenderBackend::PackedFrame::cascades) matrices{}; ShadowVisibilityStats stats; };
@@ -1830,6 +1832,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&fragmentUnits);glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&combinedUnits);
         glGetIntegerv(GL_MAX_FRAMEBUFFER_LAYERS,&framebufferLayers);
         storage.projectShadowBindings=fragmentUnits>=16 && combinedUnits>=GLint(16+SpotShadowPageBindings) && framebufferLayers>=6;
+        storage.environmentBindings=fragmentUnits>=19 && combinedUnits>=22;
         glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
         glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragmentBlocks);
         storage.viewBlocksSupported=bindings>int(RenderBackend::LightTileBinding) && fragmentBlocks>=3 &&
@@ -1918,6 +1921,8 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             return Error("submit",Code::Context);
         if(!m_Storage->materialLimit)return Error("incomplete submission preparation",Code::UnsupportedPipeline);
         const bool projectShadows=desc.projectShadowResolution!=0;
+        if(desc.environmentLighting && !m_Storage->environmentBindings)
+            return Error("Indirect lighting requires 19 fragment samplers and 22 combined texture units",Code::UnsupportedPipeline);
         if(projectShadows && !m_Storage->projectShadowBindings)
             return Error("Independent shadows require 16 fragment samplers, 19 combined texture units and six framebuffer layers",Code::InvalidShadowSettings);
         if(desc.ensureShadows && !projectShadows){
@@ -2279,6 +2284,13 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             }
         }
         RenderBackend::PackedFrame packedFrame;
+        if(const auto& environment=desc.environmentLighting){
+            const auto yaw=glm::radians(desc.skyDegrees);
+            packedFrame.splits[15][1]=std::cos(yaw);
+            packedFrame.splits[15][2]=std::sin(yaw);
+            packedFrame.splits[15][3]=desc.iblIntensity*environment->RadianceScale();
+            packedFrame.splits[14][3]=static_cast<float>(environment->MipCount());
+        }
         // Keep local PCSS loops bounded without cloning a disk of texture
         // instructions into each material. Split boundaries use the x lane.
         packedFrame.splits[2][1]=1.f;
@@ -2643,22 +2655,22 @@ void main(){ color=lineColor; }
             const auto& material=draw.resources->Material();
             const auto& pipeline=material.Pipeline();
             const bool masked=pipeline.Alpha()==AlphaMode::Masked;
-            Uniform(shader,"geMaterialOffset",materialBatch->offsets[draw.draw->resources]);
+            SetUniform(shader,"geMaterialOffset",materialBatch->offsets[draw.draw->resources]);
             if(!masked && !(selected && pipeline.Alpha()==AlphaMode::Transparent)) return {};
             auto slots=material.Source()->Declaration()->Textures();
             for(std::size_t i=0;i<slots.size();++i) if(slots[i].declaration.name=="albedoMap") {
                 if(!material.Textures()[i].texture) break;
                 if(auto bound=BindTexture(Asset::TextureView(material.Textures()[i].texture),0);!bound) return std::unexpected(SubmissionError{"coverage texture",bound.error()});
                 if(auto bound=material.Textures()[i].sampler->Bind(0);!bound) return std::unexpected(SubmissionError{"coverage sampler",bound.error()});
-                Uniform(shader,"frameCoverage",0); break;
+                SetUniform(shader,"frameCoverage",0); break;
             }
             return {};
         };
         auto shadowDraws=[&](const Shader& shader,std::size_t light)->std::expected<void,SubmissionError> {
             RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
-            if(light<2)Uniform(shader,"geShadowKind",static_cast<unsigned>(light+2));
+            if(light<2)SetUniform(shader,"geShadowKind",static_cast<unsigned>(light+2));
             for(const auto group:shadowGroups[light]) {
-                if(light<2)Uniform(shader,"geShadowLayers",draws[group.index].shadowMasks[light]);
+                if(light<2)SetUniform(shader,"geShadowLayers",draws[group.index].shadowMasks[light]);
                 if(light==2)Toggle(GL_CULL_FACE,draws[group.index].resources->Material().Pipeline().Description().cull!=CullMode::None);
                 if(auto result=coverage(draws[group.index],shader);!result) return result;
                 if(auto result=Draw(draws[group.index],shader,group,stats);!result) return result;
@@ -2672,7 +2684,7 @@ void main(){ color=lineColor; }
         if(stats.decisions[0].executed)
         {
             PassTiming::Scope timing(RenderPass::DirectionalShadow);
-            BindProgram(storage.cascade);Uniform(storage.cascade,"geOwnedDepth",0); desc.cascadeShadow.Bind(); begin(RenderPass::DirectionalShadow);
+            BindProgram(storage.cascade);SetUniform(storage.cascade,"geOwnedDepth",0); desc.cascadeShadow.Bind(); begin(RenderPass::DirectionalShadow);
             if(auto result=shadowDraws(storage.cascade,0);!result) return std::unexpected(result.error());
             timing.Complete();
         }
@@ -2687,7 +2699,7 @@ void main(){ color=lineColor; }
                 pointDiagnosticProgram=Asset::ShaderBackendAccess::Program(storage.point);
             }
             PointGpuCaptureBegin();
-            BindProgram(storage.point);Uniform(storage.point,"geOwnedDepth",0); desc.pointShadow.Bind(); begin(RenderPass::PointShadow);
+            BindProgram(storage.point);SetUniform(storage.point,"geOwnedDepth",0); desc.pointShadow.Bind(); begin(RenderPass::PointShadow);
             if(auto result=shadowDraws(storage.point,1);!result) return std::unexpected(result.error());
             PointGpuCaptureEnd();
             if(pointDiagnosticActive) {
@@ -2950,7 +2962,7 @@ void main() {
                         job.depth->Bind();stats.trace.Pass(contract);Apply(contract);
                     clearOwner(job);
                         BindProgram(layered);
-                        Uniform(layered,"geOwnedDepth",1);Uniform(layered,"geInstanced",0);
+                        SetUniform(layered,"geOwnedDepth",1);SetUniform(layered,"geInstanced",0);
                         glUniformMatrix4fv(Location(layered,"geDepthMatrices[0]"),job.projection.layers,GL_FALSE,
                             glm::value_ptr(job.projection.matrix.front()));
                         if(kind)glUniform4f(Location(layered,"geDepthOriginRange"),job.projection.position.x,
@@ -2963,8 +2975,8 @@ void main() {
                             if(!mask)continue;
                             const auto& prepared=draws[job.draws[i]];
                             if(auto applied=coverage(prepared,layered);!applied)return std::unexpected(applied.error());
-                            Uniform(layered,"geShadowLayers",mask);
-                            Uniform(layered,"u_model",prepared.draw->worldTransform);
+                            SetUniform(layered,"geShadowLayers",mask);
+                            SetUniform(layered,"u_model",prepared.draw->worldTransform);
                             Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
                             const auto copies=std::popcount(mask);
                             auto issued=prepared.resources->Mesh()->DrawSubmeshInstanced(prepared.submesh,copies,MeshPrimitive::Triangles);
@@ -2977,7 +2989,7 @@ void main() {
                         continue;
                     }
 
-                    BindProgram(shader);Uniform(shader,"geOwnedDepth",1);
+                    BindProgram(shader);SetUniform(shader,"geOwnedDepth",1);
                     glUniformMatrix4fv(Location(shader,"geDepthMatrices[0]"),job.projection.layers,GL_FALSE,
                         glm::value_ptr(job.projection.matrix.front()));
                     if(kind)glUniform4f(Location(shader,"geDepthOriginRange"),job.projection.position.x,
@@ -2986,14 +2998,14 @@ void main() {
                     contract.viewport={0,0,job.projection.resolution,job.projection.resolution};
                     job.depth->Bind();contract.depthLoad=PassLoad::Load;stats.trace.Pass(contract);Apply(contract);
                     clearOwner(job);
-                    Uniform(shader,"geShadowKind",kind+2);
+                    SetUniform(shader,"geShadowKind",kind+2);
                     for(std::size_t i=0;i<job.draws.size();++i)draws[job.draws[i]].shadowMasks[kind]=job.masks[i];
                     RenderCounters::RecordPass(RenderCounters::Pass::Shadow);
                     if(auto batched=issueShadowPackets(slot,kind,shader);!batched)return std::unexpected(batched.error());
                     for(auto group:ownedGroups[slot]){
                         if(draws[group.index].packetOwners&(1u<<slot))continue;
                         const auto& prepared=draws[group.index];
-                        Uniform(shader,"geShadowLayers",prepared.shadowMasks[kind]);
+                        SetUniform(shader,"geShadowLayers",prepared.shadowMasks[kind]);
                         if(auto r=coverage(prepared,shader);!r)return std::unexpected(r.error());
                         Toggle(GL_CULL_FACE,prepared.resources->Material().Pipeline().Description().cull!=CullMode::None);
                         if(auto r=Draw(prepared,shader,group,stats);!r)return std::unexpected(r.error());
@@ -3008,7 +3020,7 @@ void main() {
                 if(!spotTiming)spotTiming.emplace(RenderPass::SpotShadow);
                 RestoreShadowScissor restore{job.rectangle[2]!=0};
                 transaction.ownsDepthWrites=true;
-                BindProgram(storage.spot);Uniform(storage.spot,"geOwnedDepth",1);
+                BindProgram(storage.spot);SetUniform(storage.spot,"geOwnedDepth",1);
                 glUniformMatrix4fv(Location(storage.spot,"geSpotDepthMatrix"),1,GL_FALSE,glm::value_ptr(job.projection.matrix[0]));
                 glNamedFramebufferTextureLayer(FramebufferDetail::Backend::Name(*job.depth),GL_DEPTH_ATTACHMENT,
                     FramebufferDetail::Backend::Depth(*job.depth),0,job.imageLayer);
@@ -3035,7 +3047,7 @@ void main() {
         if(stats.decisions[3].executed)
         {
             PassTiming::Scope timing(RenderPass::SpotShadow);
-            BindProgram(storage.spot);Uniform(storage.spot,"geOwnedDepth",0);storage.spotTarget.Bind();begin(RenderPass::SpotShadow);
+            BindProgram(storage.spot);SetUniform(storage.spot,"geOwnedDepth",0);storage.spotTarget.Bind();begin(RenderPass::SpotShadow);
             if(auto result=shadowDraws(storage.spot,2);!result)return std::unexpected(result.error());
             timing.Complete();
         }
@@ -3092,6 +3104,35 @@ void main() {
             Toggle(GL_SCISSOR_TEST,false);state.DepthFunc(GL_LESS);
             state.DepthMask(GL_TRUE);state.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
         }
+        // These units are independent of material and shadow slots. Restore the caller's
+        // exact bindings on every return, including a refused or nested thumbnail submission.
+        struct EnvironmentBindings {
+            GLint active{};
+            std::array<GLint,3> textures{},samplers{};
+            EnvironmentBindings(){
+                glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+                for(unsigned i=0;i<3;++i){
+                    const auto unit=19+i;
+                    glGetIntegeri_v(i<2?GL_TEXTURE_BINDING_CUBE_MAP:GL_TEXTURE_BINDING_2D,unit,&textures[i]);
+                    glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&samplers[i]);
+                    glBindSampler(unit,0);
+                }
+            }
+            ~EnvironmentBindings(){
+                for(unsigned i=0;i<3;++i){
+                    glActiveTexture(GL_TEXTURE0+19+i);
+                    glBindTexture(i<2?GL_TEXTURE_CUBE_MAP:GL_TEXTURE_2D,textures[i]);
+                    glBindSampler(19+i,samplers[i]);
+                }
+                glActiveTexture(active);
+            }
+        };
+        std::optional<EnvironmentBindings> environmentBindings;
+        if(desc.environmentLighting){
+            environmentBindings.emplace();
+            if(!desc.environmentLighting->BindLighting(19,20,21))
+                return Error("bind published indirect lighting generation",Code::Context);
+        }
         using ShaderAccess = Asset::ShaderBackendAccess;
         const auto contactFilter = static_cast<float>(Component::LightShadowFilter::ContactHardening);
         const bool profileView = projectShadows && packedFrame.splits[0][3] == 0.f &&
@@ -3132,7 +3173,7 @@ void main() {
             State::Get().CullFace(GL_BACK); State::Get().DepthFunc(RenderBackend::DepthFunction(pipeline.Depth().compare));
             State::Get().DepthMask(!sky && pipeline.Depth().write); Toggle(GL_BLEND,blend.enabled);
             State::Get().BlendFunction(Factor(blend.sourceColor),Factor(blend.destinationColor),Factor(blend.sourceAlpha),Factor(blend.destinationAlpha));
-            Uniform(shader,"geMaterialOffset",materialBatch->offsets[prepared.draw->resources]);
+            SetUniform(shader,"geMaterialOffset",materialBatch->offsets[prepared.draw->resources]);
             const auto* prior = profile ? previousSurface : nullptr;
             const bool assignUnits = !prior || previousReceiver != &shader ||
                 prior->Source()->Declaration().Get() != material.Source()->Declaration().Get();
@@ -3160,13 +3201,13 @@ void main() {
                     if(auto result=BindTexture(Asset::TextureView(*view),unit+2);!result)return std::unexpected(SubmissionError{"spot binding",result.error()});
                 }
                 State::Get().Sampler(unit,0); State::Get().Sampler(unit+1,0); State::Get().Sampler(unit+2,0);
-                Uniform(shader,"spotShadowMap",int(unit+2));
-                Uniform(shader,"shadowMap",int(unit)); Uniform(shader,"pointShadowDepthMap",int(unit+1));
+                SetUniform(shader,"spotShadowMap",int(unit+2));
+                SetUniform(shader,"shadowMap",int(unit)); SetUniform(shader,"pointShadowDepthMap",int(unit+1));
             }
             if(kind==SceneMaterialKind::Lit)
             {
-                Uniform(shader,"geReceiveShadows",prepared.draw->receiveShadows);
-                if(group.count==1 && packedFrame.splits[0][2]!=0.f)Uniform(shader,"geDrawLayers",prepared.draw->layers);
+                SetUniform(shader,"geReceiveShadows",prepared.draw->receiveShadows);
+                if(group.count==1 && packedFrame.splits[0][2]!=0.f)SetUniform(shader,"geDrawLayers",prepared.draw->layers);
             }
             Toggle(GL_LINE_SMOOTH,kind==SceneMaterialKind::Helper);
             if(kind==SceneMaterialKind::Helper) State::Get().LineWidth(prepared.role->lineWidth);
@@ -3182,14 +3223,14 @@ void main() {
                 glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
             }
             if(activeBatch) {
-                Uniform(shader,"geInstanced",0);Uniform(shader,"u_model",prepared.draw->worldTransform);
-                if(activeBatch->scene)Uniform(shader,"geSceneDraw",1);
+                SetUniform(shader,"geInstanced",0);SetUniform(shader,"u_model",prepared.draw->worldTransform);
+                if(activeBatch->scene)SetUniform(shader,"geSceneDraw",1);
                 state.VertexArray(activeBatch->range.vao);
                 glMultiDrawElementsIndirect(GL_TRIANGLES,activeBatch->range.type,
                     reinterpret_cast<const void*>(activeBatch->offset*sizeof(GeometryArena::Command)),
                     static_cast<GLsizei>(activeBatch->count),0);
                 if(activeBatch->scene) {
-                    Uniform(shader,"geSceneDraw",0);
+                    SetUniform(shader,"geSceneDraw",0);
                     storage.sceneResident.surfaceItems+=activeBatch->count;++storage.sceneResident.surfaceCalls;
                 }
                 if(glGetError()!=GL_NO_ERROR)return Error("ordered indirect surfaces",Code::InvalidDraw);
@@ -3203,10 +3244,10 @@ void main() {
                 // no second equivalent draw. Realize the profile kernel against
                 // the bound vertex layout once, without writing any samples.
                 BindProgram(*prepare);
-                Uniform(*prepare, "geMaterialOffset", materialBatch->offsets[prepared.draw->resources]);
+                SetUniform(*prepare, "geMaterialOffset", materialBatch->offsets[prepared.draw->resources]);
                 for (const auto& slot : material.Source()->Declaration()->Textures())
-                    Uniform(*prepare, slot.declaration.name.c_str(), int(slot.bindingIndex));
-                Uniform(*prepare, "u_model", prepared.draw->worldTransform);
+                    SetUniform(*prepare, slot.declaration.name.c_str(), int(slot.bindingIndex));
+                SetUniform(*prepare, "u_model", prepared.draw->worldTransform);
                 Toggle(GL_SCISSOR_TEST, true);
                 state.Scissor(0, 0, 0, 0);
                 const auto vertices = static_cast<GLsizei>(std::min<std::size_t>(3, prepared.resources->Mesh()->VertexCount()));
@@ -3466,7 +3507,7 @@ void main(){
                 // the final helper's stencil reference when drawing these overlays.
                 Toggle(GL_STENCIL_TEST,false);
                 BindProgram(storage.debug);
-                Uniform(storage.debug,"u_viewProjection",camera.projection*camera.view);
+                SetUniform(storage.debug,"u_viewProjection",camera.projection*camera.view);
                 State::Get().VertexArray(storage.debugVao);
                 State::Get().DepthMask(GL_FALSE); State::Get().DepthFunc(GL_LEQUAL);
                 State::Get().LineWidth(1.f);
@@ -3546,7 +3587,7 @@ void main(){
                 for(auto i:mainVisible) {
                     const auto& draw=draws[i];
                     if(!desc.SelectionClass(draw.draw->entity) || draw.role->kind==SceneMaterialKind::Sky) continue;
-                    if(multiSelection) Uniform(selection->mask,"hoverCoverage",desc.SelectionClass(draw.draw->entity)==3);
+                    if(multiSelection) SetUniform(selection->mask,"hoverCoverage",desc.SelectionClass(draw.draw->entity)==3);
                     if(auto covered=coverage(draw,selection->mask,true);!covered) return std::unexpected(covered.error());
                     Toggle(GL_CULL_FACE,draw.resources->Material().Pipeline().Description().cull!=CullMode::None);
                     if(auto result=Draw(draw,selection->mask,{i},stats);!result) return std::unexpected(result.error());
@@ -3565,13 +3606,13 @@ void main(){
                     state.Texture(0,textureTarget,sharedSelection?scratch.stencil:scratch.mask);state.Sampler(0,0);
                     if(sharedSelection) {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
-                        Uniform(shader,"selectedStencil",0);Uniform(shader,"selectedDepth",1);
-                        if(multiSelection)Uniform(shader,"resolveOwners",stencilOwners);
+                        SetUniform(shader,"selectedStencil",0);SetUniform(shader,"selectedDepth",1);
+                        if(multiSelection)SetUniform(shader,"resolveOwners",stencilOwners);
                     } else {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
-                        Uniform(shader,"selectedSamples",0);Uniform(shader,"selectedDepth",1);
+                        SetUniform(shader,"selectedSamples",0);SetUniform(shader,"selectedDepth",1);
                     }
-                    Uniform(shader,"sampleCount",int(scratch.samples));
+                    SetUniform(shader,"sampleCount",int(scratch.samples));
                     state.VertexArray(scratch.vao);glDrawArrays(GL_TRIANGLES,0,3);
                     ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;++stats.submittedTriangles;PassTiming::Submitted(1,1);
                 }
@@ -3639,7 +3680,7 @@ void main(){
                     BindProgram(tiles);
                     state.Texture(0,GL_TEXTURE_2D,scratch.resolved);state.Sampler(0,0);
                     glUniform2i(Location(tiles,"regionSize"),region.width,region.height);
-                    Uniform(tiles,"writeOwnerEdges",writeEdges);
+                    SetUniform(tiles,"writeOwnerEdges",writeEdges);
                     RenderBackend::UploadBindings::Binding previous{};
                     if(writeEdges){
                         if(usePickOwners){
@@ -3647,7 +3688,7 @@ void main(){
                             glBindBufferBase(GL_SHADER_STORAGE_BUFFER,5,edge.lookup.Name());
                         }
                         if(ownerIds){state.Texture(1,GL_TEXTURE_2D,FramebufferDetail::Backend::Color(*ownerIds));state.Sampler(1,0);}
-                        Uniform(tiles,"lookupSize",stencilOwners?-1:usePickOwners?int(edge.owners.size()):0);
+                        SetUniform(tiles,"lookupSize",stencilOwners?-1:usePickOwners?int(edge.owners.size()):0);
                         glUniform2i(Location(tiles,"imageOrigin"),usePickOwners?region.x:0,usePickOwners?region.y:0);
                         glUniform2f(Location(tiles,"pixelsPerDip"),desc.selectionPixelsPerDip.x,desc.selectionPixelsPerDip.y);
                         glBindImageTexture(1,FramebufferDetail::Backend::Color(edge.edges),0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
@@ -3674,23 +3715,23 @@ void main(){
                 state.Texture(0,GL_TEXTURE_2D,scratch.resolved);state.Sampler(0,0);
                 state.Texture(1,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.depth);state.Sampler(1,0);
                 state.Texture(3,GL_TEXTURE_2D,scratch.occupiedTiles);state.Sampler(3,0);
-                Uniform(shader,"occupiedTiles",3);
-                Uniform(shader,"useOccupiedTiles",int(useOccupiedTiles));
+                SetUniform(shader,"occupiedTiles",3);
+                SetUniform(shader,"useOccupiedTiles",int(useOccupiedTiles));
                 if(multiSelection){
-                    Uniform(shader,"selectionLayers",distinctOwners?2:int(stats.selectionSecondaryDraws!=0));
+                    SetUniform(shader,"selectionLayers",distinctOwners?2:int(stats.selectionSecondaryDraws!=0));
                     if(distinctOwners){
                         state.Texture(4,GL_TEXTURE_2D,FramebufferDetail::Backend::Color(history.ownerEdges.edges));
                         state.Sampler(4,0);
                     }
                 }
-                Uniform(shader,"selectedMask",0);Uniform(shader,"sceneDepth",1);
+                SetUniform(shader,"selectedMask",0);SetUniform(shader,"sceneDepth",1);
                 if(!sharedSelection) {
                     state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.mask);state.Sampler(2,0);
-                    Uniform(shader,"selectedSamples",2);
+                    SetUniform(shader,"selectedSamples",2);
                 }
                 if(sharedSelection && multiSelection) {
                     state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.stencil);state.Sampler(2,0);
-                    Uniform(shader,"selectedStencil",2);
+                    SetUniform(shader,"selectedStencil",2);
                 }
                 glUniform2i(Location(shader,"regionOrigin"),region.x,region.y);
                 glUniform2i(Location(shader,"regionSize"),region.width,region.height);

@@ -318,12 +318,16 @@ namespace GEngine::Project
         auto i=providers_->skies.find(ref.uri);
         return i!=providers_->skies.end() && i->second->ref==ref?i->second:nullptr;
     }
-    bool SceneDocument::UsesProjectSky(float* scale) const
+    bool SceneDocument::UsesProjectSky(float* scale,std::shared_ptr<const EnvironmentGeneration>* lighting) const
     {
         if(scale)*scale=1.f;
+        if(lighting)lighting->reset();
         const auto i=std::ranges::find_if(contents_.entities,[](const EntityRecord& e){return e.environment.has_value();});
         if(i==contents_.entities.end())return false;
-        if(scale)if(auto product=EnvironmentProducts(*i->environment))*scale=product->RadianceScale();
+        if(scale || lighting)if(auto product=EnvironmentProducts(*i->environment)){
+            if(scale)*scale=product->RadianceScale();
+            if(lighting)*lighting=std::move(product);
+        }
         return true;
     }
     std::span<const std::pair<std::uint64_t,SceneAssetRef>> SceneDocument::PendingSkies() const {return runtime_->pendingSkies;}

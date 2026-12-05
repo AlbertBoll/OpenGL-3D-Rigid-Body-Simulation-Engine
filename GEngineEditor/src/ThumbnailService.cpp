@@ -961,7 +961,8 @@ namespace GEngine::Editor
         };
         const Vec4f clear(settings.background==BackgroundType::Gradient?settings.gradientBottom:settings.backgroundColor,1);
         draw.pickingEnabled=false;draw.texelScaledPointShadows=true;draw.smoothPunctualFalloff=true;
-        float skyScale=1.f;draw.projectSkySrgb=saved.UsesProjectSky(&skyScale);
+        float skyScale=1.f;draw.projectSkySrgb=saved.UsesProjectSky(&skyScale,settings.iblEnabled?&draw.environmentLighting:nullptr);
+        draw.iblIntensity=settings.iblIntensity;
         draw.skyDegrees=settings.skyDegrees;draw.skyIntensity=settings.skyIntensity*skyScale;
         draw.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(draw.hideSkybox)draw.backgroundColor=&clear;

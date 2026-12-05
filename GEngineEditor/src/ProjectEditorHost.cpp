@@ -752,6 +752,7 @@ namespace GEngine::Editor
         std::uint64_t appliedViewRevision=~std::uint64_t{};
         bool authoredProjectSky{};
         float authoredSkyScale=1.f;
+        std::weak_ptr<const EnvironmentGeneration> authoredLighting;
         std::uint64_t appliedSkyGeneration=~std::uint64_t{};
         E::PerformanceMetrics performance;
         bool profilerExpanded{},moveProfiler{};
@@ -1407,7 +1408,9 @@ namespace GEngine::Editor
             if (s.appliedViewRevision!=s.document->Revision() || s.appliedSkyGeneration!=s.document->SkyGeneration()) {
                 s.appliedSkyGeneration=s.document->SkyGeneration();
                 s.appliedViewRevision=s.document->Revision();
-                s.authoredProjectSky=s.document->UsesProjectSky(&s.authoredSkyScale);
+                std::shared_ptr<const EnvironmentGeneration> lighting;
+                s.authoredProjectSky=s.document->UsesProjectSky(&s.authoredSkyScale,&lighting);
+                s.authoredLighting=lighting;
                 if (const auto& settings=s.document->ViewSettings(); settings.shadows!=GetShadowQuality().requested) {
                     if (auto request=RequestShadowQuality(settings.shadows);request) s.pendingView=settings;
                     else s.message=request.error().message;
@@ -1725,6 +1728,8 @@ namespace GEngine::Editor
         targets.smoothPunctualFalloff=true;
         const auto sky=s.content.SkySampling();
         targets.skyDegrees=sky.x;targets.skyIntensity=sky.y*s.authoredSkyScale;targets.projectSkySrgb=s.authoredProjectSky;
+        if(settings.iblEnabled)targets.environmentLighting=s.authoredLighting.lock();
+        targets.iblIntensity=sky.z;
         targets.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(settings.background==BackgroundType::Solid || settings.background==BackgroundType::Gradient)targets.backgroundColor=&authoredClear;
         else if(!piloting && s.mode==E::EditorMode::Edit)targets.backgroundColor=&workspaceBackground;

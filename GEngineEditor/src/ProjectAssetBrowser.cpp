@@ -1359,7 +1359,7 @@ namespace GEngine::Editor
         if(!clear){
             auto settings=s.doc.ViewSettings();bool changed=false;
             {E::PropertyRow row("Skybox visibility");changed|=ImGui::Checkbox("##sky visible",&settings.skyVisible);}
-            {E::PropertyRow row("Enable IBL","Prepare indirect lighting resources for this scene.");changed|=ImGui::Checkbox("##ibl",&settings.iblEnabled);}
+            {E::PropertyRow row("Enable IBL","Light surfaces and reflections with the environment.");changed|=ImGui::Checkbox("##ibl",&settings.iblEnabled);}
             if(!editing || s.worldNumberRevision!=s.doc.Revision())s.worldNumber.field=EnvironmentValue::None;
             s.worldNumberRevision=s.doc.Revision();
             auto number=[&](EnvironmentValue key,const char* label,float& authored,float speed,float low,float high,float reset,const char* format){
@@ -1375,13 +1375,14 @@ namespace GEngine::Editor
         }
         ImGui::EndDisabled();
     }
-    glm::vec2 ProjectContent::SkySampling() const
+    glm::vec3 ProjectContent::SkySampling() const
     {
         const auto& s=*state;const auto& view=s.doc.ViewSettings();
-        glm::vec2 sampling{view.skyDegrees,view.skyIntensity};
+        glm::vec3 sampling{view.skyDegrees,view.skyIntensity,view.iblIntensity};
         if(s.worldNumber.Active() && s.worldNumberRevision==s.doc.Revision()){
             if(s.worldNumber.field==EnvironmentValue::Rotation)sampling.x=s.worldNumber.current;
             if(s.worldNumber.field==EnvironmentValue::Brightness)sampling.y=s.worldNumber.current;
+            if(s.worldNumber.field==EnvironmentValue::Ibl)sampling.z=s.worldNumber.current;
         }
         return sampling;
     }

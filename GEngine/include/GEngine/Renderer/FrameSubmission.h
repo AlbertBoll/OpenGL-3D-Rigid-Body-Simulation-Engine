@@ -30,6 +30,7 @@
 
 namespace GEngine
 {
+    struct EnvironmentGeneration;
     enum class FrameStage { BeginFrame, UpdateFrameResources, FreezeFrameInputs, BuildRenderFrame, Pass };
     enum class RenderPass { DirectionalShadow, PointShadow, Picking, Opaque, Masked, Skybox,
         Transparent, Debug, Resolve, EditorUI, Present, LegacyScene,
@@ -162,6 +163,8 @@ namespace GEngine
         std::span<const std::uint16_t> selectedOwners;
         std::uint64_t selectedOwnersRevision{};
         EntityRenderId auxiliaryView{}; // Optional transient owner of independent picking and outline history.
+        std::shared_ptr<const EnvironmentGeneration> environmentLighting;
+        float iblIntensity{1.f};
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;

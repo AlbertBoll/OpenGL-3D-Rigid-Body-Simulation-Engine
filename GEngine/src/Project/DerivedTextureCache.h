@@ -4,13 +4,14 @@
 
 namespace GEngine::Project::DerivedTexture
 {
+    bool SamePixels(const TextureRecord&,const TextureRecord&);
     struct Request
     {
         std::filesystem::path directory;
         std::string driver, baseKey, mipKey, revision;
         const std::atomic_bool* cancelled{};
         int width{}, height{}, channels{};
-        bool baseHit{}, baseStored{}, capture{};
+        bool baseHit{}, baseStored{}, capture{}, nativeBlocks{};
         MaterialCache::Digest mipDigest{};
         std::vector<std::byte> mips;
         bool Stopped() const { return cancelled && cancelled->load(std::memory_order_relaxed); }

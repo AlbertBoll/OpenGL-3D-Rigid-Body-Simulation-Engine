@@ -121,6 +121,9 @@ namespace
             bool grid{},inspection{},sky{};
             glm::vec3 skySampling{};
             std::uint64_t skyGeneration{};
+            int colliderMode{};
+            std::uint64_t localCollider{};
+            bool colliderPreviewReady{};
             bool operator==(const Stamp&)const=default;
         } stamp;
         // One rectangle drives the image, its camera snapshot, and all pointer operations.

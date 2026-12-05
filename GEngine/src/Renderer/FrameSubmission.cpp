@@ -1624,6 +1624,9 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
         std::uint64_t rectangleSerial{};
         SDL_GLContext context = SDL_GL_GetCurrentContext();
         std::thread::id owner = std::this_thread::get_id();
+        std::uint64_t debugRevision{};
+        float maxDebugLineWidth{};
+        std::expected<void,SubmissionError> DrawRetainedDepthLines(const RetainedDepthLines&,const FrameCamera&,FrameSubmissionStats&);
         ~Storage()
         {
             GLContextThread::RequireOwner(owner,"frame submission destruction");
@@ -1634,6 +1637,97 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             if(!rectangleQueries.empty())glDeleteQueries(GLsizei(rectangleQueries.size()),rectangleQueries.data());
         }
     };
+    namespace {
+        constexpr Asset::ShaderSource DebugLineStages[]{
+            {Asset::ShaderStage::Vertex,R"(#version 450 core
+layout(location=0) in vec3 position;
+layout(location=1) in vec4 color;
+uniform mat4 u_viewProjection;
+out vec4 lineColor;
+void main(){ gl_Position=u_viewProjection*vec4(position,1); lineColor=color; }
+)","semantic debug vertex"},
+            {Asset::ShaderStage::Fragment,R"(#version 450 core
+in vec4 lineColor;
+layout(location=0) out vec4 color;
+void main(){ color=lineColor; }
+)","semantic debug fragment"}};
+    }
+    std::expected<void,SubmissionError> FrameSubmission::Storage::DrawRetainedDepthLines(
+        const RetainedDepthLines& batch,const FrameCamera& camera,FrameSubmissionStats& stats)
+    {
+        if(!batch.revision || batch.vertices.empty() ||
+           batch.vertices.size()>std::size_t((std::numeric_limits<GLsizei>::max)()))
+            return Error("invalid retained debug batch",Code::InvalidDraw);
+        std::size_t first=0;
+        for(const auto& run:batch.runs){
+            if(run.endVertex<first || run.endVertex%2 || !std::isfinite(run.width) || run.width<=0)
+                return Error("invalid debug line range",Code::InvalidDraw);
+            first=run.endVertex;
+        }
+        if(first!=batch.vertices.size())return Error("incomplete debug line ranges",Code::InvalidDraw);
+        if(!maxDebugLineWidth){
+            GLfloat limits[2]{1.f,1.f};
+            glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE,limits);
+            maxDebugLineWidth=limits[1];
+        }
+        if(debugRevision!=batch.revision){
+            if(auto r=debugUpload.Update(std::as_bytes(batch.vertices),GL_STREAM_DRAW);!r)
+                return std::unexpected(r.error());
+            debugRevision=batch.revision;
+        }
+        if (!debug.IsLinked()) {
+            auto shader=Asset::CreateShaderProgram(DebugLineStages);
+            if (!shader) return std::unexpected(SubmissionError{"debug shader",shader.error()});
+            debug=std::move(*shader);
+        }
+        if (!debugVao) {
+            glCreateVertexArrays(1,&debugVao);
+            if (!debugVao) return Error("debug vertex array",Code::Allocation);
+            glVertexArrayVertexBuffer(debugVao,0,debugUpload.Name(),0,sizeof(RetainedDepthLines::Vertex));
+            glEnableVertexArrayAttrib(debugVao,0); glEnableVertexArrayAttrib(debugVao,1);
+            glVertexArrayAttribFormat(debugVao,0,3,GL_FLOAT,GL_FALSE,offsetof(RetainedDepthLines::Vertex,position));
+            glVertexArrayAttribFormat(debugVao,1,4,GL_FLOAT,GL_FALSE,offsetof(RetainedDepthLines::Vertex,color));
+            glVertexArrayAttribBinding(debugVao,0,0); glVertexArrayAttribBinding(debugVao,1,0);
+        }
+        if(glGetError()!=GL_NO_ERROR)return Error("collider line preparation",Code::Driver);
+        // Diagnostic lines have no entity selection class. Do not inherit
+        // the final helper's stencil reference when drawing these overlays.
+        Toggle(GL_STENCIL_TEST,false);
+        BindProgram(debug);
+        SetUniform(debug,"u_viewProjection",camera.projection*camera.view);
+        State::Get().VertexArray(debugVao);
+        State::Get().DepthMask(GL_FALSE); State::Get().DepthFunc(GL_LEQUAL);
+        State::Get().LineWidth(1.f);
+        Toggle(GL_CULL_FACE,false); Toggle(GL_LINE_SMOOTH,false); Toggle(GL_BLEND,true);
+        State::Get().BlendEquation(GL_FUNC_ADD,GL_FUNC_ADD);
+        State::Get().BlendFunction(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+        // Contiguous depth runs preserve caller order and alpha composition.
+        Toggle(GL_DEPTH_TEST,true);
+        first=0;
+        for(const auto& run:batch.runs){
+            if(run.endVertex==first)continue;
+            State::Get().LineWidth(std::clamp(run.width,1.f,maxDebugLineWidth));
+            const auto count=run.endVertex-first;
+            glDrawArrays(GL_LINES,static_cast<GLint>(first),static_cast<GLsizei>(count));
+            stats.helperDraws+=count/2; ++stats.submittedDrawCalls; ++stats.submittedInstances;
+            PassTiming::Submitted(count/2,1);
+            first=run.endVertex;
+        }
+        State::Get().LineWidth(1.f);
+        return {};
+    }
+
+    void FrameSubmission::RetireEditorDepthLines()
+    {
+        if(!m_Storage || !m_Storage->debugRevision)return;
+        GLContextThread::RequireOwner(m_Storage->owner,"retire editor depth lines");
+        Asset::AssetDetail::RequireInvariant(SDL_GL_GetCurrentContext()==m_Storage->context);
+        if(m_Storage->debugVao)glDeleteVertexArrays(1,&m_Storage->debugVao);
+        m_Storage->debugVao=0;
+        m_Storage->debugUpload.ReleaseStores();
+        m_Storage->debugRevision=0;
+    }
+
     std::expected<void,SubmissionError> FrameSubmission::PrepareSelectionPrograms(bool ms,bool sharedSelection,bool multiSelection)
     {
         for(;;){
@@ -2541,6 +2635,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             // Private backend resources belong to this existing submission owner.
             // The immutable frame keeps values only, and survives producer reuse.
             struct DebugVertex { glm::vec3 position; glm::vec4 color; };
+            storage.debugRevision=0;
             const auto count=frame.DebugLines().size()*2;
             std::unique_ptr<DebugVertex[]> vertices(new(std::nothrow) DebugVertex[count]);
             if (!vertices) return Error("debug vertex allocation",Code::Allocation);
@@ -2549,20 +2644,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                 vertices[2*i]={line.start,line.color}; vertices[2*i+1]={line.end,line.color};
             }
             if (!storage.debug.IsLinked()) {
-                constexpr Asset::ShaderSource stages[]{
-                    {Asset::ShaderStage::Vertex,R"(#version 450 core
-layout(location=0) in vec3 position;
-layout(location=1) in vec4 color;
-uniform mat4 u_viewProjection;
-out vec4 lineColor;
-void main(){ gl_Position=u_viewProjection*vec4(position,1); lineColor=color; }
-)","semantic debug vertex"},
-                    {Asset::ShaderStage::Fragment,R"(#version 450 core
-in vec4 lineColor;
-layout(location=0) out vec4 color;
-void main(){ color=lineColor; }
-)","semantic debug fragment"}};
-                auto shader=Asset::CreateShaderProgram(stages);
+                auto shader=Asset::CreateShaderProgram(DebugLineStages);
                 if (!shader) return std::unexpected(SubmissionError{"debug shader",shader.error()});
                 storage.debug=std::move(*shader);
             }
@@ -3525,6 +3607,11 @@ void main(){
                     PassTiming::Submitted(end-first,1);
                     first=end;
                 }
+            }
+            if(pass==RenderPass::Debug && desc.depthLines){
+                if(!frame.DebugLines().empty())return Error("competing debug batches",Code::InvalidDraw);
+                if(auto result=storage.DrawRetainedDepthLines(*desc.depthLines,camera,stats);!result)
+                    return std::unexpected(result.error());
             }
             timing.Complete();
         }

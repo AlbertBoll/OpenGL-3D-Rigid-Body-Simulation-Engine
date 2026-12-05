@@ -1,4 +1,4 @@
-Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shared_ptr<PreparedEnvironment> prepared)
+Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shared_ptr<PreparedEnvironment> prepared,bool opening,const State* active)
 {
     if(doc.HasSky(ref) && !(skyLoad.ref==ref && skyLoad.request))return true;
     auto fail=[&](std::string message)->Result<bool>{
@@ -16,28 +16,43 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
             using Task=std::packaged_task<Result<PreparedEnvironment>()>;
             if(!load.cancel)load.cancel=std::make_shared<std::atomic_bool>(false);
             const bool useCache=!load.request || (load.save && !load.reimport);
-            auto task=std::make_shared<Task>([project=doc.Project(),ref,stop=load.cancel,desired=load.request,cache=cacheDirectory,useCache]()->Result<PreparedEnvironment>{
+            std::optional<EnvironmentRecord> resident;
+            if(active && !load.skipResident && active->doc.Project().id==doc.Project().id && active->doc.Project().file==doc.Project().file){
+                auto i=active->atlases.find(ref.uri);
+                if(i!=active->atlases.end() && active->doc.EnvironmentProducts(ref))resident=i->second.record;
+            }
+            auto task=std::make_shared<Task>([project=doc.Project(),ref,stop=load.cancel,desired=load.request,cache=cacheDirectory,useCache,resident=std::move(resident)]()->Result<PreparedEnvironment>{
+                using Clock=std::chrono::steady_clock;
+                const auto trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE");
+                const auto start=trace?Clock::now():Clock::time_point{};
+                auto mark=[&](const char* event){if(trace)std::ofstream(PathFromUtf8(trace),std::ios::app)<<"hdr-worker,"<<event<<','
+                    <<std::chrono::duration<double,std::milli>(Clock::now()-start).count()<<','<<ref.uri<<'\n';};
                 auto record=desired?Result<EnvironmentRecord>(*desired):ReadEnvironment(project,ref.uri);
                 if(!record)return std::unexpected(record.error());
                 if(record->id!=ref.id)return std::unexpected(Project::Error{ErrorCode::Conflict,project.file,"The environment identity changed."});
                 if(useCache && record->IsHdr() && !stop->load()){
                     const auto file=EnvironmentCachePath(cache,*record);
                     std::error_code ec;
-                    if(std::filesystem::is_regular_file(file,ec)){
+                    const bool matches=resident && *resident==*record;
+                    if(matches || std::filesystem::is_regular_file(file,ec)){
                         auto path=ResolveProjectUri(project.Root(),record->panorama.uri);
                         if(!path)return std::unexpected(path.error());
                         auto identity=Asset::DecodeRadiancePanorama(*path,stop.get(),true);
                         if(!identity || identity->sha256!=record->panorama.revision || identity->width!=int(record->width) || identity->height!=int(record->height))
                             return std::unexpected(Project::Error{ErrorCode::Conflict,*path,identity?"HDR source changed. Reimport this environment.":identity.error().message});
+                        mark("source-verified");
+                        if(matches){PreparedEnvironment verified;verified.record=std::move(*record);return verified;}
                         float peak{};
                         if(auto bytes=ReadEnvironmentCache(file,*record,peak,stop.get())){
+                            mark("products-verified");
                             identity->maximum=peak;
                             PreparedEnvironment result;result.record=std::move(*record);result.cachedProducts=std::move(bytes);
                             result.radiance=std::make_shared<Asset::RadiancePanorama>(std::move(*identity));return result;
                         }
                     }
                 }
-                return PrepareEnvironmentFaces(project,std::move(*record),stop.get());
+                auto faces=PrepareEnvironmentFaces(project,std::move(*record),stop.get());
+                mark("source-prepared");return faces;
             });
             if(Start([task](const Asset::UploadCancellation& stop){
                 if(!stop.StopRequested())(*task)();return std::unique_ptr<ThumbnailPreparation::Prepared>{};
@@ -52,12 +67,30 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
     skyUploadFrame=ImGui::GetFrameCount();
     auto& source=*load.prepared;auto& cube=source.cube;
     if(source.record.IsHdr()){
+        if(opening && !source.radiance){
+            if(active){
+                auto i=active->atlases.find(ref.uri);
+                if(i!=active->atlases.end() && i->second.record==source.record){
+                    auto reused=doc.ReusePreviewEnvironment(active->doc,ref);
+                    if(!reused)return fail(reused.error().detail);
+                    if(*reused){
+                        auto& atlas=atlases[ref.uri];atlas.record=source.record;atlas.cache=i->second.cache;
+                        if(const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+                            std::ofstream(PathFromUtf8(trace),std::ios::app)<<"environment,resident-generation,"<<ref.uri<<'\n';
+                        skyLoad={};return true;
+                    }
+                }
+            }
+            load.prepared.reset();load.skipResident=true;return false;
+        }
         if(!load.baking){
+            if(const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+                std::ofstream(PathFromUtf8(trace),std::ios::app)<<"environment,"<<(source.cachedProducts?"verified-cache":"source-bake")<<','<<ref.uri<<'\n';
             auto begin=EnvironmentProcessing::Begin(doc.Resources(),load.prepared);
             if(!begin)return fail(begin.error().detail);
             load.baking=std::move(*begin);
         }
-        auto done=load.baking->Advance();
+        auto done=opening?load.baking->AdvanceOpening():load.baking->Advance();
         if(!done)return fail(done.error().detail);
         if(!*done)return false;
         if(load.request){
@@ -109,6 +142,8 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
 }
 Result<bool> ThumbnailService::PrepareSky(const SceneAssetRef& ref,std::shared_ptr<PreparedEnvironment> source)
 {return state->LoadSky(ref,std::move(source));}
+Result<bool> ThumbnailService::PrepareOpeningSky(const SceneAssetRef& ref,const ThumbnailService* active)
+{return state->LoadSky(ref,{},true,active?active->state.get():nullptr);}
 const EnvironmentRecord* ThumbnailService::SkyDetails(const SceneAssetRef& ref) const
 {
     const auto i=state->atlases.find(ref.uri);return i!=state->atlases.end() && i->second.record.id==ref.id?&i->second.record:nullptr;

@@ -86,6 +86,7 @@ namespace GEngine::Asset
     {
         GpuMemoryCharge charge;
         GLuint name = 0;
+        GLenum blockFormat{};
         GLint unitLimit = 0;
         Storage() { glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &unitLimit); }
         SDL_GLContext context = SDL_GL_GetCurrentContext();
@@ -202,7 +203,7 @@ namespace GEngine::Asset
         return pending;
     }
 
-    std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc)
+    std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc,bool nativeBlocks)
     {
         GLContextThread::RequireCurrent("Stored texture mip allocation");
         if(desc.kind!=TextureKind::Image2D || desc.usage!=TextureUsage::Sampled || desc.mips!=TextureMipIntent::Generate ||
@@ -216,13 +217,25 @@ namespace GEngine::Asset
         texture.m_Desc=desc;
         texture.m_Storage.reset(new(std::nothrow) TextureResource::Storage);
         if(!texture.m_Storage)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture owner allocation failed."});
-        if(!texture.m_Storage->charge.Resize(GpuMemoryKind::Texture, AllocationBytes(desc,*format)))
+        auto bytes=AllocationBytes(desc,*format);
+        const int levels=std::bit_width(unsigned(std::max(desc.width,desc.height)));
+        auto internal=static_cast<GLenum>(format->internal);
+        if(nativeBlocks){
+            internal=desc.format==TextureFormat::PackedMaterialBG8?GL_COMPRESSED_RG_RGTC2:
+                desc.colorSpace==TextureColorSpace::SRGB?GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM:GL_COMPRESSED_RGBA_BPTC_UNORM;
+            texture.m_Storage->blockFormat=internal;
+            bytes=0;
+            for(int level=0;level<levels;++level){
+                const auto w=std::max(1,desc.width>>level),h=std::max(1,desc.height>>level);
+                bytes+=std::uint64_t((w+3)/4)*((h+3)/4)*16;
+            }
+        }
+        if(!texture.m_Storage->charge.Resize(GpuMemoryKind::Texture,bytes))
             return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Cached mip chain exceeds the available GPU memory budget."});
         auto& name=texture.m_Storage->name;
         glCreateTextures(GL_TEXTURE_2D,1,&name);
         if(!name)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture name allocation failed."});
-        const int levels=std::bit_width(unsigned(std::max(desc.width,desc.height)));
-        glTextureStorage2D(name,levels,static_cast<GLenum>(format->internal),desc.width,desc.height);
+        glTextureStorage2D(name,levels,internal,desc.width,desc.height);
         if(desc.format==TextureFormat::PackedMaterialBG8){
             const GLint mapping[]{GL_ZERO,GL_GREEN,GL_RED,GL_ONE};
             glTextureParameteriv(name,GL_TEXTURE_SWIZZLE_RGBA,mapping);
@@ -247,10 +260,27 @@ namespace GEngine::Asset
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid stored mip level."});
         const auto format=Convert(d);
         const int w=std::max(1,d.width>>level),h=std::max(1,d.height>>level);
-        if(!format || row<0 || count<1 || count>h || row>h-count || bytes.size()!=size_t(w)*count*format->channels)
+        if(!format || row<0 || count<1 || count>h || row>h-count)
             return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip rows."});
         UploadState unpack(GL_TEXTURE_2D);
-        glTextureSubImage2D(texture.m_Storage->name,level,0,row,w,count,format->external,GL_UNSIGNED_BYTE,bytes.data());
+        const auto name=texture.m_Storage->name;
+        if(const auto block=texture.m_Storage->blockFormat){
+            if(row%4 || (count%4 && row+count!=h) || bytes.size()!=size_t((w+3)/4)*((count+3)/4)*16 || bytes.size()>INT_MAX)
+                return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid native block rows."});
+            glCompressedTextureSubImage2D(name,level,0,row,w,count,block,static_cast<GLsizei>(bytes.size()),bytes.data());
+            if(row+count==h && SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+                GLint native{},size{},compressed{};
+                glGetTextureLevelParameteriv(name,level,GL_TEXTURE_INTERNAL_FORMAT,&native);
+                glGetTextureLevelParameteriv(name,level,GL_TEXTURE_COMPRESSED_IMAGE_SIZE,&size);
+                glGetTextureLevelParameteriv(name,level,GL_TEXTURE_COMPRESSED,&compressed);
+                if(!compressed || static_cast<GLenum>(native)!=block || size!=((w+3)/4)*((h+3)/4)*16)
+                    return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Native texture mip verification failed."});
+            }
+        }else{
+            if(bytes.size()!=size_t(w)*count*format->channels)
+                return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip byte count."});
+            glTextureSubImage2D(name,level,0,row,w,count,format->external,GL_UNSIGNED_BYTE,bytes.data());
+        }
         if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Stored mip upload failed."});
         return {};
     }

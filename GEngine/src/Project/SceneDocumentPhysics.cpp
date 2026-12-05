@@ -176,7 +176,7 @@ namespace GEngine::Project
         return BuildScene(contents_);
     }
     Result<void> SceneDocument::SetCollider(std::uint64_t id,const CollisionShapeDesc& collider,
-                                           const ColliderReplacementConfirmation* confirmation,const ModelColliderFit* recipe)
+                                           const ModelColliderFit* recipe)
     {
         if(auto ok=EnsureEditable(id);!ok)return ok;
         const auto* record=Find(id);
@@ -195,7 +195,7 @@ namespace GEngine::Project
         next.collider=collider;
         if(!next.Bound())return SetBody(id,std::move(next));
         EntityRecord after=*record;after.body=std::move(next);
-        return ApplyEdit(id,std::move(after),Edit::Collider,confirmation);
+        return ApplyEdit(id,std::move(after),Edit::Collider);
     }
     Result<void> ValidateBodyDraft(const ProjectBody& body,Vec3f scale)
     {
@@ -240,7 +240,7 @@ namespace GEngine::Project
             const bool fixture=old.layer!=next->layer||old.mask!=next->mask||
                 old.linearVelocity!=next->linearVelocity||old.angularVelocity!=next->angularVelocity;
             if(shape){
-                if(props||fixture)return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Apply the collider separately for overlap assessment."});
+                if(props||fixture)return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Apply collider and rigid body changes separately."});
                 return SetCollider(id,next->collider);
             }
             if(!fixture){
@@ -254,16 +254,16 @@ namespace GEngine::Project
         return CommitContents(std::move(data),id);
     }
 
-    Result<void> SceneDocument::PublishBodyEdit(const EntityRecord& before,const EntityRecord& after,Edit op,
-                                                const ColliderReplacementConfirmation* confirmation)
+    Result<void> SceneDocument::PublishBodyEdit(const EntityRecord& after,Edit op)
     {
         auto entity=Scene().GetEntityByUUID(after.id);
         if(op==Edit::Collider){
             const auto collider=EffectiveProjectCollider(*after.body,after.transform.scale);
-            const bool hullChange=std::holds_alternative<ConvexHullShapeDesc>(collider) || std::holds_alternative<ConvexHullShapeDesc>(before.body->collider);
-            auto admission=confirmation?Scene().ReplaceBodyColliderConfirmed(entity,collider,*confirmation):
-                Scene().ReplaceBodyColliderIfNoAddedOverlap(entity,collider,hullChange);
-            if(!admission.committed)return std::unexpected(Error{ErrorCode::Conflict,project_.file,admission.reason});
+            if(auto replaced=Scene().ReplaceBodyCollider(entity,collider);!replaced){
+                const auto& cause=replaced.error().physics;
+                return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,
+                    cause?std::string(cause->operation):"The collider's scene binding is unavailable."});
+            }
         }else{
             auto handle=Scene().GetBodyBinding(entity);
             if(!handle)return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Stale body binding."});

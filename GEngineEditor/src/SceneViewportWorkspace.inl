@@ -182,7 +182,8 @@ void ProjectEditorHost::RenderSceneViews()
     const SceneViewport::Stamp shared{doc.Revision(),s.document->Resources().Publication().ContentRevision(),
         s.document->Scene().GetRenderAssignmentRevision(),s.outlineOwnersRevision,s.selected,s.transformPreviewRevision,
         s.liveRevision+s.document->Scene().GetPhysicsTiming().totalSteps,
-        GetShadowQuality().resolution,m_RenderTarget->GetSamples(),s.showGrid,s.inspection,s.authoredProjectSky,s.content.SkySampling(),doc.SkyGeneration()};
+        GetShadowQuality().resolution,m_RenderTarget->GetSamples(),s.showGrid,s.inspection,s.authoredProjectSky,s.content.SkySampling(),doc.SkyGeneration(),
+        s.pilot?0:display.colliderMode,s.pilot?0:s.localPreview,!s.pilot && bool(s.authoredPreview)};
     bool servicedDynamic=false;
     std::optional<SceneViewBatch> batch;
     const unsigned start=s.nextAux;

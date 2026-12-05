@@ -12,13 +12,17 @@ struct SceneOpening
     std::deque<ModelRecord> readyModels;
     size_t workerReads{},batchHits{},residentImages{};
     Clock::duration rendererPrepareTime{};
+    // These accumulated CPU intervals exclude time between Editor frames.
+    const bool traceLoading=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")!=nullptr;
+    Clock::duration imageWorkerTime{},imageAdmissionTime{};
+    size_t transferredImageBytes{};
     std::future<ProjectContent::LibraryResult> libraryRead;
     std::optional<ProjectContent::LibraryResult> installedLibrary;
     const bool thumbnail;
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
-    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; };
+    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; };
     std::optional<Asset::TextureResource> storedTexture;
     unsigned storedLevel{};
     int storedRow{};
@@ -215,6 +219,7 @@ struct SceneOpening
         auto* prepared=!ahead && model?&model->record:nullptr;
         auto* cache=ahead?nullptr:&doc->MaterialAssets();
         return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache]()->Result<Image>{
+            const auto start=traceLoading?Clock::now():Clock::time_point{};
             const auto& project=doc->Project();
             auto t=ReadTexture(project,ref.uri);
             if(!t)return std::unexpected(t.error());
@@ -225,9 +230,9 @@ struct SceneOpening
             auto decoded=DerivedTexture::Prepare(project,*t,cache?*cache:empty,prepared,false,old?&*old:nullptr,
                 imageBudget?imageBudget:SIZE_MAX,thumbnail?nullptr:&derived);
             if(!decoded)return std::unexpected(decoded.error());
-            if(!derived.baseKey.empty())DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
+            if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
                 derived,decoded->Pixels().size());
-            return Image{std::move(*t),std::move(*decoded),std::move(derived)};
+            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{}};
         });
     }
 
@@ -270,11 +275,11 @@ struct SceneOpening
             if(imageRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
             auto next=imageRead.get();if(!next)return std::unexpected(next.error());
             image.emplace(std::move(*next));
+            imageWorkerTime+=image->workerTime;
             // A sibling binding may have published the same bytes while this job ran.
             auto& p=image->pixels;
             if(!p.existing && p.digest)for(const auto& [uri,im]:cache.textures){
-                if(im.digest==p.digest && im.record.colorSpace==image->record.colorSpace &&
-                   im.record.mips==image->record.mips && im.record.orientation==image->record.orientation){p.existing=im.handle;break;}
+                if(im.digest==p.digest && DerivedTexture::SamePixels(im.record,image->record)){p.existing=im.handle;break;}
             }
         }
         auto& t=image->record;auto& pixels=image->pixels;
@@ -290,6 +295,11 @@ struct SceneOpening
             if(!full)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(full.error())});
         }
         if(!handle){
+            struct AdmissionClock {
+                SceneOpening& owner;
+                Clock::time_point begin;
+                ~AdmissionClock(){if(owner.traceLoading)owner.imageAdmissionTime+=Clock::now()-begin;}
+            } timer{*this,traceLoading?Clock::now():Clock::time_point{}};
             auto& im=pixels.image;
             const auto data=pixels.Pixels();
             Asset::TextureDesc d;
@@ -298,32 +308,39 @@ struct SceneOpening
             std::expected<Asset::TextureHandle,SceneResourceError> published;
             if(!image->derived.mips.empty()){
                 auto& saved=image->derived;
+                if(saved.nativeBlocks){d.width=saved.width;d.height=saved.height;}
                 if(!storedTexture){
                     if(!AdmitUpload(0))return false;
-                    auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d);
+                    auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d,saved.nativeBlocks);
                     if(!next)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},next.error().message});
                     storedTexture.emplace(std::move(*next));storedLevel=0;storedRow=0;storedOffset=0;
                 }
                 const auto levels=static_cast<unsigned>(std::bit_width(unsigned(std::max(d.width,d.height))));
                 while(storedLevel<levels){
                     const auto h=std::max(1,d.height>>storedLevel);
-                    const size_t rowBytes=size_t(std::max(1,d.width>>storedLevel))*saved.channels;
-                    const auto rows=int(std::min(remainingBytes/rowBytes,size_t(h-storedRow)));
-                    const size_t bytes=rows*rowBytes;
+                    const int w=std::max(1,d.width>>storedLevel);
+                    const int rowHeight=saved.nativeBlocks?4:1;
+                    const size_t rowBytes=saved.nativeBlocks?size_t((w+3)/4)*16:size_t(w)*saved.channels;
+                    const auto groups=std::min(remainingBytes/rowBytes,size_t((h-storedRow+rowHeight-1)/rowHeight));
+                    const auto rows=std::min(h-storedRow,int(groups)*rowHeight);
+                    const size_t bytes=groups*rowBytes;
                     if(!rows || !AdmitUpload(bytes))return false;
-                    const auto source=storedLevel?std::span(saved.mips):data;
+                    transferredImageBytes+=bytes;
+                    const auto source=(storedLevel || saved.nativeBlocks)?std::span(saved.mips):data;
                     auto sent=Asset::AssetDetail::TextureBackend::AppendStoredRows(*storedTexture,storedLevel,storedRow,rows,
                         source.subspan(storedOffset,bytes));
                     if(!sent)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},sent.error().message});
                     storedRow+=rows;storedOffset+=bytes;
-                    if(storedRow==h){++storedLevel;storedRow=0;if(storedLevel==1)storedOffset=0;}
+                    if(storedRow==h){++storedLevel;storedRow=0;if(storedLevel==1 && !saved.nativeBlocks)storedOffset=0;}
                 }
                 if(!AdmitUpload(0))return false;
                 published=doc->Resources().PublishProjectImage(std::move(*storedTexture));storedTexture.reset();
-                DerivedTexture::Trace("mip-used",saved,saved.mips.size());
+                DerivedTexture::Trace(!saved.nativeBlocks?"mip-used":saved.channels==2?"bc5-used":
+                    t.colorSpace==Asset::TextureColorSpace::SRGB?"bc7-srgb-used":"bc7-linear-used",saved,saved.mips.size());
             }else
             if(data.size()<=UploadBytes){
                 if(!AdmitUpload(data.size()))return false;
+                transferredImageBytes+=data.size();
                 published=doc->Resources().PublishProjectImage(d,data);
             }
             else{
@@ -338,6 +355,7 @@ struct SceneOpening
                     if(remainingBytes<stride && (uploadCalls || stride<=UploadBytes))return false;
                     const auto bytes=std::min(data.size()-offset,std::max<size_t>(1,remainingBytes/stride)*stride);
                     if(!AdmitUpload(bytes))return false;
+                    transferredImageBytes+=bytes;
                     auto wrote=upload->Append(data.subspan(offset,bytes));
                     if(!wrote)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},std::string(wrote.error().message)});
                     if(upload->Rows()<im.height)return false;
@@ -351,7 +369,7 @@ struct SceneOpening
             handle=*published;++cache.uploads;
             auto& saved=image->derived;
             const size_t format=saved.channels==2?0:(t.colorSpace==Asset::TextureColorSpace::SRGB?1:2);
-            const bool verify=!saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
+            const bool verify=!saved.nativeBlocks && !saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
             if(saved.capture || verify){
                 if(mipTransfer.Start(saved,handle,verify)){if(verify)checkedMipFormat[format]=true;}
             }
@@ -385,6 +403,8 @@ struct SceneOpening
                             log<<"scene,"<<doc->Entities().size()<<','<<workerReads<<','<<batchHits<<','
                                <<residentImages<<','<<doc->MaterialAssets().uploads<<','
                                <<std::chrono::duration<double,std::milli>(rendererPrepareTime).count()<<'\n';
+                            log<<"image-work,"<<std::chrono::duration<double,std::milli>(imageWorkerTime).count()<<','
+                               <<std::chrono::duration<double,std::milli>(imageAdmissionTime).count()<<','<<transferredImageBytes<<'\n';
                         }
                         return true;
                     }

@@ -30,7 +30,8 @@ namespace GEngine
         ~EnvironmentGeneration();
         EnvironmentGeneration(const EnvironmentGeneration&)=delete;
         struct Storage;
-        std::unique_ptr<Storage> storage;
+        std::shared_ptr<Storage> storage;
+        Project::Result<std::shared_ptr<EnvironmentGeneration>> RetainFor(SceneRenderResources&) const;
         Asset::TextureHandle Sky() const;
         float RadianceScale() const;
         std::size_t Bytes() const;
@@ -42,6 +43,9 @@ namespace GEngine
         Project::Result<void> BindLighting(unsigned irradianceUnit,unsigned specularUnit,unsigned brdfUnit) const;
         Project::Result<void> Preview(const FrameBuffer&,EnvironmentPreview,unsigned mip,float exposure,
             EnvironmentFraming framing={},const EnvironmentOriginalPanorama* original=nullptr) const;
+    private:
+        friend class EnvironmentProcessing;
+        SceneRenderResources* skyOwner_{};
     };
 
     class EnvironmentProcessing {
@@ -50,6 +54,7 @@ namespace GEngine
             std::shared_ptr<Project::PreparedEnvironment>);
         ~EnvironmentProcessing();
         Project::Result<bool> Advance();
+        Project::Result<bool> AdvanceOpening();
         float Progress() const;
         const char* Stage() const;
         std::shared_ptr<EnvironmentGeneration> Completed() const;

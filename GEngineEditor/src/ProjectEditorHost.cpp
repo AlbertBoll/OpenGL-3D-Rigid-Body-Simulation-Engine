@@ -689,7 +689,7 @@ namespace GEngine::Editor
         std::uint64_t contextEntity{},renameEntity{};
         std::string renameText,componentSearch;
         LayerManager layerManager;
-        std::vector<std::pair<size_t,std::uint64_t>> overlayEntities,colliderEntities;
+        std::vector<std::pair<size_t,std::uint64_t>> overlayEntities;
         ImVec2 dockExtent{};
         ImGuiID sceneDock{},bottomTabBeforeMaterial{},materialReturnPanel{};
         bool viewportActive{},focusOpenedScene{};
@@ -712,7 +712,6 @@ namespace GEngine::Editor
         std::array<double,3> dimensions{};
         bool dimensionAvailable{}, transformPending{};
         std::vector<SceneAssembly> assemblyDrafts;
-        std::optional<ColliderReplacementConfirmation> colliderConfirmation;
         ModelColliderFit hullSettings;
         struct FitJob {
             std::uint64_t subject,revision;
@@ -731,7 +730,35 @@ namespace GEngine::Editor
         std::shared_ptr<PreviewTask> pendingPreview;
         std::shared_ptr<const PhysicalShape> authoredPreview;
         std::future<std::shared_ptr<const PhysicalShape>> previewJob;
-        std::array<FrameDebugLine,768> colliderLines;
+        struct ColliderGuides {
+            struct Key {
+                const SceneDocument* owner;
+                std::uint64_t document, selection, local;
+                const PhysicalShape* draft;
+                int mode;
+                bool grid;
+                bool operator==(const Key&) const = default;
+            };
+            struct Instance {
+                std::uint64_t id;
+                std::size_t first, end;
+                bool draft;
+                float alpha;
+                bool visible{};
+                SceneBodyPose pose{};
+            };
+            std::optional<Key> key;
+            std::vector<Instance> instances;
+            std::vector<Vec3f> localVertices;
+            std::vector<RetainedDepthLines::Vertex> vertices;
+            std::size_t gridEnd{},ordinaryEnd{};
+            std::uint64_t live{},preview{};
+            E::SimulationState playback{};
+        };
+        std::optional<ColliderGuides> colliderGuides;
+        bool colliderBufferActive{};
+        std::uint64_t colliderRevision{};
+        RetainedDepthLines PrepareColliderGuides(int mode,bool includeGrid,float pixelsPerDip);
         E::ImpulseParameters impulse;
         struct PendingImpulse {
             std::uint64_t revision{};
@@ -1289,6 +1316,17 @@ namespace GEngine::Editor
         return {};
     }
 
+    void ProjectEditorHost::TraceOpening(const char* stage) const
+    {
+        if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+            const auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-operationStart).count();
+            std::ofstream trace(PathFromUtf8(path),std::ios::app);
+            trace<<"mark,"<<stage<<','<<elapsed<<','<<openingTraceScene<<'\n';
+            const auto memory=GpuMemoryCharge::Usage();
+            trace<<"memory,"<<stage<<','<<memory.live<<','<<memory.peak<<','<<memory.byKind[static_cast<size_t>(GpuMemoryKind::Texture)]<<','<<memory.refused<<'\n';
+        }
+    }
+
     void ProjectEditorHost::Request(OpenRequest request)
     {
         cancelOpening=false;
@@ -1298,6 +1336,8 @@ namespace GEngine::Editor
             return;
         }
         lastLoadingFrame = operationStart = Clock::now();
+        traceFeedback=traceFirstFrame=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")!=nullptr;
+        if(traceFeedback){openingTraceScene=opening->sceneUri;TraceOpening("request");}
         loadingStep = 0;
         progress.emplace(E::LoadingWork::Prepare,E::LoadingWeights{0,0,1,1,4,0,0,0,0,1});
         operationLabel = opening->newProjectName.empty() ? "Opening project" : "Creating Sandbox project";
@@ -1429,6 +1469,8 @@ namespace GEngine::Editor
             },true);
         }
         const auto fail = [&](std::string diagnostic) {
+            TraceOpening("refused-or-cancelled");
+            traceFirstFrame=false;
             browser.diagnostic = std::move(diagnostic);
             preparing.reset();
             pendingSession.reset();
@@ -1464,11 +1506,13 @@ namespace GEngine::Editor
                 descriptor->startupScene=opening->sceneUri;
             }
             pendingDescriptor = std::move(*descriptor);
+            if(traceFirstFrame){openingTraceScene=pendingDescriptor->startupScene;TraceOpening("descriptor");}
             progress->Enter(E::LoadingWork::Assets);
             return;
         }
         case 2: {
             if(auto ready=PrepareProjectServices();!ready){fail(ready.error().message);return;}
+            TraceOpening("services");
             progress->Enter(E::LoadingWork::Objects);
             return;
         }
@@ -1476,6 +1520,7 @@ namespace GEngine::Editor
             if(!preparing){
                 auto next=SceneDocument::BeginOpen(*pendingDescriptor,GetEngineContext());
                 if(!next){fail(Describe(next.error()));return;}
+                TraceOpening("deserialized");
                 preparing=std::make_unique<SceneOpening>(std::move(*next),preferences/"Thumbnails-v1",nullptr,session?session->document.get():nullptr);
                 const auto& view=preparing->doc->ViewSettings();
                 if(!m_RenderTarget){
@@ -1508,6 +1553,7 @@ namespace GEngine::Editor
                 progress->Credit(preparing->entity,preparing->doc->Entities().size()+1);--loadingStep;return;
             }
             auto view = preparing->doc->Scene().CreateEditorViewIdentity();
+            TraceOpening("scene-resources");
             if (!view) { fail("Could not create the Editor camera identity."); return; }
             auto next=std::move(preparing->doc);
             auto library=std::move(*preparing->installedLibrary);
@@ -1515,15 +1561,17 @@ namespace GEngine::Editor
             pendingSession=std::make_unique<Session>(std::move(next),std::move(*preparing->submission),*view,
                 std::move(preparing->worker),std::move(library));
             preparing.reset();
+            TraceOpening("session-prepared");
             const auto& shadows=pendingSession->document->ViewSettings().shadows;
             if (shadows!=GetShadowQuality().requested)
                 if (auto requested=RequestShadowQuality(shadows);!requested) {fail(requested.error().message);return;}
             return;
         }
         case 4: {
-            auto skies=pendingSession->content.PrepareOpeningSkies();
+            auto skies=pendingSession->content.PrepareOpeningSkies(session?&session->content:nullptr);
             if(!skies){fail(Describe(skies.error()));return;}
             if(!*skies){--loadingStep;return;}
+            TraceOpening("environment-ready");
             if (pendingSession->document->ViewSettings().shadows!=GetShadowQuality().requested) {
                 fail(GetShadowQualityError() ? GetShadowQualityError()->message : "The requested shadow targets are unavailable.");
                 return;
@@ -1582,10 +1630,12 @@ namespace GEngine::Editor
             showingBrowser = false;
             layoutPrepared = false;
             progress->Enter(E::LoadingWork::Publish);
+            TraceOpening("published");
             return;
         }
         default:
             progress.reset(); opening.reset(); pendingDescriptor.reset();
+            TraceOpening("input-enabled");
         }
     }
 
@@ -1640,6 +1690,7 @@ namespace GEngine::Editor
             if(progress && pendingSession)context.uploads=pendingSession->content.PendingUploads();
             if(workspace && !(SDL_GetWindowFlags(SDL_GetWindowFromID(GetWindow()->GetWindowID())) & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)))context.uploads=session->content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer);
             check(FrameScheduler::Render(context));
+            if(progress && std::exchange(traceFeedback,false))TraceOpening("feedback-presented");
             if(progress && preparing)preparing->Dispatch();
             return;
         }
@@ -1756,6 +1807,18 @@ namespace GEngine::Editor
             if(s.inspection)input.extraction.inspectionLight=&inspection;
             if(s.showGrid)input.debugLines=s.grid;
         }
+        RetainedDepthLines guides;
+        if(!s.pilot && (display.colliderMode || s.localPreview)){
+            guides=s.PrepareColliderGuides(display.colliderMode,!input.debugLines.empty(),targets.selectionPixelsPerDip.y);
+            if(!guides.vertices.empty()){
+                input.targets.depthLines=&guides;
+                input.debugLines={}; // The retained batch includes the visible construction grid.
+                s.colliderBufferActive=true;
+            }
+        }else if(s.colliderGuides)s.colliderGuides.reset();
+        if(!input.targets.depthLines && s.colliderBufferActive){
+            s.submission.RetireEditorDepthLines();s.colliderBufferActive=false;
+        }
         const bool detailed=s.measuring && slot==s.activeView;
         std::optional<E::PerformanceFrame> snapshotMetrics;
         if(detailed){
@@ -1824,6 +1887,7 @@ namespace GEngine::Editor
         if(result){
             if(batch && result->extraction.preparationMicroseconds>0)++s.scenePreparations;
             pane.imageValid=true;pane.pickValid=targets.pickingEnabled;++pane.renders;
+            if(frameOwner && !progress && !opening && std::exchange(traceFirstFrame,false))TraceOpening("scene-presented");
             pane.draws=result->submission.submittedDrawCalls;pane.triangles=result->submission.submittedTriangles;
             pane.selectionBytes=result->submission.selectionScratchBytes;pane.dirtyShadows=0;
             for(const auto& sh:result->submission.ownedShadows)pane.dirtyShadows+=sh.dirtyMask!=0;
@@ -2294,16 +2358,102 @@ namespace GEngine::Editor
         return handleOwnsPress || overField;
     }
 
+    RetainedDepthLines ProjectEditorHost::Session::PrepareColliderGuides(int mode,bool includeGrid,float pixelsPerDip)
+    {
+        auto& doc=*document;
+        auto& scene=doc.Scene();
+        const auto* draft=localPreview && localPreview==selected && previewRevision==doc.Revision()?authoredPreview.get():nullptr;
+        const ColliderGuides::Key key{&doc,doc.Revision(),outlineOwnersRevision,localPreview,draft,mode,includeGrid};
+        if(!colliderGuides)colliderGuides.emplace();
+        auto& cache=*colliderGuides;
+        const bool rebuild=cache.key!=key;
+        if(rebuild){
+            cache.key=key;
+            cache.instances.clear();cache.localVertices.clear();cache.vertices.clear();
+            if(includeGrid)for(const auto& edge:grid){
+                cache.vertices.push_back({edge.start,edge.color});cache.vertices.push_back({edge.end,edge.color});
+            }
+            cache.gridEnd=cache.vertices.size();
+            std::array<FrameDebugLine,768> scratch;
+            const auto append=[&](std::uint64_t id,bool isDraft,const DebugGeometry& wire,const Vec4f& color){
+                const auto first=cache.vertices.size();
+                for(const auto& edge:wire.Lines())for(const auto p:{edge.start,edge.end}){
+                    cache.localVertices.push_back(p);
+                    cache.vertices.push_back({p,color});
+                }
+                if(cache.vertices.size()>first)cache.instances.push_back({id,first,cache.vertices.size(),isDraft,color.a});
+            };
+            auto* physics=scene.GetPhysicsSystem();
+            for(const bool highlighted:{false,true}){
+                if(physics)for(const auto& record:doc.Entities()){
+                    if(!record.body || !record.body->Bound())continue;
+                    const auto id=record.id;
+                    const bool isSelected=selection.Contains(doc.Resolve(id).value_or(EntityRenderId{}));
+                    if(isSelected!=highlighted || (mode!=2 && !(isSelected && (mode==1 || localPreview==id))))continue;
+                    const auto binding=scene.GetBodyBinding(scene.GetEntityByUUID(id));
+                    DebugGeometry wire(scratch);
+                    if(binding && physics->AppendPresentationGeometry(wire,*binding,{},Quat(1,0,0,0)))
+                        append(id,false,wire,(isSelected?Vec4f(126,245,255,255):Vec4f(70,198,207,245))/255.f);
+                }
+                if(!highlighted)cache.ordinaryEnd=cache.vertices.size();
+            }
+            if(draft){
+                DebugGeometry wire(scratch);
+                if(PhysicsSystem::AppendColliderPreview(wire,*draft,{},Quat(1,0,0,0),Vec4f(1)))
+                    append(localPreview,true,wire,Vec4f(118,232,191,250)/255.f);
+            }
+        }
+        if(cache.instances.empty())return {};
+        const auto simulation=liveRevision+scene.GetPhysicsTiming().totalSteps;
+        if(rebuild || cache.live!=simulation || cache.preview!=transformPreviewRevision || cache.playback!=playback){
+            bool changed=rebuild;
+            for(auto& instance:cache.instances){
+                auto entity=scene.GetEntityByUUID(instance.id);
+                std::optional<SceneBodyPose> pose;
+                if(instance.draft){
+                    const auto world=E::GizmoWorldMatrix(scene,entity);
+                    if(world){
+                        Mat3 basis(*world);
+                        if(glm::length(basis[0])>1.e-6f && glm::length(basis[1])>1.e-6f && glm::length(basis[2])>1.e-6f){
+                            for(auto i:{0,1,2})basis[i]=glm::normalize(basis[i]);
+                            // Collider dimensions already contain the authored scale.
+                            pose=SceneBodyPose{Vec3f((*world)[3]),glm::normalize(glm::quat_cast(basis))};
+                        }
+                    }
+                }else if(const auto body=scene.ReadBodyTransform(entity))pose=body->presentation;
+                if(!pose){
+                    if(rebuild || instance.visible){
+                        for(auto i=instance.first;i<instance.end;++i)cache.vertices[i].color.a=0.f;
+                        changed=true;instance.visible=false;
+                    }
+                    continue;
+                }
+                if(instance.visible && instance.pose.translation==pose->translation && instance.pose.rotation==pose->rotation)continue;
+                instance.pose=*pose;instance.visible=true;changed=true;
+                for(auto i=instance.first;i<instance.end;++i){
+                    cache.vertices[i].position=pose->translation+pose->rotation*cache.localVertices[i-cache.gridEnd];
+                    cache.vertices[i].color.a=instance.alpha;
+                }
+            }
+            cache.live=simulation;cache.preview=transformPreviewRevision;cache.playback=playback;
+            if(changed)++colliderRevision;
+        }
+        RetainedDepthLines packet;
+        packet.vertices=cache.vertices;packet.revision=colliderRevision;
+        packet.runs={{{cache.gridEnd,1.f},{cache.ordinaryEnd,E::Px(2.f)*pixelsPerDip},
+            {cache.vertices.size(),E::Px(2.5f)*pixelsPerDip}}};
+        return packet;
+    }
+
     std::uint64_t ProjectEditorHost::DrawSceneGuides(unsigned slot,ImVec2 origin,ImVec2 size)
     {
         auto& s=*session;auto& doc=*s.document;const auto& camera=*s.Pane(slot).snapshot;
-        if(!display.lightIcons && !display.cameraIcons && !display.selectedBounds && !display.allBounds && display.colliderMode==0 && !s.localPreview)return 0;
+        if(!display.lightIcons && !display.cameraIcons && !display.selectedBounds && !display.allBounds)return 0;
         auto& draw=*ImGui::GetWindowDrawList();
         draw.PushClipRect(origin,{origin.x+size.x,origin.y+size.y},true);
         auto clip=[&](Vec3f v){return camera.ViewProjection()*glm::dvec4(v,1.);};
         auto screen=[&](const glm::dvec4& v){return ImVec2{origin.x+size.x*float(.5+.5*v.x/v.w),origin.y+size.y*float(.5-.5*v.y/v.w)};};
         const float stroke=std::max(1.f,E::Px(1));
-        float lineWidth=stroke;
         auto line=[&](Vec3f from,Vec3f to,ImU32 color){
             auto a=clip(from),b=clip(to);double lo=0,hi=1;
             for(int i=0;i<3;++i)for(double sign:{-1.,1.}){
@@ -2311,7 +2461,7 @@ namespace GEngine::Editor
                 if(u<0)lo=std::max(lo,u/(u-v));else if(v<0)hi=std::min(hi,u/(u-v));
             }
             if(lo<=hi){auto start=glm::mix(a,b,lo),end=glm::mix(a,b,hi);
-                if(start.w>0 && end.w>0)draw.AddLine(screen(start),screen(end),color,lineWidth);}
+                if(start.w>0 && end.w>0)draw.AddLine(screen(start),screen(end),color,stroke);}
         };
         static const auto circle=[]{
             std::array<glm::vec2,49> points{};
@@ -2391,55 +2541,6 @@ namespace GEngine::Editor
                 nearest=depth;hit=id;hoverPos=point;hoverIcon=glyph;hoverSelected=selected;
             }
         }
-        if(s.localPreview==s.selected && s.localPreview && s.authoredPreview && doc.Revision()==s.previewRevision){
-            auto item=doc.Scene().GetEntityByUUID(s.selected);
-            if(auto m=E::GizmoWorldMatrix(doc.Scene(),item)){
-                // The source dimensions already include root scale. Draw only its rigid pose.
-                Mat3 basis(*m);for(int i=0;i<3;++i)basis[i]=glm::normalize(basis[i]);
-                DebugGeometry wire(s.colliderLines);
-                if(PhysicsSystem::AppendColliderPreview(wire,*s.authoredPreview,Vec3f((*m)[3]),glm::normalize(glm::quat_cast(basis)),{.4f,1.f,.8f,1.f})){
-                    lineWidth=E::Px(2.5f);for(const auto& edge:wire.Lines())line(edge.start,edge.end,IM_COL32(118,232,191,250));
-                }
-            }
-        }
-        if(display.colliderMode!=0 || s.localPreview){
-            auto* physics=doc.Scene().GetPhysicsSystem();
-            for(auto [index,id]:s.colliderEntities){
-                if(!physics||index>=doc.Entities().size()||doc.Entities()[index].id!=id)continue;
-                const bool selected=s.selection.Contains(doc.Resolve(id).value_or(EntityRenderId{}));
-                if(display.colliderMode!=2 && !(selected && (display.colliderMode==1 || s.localPreview==id)))continue;
-                lineWidth=E::Px(selected?2.5f:2.f);
-                auto pose=doc.Scene().ReadBodyTransform(doc.Scene().GetEntityByUUID(id));if(!pose)continue;
-                auto shape=physics->ReadBodyCollider(pose->body);if(!shape)continue;
-                if(!shape->editable){
-                    if(shape->type==ShapeType::Convex){
-                        DebugGeometry wire(s.colliderLines);
-                        if(physics->AppendPresentationGeometry(wire,pose->body,pose->current.translation,pose->current.rotation))
-                            for(const auto& edge:wire.Lines())line(edge.start,edge.end,selected?IM_COL32(126,245,255,255):IM_COL32(70,198,207,245));
-                    }
-                    continue;
-                }
-                const auto o=pose->current.translation;const auto q=pose->current.rotation;
-                const Vec3f x=q*Vec3f(1,0,0),y=q*Vec3f(0,1,0),z=q*Vec3f(0,0,1);
-                const auto tint=selected?IM_COL32(126,245,255,255):IM_COL32(70,198,207,245);
-                std::visit([&](const auto& v){
-                    if constexpr(requires{v.halfExtents;}){
-                        const Vec3f center=o+q*v.center;Vec3f corners[8];
-                        for(int i=0;i<8;++i)corners[i]=center+q*(v.halfExtents*Vec3f(i&1?1:-1,i&2?1:-1,i&4?1:-1));
-                        for(int i=0;i<8;++i)for(int bit:{1,2,4})if(!(i&bit))line(corners[i],corners[i|bit],tint);
-                    }else if constexpr(requires{v.halfLength;}){
-                        for(float sign:{-1.f,1.f}){
-                            const auto end=o+y*(sign*v.halfLength);ring(end,x*v.radius,z*v.radius,tint);
-                            for(auto axis:{x,-x,z,-z}){
-                                line(end+axis*v.radius,o-y*(sign*v.halfLength)+axis*v.radius,tint);
-                                auto last=end+axis*v.radius;
-                                for(int j=1;j<=12;++j){auto p=end+v.radius*(circle[j].x*axis+circle[j].y*sign*y);line(last,p,tint);last=p;}
-                            }
-                        }
-                    }else {ring(o,x*v.radius,y*v.radius,tint);ring(o,y*v.radius,z*v.radius,tint);ring(o,z*v.radius,x*v.radius,tint);}
-                },shape->dimensions);
-            }
-        }
         if(hit)paint(hoverPos,hoverIcon,hoverSelected?D::Gold:D::Ink,true);
         draw.PopClipRect();return hit;
     }
@@ -2460,7 +2561,7 @@ namespace GEngine::Editor
                     auto generated=job.cancelled?Result<FittedCollider>{std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Cancelled"})}:job.result.get();
                     if(job.cancelled)s.message="Hull generation cancelled. The stored collider was retained.";
                     else if(!generated)s.message=generated.error().detail;
-                    else if(Accepted(doc.SetCollider(job.subject,generated->shape,nullptr,&generated->recipe),s.message)){
+                    else if(Accepted(doc.SetCollider(job.subject,generated->shape,&generated->recipe),s.message)){
                         s.localPreview=job.subject;s.lastFitMs=generated->milliseconds;s.fitTimingSubject=job.subject;s.fitTimingRevision=doc.Revision();
                         s.propertyRevision=0;s.message="Generated hull applied.";
                     }
@@ -2521,7 +2622,7 @@ namespace GEngine::Editor
             s.replay=redo;
         };
         if (s.hierarchyRevision!=doc.Revision() || s.indexedSearch!=s.hierarchySearch) {
-            s.hierarchyOrder.clear();s.hierarchyRows.clear();s.overlayEntities.clear();s.colliderEntities.clear();s.modelDrawRoots.clear();
+            s.hierarchyOrder.clear();s.hierarchyRows.clear();s.overlayEntities.clear();s.modelDrawRoots.clear();
             std::unordered_map<std::uint64_t,std::vector<const EntityRecord*>> children;
             for(const auto& entity:doc.Entities()){
                 children[entity.parent].push_back(&entity);
@@ -2529,7 +2630,6 @@ namespace GEngine::Editor
                     for(const auto& draw:model->draws)s.modelDrawRoots.emplace(draw.entity,entity.id);
                 const size_t index=&entity-doc.Entities().data();
                 if(entity.light || entity.camera)s.overlayEntities.emplace_back(index,entity.id);
-                if(entity.body && entity.body->Bound())s.colliderEntities.emplace_back(index,entity.id);
             }
             const bool search=s.hierarchySearch[0]!=0;
             auto matches=[&](const std::string& text){return !search || ImStristr(text.c_str(),nullptr,s.hierarchySearch.data(),nullptr);};
@@ -2730,7 +2830,7 @@ namespace GEngine::Editor
             ImGui::EndDisabled();
             ImGui::SameLine();if (D::Action("Reset working pose",D::Icon::Reset,D::ButtonKind::Transport,true)) {
                 doc.Pause(); s.playback=E::SimulationState::Ready;
-                Accepted(doc.ResetWorkingPose(),s.message);
+                if(Accepted(doc.ResetWorkingPose(),s.message))++s.liveRevision;
             }
             ImGui::EndDisabled();
         }
@@ -3649,6 +3749,7 @@ namespace GEngine::Editor
                 ImGui::SameLine();
             }
             if(D::Button("Reset all working poses") && Accepted(doc.ResetWorkingPose(),s.message)){
+                ++s.liveRevision;
                 s.message="Authored poses restored.";ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();if(D::Button("Cancel")){s.message.clear();ImGui::CloseCurrentPopup();}
@@ -4646,7 +4747,7 @@ namespace GEngine::Editor
             s.propertyDraft=authored ? *authored : EntityRecord{};
             s.propertyRotation=glm::degrees(glm::eulerAngles(s.propertyDraft.transform.rotation));
             s.propertySubject=subject;s.propertyIdentity=identity;s.propertyRevision=doc.Revision();
-            s.colliderConfirmation.reset();s.transformPending=false;s.dimensionAvailable=false;
+            s.transformPending=false;s.dimensionAvailable=false;
             s.assemblyDrafts.clear();
             for (const auto& assembly:doc.Assemblies())
                 if (assembly.id==subject || std::ranges::find(assembly.members,subject)!=assembly.members.end())
@@ -4817,7 +4918,7 @@ namespace GEngine::Editor
                     }else{
                         auto result=FitCollider(*source,draft.body->collider.index(),{});
                         if(!result)s.message=result.error().detail;
-                        else if(accept(doc.SetCollider(subject,result->shape,nullptr,&result->recipe))){
+                        else if(accept(doc.SetCollider(subject,result->shape,&result->recipe))){
                             s.localPreview=subject;s.lastFitMs=result->milliseconds;s.fitTimingSubject=subject;s.fitTimingRevision=doc.Revision();
                         }
                     }
@@ -4851,34 +4952,10 @@ namespace GEngine::Editor
                 std::snprintf(value, sizeof(value), "%.5g x %.5g x %.5g", size.x, size.y, size.z);
                 E::ReadOnly("Scaled box size (m)", value, "Draft dimensions along the box axes after Transform scale.");
             }
-            auto effectiveDraft=[&]{
-                auto value=*draft.body;
-                if(authored->body && value.collider.index()!=authored->body->collider.index())value.fit.reset();
-                return EffectiveProjectCollider(value,authored->transform.scale);
-            };
-            if (body && s.colliderConfirmation) {
-                const auto effective = effectiveDraft();
-                if (!physics->IsColliderConfirmationCurrent(*s.colliderConfirmation, *body, effective))
-                    s.colliderConfirmation.reset();
-            }
             const bool canReplace=(!draft.body->Bound() || world) && (!hull || std::get<ConvexHullShapeDesc>(shape).points.size()>=4) && !s.fitJob;
             ImGui::BeginDisabled(!canReplace);
-            ApplyRow("Apply collider",[&]{
-                const auto result=doc.SetCollider(subject,shape);
-                if (accept(result) || !body || !physics) return;
-                const auto effective = effectiveDraft();
-                auto assessment=scene.AssessBodyColliderReplacement(scene.GetEntityByUUID(subject),effective);
-                if (physics->CanConfirmColliderRisk(assessment)) {
-                    auto token=physics->PrepareColliderConfirmation(assessment);
-                    if (token) {s.colliderConfirmation.emplace(std::move(*token));s.message=assessment.reason;}
-                }
-            },revision);
+            ApplyRow("Apply collider",[&]{accept(doc.SetCollider(subject,shape));},revision);
             ImGui::EndDisabled();
-            if (current() && s.colliderConfirmation) {
-                ImGui::TextWrapped("%s",s.message.c_str());
-                if (D::Button("Confirm added overlap")) accept(doc.SetCollider(subject,shape,&*s.colliderConfirmation));
-                if (D::Button("Cancel replacement")) s.colliderConfirmation.reset();
-            }
             }
         }
         if(removeCollider && current()){

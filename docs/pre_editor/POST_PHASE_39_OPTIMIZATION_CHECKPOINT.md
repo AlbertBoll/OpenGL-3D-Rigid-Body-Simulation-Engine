@@ -1,0 +1,15 @@
+# Post-Phase-39 optimization checkpoint
+
+The Owner authorized publication and progression with a candidate-specific Bistro performance exception. The ordinary Release x64 Editor has SHA-256 `ee69717d1a76d8a0322d8cfc9a6732245a58273ccd818c7a578419dccf8439e5`. Its parent checkpoint is `pre-editor-phase-39-approved` at `4dc2cab0758e9269cc2c5ac5042f61dba9b78108`. The separate optimization tag is `pre-editor-post-phase-39-optimization-checkpoint`. [Checkpoint manifest](../../pre-editor-checkpoints/post-phase-39-optimization.json)
+
+## Rendering and physics authoring
+
+The Editor retains adaptive scene opening, grouped GPU transfers, shared environment generations, admission accounting, transactional scene replacement and safe refusal. The normal material path is lossless. The independent BC7/BC5 profile remains experimental and requires explicit opt-in. Separate Owner visual acceptance of lossy material appearance is pending. Its 84 material records reference 83 native images. Original project assets, the pilot payloads and the launcher remain private. [Texture residency and loading](POST_PHASE_39_TEXTURE_RESIDENCY_AND_SCENE_LOADING_REVIEW.md)
+
+Bound-body Transform edits preserve valid world poses and hierarchy protections. Collider visualization uses scene depth. Box, Sphere, Capsule and Convex Hull support intentional overlap during stopped authoring, with explicit Avoid Collision still available. Simulation uses the existing solver for initial overlap. Numerical validation, transactional replacement and Start, Stop and Reset retain their reviewed behavior. The published source and review records preserve the distinction between earlier replacement policy and the final unified policy. [Transform](POST_PHASE_39_TRANSFORM_AND_OWNER_REVIEW.md) · [Occlusion](POST_PHASE_39_COLLIDER_OCCLUSION_REVIEW.md) · [Replacement history](POST_PHASE_39_COLLIDER_REPLACEMENT_REVIEW.md) · [Unified authoring](POST_PHASE_39_UNIFIED_COLLIDER_AUTHORING_REVIEW.md)
+
+## Phase 43 performance follow-up
+
+**Bistro Exterior strict non-regression remains FAILED. Causal attribution remains INCONCLUSIVE.** On the final stationary simulation comparison, mean FPS fell from 63.39 to 61.98, P95 rose from 17.036 to 18.561 ms and P99 rose from 17.977 to 20.273 ms. Both binaries submitted zero collider geometry. Scene CPU P95 rose from 7.482 to 7.918 ms. Final opening times were 21.609 and 20.699 s. The earlier 22.20 to 34.90 s loading comparison, 27.676 to 33.480 ms P99 comparison and earlier CPU findings retain their original executable identities and adverse dispositions. [Final Bistro review](POST_PHASE_39_FINAL_BISTRO_PERFORMANCE_REVIEW.md)
+
+Phase 43's integrated performance review inherits these findings, outstanding first-use, CPU, process-memory and loading findings, and the historical Phase 38 cold-processing failure. The sustained 60 FPS objective at fixed 1080p, 4× MSAA, 16× AF and High shadows remains in force, with frame P95 ≤16.67 ms and P99 ≤20 ms. Future acceptance gates retain their existing thresholds. OD-11 remains INCONCLUSIVE. Formal performance qualification remains SUSPENDED.

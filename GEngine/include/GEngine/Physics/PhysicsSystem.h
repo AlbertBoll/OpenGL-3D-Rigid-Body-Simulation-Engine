@@ -248,7 +248,8 @@ namespace GEngine
         };
         // Bounded owner-thread transaction: prepare every geometry/wake allocation
         // before touching any body. Commit preserves handles, velocities and joints.
-        [[nodiscard]] PhysicsBodyResult<> SetBodyTransforms(std::span<const BodyTransformEdit>);
+        [[nodiscard]] PhysicsBodyResult<> SetBodyTransforms(std::span<const BodyTransformEdit>,
+            EditorScalePlacement = EditorScalePlacement::RequireClearance);
         // Explicit runtime collider replacement; unit-scale description becomes the new base.
         [[nodiscard]] PhysicsBodyResult<> ReplaceBodyCollider(PhysicsBodyHandle, const CollisionShapeDesc&);
 #ifdef GENGINE_PHASE24_COLLIDER_VALIDATION
@@ -504,7 +505,7 @@ namespace GEngine
         static DebugGeometryResult AppendColliderGeometry(DebugGeometry&, const PhysicalShape&,
             const Vec3f&, const Quat&, const glm::vec4&);
         void InvalidateBodyContacts(RigidBody3D*);
-        void CommitStagedCollider(PhysicsBodyHandle, RigidBody3D*, std::unique_ptr<PhysicalShape>&, bool preparedWake = false);
+        void CommitStagedCollider(PhysicsBodyHandle, RigidBody3D*, std::unique_ptr<PhysicalShape>&);
         ColliderAdmissionReport AssessStagedCollider(PhysicsBodyHandle, const CollisionShapeDesc&, RigidBody3D*, PhysicalShape&,bool fittedHull=false) const;
         ColliderAdmissionReport ReplaceBodyColliderWithAdmission(PhysicsBodyHandle,
             const CollisionShapeDesc&, const ColliderReplacementConfirmation*,bool fittedHull=false);

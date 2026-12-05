@@ -810,26 +810,26 @@ namespace GEngine
             if(edit.body || entity.HasAllComponents<RigidBody3DComponent>())
             {
                 if(!body || *body!=edit.body)return std::unexpected(TransformMutationError{Error::MissingPhysicsBody,entity.GetUUID()});
-                if(parent)return std::unexpected(TransformMutationError{Error::InvalidParent,entity.GetUUID()});
                 auto& b=bodies[bodyCount++];b.body=*body;b.position=v.translation;b.rotation=v.rotation;
                 if(v.scale!=edit.before.scale){b.scale=v.scale;b.referenceScale=edit.before.scale;}
             }
         }
         std::sort(sorted.begin(),sorted.end());
         if(std::adjacent_find(sorted.begin(),sorted.end())!=sorted.end())return std::unexpected(TransformMutationError{Error::InvalidEntity});
-        // Ordinary gizmo deltas operate on roots. An authored-local batch may supply both
-        // sides of a visual hierarchy when the caller has already computed the final local TRS.
-        for(auto e:entities){
-            bool physicsAncestor=false;
-            for(auto parent=_Entity{e,this}.GetParent();parent;parent=parent.GetParent()){
-                if(hierarchy==EditorTransformHierarchy::AuthoredLocal)physicsAncestor|=parent.HasAllComponents<RigidBody3DComponent>();
-                if((hierarchy==EditorTransformHierarchy::Roots || physicsAncestor) &&
+        // A body has a world-space pose even under an organizational parent. An
+        // authored-local batch may edit both ends of a purely visual branch, but
+        // must not apply an ancestor's edit across a body on that branch.
+        for(std::size_t i=0;i<edits.size();++i){
+            bool requiresSeparateRoot=hierarchy==EditorTransformHierarchy::Roots || bool(edits[i].body);
+            for(auto parent=_Entity{entities[i],this}.GetParent();parent;parent=parent.GetParent()){
+                requiresSeparateRoot=requiresSeparateRoot || parent.HasAllComponents<RigidBody3DComponent>();
+                if(requiresSeparateRoot &&
                    std::binary_search(sorted.begin(),sorted.end(),static_cast<entt::entity>(parent)))
                     return std::unexpected(TransformMutationError{Error::InvalidParent});
             }
         }
         if(bodyCount)
-            if(auto changed=m_PhysicsSystem->SetBodyTransforms({bodies.data(),bodyCount});!changed)
+            if(auto changed=m_PhysicsSystem->SetBodyTransforms({bodies.data(),bodyCount},EditorScalePlacement::AllowOverlap);!changed)
                 return std::unexpected(TransformMutationError{Error::PhysicsPoseRejected,UUID{0},UUID{0},changed.error()});
         // Geometry and body updates have committed. Store all authoring values before
         // publishing notifications; legacy pre-store scale hooks are not batch APIs.

@@ -69,6 +69,7 @@ namespace GEngine::Editor
         ~ThumbnailService();
         void Draw(const AssetItem&, ImVec2 minimum, ImVec2 maximum, bool priority=false);
         Project::Result<bool> PrepareSky(const Project::SceneAssetRef&,std::shared_ptr<Project::PreparedEnvironment> prepared={});
+        Project::Result<bool> PrepareOpeningSky(const Project::SceneAssetRef&,const ThumbnailService* active);
         void FlushReleasedSkies();
         void ReleaseSky(const Project::SceneAssetRef&,bool unpublished);
         const Project::EnvironmentRecord* SkyDetails(const Project::SceneAssetRef&) const;

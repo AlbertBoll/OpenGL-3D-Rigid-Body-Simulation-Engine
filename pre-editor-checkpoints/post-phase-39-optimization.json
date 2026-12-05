@@ -1,0 +1,303 @@
+{
+  "checkpoint": "Post-Phase-39 optimization",
+  "parent": "4dc2cab0758e9269cc2c5ac5042f61dba9b78108",
+  "phase39AnnotatedTagObject": "0561646204379c03e40826a79d0b7fa319922caf",
+  "annotatedTag": "pre-editor-post-phase-39-optimization-checkpoint",
+  "branch": "pre-editor/refactor",
+  "reviewedReleaseSha256": "ee69717d1a76d8a0322d8cfc9a6732245a58273ccd818c7a578419dccf8439e5",
+  "disposition": "OWNER_AUTHORIZED_PROGRESSION_WITH_DOCUMENTED_EXCEPTION",
+  "strictBistroNonRegression": "FAILED",
+  "causalAttribution": "INCONCLUSIVE",
+  "referenceToFinal": {
+    "fps": [
+      63.39,
+      61.98
+    ],
+    "frameP95Ms": [
+      17.036,
+      18.561
+    ],
+    "frameP99Ms": [
+      17.977,
+      20.273
+    ]
+  },
+  "revisit": "Phase 43 integrated performance review",
+  "target": {
+    "sustainedFPS": 60,
+    "p95Ms": 16.67,
+    "p99Ms": 20
+  },
+  "OD11": "INCONCLUSIVE",
+  "formalPerformanceQualification": "SUSPENDED",
+  "compressedProfile": {
+    "visualAcceptance": "PENDING",
+    "adoption": "experimental opt-in",
+    "default": "lossless",
+    "materialRecords": 84,
+    "verifiedNativeImages": 83,
+    "physicalBytes": 1269493164,
+    "profileManifestSha256": "d8769eef2e23c4e491678be7f48393d46286a4499df80e7892e2c2571e0c9c36"
+  },
+  "phase39PublicationReceiptSHA256": "9c91f985117f8f651b6b4750fdef77a08ce8c13843ca16ad29f9a4196308a6fc",
+  "members": {
+    "GEngine/include/GEngine/Physics/PhysicsSystem.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "1875dd8e2b5c58d0f1bdf23e46122ade656e0d0f5a6087664d281ff41038fa4b",
+      "gitBlob": "54d260cba1969823aafa6a02bf3e9799b407b101",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Physics/PhysicsSystem.h": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "6c173665d7a162fe6b4a11996cb6529e7432daf14ff74f0d0ba2ca384179a1ab",
+      "gitBlob": "d4032727966700a5dea3a137186c03350636078e",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Physics/PhysicsWorld.h": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "7fa08980ebdc8046fea695ba7261ec624ec5b44adb6e07995b55b38a34936559",
+      "gitBlob": "73efb7f91a3f8ff6be9253eb0c97dfb137945ea0",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Project/SceneDocument.h": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "2b42821697406687235b0d47933978c26624736ef405e5f5ff61c31a09cc5115",
+      "gitBlob": "0d49d9f11cbb91f29cb6976f2e0b71279485d27c",
+      "mode": "100644"
+    },
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": {
+      "role": "depth-tested collider drawing",
+      "rawSHA256": "c11f43ce3158af6d177278320e6cd85da173d6d0cb9a094d08295e2f736144c5",
+      "gitBlob": "c3f7b3f869c27802aadc3a9d23dc99fea99ec98a",
+      "mode": "100644"
+    },
+    "GEngine/src/Assets/Texture.cpp": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "8f68c074fae651d0b251b45dd9e891a9761ed8cce3b1c43d31f435ac4bbaee64",
+      "gitBlob": "3af8abdfc65b333f7d95568e781b832497e48e0c",
+      "mode": "100644"
+    },
+    "GEngine/src/Assets/TextureBackend.h": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "d8de3c976f32706ce6add371eae5871d9247d7d25cfdeb31d987808a8874f113",
+      "gitBlob": "e31a2a37739b5aa7188f9326413294cea7e8c5b7",
+      "mode": "100644"
+    },
+    "GEngine/src/Physics/EditorPlacement.inl": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "a1c504aac14b8f858ec23b83f251ee10d00e956a40576147afb23f22d502e85f",
+      "gitBlob": "00e282abcae9c936c3f95b79dbde691c24a0ee2c",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/DerivedTextureCache.h": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "362cdd3971ee6129d38c7c72500cfbb28cd89ccfb89442bd047d02c7454e66d6",
+      "gitBlob": "d3cea90b39748f339f56365499ab39dc689b69e3",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/DerivedTextureCache.inl": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "7c492e7e44f2fde80acffe2112d222dda924629416989eb38b7d24ffc4fc0a0b",
+      "gitBlob": "1a74ac8005fe8abcb953e64aaf1f7ef923349988",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/ProjectMaterialTexture.cpp": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "f2913abcbeebf071ea0f1301e840d2382e569813710a63407a0c658b0fd402ad",
+      "gitBlob": "5d9d3b4c5c53f5c89009668f66f5c8afd9132017",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/SceneDocumentPhysics.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "113822e7b0f6a40a8b6a15f748fceead289004b2a78d5c4469b82e868ace188f",
+      "gitBlob": "17c8ed97c389641a94e490377f25cc89a24fad2d",
+      "mode": "100644"
+    },
+    "GEngine/src/Project/SceneDocumentResources.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "741104dd7800ab8397d1f3955bc2008a6480e5a061a999b0a8bc5ef42561f348",
+      "gitBlob": "6c99dc5c640c9d7dbcc0fda4415532cc937335cb",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "ecb4475ec4bb3487ba571e27a7bd56d5e8c2f75df2fbf1758665fd11b04a198b",
+      "gitBlob": "1d29fa80f0c9e6a5588574546dd8db2fe4c1c65e",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/EnvironmentProcessing.h": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "6e04086928049da5fee04c9bde5898eb45896498c7822da62c72aa4939195384",
+      "gitBlob": "7fdc576af8a5ce12871ec87f4a64ed87c9cde8aa",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/FrameSubmission.cpp": {
+      "role": "depth-tested collider drawing",
+      "rawSHA256": "ddec2fc5033e91aa4bb2fffab941f79c715404f4fe0baf9bb99af2a92dc90139",
+      "gitBlob": "a1e6d4ba2c20671a2086aa965b63fd573374d535",
+      "mode": "100644"
+    },
+    "GEngine/src/Renderer/SubmissionUploads.h": {
+      "role": "depth-tested collider drawing",
+      "rawSHA256": "27bbb8d736b1d420d47d94aee78e54c77c40dde2f30c3abbd47c8187d78bb506",
+      "gitBlob": "b2a9b1a45a9861d6f5ccec90cc6d7284c1ed9b76",
+      "mode": "100644"
+    },
+    "GEngine/src/Scene/_Scene.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "ac76dbd020bdb62eacf322e960fcec90067b1be94d4b1811e899815eecceca91",
+      "gitBlob": "8a3ca40ec140262a104bb85f3c2d1cfac34e088a",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/AssetImport.inl": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "bf6198bcb05a2df4a797e08636c7eec335a14c14f28c8f0c02882aa662205d38",
+      "gitBlob": "aa3f95d27deb470c0030a57b7d5d2c529f6df1f3",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/EnvironmentStudio.inl": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "cd760c4ca790710980f76d35a4068d6efce2ca3c68cc3847b42570bba360e3a7",
+      "gitBlob": "5e58878c5ce549f7ef2ee24a76bfb0ed5ef621ac",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ModelCollision.inl": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "41a7286ba7ef6cd5334dc265fcb757907ffffc2931ee4926e405d18840909d65",
+      "gitBlob": "5fddc1ec5ce89ce20149cb69de507934130dc0ab",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "03597d614812ee305464ae5d73394f5dd1c8996c0a6d1b5d063d44be627ee468",
+      "gitBlob": "a91a07819c572329bbea187d95d29980790cb997",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectEditorHost.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "e1f853f89c054d79b591a5541e934e647997fe0e173e4e2cdb316919fe8bbe0b",
+      "gitBlob": "0213f657f5839699b8bc80fe901f575d40a127f3",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ProjectEditorHost.h": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "2477cdf1c52997ccdffd89df97462f8537cedc50f9449338f792ebc8ef296fe7",
+      "gitBlob": "17ed433bfc2809a6e95a693b46b1bd1902514462",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/SceneOpening.inl": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "0e267ac59fdde63bb6ec7628925aba51754afeffcd88b355712b321f7ff13a74",
+      "gitBlob": "21dcc26429e75a3c1fb5fa083c798f5a3ae75341",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/SceneViewport.inl": {
+      "role": "depth-tested collider drawing",
+      "rawSHA256": "c992ce114aaf523a9211cc5c3899bcbaea40e5f9f6e3c274aec286cb6fb7a5c8",
+      "gitBlob": "944f483327a8de68610553791a9dfe91d7713cb6",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/SceneViewportWorkspace.inl": {
+      "role": "depth-tested collider drawing",
+      "rawSHA256": "f59dcb0393dda6dad901e16c5b29d41cb2fc40b479aaf593ba9f27a98c695a4f",
+      "gitBlob": "b45d8679e5389400d6913f53d2ad3e5f6e3ae6d6",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ThumbnailService.cpp": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "e8a05bd30527e4d977f7c5e79ec1e9509ebf7bb45ff3abbcad8f111a60e37f84",
+      "gitBlob": "f947ed42dc71c63e5038c6f0e963adf8006827d7",
+      "mode": "100644"
+    },
+    "GEngineEditor/src/ThumbnailService.h": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "bf6874664ccb1bdc549b7281111b08417637362f8334687ccc9b83dc41fc897c",
+      "gitBlob": "cb93fd498db666829d2c0e089652e2f5e144af0b",
+      "mode": "100644"
+    },
+    "PhysicsTests/src/main.cpp": {
+      "role": "physics and transform authoring",
+      "rawSHA256": "d3d975462d2080e0b92d5c4025077a059ee9f47787d8ce89827f22edf76365ac",
+      "gitBlob": "0661a8d9afa05189461638b82ed14f7cad56a81b",
+      "mode": "100644"
+    },
+    "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md": {
+      "role": "stopped authoring contract",
+      "rawSHA256": "bc095ba1819e958636ef3f07b3b7e553799ead1a8bdf01e98f4ae716e99e9fad",
+      "gitBlob": "88ebc8d3902c9f2b9aba1bbd0fb5f2eeef0b9828",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_COLLIDER_OCCLUSION_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "7f23046fd1e38ffb0ba07f436b85c918f94bbc0fa737dc1e1418cd1ac16eae96",
+      "gitBlob": "58ab3be646d3e7c42fa72aac90fa94f6bff8414d",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_COLLIDER_REPLACEMENT_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "d737aa84fb6310fbc5cc0f1085c2e5465a14e80ad1fa79827208540629176739",
+      "gitBlob": "f93e6c1540f54265a8f078ee852dccb08c259cfb",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_FINAL_BISTRO_PERFORMANCE_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "bfb075358bf16bf63b2ed41f64245814aebb8608a0766f2d1f17c6dcf86538fd",
+      "gitBlob": "9a9c7be3b383a71122ecc83a7774b872ca078117",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_OPTIMIZATION_CHECKPOINT.md": {
+      "role": "Owner progression disposition",
+      "rawSHA256": "05dd1188777348b596e4b2f45453130478e7d2b293ef685a15c11926e5a27be5",
+      "gitBlob": "63fab49dad09a4467436af5914a3525e332f9186",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_TEXTURE_RESIDENCY_AND_SCENE_LOADING_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "96c20e442c4287d44be64c15337fc73eafe96c3a7994aa8bb67fac340500a64e",
+      "gitBlob": "123ad184b79e657af89c1af4668f66015f990bea",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_TRANSFORM_AND_OWNER_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "733ec5858862cfa03c0c6c45f74cec2e4889d1c0596c6c42ab9e08f788979008",
+      "gitBlob": "9eac8c0a1ad3e1736a0c3486d679b9970937ea23",
+      "mode": "100644"
+    },
+    "docs/pre_editor/POST_PHASE_39_UNIFIED_COLLIDER_AUTHORING_REVIEW.md": {
+      "role": "historical review",
+      "rawSHA256": "2e6683771a4eb0645dddcac277460d4f1940741ad6513907d1fd9d33c8e3fc1d",
+      "gitBlob": "a059bde8747fc5830fd64ec644b62b6aa3089f8b",
+      "mode": "100644"
+    },
+    "tools/cook_material_texture.py": {
+      "role": "texture residency and scene opening",
+      "rawSHA256": "689c6ab5937b2f8764606544e5130e785234d73efacd571469f796d0e66a9e15",
+      "gitBlob": "b69d29b5f485d3b4aeeee74a702239183f0df858",
+      "mode": "100644"
+    }
+  },
+  "evidenceSha256": {
+    "logs/pre_editor/post-phase-39/residency/identity-owner.json": "13705e034d00652c829a9ffcf46d5e4e2d8890055a37c0630a439663a8a3f01f",
+    "logs/pre_editor/post-phase-39/residency/native-profile.json": "d8769eef2e23c4e491678be7f48393d46286a4499df80e7892e2c2571e0c9c36",
+    "logs/pre_editor/post-phase-39/residency/opening-measurements.json": "c817ea03f6ab23e1f69f1663c6c26d302dbe2289b7170eea49b15d725a70b8ac",
+    "logs/pre_editor/post-phase-39/residency/stress-comparison.json": "a8593b633aaef0129ab970a5caac285c322c74fe65787fcbbeab7ddb7559873b",
+    "logs/pre_editor/post-phase-39/residency/owner-cooked-transition/opening.csv": "b6d610466ccb31a6b4644460ef072cc6ebd729ca53549ebc97fff2722fcae60c",
+    "logs/pre_editor/post-phase-39/residency/Open Compressed Material Review.cmd": "91dbd7aff634349912af1aebe4b837dc614287376f6c189ac76cc6643b32d81a",
+    "logs/pre_editor/post-phase-39/storage-recovery-01/receipt.json": "3d3f5b76e4f77c65cb99b5bafd14da9c96bf8cec9eacef895d5844dd2a6b3158",
+    "logs/pre_editor/post-phase-39/transform/identity.json": "352fb8c1eb0dee5d5517265740f68b8c6f2c8db87ea172b991dd832e59eaf12b",
+    "logs/pre_editor/post-phase-39/collider-occlusion/delivery.json": "94534c2c301d56f7807984fc2b9c7733e3f410d9ca120eccf65fa2ede32b9472",
+    "logs/pre_editor/post-phase-39/collider-occlusion/timing-attribution.json": "0acff86bc70ababfeda1049289a861e1c3b6c86102defd0dd0ce599d2de582fb",
+    "logs/pre_editor/post-phase-39/collider-replacement/delivery/session.json": "c2be1e4d2b21e85a1e662bb637302ee03205cb15a1e87c8678e07cb723741427",
+    "logs/pre_editor/post-phase-39/unified-colliders/delivery.json": "d361fe96c9c3aecf89c7f00449a5bdb03318e0f48ec793d90915a080b03c0218",
+    "logs/pre_editor/post-phase-39/unified-colliders/final-tests.log": "c216af9ae66cd5f19b872869819590f34182d804b6d3937f572c4f80203678b5",
+    "logs/pre_editor/post-phase-39/unified-colliders/bistro-attribution.json": "227beb84bb67e4433e56b28b7fa84ba28f057b57bfe7df773d9436e5ead99cb4",
+    "logs/pre_editor/post-phase-39/unified-colliders/delivery-cpu-large/summary.json": "10b48993f98596a84f0d9e93a21d36a271b16a1c42b4561173675c35ff1457ef",
+    "logs/pre_editor/post-phase-39/unified-colliders/reference-cpu-large/summary.json": "5aa7afc399f9f2540a98ca844e34804f8fa398326d2408f31f3e689024e217dc",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/protocol.md": "c08e08b195565858b126120148d2131d17e203ec465851877403cb6b80ac3794",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/delivery-cpu-large/summary.json": "ce75bee91d1d6870dd57a3494bff4a8aacb453687644a2309cc971a3864de42b",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/reference-cpu-large/summary.json": "5cb428d6a30887ef243ef2677227fcd8342ccffea8d631e8cff4111b52e82217",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/bistro-attribution.json": "144a9ed903d2b566b174bbd92b6f408d0c5edd3cbbaa4257fe6285cd761d5631",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/loading-attribution.json": "eedb71ad7d703e51ce4ce3700bce807e89a10767e61211ba28798f6792e188f7",
+    "logs/pre_editor/post-phase-39/bistro-final-closure/window-audit.json": "325e12730ec49050167c4abc1efc62b03ec12219ff6855f1a14015171c3563c4"
+  }
+}

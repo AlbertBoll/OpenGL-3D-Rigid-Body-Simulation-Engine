@@ -179,6 +179,7 @@ namespace GEngine
         std::optional<Vec3f> scale; // Absolute authored scale, prepared without changing live geometry.
         Vec3f referenceScale{1};
     };
+    enum class EditorScalePlacement { RequireClearance, AllowOverlap };
     struct PhysicsPlacementSettings
     {
         bool surface{}, alignNormal{}, resolve{}, preserveExistingContacts{};
@@ -363,6 +364,8 @@ namespace GEngine
         void SetBodyRemovalCallback(const BodyRemovalCallback& callback) { m_BodyRemovalCallback = callback; }
         void ReleaseBodyIdentity(RigidBody3D*);
         PhysicsBodyHandle HandleOf(RigidBodyIdentity) const;
+        PhysicsBodyResult<PhysicsPlacementResult> EvaluateEditorPlacement(
+            std::span<const PhysicsPlacementPose>, const PhysicsPlacementSettings&, EditorScalePlacement) const;
         PhysicsBodyResult<> CheckAccess(std::string_view, bool mutation, bool authoredRead = false) const;
         void ReleaseTerminalStorage() noexcept;
         std::optional<PhysicsBodyError> m_StepError;

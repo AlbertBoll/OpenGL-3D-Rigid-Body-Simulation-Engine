@@ -209,6 +209,61 @@ namespace DerivedTexture
             if(t.mips==Asset::TextureMipIntent::Generate && !r.driver.empty())
                 r.mipKey=HashKey(std::format("gl-generated-mips-v1|{}|{}|{}",r.baseKey,r.channels,r.driver));
         }
+
+        // Offline products are optional. Bind the complete DDS and its interpretation
+        // to the verified source before any native blocks reach the graphics owner.
+        bool ReadNativeBlocks(Request& r,const Descriptor& project,const TextureRecord& t,
+                              const Digest& source,size_t budget)
+        {
+            const char* directory=SDL_getenv("GENGINE_MATERIAL_COOK_CACHE");
+            if(!directory || !*directory || r.Stopped() || t.orientation!=Asset::ImageOrientation::TopLeft ||
+               t.mips!=Asset::TextureMipIntent::Generate ||
+               (t.role!=TextureRole::BaseColor && t.role!=TextureRole::Emissive && t.role!=TextureRole::PackedORM))return false;
+            const auto root=PathFromUtf8(directory);
+            if(!root.is_absolute() || !Ordinary(root))return false;
+            const bool packed=t.role==TextureRole::PackedORM && t.colorSpace==Asset::TextureColorSpace::Linear && !t.Sampling().UsesBorder2D();
+            const unsigned color=t.colorSpace==Asset::TextureColorSpace::SRGB?99:98;
+            const auto levels=static_cast<unsigned>(std::bit_width(unsigned(std::max(r.width,r.height))));
+            size_t bytes=0;
+            for(unsigned i=0;i<levels;++i)
+                bytes+=size_t((std::max(1,r.width>>i)+3)/4)*((std::max(1,r.height>>i)+3)/4)*16;
+            if(bytes+148>budget || bytes>PayloadLimit)return false;
+            // Color and emission with identical transfer semantics sample the same
+            // RGBA bytes. Resolve their two role keys in the same order for both.
+            const auto recipes=t.role==TextureRole::PackedORM
+                ?std::array{std::pair{t.role,packed?83u:0u},std::pair{t.role,color}}
+                :std::array{std::pair{TextureRole::BaseColor,color},std::pair{TextureRole::Emissive,color}};
+            for(const auto& [role,format]:recipes){
+                if(!format)continue;
+                const auto key=HashKey(std::format("material-bc-v1|{}|{}|{}|{}|{}|top-left|all-mips|box|directxtex-may2026-x-aw1024",
+                    project.id,Hex(source),int(role),format,format==83?"BG-to-RG":"RGBA"));
+                if(key.empty())return false;
+                const auto path=root/(key+".gebc");
+                if(!Ordinary(path))continue;
+                std::ifstream input(path,std::ios::binary|std::ios::ate);
+                if(!input || input.tellg()!=std::streamoff(32+148+bytes))continue;
+                input.seekg(0);
+                Digest signature{};std::array<uint32_t,37> header{};
+                if(!input.read(reinterpret_cast<char*>(signature.data()),sizeof(signature)) ||
+                   !input.read(reinterpret_cast<char*>(header.data()),sizeof(header)) ||
+                   header[0]!=0x20534444u || header[1]!=124 || header[3]!=unsigned(r.height) ||
+                   header[4]!=unsigned(r.width) || header[6]>1 || header[7]!=levels || header[19]!=32 ||
+                   header[21]!=0x30315844u || header[32]!=format || header[33]!=3 || header[34]!=0 || header[35]!=1)continue;
+                std::vector<std::byte> blocks(bytes);
+                for(size_t offset=0;offset<bytes && input;){
+                    if(r.Stopped())return false;
+                    const size_t count=std::min<size_t>(bytes-offset,1024*1024);
+                    input.read(reinterpret_cast<char*>(blocks.data()+offset),count);offset+=count;
+                }
+                if(!input || input.peek()!=EOF || r.Stopped())return false;
+                auto sum=CapturedDigest(blocks);
+                if(!sum || HashKey(key+Hex(*sum))!=Hex(signature))continue;
+                r.nativeBlocks=true;r.channels=format==83?2:4;r.baseKey=key;
+                r.mips=std::move(blocks);
+                return true;
+            }
+            return false;
+        }
     }
     bool StoreMips(const Request& r,std::span<const std::byte> bytes)
     {

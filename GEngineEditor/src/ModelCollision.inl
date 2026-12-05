@@ -21,7 +21,7 @@ void ProjectContent::State::SyncCollision(ModelDocument& d,bool reload)
         c.bodyIdentity==identity && c.shapeRevision==shapeRevision && c.boundBody==handle && c.parent==e->parent && c.fitSourceEligible==eligible;
     if(!reload && same){c.revision=doc.Revision();return;}
     if(!reload && c.loaded && (c.dirty || c.future.valid())){
-        c.queued.reset();c.future={};c.conflict=true;c.valid=false;c.revision=doc.Revision();c.confirmation.reset();
+        c.queued.reset();c.future={};c.conflict=true;c.valid=false;c.revision=doc.Revision();
         c.status="The target shape, scale or bindings changed. Revert to inspect the current collider.";return;
     }
     auto savedOutline=same?std::move(c.savedOutline):std::vector<FrameDebugLine>{};
@@ -37,7 +37,7 @@ void ProjectContent::State::SyncCollision(ModelDocument& d,bool reload)
         std::array<FrameDebugLine,1024> storage;DebugGeometry wire(storage);
         if(physics->AppendPresentationGeometry(wire,*body,Vec3f(0),Quat(1,0,0,0))){
             d.view.colliderLines.assign(wire.Lines().begin(),wire.Lines().end());
-            for(auto& line:d.view.colliderLines){line.color={.28f,1.f,.54f,1};line.depth=DebugDepth::Overlay;}
+            for(auto& line:d.view.colliderLines)line.color={.28f,1.f,.54f,1};
             c.savedOutline=d.view.colliderLines;c.published=c.valid=true;return;
         }
         c.status="The published shape outline is unavailable.";return;
@@ -52,7 +52,7 @@ void ProjectContent::State::PrepareCollision(ModelDocument& d,bool fit)
     if(!c.loaded || c.conflict || d.request.targets.size()!=1)return;
     const auto* entity=doc.Find(d.request.targets.front());
     if(!entity || !entity->body || !entity->body->colliderAttached || !entity->model || entity->model->asset!=d.request.item.ref)return;
-    c.queued.reset();c.future={};c.confirmation.reset();c.valid=false;c.manual=false;
+    c.queued.reset();c.future={};c.valid=false;c.manual=false;
     std::optional<ColliderSource> source;
     if(fit){
         c.dirty=true;
@@ -77,7 +77,6 @@ void ProjectContent::State::PrepareCollision(ModelDocument& d,bool fit)
         if(!PhysicsSystem::AppendColliderPreview(lines,**prepared,{},Quat(1,0,0,0),{.3f,1.f,.56f,1}))
             return std::unexpected(Error{ErrorCode::Limit,{},"The shape exceeds the outline budget."});
         out.outline.assign(lines.Lines().begin(),lines.Lines().end());
-        for(auto& line:out.outline)line.depth=DebugDepth::Overlay;
         return out;
     });
     c.future=c.queued->get_future();c.status=fit?"Fitting the model geometry…":"Validating the collider…";
@@ -99,7 +98,7 @@ void ProjectContent::State::PollCollision(ModelDocument& d)
     }catch(const std::exception& ex){c.status=ex.what();}
 }
 
-bool ProjectContent::State::ApplyCollision(ModelDocument& d,bool confirmed)
+bool ProjectContent::State::ApplyCollision(ModelDocument& d)
 {
     SyncCollision(d);auto& c=d.collision;
     if(!c.dirty)return true;
@@ -108,17 +107,9 @@ bool ProjectContent::State::ApplyCollision(ModelDocument& d,bool confirmed)
     }
     const auto id=d.request.targets.front();
     const auto* recipe=c.generated && c.fit?&*c.fit:nullptr;
-    auto result=doc.SetCollider(id,c.input,confirmed && c.confirmation?&*c.confirmation:nullptr,recipe);
+    auto result=doc.SetCollider(id,c.input,recipe);
     if(!result){
         c.status=modelMessage=result.error().detail;
-        auto& scene=doc.Scene();auto entity=scene.GetEntityByUUID(id);auto handle=scene.GetBodyBinding(entity);
-        auto* sys=scene.GetPhysicsSystem();
-        if(!confirmed && handle && sys && c.input.index()!=3 && c.saved.index()!=3){
-            auto body=*doc.Find(id)->body;body.collider=c.input;body.fit=c.fit;
-            auto assessment=scene.AssessBodyColliderReplacement(entity,EffectiveProjectCollider(body,c.scale));
-            if(sys->CanConfirmColliderRisk(assessment))
-                if(auto token=sys->PrepareColliderConfirmation(assessment))c.confirmation.emplace(std::move(*token));
-        }
         return false;
     }
     modelMessage="Applied collider to "+doc.Find(id)->name+".";SyncCollision(d,true);return true;
@@ -149,7 +140,6 @@ void ProjectContent::State::DrawCollisionDetails(ModelDocument& d)
     if(ColliderFields(c.input)){
         c.manual=c.dirty=true;c.valid=c.generated=false;c.fit=c.saved.index()==c.input.index()?c.savedFit:std::nullopt;
         if(c.fit){c.fit->sourceVertices=c.fit->sourceTriangles=c.fit->sourceDraws=c.fit->faces=0;c.fit->limited=false;}
-        c.confirmation.reset();
     }
     const bool hull=c.input.index()==3;
     if(hull){
@@ -205,8 +195,4 @@ void ProjectContent::State::DrawCollisionDetails(ModelDocument& d)
     ImGui::BeginDisabled(!c.valid || !c.dirty || c.conflict || busy || d.MaterialDirty());
     if(D::Action("Apply Collider",D::Icon::Check,D::ButtonKind::Primary))ApplyCollision(d);
     ImGui::EndDisabled();if(D::Action("Revert",D::Icon::Reset,D::ButtonKind::Compact)){SyncCollision(d,true);modelMessage.clear();}
-    if(c.confirmation){
-        if(D::Button("Confirm added overlap"))ApplyCollision(d,true);
-        if(D::Button("Cancel replacement"))c.confirmation.reset();
-    }
 }

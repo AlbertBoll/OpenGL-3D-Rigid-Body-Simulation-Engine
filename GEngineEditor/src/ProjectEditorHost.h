@@ -34,7 +34,7 @@ namespace GEngine::Editor
         ~ProjectContent();
         bool Dirty() const;
         void PollImports(bool editing);
-        Project::Result<bool> PrepareOpeningSkies();
+        Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active);
         Asset::AsyncUploadQueue* PendingUploads() const;
         void ExternalDrop(const char* utf8,int x,int y);
         bool HasUnsavedAssets() const;
@@ -149,6 +149,9 @@ namespace GEngine::Editor
         void DrawMaterialAssignment(std::uint64_t id);
         void ApplyQueuedImpulse();
         void PresentLoadingActivity(const char* detail, std::uint64_t completed, std::uint64_t total);
+        void TraceOpening(const char* stage) const;
+        std::string openingTraceScene;
+        bool traceFeedback{},traceFirstFrame{};
         void Save();
         void CloseProject();
         struct PopupInput;

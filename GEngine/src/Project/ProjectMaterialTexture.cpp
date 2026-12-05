@@ -17,6 +17,12 @@
 namespace GEngine::Project
 {
     namespace fs = std::filesystem;
+    bool DerivedTexture::SamePixels(const TextureRecord& a,const TextureRecord& b)
+    {
+        const auto color=[](TextureRole role){return role==TextureRole::BaseColor || role==TextureRole::Emissive;};
+        return a.colorSpace==b.colorSpace && a.mips==b.mips && a.orientation==b.orientation &&
+            (a.role==b.role || (color(a.role) && color(b.role)) || !SDL_getenv("GENGINE_MATERIAL_COOK_CACHE"));
+    }
     static Result<MaterialTextureValue> ResolveTextureBinding(const Descriptor&,std::uint64_t,std::string_view,
         SceneRenderResources&,MaterialCache&,ModelRecord*,const std::optional<Asset::SamplerDesc>& = {});
     namespace
@@ -158,10 +164,6 @@ namespace GEngine::Project
             return Decoded{std::move(model.sources[*src]),std::move(model.images[*image]),std::move(revision)};
         }
 
-        bool SamePixels(const TextureRecord& a,const TextureRecord& b)
-        {
-            return a.colorSpace==b.colorSpace && a.mips==b.mips && a.orientation==b.orientation;
-        }
         struct OpeningSource {
             std::unique_ptr<std::byte[]> bytes;
             size_t size{};
@@ -427,6 +429,11 @@ namespace GEngine::Project
         if(request && !imported && result.digest){
             try{
                 eligible=Identify(*request,project,t,*result.digest,encoded,control.maxEngineBytes);
+                if(eligible && ReadNativeBlocks(*request,project,t,*result.digest,control.maxEngineBytes-encoded.size())){
+                    result.revision=ImageRevision(encoded);
+                    if(request->channels==2)result.format=Asset::TextureFormat::PackedMaterialBG8;
+                    return result;
+                }
                 if(eligible && Read(*request,false,compact,result.image.rgba,control.maxEngineBytes-encoded.size())){
                     request->baseHit=true;
                     result.revision=request->revision;

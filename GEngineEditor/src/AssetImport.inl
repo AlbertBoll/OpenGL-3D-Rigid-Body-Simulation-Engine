@@ -199,10 +199,11 @@ void ProjectContent::PollImports(bool editing)
     else if(*ready){auto item=*s.pendingSky;std::uint64_t owner{};s.Place(item,{},owner);}
 }
 Asset::AsyncUploadQueue* ProjectContent::PendingUploads() const {return state->thumbs.Queue();}
-Result<bool> ProjectContent::PrepareOpeningSkies()
+Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
 {
     auto& s=*state;auto pending=s.doc.PendingSkies();if(pending.empty())return true;
-    const auto [id,ref]=pending.front();auto ready=s.thumbs.PrepareSky(ref);if(!ready || !*ready)return ready;
+    const auto [id,ref]=pending.front();
+    auto ready=s.thumbs.PrepareOpeningSky(ref,active?&active->state->thumbs:nullptr);if(!ready || !*ready)return ready;
     if(auto bound=s.doc.BindProjectSky(s.doc.Scene(),id,ref);!bound)return std::unexpected(bound.error());
     s.doc.FinishSky(id);return s.doc.PendingSkies().empty();
 }

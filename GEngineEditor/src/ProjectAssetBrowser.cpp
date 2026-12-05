@@ -403,7 +403,6 @@ namespace GEngine::Editor
             double milliseconds{};
             int mode=2;
             std::string status;
-            std::optional<ColliderReplacementConfirmation> confirmation;
             using Task=std::packaged_task<Result<ColliderCandidate>()>;
             std::shared_ptr<Task> queued;
             std::future<Result<ColliderCandidate>> future;
@@ -475,7 +474,7 @@ namespace GEngine::Editor
         void SyncCollision(ModelDocument&,bool reload=false);
         void PrepareCollision(ModelDocument&,bool fit);
         void PollCollision(ModelDocument&);
-        bool ApplyCollision(ModelDocument&,bool confirmed=false);
+        bool ApplyCollision(ModelDocument&);
         void DrawModelPages(ModelDocument&,const ModelCache::Published&);
         State(SceneDocument& owner,ThumbnailService&& prepared,LibraryResult library) : doc(owner),thumbs(std::move(prepared))
         {

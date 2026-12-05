@@ -165,10 +165,10 @@ namespace GEngine::Project
             d.orthographicHeight=c.orthographicHeight;d.nearPlane=c.nearPlane;d.farPlane=c.farPlane;
             return bool(CameraSnapshot::Create(d));
         }
-        Result<void> CheckFittedScale(const EntityRecord& entity,const Vec3f& scale)
+        Result<void> CheckEntityColliderScale(const EntityRecord& entity,const Vec3f& scale)
         {
-            if(!entity.body || !entity.body->colliderAttached || !entity.body->fit)return {};
-            return CheckColliderScale(entity.body->collider,true,scale);
+            if(!entity.body || !entity.body->colliderAttached)return {};
+            return CheckColliderScale(entity.body->collider,entity.body->fit.has_value(),scale);
         }
         Result<void> CheckContents(const Descriptor& project,const SceneContents& c)
         {
@@ -183,7 +183,7 @@ namespace GEngine::Project
                 if(e.visual && (e.mesh || e.model || static_cast<unsigned>(*e.visual)>=static_cast<unsigned>(InstalledVisual::Count)))
                     return fail(e.name+": an installed visual requires its own renderer");
                 if(e.body){
-                    if(auto scale=CheckFittedScale(e,e.transform.scale);!scale)return scale;
+                    if(auto scale=CheckEntityColliderScale(e,e.transform.scale);!scale)return scale;
                     if(e.body->Bound())bodyIds.insert(e.id);
                     if(const auto* hull=std::get_if<ConvexHullShapeDesc>(&e.body->collider);
                        hull&&(hull->points.size()<4||hull->points.size()>256||
@@ -348,9 +348,12 @@ namespace GEngine::Project
         if(&context_!=&owner.context_ || project_.id!=owner.project_.id || project_.file!=owner.project_.file)return false;
         auto it=owner.providers_->skies.find(ref.uri);
         if(it==owner.providers_->skies.end() || it->second->ref!=ref || !it->second->processed)return false;
-        // The nested card document is retired before its owning document. Publish
-        // local mesh/material handles and lease the immutable texture generation.
-        if(auto r=RememberSky(ref,{},it->second->processed);!r)return std::unexpected(r.error());
+        if(HasSky(ref))return true;
+        // Each document retires its own registry lease. The immutable products
+        // can now survive either document during a transactional replacement.
+        auto lease=it->second->processed->RetainFor(*resources_);
+        if(!lease)return std::unexpected(lease.error());
+        if(auto r=RememberSky(ref,{},std::move(*lease));!r)return std::unexpected(r.error());
         return true;
     }
     Result<void> SceneDocument::RememberSky(const SceneAssetRef& ref,Asset::TextureResource&& image,std::shared_ptr<EnvironmentGeneration> processed,const std::function<Result<void>()>& persist)
@@ -559,8 +562,7 @@ namespace GEngine::Project
             return std::unexpected(Error{ErrorCode::Conflict,project_.file,std::format("Transform rejected by the scene ({}).",int(r.error().code))});
         return {};
     }
-    Result<void> SceneDocument::PublishEdit(const EntityRecord& before,const EntityRecord& after,Edit op,
-                                             const ColliderReplacementConfirmation* confirmation)
+    Result<void> SceneDocument::PublishEdit(const EntityRecord& before,const EntityRecord& after,Edit op)
     {
         auto& scene=Scene();auto id=*Resolve(after.id);auto e=scene.GetEntityByUUID(after.id);
         auto fail=[&](std::string detail){return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,std::move(detail)});};
@@ -639,13 +641,12 @@ namespace GEngine::Project
         case Edit::Bake:{
             auto r=resources_->BakeGeometry(e);if(!r)return fail(r.error().operation);break;
         }
-        case Edit::Body:case Edit::Collider:return PublishBodyEdit(before,after,op,confirmation);
+        case Edit::Body:case Edit::Collider:return PublishBodyEdit(after,op);
         case Edit::Model:return PublishModelEdit(before,after);
         }
         return {};
     }
-    Result<void> SceneDocument::ApplyEdit(std::uint64_t id,EntityRecord after,Edit op,
-                                          const ColliderReplacementConfirmation* confirmation)
+    Result<void> SceneDocument::ApplyEdit(std::uint64_t id,EntityRecord after,Edit op)
     {
         if(auto ok=EnsureEditable(id);!ok)return ok;
         auto it=ById(contents_.entities,id);
@@ -658,7 +659,7 @@ namespace GEngine::Project
         const bool newVariation=op==Edit::MakeUnique||op==Edit::Bake;
         if(newVariation)providers_->variations.emplace(after.mesh->variation,
             Providers::Variation{*GeometryTemplates::KeyFor(after.mesh->geometry),after.mesh->bakedScale,{}});
-        auto published=PublishEdit(*it,after,op,confirmation);
+        auto published=PublishEdit(*it,after,op);
         if(!published){if(newVariation)providers_->variations.erase(after.mesh->variation);return published;}
         if(meshHistory)command.after.renderer=Scene().RenderData().Get<Component::MeshRendererComponent>(*Resolve(id)).value();
         if(newVariation)providers_->variations.at(after.mesh->variation).mesh=command.after.renderer->mesh;
@@ -678,7 +679,7 @@ namespace GEngine::Project
     Result<void> SceneDocument::SetTransform(std::uint64_t id,const EditorTransformValue& value)
     {
         if(auto r=EnsureEditable(id);!r)return r;auto e=*Find(id);
-        if(e.transform.scale!=value.scale)if(auto ok=CheckFittedScale(e,value.scale);!ok)return ok;
+        if(e.transform.scale!=value.scale)if(auto ok=CheckEntityColliderScale(e,value.scale);!ok)return ok;
         if(Reflected(e.transform.scale)!=Reflected(value.scale)&&ContainsModel(*this,id))
             return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Reversing a model hierarchy's handedness requires a mesh winding change."});
         if(e.transform==value)return {};e.transform=value;return ApplyEdit(id,std::move(e),Edit::Transform);
@@ -697,7 +698,7 @@ namespace GEngine::Project
             auto record=live?Find(_Entity{*live,&Scene()}.GetUUID()):nullptr;
             if(!record||record->transform!=edit.before)
                 return std::unexpected(Error{ErrorCode::Conflict,project_.file,"The authored selection changed. Commit or reset a simulated pose before editing."});
-            if(edit.before.scale!=edit.after.scale)if(auto ok=CheckFittedScale(*record,edit.after.scale);!ok)return ok;
+            if(edit.before.scale!=edit.after.scale)if(auto ok=CheckEntityColliderScale(*record,edit.after.scale);!ok)return ok;
             if(Reflected(edit.before.scale)!=Reflected(edit.after.scale)&&ContainsModel(*this,record->id))
                 return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Reversing a model hierarchy's handedness requires a mesh winding change."});
             item.before.transforms.push_back({record->id,record->transform});
@@ -743,7 +744,7 @@ namespace GEngine::Project
         std::unordered_map<std::uint64_t,size_t> index;index.reserve(contents_.entities.size());
         for(size_t i=0;i<contents_.entities.size();++i)index.emplace(contents_.entities[i].id,i);
         auto next=contents_;
-        bool reconstruct=false,replaceColliders=false;
+        bool reconstruct=false;
         std::vector<PhysicsBodyPropertyEdit> bodyEdits;
         auto* system=Scene().GetPhysicsSystem();auto* world=system?system->GetPhysicsWorld():nullptr;
         for(const auto& after:records){
@@ -766,7 +767,7 @@ namespace GEngine::Project
                     parent=e.parent;
                 }
             }else if(kind==BatchComponent::Collider){
-                replaceColliders=true;
+                reconstruct=true;
             }else if(kind==BatchComponent::Body){
                 const auto& a=*before.body;const auto& b=*after.body;
                 const auto& p=a.properties;const auto& q=b.properties;
@@ -792,26 +793,15 @@ namespace GEngine::Project
             }
         }
         if(auto ok=CheckContents(project_,next);!ok)return ok;
-        if(reconstruct || replaceColliders){
+        if(reconstruct){
             auto working=FirstWorkingPose();if(!working)return std::unexpected(working.error());
             if(*working){poseConflict_=true;return error("Resolve the retained working poses before changing Physics bindings.");}
             if(kind==BatchComponent::Binding)for(const auto& after:records)if(after.body && after.body->Bound()){
                 for(auto id=after.parent;id;){const auto& p=next.entities[index.at(id)];
                     if((p.body&&p.body->Bound())||p.transform!=EditorTransformValue{})return error("The selected physics hierarchy cannot be bound in world space.");id=p.parent;}
             }
-            if(replaceColliders){
-                // Assess the entire sequence in an unpublished copy. Each replacement sees earlier proposed shapes.
-                // Retain the operational world and all its handles if any member requires overlap confirmation.
-                auto original=std::move(runtime_);
-                try{
-                    if(auto ok=BuildScene(contents_);!ok){runtime_=std::move(original);return ok;}
-                    for(const auto& after:records)if(after.body && after.body->Bound()){
-                        if(auto ok=PublishBodyEdit(contents_.entities[index.at(after.id)],after,Edit::Collider,nullptr);!ok){
-                            runtime_=std::move(original);return ok;
-                        }
-                    }
-                }catch(...){runtime_=std::move(original);throw;}
-            }else if(auto ok=BuildScene(next);!ok)return ok;
+            // BuildScene installs the group only after every proposed binding succeeds.
+            if(auto ok=BuildScene(next);!ok)return ok;
         }else if(kind==BatchComponent::Binding || kind==BatchComponent::Body || kind==BatchComponent::Collider){
             if(!bodyEdits.empty())if(auto ok=world->UpdateBodyPropertiesBatch(bodyEdits);!ok)return error(std::string(ok.error().operation));
         }else{
@@ -820,9 +810,9 @@ namespace GEngine::Project
             size_t applied=0;
             for(const auto& after:records){
                 const auto& old=contents_.entities[index.at(after.id)];
-                if(auto ok=PublishEdit(old,after,op,nullptr);!ok){
+                if(auto ok=PublishEdit(old,after,op);!ok){
                     while(applied){const auto& prior=records[--applied];
-                        if(auto reverted=PublishEdit(prior,contents_.entities[index.at(prior.id)],op,nullptr);!reverted)
+                        if(auto reverted=PublishEdit(prior,contents_.entities[index.at(prior.id)],op);!reverted)
                             return error("Could not restore a previously published component: "+reverted.error().detail);
                     }
                     return ok;
@@ -1460,7 +1450,7 @@ namespace GEngine::Project
                     if(*item.edit==Edit::Bake)(void)ApplyRuntimeTransform(*Resolve(id),from.entities.front().record.transform);
                     return std::unexpected(Error{ErrorCode::Conflict,project_.file,r.error().operation});
                 }
-            }else if(auto r=PublishEdit(from.entities.front().record,copy,*item.edit,nullptr);!r)return r;
+            }else if(auto r=PublishEdit(from.entities.front().record,copy,*item.edit);!r)return r;
             *ById(contents_.entities,id)=std::move(copy);
         }else if(to.asset){
             const auto& uri=to.asset->uri;

@@ -168,6 +168,13 @@ namespace GEngine::RenderBackend
         UploadBuffer(const UploadBuffer&)=delete;
         UploadBuffer& operator=(const UploadBuffer&)=delete;
         ~UploadBuffer() { if(name) glDeleteBuffers(1,&name);if(spare)glDeleteBuffers(1,&spare); }
+        void ReleaseStores() noexcept
+        {
+            if(name)glDeleteBuffers(1,&name);
+            if(spare)glDeleteBuffers(1,&spare);
+            name=spare=0;previous.reset();size=0;
+            primaryCharge={};spareCharge={};
+        }
         GLuint Name() const { return name; }
         std::expected<void,SubmissionError> Update(std::span<const std::byte> bytes,GLenum usage,
             std::size_t* transferred=nullptr,std::size_t stride=0)

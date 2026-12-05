@@ -8178,6 +8178,100 @@ namespace
         Expect(!replaced.Transform().OnScaleChanged, "world replacement leaves no callback to a destroyed world");
         scene.OnRuntimeStop();
     }
+    void TestStoppedColliderAuthoring()
+    {
+        using namespace GEngine;
+        const auto add=[](PhysicsWorld& world,const CollisionShapeDesc& desc,const PhysicsBodyDesc& body){
+            auto shape=CreateCollisionShape(desc).value();
+            return world.CreateBody(body,shape).value();
+        };
+        const ConvexHullShapeDesc hull{{{-.6f,-.4f,-.4f},{.6f,-.4f,-.4f},{0,.6f,-.4f},{0,0,.6f}}};
+        for(auto backend:{PhysicsBackend::Native,PhysicsBackend::Jolt}){
+            PhysicsSystem system;
+            system.SetPhysicsWorld(new PhysicsWorld(backend));
+            auto& world=*system.GetPhysicsWorld();
+            PhysicsBodyDesc body;
+            body.position={4,3,-2};
+            body.orientation=glm::angleAxis(glm::radians(30.f),Vec3f(0,0,1));
+            body.mass=2.f;
+            const auto target=add(world,BoxShapeDesc{Vec3f(.5f)},body);
+            auto neighbor=body;
+            neighbor.type=Component::BodyType::Static;
+            add(world,SphereShapeDesc{1.f},neighbor);
+            const auto replace=[&](const CollisionShapeDesc& shape,ShapeType type){
+                Expect(bool(system.ReplaceBodyCollider(target,shape)),"stopped edit accepts overlapping valid shape");
+                const auto state=world.ReadEffectiveBody(target).value();
+                Expect(state.handle==target && state.shapeType==type &&
+                    system.ReadBodyCollider(target)->type==type,"provider and mirror publish on the same body");
+                Expect(glm::distance(state.position,body.position)<.0001f &&
+                    std::abs(glm::dot(state.orientation,body.orientation))>.99999f &&
+                    std::abs(state.inverseMass-.5f)<.00001f &&
+                    glm::determinant(state.inverseInertiaBody)>0.f,"world pose, mass and valid inertia survive replacement");
+                return state;
+            };
+            replace(SphereShapeDesc{.85f},ShapeType::Sphere);
+            replace(CapsuleShapeDesc{.65f,.5f},ShapeType::Capsule);
+            const BoxShapeDesc offset{{.8f,.5f,.4f},{.15f,0,0}};
+            const auto shifted=replace(offset,ShapeType::Box);
+            Expect(glm::distance(shifted.centerOfMass,body.position+body.orientation*offset.center)<.0001f,
+                "offset changes the world center of mass without moving the body origin");
+            const PhysicsSystem::BodyTransformEdit grow{target,body.position,body.orientation,Vec3f(1.25f),Vec3f(1)};
+            Expect(!system.SetBodyTransforms({&grow,1}),"explicit clearance keeps overlapped scale blocked");
+            Expect(bool(system.SetBodyTransforms({&grow,1},EditorScalePlacement::AllowOverlap)) &&
+                world.ReadEffectiveBody(target)->localBounds.WidthX()>shifted.localBounds.WidthX(),
+                "ordinary scaling publishes larger geometry in place despite an overlapping neighbor");
+            const auto last=replace(hull,ShapeType::Convex);
+            const auto identity=system.ReadBodyCollider(target)->identity;
+            Expect(!system.ReplaceBodyCollider(target,SphereShapeDesc{-1.f}),"invalid radius rejected");
+            const ConvexHullShapeDesc flat{{{0,0,0},{1,0,0},{0,1,0},{1,1,0}}};
+            Expect(!system.ReplaceBodyCollider(target,flat),"coplanar hull rejected");
+            const auto retained=world.ReadEffectiveBody(target).value();
+            Expect(identity==system.ReadBodyCollider(target)->identity && retained.shapeType==last.shapeType &&
+                retained.localBounds.mins==last.localBounds.mins && retained.localBounds.maxs==last.localBounds.maxs,
+                "failed edits retain the published geometry");
+        }
+        for(bool fixedNeighbor:{false,true}){
+            PhysicsSystem system;
+            system.SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Jolt));
+            auto& world=*system.GetPhysicsWorld();
+            world.SetGravity(Vec3f(0));
+            PhysicsBodyDesc body;
+            const auto first=add(world,CapsuleShapeDesc{.65f,.5f},body);
+            body.position={.85f,0,0};
+            if(fixedNeighbor)body.type=Component::BodyType::Static;
+            const auto second=add(world,BoxShapeDesc{Vec3f(.5f)},body);
+            const auto original=world.ReadEffectiveBody(second).value();
+            Expect(original.position==body.position && world.ReadEffectiveBody(first)->position==Vec3f(0),
+                "creating an overlapping pair preserves both starting poses");
+            for(int step=0;step<60;++step)system.Update(Timestep(1.f/120.f));
+            const auto a=world.ReadEffectiveBody(first).value(), b=world.ReadEffectiveBody(second).value();
+            Expect(Math::IsFinite(a.position) && Math::IsFinite(b.position) &&
+                b.position.x-a.position.x>1.10f,"normal Jolt steps resolve the representative penetration");
+            Expect(fixedNeighbor ? b.position==original.position : b.position.x>original.position.x,
+                "the fixed body stays put and a dynamic neighbor responds");
+        }
+        // Collision-avoiding callers still require affirmative evidence for a new overlap.
+        PhysicsSystem system;system.SetPhysicsWorld(new PhysicsWorld(PhysicsBackend::Jolt));
+        auto& world=*system.GetPhysicsWorld();
+        PhysicsBodyDesc subject;
+        const auto target=add(world,BoxShapeDesc{Vec3f(.5f)},subject);
+        subject.position={1.3f,0,0};subject.type=Component::BodyType::Static;
+        const auto obstacle=add(world,BoxShapeDesc{Vec3f(.125f)},subject);
+        const SphereShapeDesc expansion{1.3f};
+        auto blocked=system.ReplaceBodyColliderIfNoAddedOverlap(target,expansion);
+        Expect(!blocked.committed && blocked.outcome==ColliderAdmissionOutcome::RejectedRisk,
+            "new overlap with a previously separate body is rejected");
+        auto token=system.PrepareColliderConfirmation(blocked);
+        Expect(bool(token),"explicit confirmation is available for the recorded overlap");
+        if(token){
+            Expect(bool(system.SetBodyPose(obstacle,{3,0,0},Quat(1,0,0,0))),"move the neighboring collider");
+            auto stale=system.ReplaceBodyColliderConfirmed(target,expansion,*token);
+            Expect(!stale.committed && stale.error==ColliderAdmissionError::StaleConfirmation &&
+                world.ReadEffectiveBody(target)->shapeType==ShapeType::Box,
+                "neighbor motion expires consent and preserves the original shape");
+        }
+    }
+
     int RunTypedBodyOwnership()
     {
         TestTypedBodyOwnership(); TestTypedSceneRetirement();
@@ -8202,6 +8296,11 @@ int main(int argc, char** argv)
 	{
 		const std::string_view argument(argv[1]);
 		if (argument == "--body-ownership") return RunTypedBodyOwnership();
+		if (argument == "--collider-replacement") {
+			TestStoppedColliderAuthoring();
+			std::cout << "Collider replacement: " << testCount << " checks, " << failureCount << " failures\n";
+			return failureCount ? 1 : 0;
+		}
 		if (argument == "--program-grouping") return RunProgramGroupingRegression();
 		if (argument == "--solver-storage") { TestSolverStorage(); return failureCount ? 1 : 0; }
 		if (argument == "--angular-resistance-coupling") { TestCombinedAngularResistanceAnisotropy(); return failureCount ? 1 : 0; }
@@ -8306,6 +8405,7 @@ int main(int argc, char** argv)
 	TestPhysicsWorldResetAndRestartRegression();
 	TestRuntimePoseApi();
 	TestRuntimeTransformSynchronization();
+	TestStoppedColliderAuthoring();
 	TestSceneRuntimeLifecycleRegression();
 	TestConvexValidityContract();
 	TestContactPairOrderRegression();

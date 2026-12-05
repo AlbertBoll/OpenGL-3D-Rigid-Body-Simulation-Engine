@@ -179,7 +179,7 @@ namespace GEngine::Editor
             std::unique_ptr<EnvironmentProcessing> baking;
             std::optional<EnvironmentRecord> request;
             std::optional<EnvironmentRecord> openingRecord;
-            bool reimport{},save{};
+            bool reimport{},save{},skipResident{};
             std::optional<Asset::StagedRgbaUpload> upload;
             size_t offset{};
         } skyLoad;
@@ -209,7 +209,7 @@ namespace GEngine::Editor
         std::map<std::string,std::string,std::less<>> skyErrors;
         SceneAssetRef activeProjectSky;
         std::shared_ptr<void> studioSkyLease;
-        Result<bool> LoadSky(const SceneAssetRef&,std::shared_ptr<PreparedEnvironment> prepared={});
+        Result<bool> LoadSky(const SceneAssetRef&,std::shared_ptr<PreparedEnvironment> prepared={},bool opening=false,const State* active=nullptr);
         struct DraftPreview : StudioImage {
             SceneAssetRef asset;
             MaterialHandle material;

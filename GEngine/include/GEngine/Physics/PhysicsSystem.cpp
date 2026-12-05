@@ -1528,13 +1528,13 @@ namespace GEngine
         auto TransformBodyFailure(PhysicsBodyErrorCode code, PhysicsBodyHandle handle, std::string_view op)
         { return std::unexpected(PhysicsBodyError{code, handle, op}); }
 
-        bool AcceptBodyShape(const RigidBody3D& body, PhysicalShape& shape)
+        bool AcceptBodyShape(const RigidBody3D& body, PhysicalShape& shape, const Vec3f& position, const Quat& rotation)
         {
             // All derived-data work is on a disposable probe: rejection cannot even
             // refresh a live body's lazy caches, let alone wake or invalidate it.
             RigidBody3D probe;
             probe.Type = body.Type; probe.m_InvMass = body.m_InvMass;
-            probe.m_Position = body.m_Position; probe.m_Orientation = body.m_Orientation;
+            probe.m_Position = position; probe.m_Orientation = rotation;
             probe.m_Shape = &shape;
             const auto matrixFinite = [](const Mat3& m) {
                 return Math::IsFinite(m[0]) && Math::IsFinite(m[1]) && Math::IsFinite(m[2]);
@@ -1544,6 +1544,11 @@ namespace GEngine
                 Math::IsFinite(probe.GetCenterOfMassWorldSpace()) && matrixFinite(shape.InertiaTensor()) &&
                 matrixFinite(probe.GetInverseInertiaTensorBodySpace()) &&
                 matrixFinite(probe.GetInverseInertiaTensorWorldSpace());
+        }
+
+        bool AcceptBodyShape(const RigidBody3D& body, PhysicalShape& shape)
+        {
+            return AcceptBodyShape(body,shape,body.m_Position,body.m_Orientation);
         }
     }
 
@@ -1599,7 +1604,7 @@ namespace GEngine
         return body->m_Shape->GetRevision()!=revision;
     }
 
-    PhysicsBodyResult<> PhysicsSystem::SetBodyTransforms(std::span<const BodyTransformEdit> edits)
+    PhysicsBodyResult<> PhysicsSystem::SetBodyTransforms(std::span<const BodyTransformEdit> edits, EditorScalePlacement placement)
     {
         constexpr auto op="SetBodyTransforms";
         if(!m_PhysicsWorld)return TransformBodyFailure(PhysicsBodyErrorCode::Closed,{},op);
@@ -1654,7 +1659,7 @@ namespace GEngine
                     points+=EditorScaleAccess::PointCount(*(*body)->m_Shape);
                     if(points>EditorTransformBudget::ColliderPoints)return TransformBodyFailure(PhysicsBodyErrorCode::Capacity,{},"Collider staging exceeds 262144-point geometry budget");
                     auto shape=PrepareEditorScale(*(*body)->m_Shape,*edit.scale,m_PhysicsWorld->GetBackend(),edit.referenceScale);
-                    if(!shape || !AcceptBodyShape(**body,**shape))return TransformBodyFailure(PhysicsBodyErrorCode::InvalidShape,edit.body,op);
+                    if(!shape || !AcceptBodyShape(**body,**shape,edit.position,staged[i].rotation))return TransformBodyFailure(PhysicsBodyErrorCode::InvalidShape,edit.body,op);
                     staged[i].shape=std::move(*shape);
                     if(m_PhysicsWorld->m_Backend) {
                         auto prepared=m_PhysicsWorld->m_Backend->PrepareCollider(edit.body,*staged[i].shape);
@@ -1667,7 +1672,7 @@ namespace GEngine
             if(std::any_of(edits.begin(),edits.end(),[](const auto& e){return e.scale.has_value();})) {
                 std::vector<PhysicsPlacementPose> poses(edits.size());
                 for(std::size_t i=0;i<edits.size();++i)poses[i]={edits[i].body,edits[i].position,staged[i].rotation,edits[i].scale,edits[i].referenceScale};
-                if(auto check=m_PhysicsWorld->QueryEditorPlacement({poses.data(),edits.size()},{});!check)return std::unexpected(check.error());
+                if(auto check=m_PhysicsWorld->EvaluateEditorPlacement(poses,{},placement);!check)return std::unexpected(check.error());
             }
             // Disposable graph preparation is the final allocating operation.
             std::vector<ContactIsland> wake(std::size_t(0));
@@ -1733,21 +1738,54 @@ namespace GEngine
         catch(const std::bad_alloc&){return TransformBodyFailure(PhysicsBodyErrorCode::Allocation,{},op);}
     }
 
-    PhysicsBodyResult<> PhysicsSystem::ReplaceBodyCollider(PhysicsBodyHandle handle, const CollisionShapeDesc& desc)
+    namespace {
+        // Build the contact-wake graph before changing any body or contact. Both
+        // explicit placement policies use the same shape publication boundary.
+        struct StagedColliderWake {
+            std::vector<ContactIsland> islands=std::vector<ContactIsland>(std::size_t(0));
+            ContactIslandScratch scratch{std::vector<ContactIslandScratch::Node>(std::size_t(0)),
+                std::vector<std::array<std::size_t,2>>(std::size_t(0)),std::vector<ContactIslandScratch::Counts>(std::size_t(0))};
+            StagedColliderWake(const std::vector<RigidBody3D*>& bodies,const std::vector<Manifold>& manifolds,
+                               std::span<const std::array<RigidBodyIdentity,2>> joints)
+            {
+                // Seed-copy up to one island per body. This avoids allocation in
+                // the default/move constructors of MSVC Debug vector iterators.
+                const ContactIsland seed{std::vector<RigidBodyIdentity>(std::size_t(0)),
+                    std::vector<RigidBodyIdentity>(std::size_t(0)),std::vector<ContactIslandPair>(std::size_t(0))};
+                islands.assign(bodies.size(),seed);
+                BuildConstraintIslands(bodies,manifolds,islands,scratch,joints);
+            }
+            void Publish(std::vector<ContactIsland>& active,ContactIslandScratch& activeScratch) noexcept
+            {
+                active.swap(islands);
+                activeScratch.nodes.swap(scratch.nodes);
+                activeScratch.edges.swap(scratch.edges);
+                activeScratch.counts.swap(scratch.counts);
+            }
+        };
+    }
+
+    PhysicsBodyResult<> PhysicsSystem::ReplaceBodyCollider(PhysicsBodyHandle handle, const CollisionShapeDesc& desc) try
     {
         constexpr auto op = "ReplaceBodyCollider";
         if (!m_PhysicsWorld) return TransformBodyFailure(PhysicsBodyErrorCode::Closed, handle, op);
         auto resolved = m_PhysicsWorld->Resolve(handle, op, true);
         if (!resolved) return std::unexpected(resolved.error());
+        if(PhysicsDiagnostic::observer || PhysicsDiagnostic::queryObserver)
+            return TransformBodyFailure(PhysicsBodyErrorCode::Busy,handle,op);
+#ifdef GE_ENABLE_COUPLED_COLLISION_OBSERVATION
+        if(PhysicsDiagnostic::Coupled::sink || PhysicsDiagnostic::Coupled::currentContext)
+            return TransformBodyFailure(PhysicsBodyErrorCode::Busy,handle,op);
+#endif
         auto& owned = m_PhysicsWorld->m_OwnedResources[handle.index].shape;
         if (!owned || owned.get() != (*resolved)->m_Shape)
             return TransformBodyFailure(PhysicsBodyErrorCode::InvalidShape, handle, op);
         auto staged = CreateCollisionShape(desc);
         if (!staged)
             return TransformBodyFailure(staged.error().code == PhysicsShapeErrorCode::Allocation ?
-                PhysicsBodyErrorCode::Allocation : PhysicsBodyErrorCode::InvalidShape, handle, op);
+                PhysicsBodyErrorCode::Allocation : PhysicsBodyErrorCode::InvalidShape, handle, staged.error().message);
         if (!AcceptBodyShape(**resolved, **staged))
-            return TransformBodyFailure(PhysicsBodyErrorCode::NonFiniteResult, handle, op);
+            return TransformBodyFailure(PhysicsBodyErrorCode::NonFiniteResult, handle, "Collider bounds, center of mass or inertia are invalid.");
         std::unique_ptr<WorldBackend::ColliderChange> backendChange;
         if (m_PhysicsWorld->m_Backend)
         {
@@ -1755,20 +1793,28 @@ namespace GEngine
             if(!prepared)return std::unexpected(prepared.error());
             backendChange=std::move(*prepared);
         }
+        StagedColliderWake wake(m_PhysicsWorld->GetPhysicsBodies(),m_Manifolds.m_Manifolds,JointEdges());
+        wake.Publish(m_ActivationIslands,m_ContactIslandScratch);
         CommitStagedCollider(handle, *resolved, *staged);
         if(backendChange)backendChange->Commit();
         return {};
     }
+    catch(const std::bad_alloc&){
+        return TransformBodyFailure(PhysicsBodyErrorCode::Allocation,handle,"Insufficient memory to prepare the collider replacement.");
+    }
 
     void PhysicsSystem::CommitStagedCollider(PhysicsBodyHandle handle, RigidBody3D* body,
-        std::unique_ptr<PhysicalShape>& staged, bool preparedWake)
+        std::unique_ptr<PhysicalShape>& staged)
     {
-        if(!preparedWake) InvalidateBodyContacts(body);
-        else {
-            const auto identity=body->GetIdentity();
-            for(const auto& island:m_ActivationIslands){if(std::find(island.dynamicBodies.begin(),island.dynamicBodies.end(),identity)==island.dynamicBodies.end()&&std::find(island.boundaryBodies.begin(),island.boundaryBodies.end(),identity)==island.boundaryBodies.end())continue;for(auto member:island.dynamicBodies)if(auto* live=ResolveBody(member))live->WakeUp();}
-            body->WakeUp();m_ContactIslands.clear();RemoveManifoldsForBody(m_Manifolds,body);RemoveContactsForBody(m_Contacts,body);m_CollisionPairs.clear();m_Broadphase.Clear();
+        const auto identity=body->GetIdentity();
+        for(const auto& island:m_ActivationIslands){
+            if(std::ranges::find(island.dynamicBodies,identity)==island.dynamicBodies.end() &&
+               std::ranges::find(island.boundaryBodies,identity)==island.boundaryBodies.end())continue;
+            for(auto member:island.dynamicBodies)if(auto* live=ResolveBody(member))live->WakeUp();
         }
+        body->WakeUp();
+        m_ContactIslands.clear();RemoveManifoldsForBody(m_Manifolds,body);
+        RemoveContactsForBody(m_Contacts,body);m_CollisionPairs.clear();m_Broadphase.Clear();
         m_PhysicsWorld->InvalidateJoints(body);
         body->m_Shape = staged.get();
         m_PhysicsWorld->m_OwnedResources[handle.index].shape.swap(staged);
@@ -2209,26 +2255,10 @@ namespace GEngine
                 // the retained staged commit remain after this preparation.
                 const auto& bodies=m_PhysicsWorld->GetPhysicsBodies();const std::size_t graphBound=bodies.size()*512+m_Manifolds.m_Manifolds.size()*256;
                 if(report.trackedPeakBytes > 4194304 || graphBound>4194304-report.trackedPeakBytes){report.outcome=ColliderAdmissionOutcome::Indeterminate;report.complete=false;report.reason="staged wake graph storage bound exceeded";report.error=ColliderAdmissionError::StorageLimit;return report;}
-                // The count overloads may throw and are caught before live mutation.
-                // Seed-copy every possible island: the unchanged builder can only
-                // shrink this array (at most one island per current body), so it
-                // never invokes nested vector default/move constructors.
-                std::vector<ContactIsland> wake(std::size_t(0));
-                wake.reserve(bodies.size());
-                const ContactIsland seed{std::vector<RigidBodyIdentity>(std::size_t(0)),
-                    std::vector<RigidBodyIdentity>(std::size_t(0)),std::vector<ContactIslandPair>(std::size_t(0))};
-                for(std::size_t i=0;i<bodies.size();++i)wake.push_back(seed);
-                ContactIslandScratch scratch{std::vector<ContactIslandScratch::Node>(std::size_t(0)),
-                    std::vector<std::array<std::size_t,2>>(std::size_t(0)),std::vector<ContactIslandScratch::Counts>(std::size_t(0))};
-                BuildConstraintIslands(bodies,m_Manifolds.m_Manifolds,wake,scratch, JointEdges());
+                StagedColliderWake wake(bodies,m_Manifolds.m_Manifolds,JointEdges());
                 report.elapsedMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();if(report.elapsedMs>20){report.outcome=ColliderAdmissionOutcome::Indeterminate;report.complete=false;report.reason="atomic assessment deadline exceeded before commit";report.error=ColliderAdmissionError::Deadline;return report;}
-                // std::swap of the aggregate would allocate Debug vector move proxies.
-                // Equal std::allocator member swaps transfer existing storage only.
-                m_ActivationIslands.swap(wake);
-                m_ContactIslandScratch.nodes.swap(scratch.nodes);
-                m_ContactIslandScratch.edges.swap(scratch.edges);
-                m_ContactIslandScratch.counts.swap(scratch.counts);
-                CommitStagedCollider(handle,*resolved,*staged,true);
+                wake.Publish(m_ActivationIslands,m_ContactIslandScratch);
+                CommitStagedCollider(handle,*resolved,*staged);
                 if(backendChange)backendChange->Commit();
                 report.committed=true;
                 if (confirmedRisk) report.reason = "Confirmed replacement committed; geometric safety not certified";

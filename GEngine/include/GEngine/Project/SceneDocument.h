@@ -254,7 +254,7 @@ namespace GEngine::Project
         Result<void> SetBody(std::uint64_t id, std::optional<ProjectBody>);
         Result<void> Reparent(std::uint64_t id, std::uint64_t parent, std::size_t siblingIndex);
         Result<void> SetCollider(std::uint64_t id, const CollisionShapeDesc&,
-                                 const ColliderReplacementConfirmation* confirmation = nullptr, const ModelColliderFit* fit=nullptr);
+                                 const ModelColliderFit* fit=nullptr);
         Result<std::uint64_t> PlaceAssembly(std::string_view recipe, Vec3f translation);
         Result<void> SetAssembly(const SceneAssembly&);
         Vec3f WorldGravity() const { return contents_.gravity; }
@@ -300,10 +300,8 @@ namespace GEngine::Project
         Result<void> PublishComponents(std::span<const EntityRecord>,BatchComponent);
         Result<void> PublishWorld(Vec3f, PhysicsWorldSleepSettings);
         Result<void> PublishPlacement(std::uint64_t id, std::uint64_t parent, std::size_t index, const EditorTransformValue& local);
-        Result<void> ApplyEdit(std::uint64_t, EntityRecord, Edit,
-                               const ColliderReplacementConfirmation* confirmation = nullptr);
-        Result<void> PublishEdit(const EntityRecord&, const EntityRecord&, Edit,
-                                 const ColliderReplacementConfirmation*);
+        Result<void> ApplyEdit(std::uint64_t, EntityRecord, Edit);
+        Result<void> PublishEdit(const EntityRecord&, const EntityRecord&, Edit);
         Result<void> EnsureEditable(std::uint64_t id) const;
         Result<void> InitializePhysics(_Scene&, const SceneContents&) const;
         Result<void> InstantiateEntity(Runtime&, const EntityRecord&);
@@ -315,8 +313,7 @@ namespace GEngine::Project
         Result<void> PublishModelEdit(const EntityRecord&, const EntityRecord&);
         Result<void> ApplyRuntimeTransform(EntityRenderId, const EditorTransformValue&);
         Result<void> EnsurePaused() const;
-        Result<void> PublishBodyEdit(const EntityRecord&, const EntityRecord&, Edit,
-                                     const ColliderReplacementConfirmation*);
+        Result<void> PublishBodyEdit(const EntityRecord&, Edit);
 
         Descriptor project_;
         EngineContext& context_;

@@ -108,6 +108,17 @@ namespace GEngine
         bool through{};
     };
     struct RectangleSelectionResult {std::uint64_t serial{};std::vector<EntityRenderId> entities;std::size_t draws{};};
+    // A submission-owned upload may be reused across cameras. The producer keeps
+    // these world-space values immutable during Submit and changes the revision
+    // whenever vertex contents or membership change.
+    struct RetainedDepthLines
+    {
+        struct Vertex { glm::vec3 position; glm::vec4 color; };
+        struct Run { std::size_t endVertex{}; float width{1.f}; };
+        std::span<const Vertex> vertices;
+        std::array<Run,3> runs{};
+        std::uint64_t revision{};
+    };
     struct FrameSubmissionDesc
     {
         RenderTarget& color;
@@ -165,6 +176,7 @@ namespace GEngine
         EntityRenderId auxiliaryView{}; // Optional transient owner of independent picking and outline history.
         std::shared_ptr<const EnvironmentGeneration> environmentLighting;
         float iblIntensity{1.f};
+        const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;
@@ -258,6 +270,7 @@ namespace GEngine
         std::expected<FrameSubmissionStats, SubmissionError> Submit(
             const RenderFrame&, const FrameSubmissionDesc&, EntityPickTable&);
         void PrepareProjectLightView(FrameCamera&) const noexcept;
+        void RetireEditorDepthLines();
         static RenderPassDesc DescribePass(RenderPass, const FrameSubmissionDesc&);
         // Poll only returns completed queries; never waits for GPU work or reads pixels.
         std::expected<std::optional<RectangleSelectionResult>,SubmissionError> PollRectangleSelection();

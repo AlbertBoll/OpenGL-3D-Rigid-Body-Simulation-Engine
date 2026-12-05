@@ -2,6 +2,12 @@
 PhysicsBodyResult<PhysicsPlacementResult> PhysicsWorld::QueryEditorPlacement(
     std::span<const PhysicsPlacementPose> poses,const PhysicsPlacementSettings& settings) const
 {
+    return EvaluateEditorPlacement(poses,settings,EditorScalePlacement::RequireClearance);
+}
+
+PhysicsBodyResult<PhysicsPlacementResult> PhysicsWorld::EvaluateEditorPlacement(
+    std::span<const PhysicsPlacementPose> poses,const PhysicsPlacementSettings& settings,EditorScalePlacement placement) const
+{
     constexpr auto op="Editor placement";
     if(auto access=CheckAccess(op,true);!access)return std::unexpected(access.error());
     if(poses.empty() || poses.size()>EditorTransformBudget::Roots || m_RigidBodies.size()>EditorTransformBudget::Roots)
@@ -60,6 +66,9 @@ PhysicsBodyResult<PhysicsPlacementResult> PhysicsWorld::QueryEditorPlacement(
         if(std::abs(glm::dot(qa,qb))<1.f-1.e-5f || glm::length(ta-tb)>1.e-4f)
             return Failure(Code::UnsupportedFeature,{},"Connected bodies require one rigid group transform");
     }
+    // SetBodyTransforms has already prepared and validated each replacement geometry.
+    // Ordinary stopped authoring still obeys the joint constraints above.
+    if(placement==EditorScalePlacement::AllowOverlap)return PhysicsPlacementResult{};
     if(m_Backend) {
         try{return m_Backend->QueryEditorPlacement(poses,settings);}
         catch(const std::bad_alloc&){return Failure(Code::Allocation,{},"Placement query allocation failed");}

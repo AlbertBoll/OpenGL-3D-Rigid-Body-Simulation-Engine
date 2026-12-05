@@ -63,6 +63,46 @@ namespace GEngine::Editor
             int index=static_cast<int>(value);
             if (ImGui::Combo("##value",&index,names)) value=static_cast<T>(index);
         }
+        void DrawDynamicRange(RenderTarget& target, const auto& label, float& dragStartEV, std::string& feedback)
+        {
+            constexpr const char* rangeTip = "HDR preserves highlights. SDR (Simulated) clips them before preview brightness is applied.";
+            constexpr const char* brightnessTip = "Reduce brightness to reveal HDR highlights. Drag to adjust, Ctrl-click to type, or right-click to reset.";
+            constexpr std::array names{"HDR", "SDR (Simulated)"};
+            int choice = target.InspectionMode() == HdrInspection::SimulatedSdr ? 1 : 0;
+            label("Dynamic Range", rangeTip);
+            if (ImGui::BeginCombo("##dynamicRange", names[choice])) {
+                for (int i = 0; i < int(names.size()); ++i)
+                    if (ImGui::Selectable(names[i], choice == i)) choice = i;
+                ImGui::EndCombo();
+            }
+            E::Tooltip(rangeTip);
+
+            label("Preview Brightness", brightnessTip);
+            const float previousEV = target.InspectionEV();
+            float ev = previousEV;
+            float percent = 100.f * std::exp2(ev);
+            if (E::Numeric::Scalar("##previewBrightness", percent, .25f, E::Numeric::Closed(100.f / 4096.f, 409600.f),
+                                   E::Numeric::Accept{}, false, "%.2f%%", false))
+                ev = std::log2(percent / 100.f);
+            if (ImGui::IsItemActivated()) dragStartEV = previousEV;
+            if ((ImGui::IsItemActive() || ImGui::IsItemDeactivated()) && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                ev = dragStartEV;
+                if (ImGui::IsItemActive()) ImGui::ClearActiveID();
+            }
+            if (!E::Numeric::Error(ImGui::GetID("##previewBrightness"))) E::Tooltip(brightnessTip);
+            if (ImGui::BeginPopupContextItem()) {
+                if (ImGui::MenuItem("Reset to default", nullptr, false, ev != 0.f)) ev = 0.f;
+                ImGui::EndPopup();
+            }
+
+            auto mode = HdrInspection::Off;
+            if (choice == 1) mode = HdrInspection::SimulatedSdr;
+            else if (ev != 0.f) mode = HdrInspection::Radiance;
+            if (mode != target.InspectionMode() || ev != previousEV) {
+                if (auto result = target.SetHdrInspection(mode, ev); !result)
+                    feedback = result.error().message;
+            }
+        }
 
         constexpr const char* DistanceCurveNames[]{"Default (Current)", "Smooth", "Linear", "Quadratic"};
         constexpr const char* AngularCurveNames[]{"Default (Current)", "Linear", "Quadratic"};
@@ -602,6 +642,8 @@ namespace GEngine::Editor
         std::array<std::unique_ptr<SceneViewport>,3> auxiliary;
         unsigned pendingClose{},openViews=1,activeView{},routeView{},nextAux{},renderedViews{},cachedViews{};
         int resolutionTarget=-1; // Follow the active view until World Settings targets a specific one.
+        float previewDragStartEV{}; // Escape restores the exposure at mouse-down.
+        unsigned SettingsViewport() const { return resolutionTarget < 0 ? activeView : unsigned(resolutionTarget); }
         unsigned scenePreparations{},simulationUpdates{};
         int dockNewSlot=-1;
         ImGuiID dockBeside{};
@@ -809,6 +851,7 @@ namespace GEngine::Editor
         std::int64_t availableVram=-1,workingSet=-1;
         int activeBodies=-1,sleepingBodies=-1;
         std::string message,sampleError,displayedMessage;
+        std::array<std::string,4> hdrProbes;
         std::uint64_t feedbackRevision{};
         ImGuizmo::OPERATION tool = ImGuizmo::TRANSLATE;
         E::GroupPivot pivotMode=E::GroupPivot::Median;
@@ -1479,7 +1522,7 @@ namespace GEngine::Editor
                 const auto& previous=session->document->ViewSettings();
                 if(previous.shadows!=GetShadowQuality().requested)(void)RequestShadowQuality(previous.shadows);
                 if(m_RenderTarget && previous.samples!=m_RenderTarget->GetSamples() && session->sampleError.empty())
-                    (void)m_RenderTarget->SetSamples(previous.samples);
+                    (void)SetPrimaryViewSamples(previous.samples);
             }
             else (void)ReleaseProjectView();
             progress.reset(); pendingDescriptor.reset(); opening.reset(); loadingStep = 0;
@@ -1526,15 +1569,19 @@ namespace GEngine::Editor
                 if(!m_RenderTarget){
                     // The scene dock owns the extent. Its first real layout supplies the pixels.
                     if(auto size=SetEditorViewport({},{});!size){fail(size.error().message);return;}
-                    const bool supported=bool(RenderTarget::Create(1,1,view.samples));
-                    auto ready=InitializeProjectView(view.shadows,supported?view.samples:1);
+                    if(auto probe=RenderTarget::Create(1,1,view.samples);!probe){
+                        fail(std::format("Cannot open the requested {}x RGBA16F view: {}",view.samples,probe.error().message));return;
+                    }
+                    auto ready=InitializeProjectView(view.shadows,view.samples);
                     if(!ready){ReportApplicationError(ready.error());fail(std::format("Cannot allocate the requested {}x project view. See the Editor log.",view.samples));return;}
                 }
                 auto samples=m_RenderTarget->GetSamples();
                 if(samples!=view.samples){
                     auto probe=m_RenderTarget->Description();probe.Storage.Width=probe.Storage.Height=1;
                     probe.Storage.Samples=view.samples;
-                    if(RenderTarget::Create(probe))samples=view.samples;
+                    auto admitted=RenderTarget::Create(probe);
+                    if(!admitted){fail(std::format("Cannot open the requested {}x RGBA16F view: {}",view.samples,admitted.error().message));return;}
+                    samples=view.samples;
                 }
                 preparing->selectionMultisample=samples>1;
             }
@@ -1590,9 +1637,9 @@ namespace GEngine::Editor
                 next.admittedSamples[i]=bool(RenderTarget::Create(probe));
             }
             if(!next.admittedSamples[std::ranges::find(SceneViewSettings::SampleLevels,requested)-SceneViewSettings::SampleLevels.begin()]){
-                next.sampleError=std::format("{}x MSAA is unavailable for these attachments. Choose an available level.",requested);
+                fail(std::format("{}x MSAA is unavailable for the RGBA16F scene and its depth attachment.",requested));return;
             }else if(auto applied=SetPrimaryViewSamples(requested);!applied){
-                next.sampleError=std::string(applied.error().message);
+                fail(std::format("Cannot allocate the requested {}x RGBA16F view: {}",requested,applied.error().message));return;
             }
             const bool ms=m_RenderTarget->GetSamples()>1;
             const bool shared=m_RenderTarget->Description().Storage.Depth==FramebufferFormat::Depth24Stencil8;
@@ -1831,20 +1878,8 @@ namespace GEngine::Editor
             f.activeBodies=s.activeBodies;f.sleepingBodies=s.sleepingBodies;
             f.shadowBytes=GetShadowQuality().memory.allocatedDepthBytes;
             const auto payload=[](const FrameBufferSpecification& storage)->std::int64_t {
-                auto bytes=[](FramebufferFormat format){
-                    switch(format){
-                    case FramebufferFormat::None:return 0;
-                    case FramebufferFormat::Depth24:return 3;
-                    case FramebufferFormat::RGBA8:case FramebufferFormat::RedInteger:
-                    case FramebufferFormat::Depth24Stencil8:case FramebufferFormat::Depth32Float:return 4;
-                    default:return -1;
-                    }
-                };
-                int stride=bytes(storage.Depth);
-                for(unsigned i=0;stride>=0 && i<storage.ColorCount;++i){
-                    const int color=bytes(storage.Colors[i]);stride=color<0?-1:stride+color;
-                }
-                if(stride<0)return -1;
+                unsigned stride=FramebufferTexelBytes(storage.Depth);
+                for(unsigned i=0;i<storage.ColorCount;++i)stride+=FramebufferTexelBytes(storage.Colors[i]);
                 return std::int64_t(storage.Width)*storage.Height*storage.Samples*storage.Layers*stride;
             };
             const auto& source=color->Buffer(),&resolve=color->Buffer(RenderTargetSurface::Resolved);
@@ -1852,6 +1887,9 @@ namespace GEngine::Editor
             if(&source!=&resolve && f.viewportBytes>=0){
                 const auto extra=payload(resolve.Description());f.viewportBytes=extra<0?-1:f.viewportBytes+extra;
             }
+            const auto& displayTarget=color->Buffer(RenderTargetSurface::Display);
+            if(&displayTarget!=&resolve)f.viewportBytes+=payload(displayTarget.Description());
+            f.viewportBytes+=color->OverlayBytes();
             f.msaa=color->GetSamples();f.availableVram=s.availableVram;f.processBytes=s.workingSet;
             f.textureUploads=s.document->MaterialAssets().uploads;f.meshUploads=s.document->Resources().AuthoredMeshUploads();
             s.content.ReadThumbnailStats(f.thumbs,f.thumbGenerations,f.adoptions);
@@ -3534,7 +3572,7 @@ namespace GEngine::Editor
                     if(std::popcount(s.openViews)>1){
                         static constexpr std::array names{"Viewport 1","Viewport 2","Viewport 3","Viewport 4"};
                         static constexpr std::array activeNames{"Active (Viewport 1)","Active (Viewport 2)","Active (Viewport 3)","Active (Viewport 4)"};
-                        label("Target Viewport","Choose which viewport's render resolution to edit.");
+                        label("Target Viewport","Choose the viewport for render resolution, dynamic range and the Diagnostics probe.");
                         const auto* active=activeNames[s.activeView];
                         if(ImGui::BeginCombo("##ResolutionTarget",s.resolutionTarget<0?active:names[s.resolutionTarget])){
                             if(ImGui::Selectable(active,s.resolutionTarget<0))s.resolutionTarget=-1;
@@ -3543,16 +3581,23 @@ namespace GEngine::Editor
                             ImGui::EndCombo();
                         }
                     }
-                    const unsigned slot=s.resolutionTarget<0?s.activeView:unsigned(s.resolutionTarget);
+                    const unsigned slot=s.SettingsViewport();
                     label("Render Resolution","Sets the render size for this viewport. Saved with the Editor workspace.");
                     DrawResolutionCombo(slot);
                     label("Effective Resolution","Actual allocated scene width and height in pixels.");
-                    if(const auto* target=ViewColor(slot);target && *target)ImGui::Text("%d x %d",target->GetWidth(),target->GetHeight());
-                    else ImGui::TextDisabled("Waiting for viewport");
+                    if(auto* target=ViewColor(slot);target && *target){
+                        ImGui::Text("%d x %d",target->GetWidth(),target->GetHeight());
+                        if(target->IsLinearHdr()){
+                            ImGui::PushID(int(slot));
+                            DrawDynamicRange(*target,label,s.previewDragStartEV,s.message);
+                            ImGui::PopID();
+                        }
+                    }else ImGui::TextDisabled("Waiting for viewport");
                 }
                 if(columns)ImGui::EndTable();
                 if(s.openViews){
-                    const auto& view=s.Pane(s.resolutionTarget<0?s.activeView:unsigned(s.resolutionTarget));
+                    const auto slot=s.SettingsViewport();
+                    const auto& view=s.Pane(slot);
                     if(!view.resolutionError.empty())ImGui::TextWrapped("%s",view.resolutionError.c_str());
                 }
                 const auto wanted=s.sampleEdit.value_or(requested);
@@ -3704,12 +3749,39 @@ namespace GEngine::Editor
         }
         s.diagnosticsVisible=ImGui::Begin("Diagnostics");
         if(s.diagnosticsVisible){
+            if(s.openViews && ImGui::TreeNodeEx("Viewport rendering",ImGuiTreeNodeFlags_SpanAvailWidth)){
+                const auto slot=s.SettingsViewport();
+                if(const auto* view=ViewColor(slot);view && *view && view->IsLinearHdr()){
+                    ImGui::Text("Viewport %u   Scene RGBA16F (%ux)   Resolved RGBA16F (1x)   Display RGBA8 (sRGB)",
+                                slot+1,view->GetSamples());
+                    const auto mode=view->InspectionMode();
+                    const char* presentation=mode==HdrInspection::Off?"Production HDR":
+                        mode==HdrInspection::SimulatedSdr?"SDR (Simulated)":"HDR preview";
+                    ImGui::Text("Presentation  %s   |   %.6g EV   |   %.6g x",presentation,view->InspectionEV(),
+                                std::exp2(view->InspectionEV()));
+                    if(ImGui::SmallButton("Probe viewport center")){
+                        const int x=view->GetWidth()/2,y=view->GetHeight()/2;
+                        auto rgb=view->Buffer(RenderTargetSurface::Resolved).ReadLinearPixel(0,x,y);
+                        s.hdrProbes[slot]=rgb?std::format("Viewport {} ({}, {})  pre-display linear RGB  {:.5g}, {:.5g}, {:.5g}",
+                            slot+1,x,y,(*rgb)[0],(*rgb)[1],(*rgb)[2]):rgb.error().message;
+                    }
+                    if(!s.hdrProbes[slot].empty())ImGui::TextUnformatted(s.hdrProbes[slot].c_str());
+                    const auto samples=m_Window->Timings().Collected();
+                    for(auto pass:{RenderPass::Resolve,RenderPass::Present}) {
+                        auto sample=std::find_if(samples.rbegin(),samples.rend(),[&](const auto& row){return row.pass==pass && row.completed;});
+                        if(sample==samples.rend())continue;
+                        ImGui::Text("%s  CPU %.3f ms",pass==RenderPass::Resolve?"Resolve + display":"Present",sample->cpuNanoseconds*1.e-6);
+                        if(sample->gpuNanoseconds){ImGui::SameLine();ImGui::Text("GPU %.3f ms",*sample->gpuNanoseconds*1.e-6);}
+                    }
+                }
+                ImGui::TreePop();
+            }
             if((s.openViews!=1 || s.updates!=ViewUpdates::Adaptive) && ImGui::CollapsingHeader("Scene Viewports")){
                 ImGui::Text("%s  |  %u rendered  |  %u cached",updateNames[int(s.updates)],s.renderedViews,s.cachedViews);
                 ImGui::TextDisabled("Scene preparations %u  |  Simulation updates %u",s.scenePreparations,s.simulationUpdates);
                 for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i)){
                     const auto& pane=s.Pane(i);const auto* target=ViewColor(i);
-                    const auto bytes=target?ViewTargetBytes(target->GetWidth(),target->GetHeight(),target->GetSamples()):0;
+                    const auto bytes=target?ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples()):0;
                     ImGui::Text("View %u  |  %s  |  %d x %d  |  %.1f MiB",i+1,
                         !pane.visible?"Hidden":i==s.activeView?"Active":"Visible",target?target->GetWidth():0,target?target->GetHeight():0,double(bytes+pane.selectionBytes)/1048576.);
                     if(target && ImGui::IsItemHovered()){

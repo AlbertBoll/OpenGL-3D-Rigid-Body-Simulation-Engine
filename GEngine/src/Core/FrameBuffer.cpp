@@ -16,6 +16,7 @@ namespace GEngine
             switch (f)
             {
             case Format::RGBA8: return GL_RGBA8;
+            case Format::RGBA16F: return GL_RGBA16F;
             case Format::RedInteger: return GL_R32I;
             case Format::Depth24: return GL_DEPTH_COMPONENT24;
             case Format::Depth24Stencil8: return GL_DEPTH24_STENCIL8;
@@ -24,10 +25,10 @@ namespace GEngine
             }
         }
         GLenum External(Format f)
-        { return f == Format::RGBA8 ? GL_RGBA : f == Format::RedInteger ? GL_RED_INTEGER
+        { return (f == Format::RGBA8 || f == Format::RGBA16F) ? GL_RGBA : f == Format::RedInteger ? GL_RED_INTEGER
             : f == Format::Depth24Stencil8 ? GL_DEPTH_STENCIL : GL_DEPTH_COMPONENT; }
         GLenum PixelType(Format f)
-        { return f == Format::RGBA8 ? GL_UNSIGNED_BYTE : f == Format::RedInteger ? GL_INT
+        { return f == Format::RGBA8 ? GL_UNSIGNED_BYTE : f == Format::RGBA16F ? GL_HALF_FLOAT : f == Format::RedInteger ? GL_INT
             : f == Format::Depth24Stencil8 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT; }
         bool IsArray(FramebufferKind kind) { return kind == FramebufferKind::Array || kind == FramebufferKind::CubeArray; }
         GLenum Target(const FrameBufferSpecification& d)
@@ -162,7 +163,7 @@ namespace GEngine
             || (d.DepthRenderbuffer && d.Depth == Format::None) || (!d.ColorCount && d.Depth == Format::None))
             return std::unexpected(Error(FramebufferErrorCode::InvalidDescription, "Invalid framebuffer dimensions, layers, samples or attachments", d));
         for (std::uint32_t i = 0; i < d.Colors.size(); ++i)
-            if (i < d.ColorCount ? d.Colors[i] != Format::RGBA8 && d.Colors[i] != Format::RedInteger : d.Colors[i] != Format::None)
+            if (i < d.ColorCount ? d.Colors[i] != Format::RGBA8 && d.Colors[i] != Format::RGBA16F && d.Colors[i] != Format::RedInteger : d.Colors[i] != Format::None)
                 return std::unexpected(Error(FramebufferErrorCode::InvalidDescription, "Invalid color attachment layout", d));
         return {};
     }
@@ -190,24 +191,23 @@ namespace GEngine
             return std::unexpected(Error(FramebufferErrorCode::Unsupported, "Unsupported depth sample count", d));
         const auto target = Target(d);
         Bindings restore(target);
-        result.m_Storage.reset(new (std::nothrow) Storage);
-        if (!result.m_Storage) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Framebuffer owner allocation failed", d));
+        try { result.m_Storage = std::make_shared<Storage>(); }
+        catch (const std::bad_alloc&) { return std::unexpected(Error(FramebufferErrorCode::Allocation, "Framebuffer owner allocation failed", d)); }
         auto& s = *result.m_Storage; s.desc = d;
         auto identity = Asset::AssetDetail::TakeRegistryIdentity(Asset::AssetDetail::nextRegistryIdentity);
         if (!identity) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Framebuffer storage identity exhausted", d));
         s.identity = {0, 1, *identity};
         const auto& previous = Description();
-        const bool sameShape = m_Storage && d.Width == previous.Width && d.Height == previous.Height
+        const bool sameShape = m_Storage.use_count() == 1 && d.Width == previous.Width && d.Height == previous.Height
             && d.Samples == previous.Samples && d.Kind == previous.Kind && d.Layers == previous.Layers
             && d.memoryKind == previous.memoryKind;
         const auto kind = d.Kind == FramebufferKind::Image2D ? d.memoryKind : GpuMemoryKind::Shadow;
-        // All currently admitted color/depth formats occupy one four-byte slot.
-        const auto bytes = std::uint64_t(d.Width) * d.Height * d.Samples * d.Layers * 4;
+        const auto texels = std::uint64_t(d.Width) * d.Height * d.Samples * d.Layers;
         for (unsigned i = 0; i < d.ColorCount; ++i)
-            if (!(sameShape && d.Colors[i] == previous.Colors[i]) && !s.attachments[i].Resize(kind, bytes))
+            if (!(sameShape && d.Colors[i] == previous.Colors[i]) && !s.attachments[i].Resize(kind, texels * FramebufferTexelBytes(d.Colors[i])))
                 return std::unexpected(Error(FramebufferErrorCode::Allocation, "GPU memory budget exceeded allocating color attachment", d));
         if (d.Depth != Format::None && !(sameShape && d.Depth == previous.Depth && d.DepthRenderbuffer == previous.DepthRenderbuffer)
-            && !s.attachments.back().Resize(kind, bytes))
+            && !s.attachments.back().Resize(kind, texels * FramebufferTexelBytes(d.Depth)))
             return std::unexpected(Error(FramebufferErrorCode::Allocation, "GPU memory budget exceeded allocating depth attachment", d));
         glGenFramebuffers(1, &s.name);
         if (!s.name) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Framebuffer name allocation failed", d));
@@ -220,7 +220,11 @@ namespace GEngine
             glGenTextures(1, &name);
             if (!name) return std::unexpected(Error(FramebufferErrorCode::Allocation, "Attachment name allocation failed", d));
             glBindTexture(target, name);
-            if (d.Samples > 1) glTexImage2DMultisample(target, d.Samples, Internal(format), d.Width, d.Height, GL_TRUE);
+            if (d.Kind == FramebufferKind::Image2D && (format == Format::RGBA8 || format == Format::RGBA16F)) {
+                if (d.Samples > 1) glTexStorage2DMultisample(target,d.Samples,Internal(format),d.Width,d.Height,GL_TRUE);
+                else glTexStorage2D(target,1,Internal(format),d.Width,d.Height);
+            }
+            else if (d.Samples > 1) glTexImage2DMultisample(target, d.Samples, Internal(format), d.Width, d.Height, GL_TRUE);
             else if (IsArray(d.Kind))
                 glTexImage3D(target, 0, Internal(format), d.Width, d.Height, d.Layers, 0, External(format), PixelType(format), nullptr);
             else for (unsigned face = 0; face < (d.Kind == FramebufferKind::Cube ? 6u : 1u); ++face)
@@ -422,6 +426,27 @@ namespace GEngine
             return std::unexpected(Error(FramebufferErrorCode::InvalidAttachment, "Color read requires a matching RGBA8 span and single-sample attachment", d));
         m_Storage->Require(); PixelPack pack;
         glGetTextureImage(m_Storage->colors[i], 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(rgba.size()), rgba.data()); return {};
+    }
+    std::expected<std::array<float,4>,FramebufferError> FrameBuffer::ReadLinearPixel(std::uint32_t i, int x, int y) const
+    {
+        const auto& d = Description();
+        if (!*this || i >= d.ColorCount || d.Colors[i] != Format::RGBA16F || d.Samples != 1)
+            return std::unexpected(Error(FramebufferErrorCode::InvalidAttachment, "Linear probe requires resolved RGBA16F storage", d));
+        if (x < 0 || y < 0 || static_cast<unsigned>(x) >= d.Width || static_cast<unsigned>(y) >= d.Height)
+            return std::unexpected(Error(FramebufferErrorCode::InvalidCoordinates, "Linear probe outside framebuffer", d));
+        m_Storage->Require();
+        PixelPack pack;
+        std::array<float,4> pixel{};
+        glGetTextureSubImage(m_Storage->colors[i],0,x,y,0,1,1,1,GL_RGBA,GL_FLOAT,sizeof(pixel),pixel.data());
+        return pixel;
+    }
+    std::expected<Asset::AttachmentView,FramebufferError> FrameBuffer::AcquireColor(std::uint32_t i) const
+    {
+        const auto& d = Description();
+        if (!*this || i >= d.ColorCount || d.Samples != 1)
+            return std::unexpected(Error(FramebufferErrorCode::InvalidView, "A held color requires single-sample storage", d));
+        m_Storage->Require();
+        return Asset::AssetDetail::TextureBackend::Borrow([storage=m_Storage,i]{return storage->colors[i];},Target(d));
     }
     std::expected<Asset::AttachmentView, FramebufferError> FrameBuffer::ColorView(std::uint32_t i) const
     {

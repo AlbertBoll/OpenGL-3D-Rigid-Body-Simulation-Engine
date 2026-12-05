@@ -148,7 +148,7 @@ namespace GEngine
             stats.trace.Pass(DescribeBoundary(RenderPass::Resolve,context));
             // Resolve owns its blit bindings; no cache survives the operation.
             RenderBackend::EstablishWindowState(DescribeBoundary(RenderPass::Resolve,context));
-            if(context.color->IsMultiSampled())
+            if(context.color->IsMultiSampled() || context.color->IsLinearHdr())
                 if(auto result=context.color->BindAndBlitToScreen(); !result)
                     return std::unexpected(ScheduleError{FrameStage::Pass,result.error()});
             context.color->UnBind();
@@ -273,6 +273,10 @@ namespace GEngine
             const auto size=window->GetFramebufferPixelSize();
             boundary.viewport={0,0,size.Width,size.Height};
             RenderBackend::EstablishWindowState(boundary);
+            if(window==&context.window && !context.editorUI.invoke && context.visible && context.color && context.color->IsLinearHdr()){
+                if(auto shown=context.color->Buffer(RenderTargetSurface::Display).Present();!shown)
+                    return std::unexpected(ScheduleError{FrameStage::Pass,shown.error()});
+            }
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
             if(window==&context.window)FrameSpike::Probe(FrameSpike::BeforeSwapWindow);
 #endif

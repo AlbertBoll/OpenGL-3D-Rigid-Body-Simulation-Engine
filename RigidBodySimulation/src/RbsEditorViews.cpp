@@ -450,17 +450,20 @@ void RigidBodySimulationApp::RenderCameraPanels()
             retired|=bool(panel.cascade);panel.color.reset();panel.cascade.reset();panel.ready=false;continue;
         }
         if(!panel.visible || !panel.width || !panel.height)continue;
-        panel.ready=false;panel.diagnostic.clear();
+        panel.diagnostic.clear();
         auto spec=m_RenderTarget->Description();spec.Storage.Width=panel.width;spec.Storage.Height=panel.height;spec.SizeSource=TargetSizeSource::Fixed;
-        if(!panel.color) {
-            auto target=RenderTarget::Create(spec);if(!target){panel.diagnostic=target.error().message;continue;}panel.color.emplace(std::move(*target));
-        } else if(auto resized=panel.color->Reconfigure(spec);!resized){panel.diagnostic=resized.error().message;continue;}
         const auto shadowSpec=m_CascadeShadowFrameBuffer->Buffer().Description();
+        std::optional<CascadeShadowFrameBuffer> pendingCascade;
         if(!panel.cascade || panel.cascade->Buffer().Description().Width!=shadowSpec.Width) {
             auto target=CascadeShadowFrameBuffer::Create(shadowSpec.Width,shadowSpec.Height,shadowSpec.Layers-1);
             if(!target){panel.diagnostic=target.error().message;continue;}
-            panel.cascade.emplace(std::move(*target));retired=true;
+            pendingCascade.emplace(std::move(*target));
         }
+        if(!panel.color) {
+            auto target=RenderTarget::Create(spec);if(!target){panel.diagnostic=target.error().message;continue;}panel.color.emplace(std::move(*target));
+        } else if(auto resized=panel.color->Reconfigure(spec);!resized){panel.diagnostic=resized.error().message;continue;}
+        if(pendingCascade){panel.cascade.emplace(std::move(*pendingCascade));retired=true;}
+        panel.ready=false;
         if(retired){m_FrameSubmission->RetireCameraCaches();retired=false;}
         auto access=m_SceneResources->Publication().BeginFrame();
         CameraViewport viewport;viewport.logicalSize={double(panel.width),double(panel.height)};viewport.pixelSize={panel.width,panel.height};
@@ -480,7 +483,7 @@ void RigidBodySimulationApp::RenderCameraPanels()
         auto result=m_FrameSubmission->Submit(*frame,targets,panel.picks);
         if(!result){panel.diagnostic=DescribeSubmissionError(result.error());continue;}
         panel.stats=*result;
-        if(panel.color->IsMultiSampled())if(auto resolved=panel.color->BindAndBlitToScreen();!resolved){panel.diagnostic=resolved.error().message;continue;}
+        if(auto resolved=panel.color->BindAndBlitToScreen();!resolved){panel.diagnostic=resolved.error().message;continue;}
         panel.color->UnBind();panel.ready=true;++panel.renderedFrames;
     }
     if(retired)m_FrameSubmission->RetireCameraCaches();

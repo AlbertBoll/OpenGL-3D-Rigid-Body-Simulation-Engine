@@ -70,7 +70,7 @@ FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additiona
     for(unsigned i=0;i<4;++i){
         if(i && (!session || !session->auxiliary[i-1]))continue;
         if(auto* target=ViewColor(i))
-            resident+=ViewTargetBytes(target->GetWidth(),target->GetHeight(),target->GetSamples());
+            resident+=ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples());
         if(session)resident+=session->Pane(i).selectionBytes;
     }
     if(resident+additionalBytes>viewportBudget)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
@@ -85,21 +85,28 @@ FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additiona
 
 FramebufferResult ProjectEditorHost::SetPrimaryViewSamples(unsigned samples)
 {
-    if(samples==m_RenderTarget->GetSamples())return {};
-    // A global sample edit can replace several differently sized targets. Reserve room for
-    // their net growth and one old/new color pair; picking storage is independent of MSAA.
-    std::uint64_t growth=0,overlap=0;
+    // All views prepare before any commits. Equal-size display and picking images stay resident.
+    std::array<RenderTarget*,4> views{};std::size_t count=0;
+    std::uint64_t pending=0;
     for(unsigned i=0;i<4;++i){
         if(i && (!session || !session->auxiliary[i-1]))continue;
-        const auto* target=ViewColor(i);
-        if(!target || !*target || target->GetSamples()==samples)continue;
-        const unsigned width=target->GetWidth(),height=target->GetHeight();
-        const auto before=ViewTargetBytes(width,height,target->GetSamples()),after=ViewTargetBytes(width,height,samples);
-        if(after>before)growth+=after-before;
-        overlap=std::max(overlap,std::min(before,after)-std::uint64_t(8)*width*height);
+        auto* target=ViewColor(i);
+        if(!target || target->GetSamples()==samples)continue;
+        views[count++]=target;
+        const auto& d=target->Description().Storage;
+        const auto color=FramebufferTexelBytes(d.Colors[0]);
+        const auto ink=target->OverlayBytes()?FramebufferTexelBytes(FramebufferFormat::RGBA8):0u;
+        pending+=std::uint64_t(d.Width)*d.Height*((color+FramebufferTexelBytes(d.Depth)+ink)*samples+
+            (d.Samples==1 && samples>1?color:0u));
     }
-    if(growth || overlap)if(auto admitted=CheckViewAllocation(growth+overlap);!admitted)return admitted;
-    return m_RenderTarget->SetSamples(samples);
+    if(!count)return {};
+    if(auto admitted=CheckViewAllocation(pending);!admitted)return admitted;
+    auto result=RenderTarget::SetViewSamples(std::span(views).first(count),samples);
+    if(result && session)for(unsigned i=0;i<4;++i){
+        if(i && !session->auxiliary[i-1])continue;
+        auto& pane=session->Pane(i);pane.imageValid=pane.pickValid=false;pane.sizePending=true;
+    }
+    return result;
 }
 
 void ProjectEditorHost::PrepareViewResolution(unsigned slot)
@@ -137,7 +144,7 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     };
     if(newSize || color->GetSamples()!=samples){
         if(desired.Width>8192 || desired.Height>8192){reject("Resolution exceeds the 8192-pixel target limit.");return;}
-        const auto allocation=ViewTargetBytes(desired.Width,desired.Height,samples)-
+        const auto allocation=ViewTargetBytes(color?*color:*m_RenderTarget,desired.Width,desired.Height,samples)-
             (newSize?0ull:8ull*desired.Width*desired.Height);
         if(auto admitted=CheckViewAllocation(allocation);!admitted){reject(admitted.error().message);return;}
         auto spec=m_RenderTarget->Description();

@@ -1,5 +1,7 @@
 #include "gepch.h"
 #include "Core/RenderTarget.h"
+#include "FramebufferBackend.h"
+#include "../Assets/ShaderBackend.h"
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -13,6 +15,79 @@ namespace GEngine
           d.ColorCount = 1; d.Depth = FramebufferFormat::Depth24; return d; }
         FramebufferError InvalidSize()
         { return {FramebufferErrorCode::InvalidDescription, "Target dimensions or sample count are invalid"}; }
+
+        // A display image is ordinary encoded RGBA8. ImGui and the native blit
+        // consume those same bytes. Scene color and its resolve stay linear.
+        std::expected<std::shared_ptr<const Asset::Shader>,FramebufferError> DisplayProgram(bool inspection = false)
+        {
+            struct Entry { SDL_GLContext owner{}; std::weak_ptr<const Asset::Shader> program; };
+            static thread_local std::array<Entry,2> cache;
+            auto& entry=cache[inspection];
+            const auto context=SDL_GL_GetCurrentContext();
+            if (context==entry.owner) if (auto shader=entry.program.lock()) return shader;
+            constexpr std::string_view body=R"(
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0,rgba16f) readonly uniform image2D scene;
+layout(binding=1,rgba8) writeonly uniform image2D displayImage;
+layout(binding=2,rgba8) readonly uniform image2D overlay;
+layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
+layout(location=0) uniform int overlaySamples;
+#ifdef GE_INSPECTION
+layout(location=1) uniform float diagnosticGain;
+layout(location=2) uniform bool simulateSdrClip;
+#endif
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
+    vec4 value=imageLoad(scene,p);
+#ifdef GE_INSPECTION
+    if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
+    value.rgb*=diagnosticGain;
+#endif
+    vec3 c=clamp(value.rgb,0.0,1.0);
+    vec3 encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
+    vec4 ink=vec4(0);
+    if(overlaySamples==1) ink=imageLoad(overlay,p);
+    else if(overlaySamples>1) {
+        for(int i=0;i<overlaySamples;++i) ink+=imageLoad(overlayMS,p,i);
+        ink/=float(overlaySamples);
+    }
+    imageStore(displayImage,p,ink+(1.0-ink.a)*vec4(encoded,value.a));
+})";
+            try {
+                std::string source="#version 450 core\n";
+                if(inspection) source+="#define GE_INSPECTION\n";
+                source+=body;
+                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"linear HDR compatibility display"}};
+                auto program=Asset::CreateShaderProgram(stages);
+                if (!program) {
+                    Asset::ReportShaderError(program.error());
+                    return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"HDR compatibility program creation failed"});
+                }
+                auto shader=std::make_shared<Asset::Shader>(std::move(*program));
+                entry={context,shader};
+                return shader;
+            } catch (const std::bad_alloc&) {
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"HDR compatibility program owner allocation failed"});
+            }
+        }
+
+        std::expected<FrameBuffer,FramebufferError> OverlayFor(const FrameBuffer& scene)
+        {
+            auto storage=scene.Description();
+            const auto depthFormat=storage.Depth;
+            storage.ColorCount=1; storage.Colors={FramebufferFormat::RGBA8};
+            storage.Depth=FramebufferFormat::None; storage.DepthRenderbuffer=false;
+            auto layer=FrameBuffer::Create(storage);
+            if (!layer || !*layer) return layer;
+            using Native=FramebufferDetail::Backend;
+            const GLenum attachment=depthFormat==FramebufferFormat::Depth24Stencil8 ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+            if (auto depth=Native::Renderbuffer(scene)) glNamedFramebufferRenderbuffer(Native::Name(*layer),attachment,GL_RENDERBUFFER,depth);
+            else if (auto depth=Native::Depth(scene)) glNamedFramebufferTexture(Native::Name(*layer),attachment,depth,0);
+            if (glCheckNamedFramebufferStatus(Native::Name(*layer),GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Incomplete,"Overlay cannot share scene depth",storage.Width,storage.Height,storage.Samples});
+            return layer;
+        }
     }
     std::expected<FinalFrameBuffer, FramebufferError> FinalFrameBuffer::Create(unsigned w, unsigned h)
     {
@@ -49,6 +124,11 @@ namespace GEngine
         if (this != &other)
         {
             m_Render = std::move(other.m_Render); m_Resolved = std::move(other.m_Resolved);
+            m_Display = std::move(other.m_Display); m_Overlay = std::move(other.m_Overlay);
+            m_DisplayProgram=std::move(other.m_DisplayProgram);
+            m_InspectionProgram=std::move(other.m_InspectionProgram);
+            m_Inspection=std::exchange(other.m_Inspection,HdrInspection::Off);
+            m_InspectionEV=std::exchange(other.m_InspectionEV,0.f);
             m_Description = std::exchange(other.m_Description, RenderTargetDesc{});
             m_Reallocations = std::exchange(other.m_Reallocations, 0);
             m_HasAllocated = std::exchange(other.m_HasAllocated, false);
@@ -61,7 +141,21 @@ namespace GEngine
         if (auto configured = result.Reconfigure(desc); !configured) return std::unexpected(configured.error());
         return result;
     }
+    struct RenderTarget::Replacement
+    {
+        RenderTargetDesc desc;
+        FrameBuffer scene, output, display, overlay;
+        std::shared_ptr<const Asset::Shader> program;
+        bool changed{},sceneChanged{},resolveChanged{},displayChanged{};
+    };
     FramebufferResult RenderTarget::Reconfigure(const RenderTargetDesc& desc)
+    {
+        Replacement next;
+        if(auto prepared=PrepareReplacement(desc,next);!prepared)return prepared;
+        CommitReplacement(std::move(next));
+        return {};
+    }
+    FramebufferResult RenderTarget::PrepareReplacement(const RenderTargetDesc& desc,Replacement& next) const
     {
         if (desc.SizeSource != TargetSizeSource::Fixed && desc.SizeSource != TargetSizeSource::NativeFramebuffer
             && desc.SizeSource != TargetSizeSource::EditorViewport)
@@ -71,6 +165,7 @@ namespace GEngine
             return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription, "Target usage requires attachment intent and known output usages",
                 desc.Storage.Width, desc.Storage.Height, desc.Storage.Samples});
         if (auto valid = FrameBuffer::ValidateDescription(desc.Storage); !valid) return valid;
+        if (m_Description==desc && m_Render.Description()==desc.Storage) return {};
         m_Render.RequireOwner(); m_Resolved.RequireOwner();
         auto resolved = FrameBufferSpecification{0, 0, 0, 0};
         if (desc.Storage.Samples > 1 && desc.Storage.ColorCount && (usage & ~1u))
@@ -80,7 +175,20 @@ namespace GEngine
         }
         const bool sceneChanged = desc.Storage != m_Render.Description();
         const bool resolveChanged = resolved != m_Resolved.Description();
-        FrameBuffer scene, output;
+        auto& scene=next.scene; auto& output=next.output; auto& display=next.display; auto& overlay=next.overlay;
+        const bool hdr=desc.Storage.Colors[0]==FramebufferFormat::RGBA16F;
+        auto displaySpec=FrameBufferSpecification{0,0,0,0};
+        if (hdr && (usage & static_cast<unsigned>(RenderTargetUsage::Presentation))) {
+            displaySpec=desc.Storage; displaySpec.Samples=1;
+            displaySpec.ColorCount=1; displaySpec.Colors={FramebufferFormat::RGBA8};
+            displaySpec.Depth=FramebufferFormat::None; displaySpec.DepthRenderbuffer=false;
+        }
+        const bool displayChanged=displaySpec!=m_Display.Description();
+        auto program=m_DisplayProgram;
+        if (hdr && (usage & ~1u) && desc.Storage.Width && desc.Storage.Height && !program) {
+            auto made=DisplayProgram(); if (!made) return std::unexpected(made.error());
+            program=std::move(*made);
+        }
         if (sceneChanged)
         {
             auto candidate = m_Render.Prepare(desc.Storage); if (!candidate) return std::unexpected(candidate.error());
@@ -91,13 +199,41 @@ namespace GEngine
             auto candidate = m_Resolved.Prepare(resolved); if (!candidate) return std::unexpected(candidate.error());
             output = std::move(*candidate);
         }
-        // Both preparations succeeded. Borrowed attachments transfer only now;
-        // neither owner nor its observers change on any earlier failure.
-        const bool replacing = (bool(scene) || bool(output)) && m_HasAllocated;
-        if (sceneChanged) m_Render.Commit(std::move(scene));
-        if (resolveChanged) m_Resolved.Commit(std::move(output));
-        m_Description = desc; m_HasAllocated = m_HasAllocated || bool(m_Render);
-        m_Reallocations += replacing; RenderCounters::RecordTargetReallocation(replacing);
+        if (displayChanged && displaySpec.Samples) {
+            auto made=m_Display.Prepare(displaySpec); if (!made) return std::unexpected(made.error());
+            display=std::move(*made);
+        }
+        if (hdr && sceneChanged && scene && m_Overlay) {
+            auto made=OverlayFor(scene); if (!made) return std::unexpected(made.error());
+            overlay=std::move(*made);
+        }
+        next.desc=desc; next.program=hdr ? std::move(program) : nullptr;
+        next.changed=true;next.sceneChanged=sceneChanged;next.resolveChanged=resolveChanged;next.displayChanged=displayChanged;
+        return {};
+    }
+    void RenderTarget::CommitReplacement(Replacement&& next) noexcept
+    {
+        if(!next.changed)return;
+        const bool replacing=(bool(next.scene) || bool(next.output)) && m_HasAllocated;
+        if(next.sceneChanged)m_Render.Commit(std::move(next.scene));
+        if(next.resolveChanged)m_Resolved.Commit(std::move(next.output));
+        if(next.displayChanged)m_Display.Commit(std::move(next.display));
+        if(next.sceneChanged)m_Overlay=std::move(next.overlay);
+        m_DisplayProgram=std::move(next.program);
+        m_Description=next.desc; m_HasAllocated=m_HasAllocated || bool(m_Render);
+        m_Reallocations+=replacing; RenderCounters::RecordTargetReallocation(replacing);
+    }
+    FramebufferResult RenderTarget::SetViewSamples(std::span<RenderTarget* const> views,unsigned samples)
+    {
+        std::vector<Replacement> pending;
+        try { pending.resize(views.size()); }
+        catch(const std::bad_alloc&) {return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Cannot prepare view replacements"});}
+        for(std::size_t i=0;i<views.size();++i) {
+            if(!views[i] || std::find(views.begin(),views.begin()+i,views[i])!=views.begin()+i)return std::unexpected(InvalidSize());
+            auto desc=views[i]->Description();desc.Storage.Samples=samples;
+            if(auto prepared=views[i]->PrepareReplacement(desc,pending[i]);!prepared)return prepared;
+        }
+        for(std::size_t i=0;i<views.size();++i)views[i]->CommitReplacement(std::move(pending[i]));
         return {};
     }
     std::expected<RenderTarget, FramebufferError> RenderTarget::Create(const RenderTargetSpecification& spec)
@@ -111,8 +247,9 @@ namespace GEngine
                 if (d.Depth != FramebufferFormat::None) return std::unexpected(InvalidSize());
                 d.Depth = FramebufferFormat::Depth24Stencil8; d.DepthRenderbuffer = true;
             }
-            else if (d.ColorCount < d.Colors.size() && (a.TextureFormat == RenderTargetTextureFormat::RGBA8 || a.TextureFormat == RenderTargetTextureFormat::RED_INTEGER))
-                d.Colors[d.ColorCount++] = a.TextureFormat == RenderTargetTextureFormat::RGBA8 ? FramebufferFormat::RGBA8 : FramebufferFormat::RedInteger;
+            else if (d.ColorCount < d.Colors.size() && (a.TextureFormat == RenderTargetTextureFormat::RGBA8 || a.TextureFormat == RenderTargetTextureFormat::RGBA16F || a.TextureFormat == RenderTargetTextureFormat::RED_INTEGER))
+                d.Colors[d.ColorCount++] = a.TextureFormat == RenderTargetTextureFormat::RED_INTEGER ? FramebufferFormat::RedInteger :
+                    a.TextureFormat == RenderTargetTextureFormat::RGBA16F ? FramebufferFormat::RGBA16F : FramebufferFormat::RGBA8;
             else return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription, "Invalid or excessive target attachment"});
         }
         return Create(RenderTargetDesc{d});
@@ -121,6 +258,7 @@ namespace GEngine
     {
         if (w < 0 || h < 0) return std::unexpected(InvalidSize());
         auto d = ColorDescription(static_cast<unsigned>(w), static_cast<unsigned>(h));
+        d.Colors[0]=FramebufferFormat::RGBA16F;
         d.Samples = samples; d.Depth = FramebufferFormat::Depth24Stencil8; d.DepthRenderbuffer = true; return Create(RenderTargetDesc{d});
     }
     std::expected<RenderTarget, FramebufferError> RenderTarget::Create(const Math::Vec2f& size)
@@ -132,9 +270,99 @@ namespace GEngine
     FramebufferResult RenderTarget::BindAndBlitToScreen() const
     {
         if (!m_Render) return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation, "Resolve requires a live render target"});
+        if (m_Display) return ResolveForDisplay(m_Display);
         if (m_Resolved) for (unsigned i = 0; i < m_Render.Description().ColorCount; ++i)
             if (auto result = m_Render.ResolveTo(m_Resolved, i, i); !result) return result;
         return {};
+    }
+    FramebufferResult RenderTarget::ResolveForDisplay(const FrameBuffer& destination) const
+    {
+        const auto& d=destination.Description();
+        if (!IsLinearHdr()) return m_Render.ResolveTo(destination);
+        if (!destination || !m_DisplayProgram || !m_Render || d.Samples!=1 || d.ColorCount!=1 ||
+            d.Colors[0]!=FramebufferFormat::RGBA8 || d.Width!=m_Description.Storage.Width || d.Height!=m_Description.Storage.Height)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"HDR display requires matching single-sample RGBA8 output"});
+        m_Render.RequireOwner(); m_Resolved.RequireOwner(); destination.RequireOwner();
+        if (m_Resolved) {
+            if(m_Render.Description().ColorCount==1) {
+                // These owned single-color FBOs route color zero. A named blit
+                // preserves the caller's read/draw, texture and renderbuffer bindings.
+                using Native=FramebufferDetail::Backend;
+                const auto scene=Native::Name(m_Render), resolved=Native::Name(m_Resolved);
+                glNamedFramebufferReadBuffer(scene,GL_COLOR_ATTACHMENT0);
+                glNamedFramebufferDrawBuffer(resolved,GL_COLOR_ATTACHMENT0);
+                const bool scissored=glIsEnabled(GL_SCISSOR_TEST)==GL_TRUE;
+                if(scissored) glDisable(GL_SCISSOR_TEST);
+                glBlitNamedFramebuffer(scene,resolved,0,0,d.Width,d.Height,0,0,d.Width,d.Height,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+                if(scissored) glEnable(GL_SCISSOR_TEST);
+            } else for (unsigned i=0;i<m_Render.Description().ColorCount;++i)
+                if (auto r=m_Render.ResolveTo(m_Resolved,i,i); !r) return r;
+        } else if (m_Render.Description().Samples!=1)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"No single-sample HDR resolve was requested"});
+        ComposeDisplay(destination);
+        return {};
+    }
+    FramebufferResult RenderTarget::SetHdrInspection(HdrInspection mode,float exposureEV)
+    {
+        if(!m_Display || !IsLinearHdr() || !std::isfinite(exposureEV) || std::abs(exposureEV)>12.f ||
+           (mode!=HdrInspection::Off && mode!=HdrInspection::Radiance && mode!=HdrInspection::SimulatedSdr))
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"Invalid HDR inspection setting or view"});
+        if(mode==HdrInspection::Off) exposureEV=0.f;
+        if(mode==m_Inspection && exposureEV==m_InspectionEV) return {};
+        m_Display.RequireOwner();
+        if(mode!=HdrInspection::Off && !m_InspectionProgram) {
+            auto program=DisplayProgram(true);
+            if(!program) return std::unexpected(program.error());
+            m_InspectionProgram=std::move(*program);
+        }
+        m_Inspection=mode;
+        m_InspectionEV=exposureEV;
+        ComposeDisplay(m_Display);
+        return {};
+    }
+    void RenderTarget::ComposeDisplay(const FrameBuffer& destination) const
+    {
+        const auto& d=destination.Description();
+        using Native=FramebufferDetail::Backend;
+        const bool inspection=m_Inspection!=HdrInspection::Off;
+        const GLuint shader=Asset::ShaderBackendAccess::Program(*(inspection?m_InspectionProgram:m_DisplayProgram));
+        GLint previous{}; glGetIntegerv(GL_CURRENT_PROGRAM,&previous);
+        const unsigned samples=m_Overlay ? m_Overlay.Description().Samples : 0;
+        glUseProgram(shader); glUniform1i(0,static_cast<GLint>(samples));
+        if(inspection) {
+            glUniform1f(1,std::exp2(m_InspectionEV));
+            glUniform1i(2,m_Inspection==HdrInspection::SimulatedSdr);
+        }
+        glBindImageTexture(0,Native::Color(Buffer(RenderTargetSurface::Resolved)),0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA16F);
+        glBindImageTexture(1,Native::Color(destination),0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
+        if(samples) glBindImageTexture(samples==1?2:3,Native::Color(m_Overlay),0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA8);
+        glDispatchCompute((d.Width+7)/8,(d.Height+7)/8,1);
+        glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_FRAMEBUFFER_BARRIER_BIT|GL_TEXTURE_UPDATE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+        glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA16F);
+        glBindImageTexture(1,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
+        if(samples) glBindImageTexture(samples==1?2:3,0,0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA8);
+        glUseProgram(previous);
+    }
+    FramebufferResult RenderTarget::PrepareOverlay(bool needed)
+    {
+        if (!needed || !IsLinearHdr()) { if(m_Overlay) m_Overlay={}; return {}; }
+        if (!m_Overlay) {
+            auto layer=OverlayFor(m_Render);
+            if (!layer) return std::unexpected(layer.error());
+            m_Overlay=std::move(*layer);
+        }
+        return {};
+    }
+    std::uint64_t RenderTarget::OverlayBytes() const noexcept
+    {
+        const auto& d=m_Overlay.Description();
+        return std::uint64_t(d.Width)*d.Height*d.Samples*FramebufferTexelBytes(d.Colors[0]);
+    }
+    std::expected<Asset::AttachmentView,FramebufferError> RenderTarget::DisplayColorView() const
+    {
+        if (!IsLinearHdr()) return ColorView();
+        if (!m_Display) return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidView,"No HDR presentation image requested"});
+        return m_Display.ColorView();
     }
     std::expected<int, FramebufferError> RenderTarget::ReadPixel(std::uint32_t index, int x, int y) const
     {
@@ -148,7 +376,7 @@ namespace GEngine
         if (!Allows(RenderTargetUsage::Readback))
             return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation, "Target was not described for readback"});
         if (auto result = BindAndBlitToScreen(); !result) return result;
-        return Buffer(RenderTargetSurface::Resolved).ReadColor(0, rgba);
+        return Buffer(RenderTargetSurface::Display).ReadColor(0, rgba);
     }
     std::expected<Asset::AttachmentView, FramebufferError> RenderTarget::ColorView() const
     {

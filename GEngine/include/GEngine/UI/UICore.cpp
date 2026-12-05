@@ -17,7 +17,7 @@ namespace GEngine
         {
             if (!std::isfinite(width) || !std::isfinite(height) || width <= 0 || height <= 0)
                 return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription, "UI image dimensions must be positive and finite"});
-            auto attachment = target.ColorView();
+            auto attachment = target.DisplayColorView();
             if (!attachment) return std::unexpected(attachment.error());
             auto name = Asset::AssetDetail::TextureBackend::Name(Asset::TextureView(*attachment));
             if (!name) return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidView, "UI framebuffer attachment is no longer live"});

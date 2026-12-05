@@ -9,7 +9,12 @@
 
 namespace GEngine
 {
-    enum class FramebufferFormat { None, RGBA8, RedInteger, Depth24, Depth24Stencil8, Depth32Float };
+    enum class FramebufferFormat { None, RGBA8, RedInteger, Depth24, Depth24Stencil8, Depth32Float, RGBA16F };
+    // Logical GPU storage. The depth owner reserves one 32-bit slot for D24.
+    constexpr unsigned FramebufferTexelBytes(FramebufferFormat format) noexcept
+    {
+        return format == FramebufferFormat::None ? 0u : format == FramebufferFormat::RGBA16F ? 8u : 4u;
+    }
     enum class FramebufferKind { Image2D, Cube, Array, CubeArray };
     enum class FramebufferBinding { ReadDraw, Read, Draw };
     enum class FramebufferErrorCode { InvalidDescription, Unsupported, Allocation, Storage, Incomplete,
@@ -66,6 +71,10 @@ namespace GEngine
         [[nodiscard]] std::expected<int, FramebufferError> ReadInteger(std::uint32_t attachment, int x, int y) const;
         [[nodiscard]] FramebufferResult ClearInteger(std::uint32_t attachment, int value) const;
         [[nodiscard]] FramebufferResult ReadColor(std::uint32_t attachment, std::span<std::byte> rgba) const;
+        [[nodiscard]] std::expected<std::array<float,4>,FramebufferError> ReadLinearPixel(
+            std::uint32_t attachment, int x, int y) const;
+        // Pins this exact storage generation on the graphics owner, independent of later replacements.
+        [[nodiscard]] std::expected<Asset::AttachmentView,FramebufferError> AcquireColor(std::uint32_t attachment = 0) const;
         [[nodiscard]] std::expected<Asset::AttachmentView, FramebufferError> ColorView(std::uint32_t attachment = 0) const;
         [[nodiscard]] std::expected<Asset::AttachmentView, FramebufferError> DepthView() const;
     private:
@@ -76,7 +85,7 @@ namespace GEngine
         std::expected<FrameBuffer, FramebufferError> Prepare(const FrameBufferSpecification&) const;
         void Commit(FrameBuffer&&) noexcept;
         struct Storage;
-        std::unique_ptr<Storage> m_Storage;
+        std::shared_ptr<Storage> m_Storage;
         FrameBufferSpecification m_Description{0, 0, 0, 0};
         std::uint64_t m_Reallocations = 0;
         bool m_HasAllocated = false;

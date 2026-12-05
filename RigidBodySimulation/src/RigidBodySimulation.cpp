@@ -9,6 +9,7 @@
 #include "Scene/_Scene.h"
 #include "../tests/RestingContactDiagnosis.h"
 #include "../tests/EnvironmentProcessingChecks.h"
+#include "../tests/HdrResolveChecks.h"
 #ifdef GENGINE_PHASE29_QUALIFICATION
 #include "../tests/PassiveRagdollChecks.h"
 #endif
@@ -1869,6 +1870,11 @@ ApplicationInitializationResult RigidBodySimulationApp::InitializeResources()
     if (!resources)
         return SceneFailure(resources.error());
     m_SceneResources = std::move(*resources);
+    if(const char* directory=SDL_getenv("GENGINE_HDR_REFERENCE_DIRECTORY");directory && *directory){
+        if(!Rbs::CheckHdrResolve(*m_SceneResources,std::filesystem::path(directory)))
+            return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"HDR reference","See hdr-resolve.tsv"});
+        Log::GetCoreLogger()->info("RBS_HDR_REFERENCE_COMPLETE");
+    }
     if(const char* reference=SDL_getenv("GENGINE_IBL_REFERENCE_DIRECTORY");reference && *reference){
         auto checked=Rbs::CheckEnvironmentProcessing(*m_SceneResources,std::filesystem::path(reference));
         if(!checked)return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"IBL reference",checked.error().detail});

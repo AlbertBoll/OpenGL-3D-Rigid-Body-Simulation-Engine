@@ -1,0 +1,22 @@
+{
+  "workflow": "pre-editor",
+  "phase": "40",
+  "decision": "ADMIT_EXACT_PUBLISHED_POST_PHASE_39_OPTIMIZATION_CHECKPOINT",
+  "branch": "pre-editor/refactor",
+  "remote": "origin",
+  "destination": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+  "baseline": "bc013419f88d9132b1d4cd94786cb297d128648c",
+  "tree": "f408eaece923151a037bf0a34220b7c5c54f0a1c",
+  "tag": "pre-editor-post-phase-39-optimization-checkpoint",
+  "tag_object": "fc1ca46f41c4270afced521bc014a5235813dac2",
+  "parent": "4dc2cab0758e9269cc2c5ac5042f61dba9b78108",
+  "parent_tag": "pre-editor-phase-39-approved",
+  "parent_tag_object": "0561646204379c03e40826a79d0b7fa319922caf",
+  "parent_journal_sha256": "0f882241a8626a854e167460e72eeef3c88c59c6c46851d0bc1ab94ecca3a8c0",
+  "parent_receipt": "pre-editor-checkpoints/phase-39.json",
+  "parent_receipt_sha256": "6108d66f999c37332d6570fa8cf07206a340cbd30e51ecc8babc8cb50e8dd7d6",
+  "manifest": "pre-editor-checkpoints/post-phase-39-optimization.json",
+  "manifest_sha256": "cf06bd9e8ba44a444b7c56edb2bb81454e589c56a82dbd8ab3ed3e28db0c6013",
+  "publication_receipt": "logs/pre_editor/post-phase-39/publication-01/publication-receipt.json",
+  "publication_receipt_sha256": "eedf931faaa7a0a4463741c826520764aab316ce39b33543fb35897c0fc0c07b"
+}

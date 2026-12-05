@@ -136,7 +136,7 @@ namespace GEngine
 
     BaseApp::BaseApp()
     {
-      
+
     }
 
     BaseApp::BaseApp(const EngineLaunchConfig& launchConfig) : m_EngineContext(&launchConfig) {}
@@ -281,15 +281,27 @@ namespace GEngine
         desc.SizeSource = source;
         desc.Storage.Width = m_UsesEditorViewport ? m_EditorPixelSize.Width : native.Width;
         desc.Storage.Height = m_UsesEditorViewport ? m_EditorPixelSize.Height : native.Height;
-        m_ViewportTargetsReady = false;
-        if (auto resized = m_RenderTarget->Reconfigure(desc); !resized) return resized;
-        m_MousePickFrameBuffer->SetSizeSource(source);
-        if (auto resized = m_MousePickFrameBuffer->ResizeFrom(native, m_EditorPixelSize); !resized) return resized;
-        if (m_FinalFrameBuffer)
-        {
-            m_FinalFrameBuffer->SetSizeSource(source);
-            if (auto resized = m_FinalFrameBuffer->ResizeFrom(native, m_EditorPixelSize); !resized) return resized;
+        const unsigned w=desc.Storage.Width,h=desc.Storage.Height;
+        if (!w || !h) { m_ViewportTargetsReady=false; return {}; }
+        const auto needsSize=[&](const FramebufferTarget& target){
+            const auto& d=target.Buffer().Description();
+            return d.Width!=w || d.Height!=h;
+        };
+        std::optional<MousePickFrameBuffer> pick;
+        std::optional<FinalFrameBuffer> final;
+        if (needsSize(*m_MousePickFrameBuffer)) {
+            auto made=MousePickFrameBuffer::Create(w,h); if(!made)return std::unexpected(made.error());
+            pick.emplace(std::move(*made));
         }
+        if (m_FinalFrameBuffer && needsSize(*m_FinalFrameBuffer)) {
+            auto made=FinalFrameBuffer::Create(w,h); if(!made)return std::unexpected(made.error());
+            final.emplace(std::move(*made));
+        }
+        if (auto resized=m_RenderTarget->Reconfigure(desc); !resized) return resized;
+        if(pick)*m_MousePickFrameBuffer=std::move(*pick);
+        if(final)*m_FinalFrameBuffer=std::move(*final);
+        m_MousePickFrameBuffer->SetSizeSource(source);
+        if(m_FinalFrameBuffer)m_FinalFrameBuffer->SetSizeSource(source);
         m_ViewportTargetsReady = true;
         if (m_UsesEditorViewport && m_EditorCamera && m_RenderTarget->GetWidth() && m_RenderTarget->GetHeight())
             m_EditorCamera->OnResize(m_RenderTarget->GetWidth(), m_RenderTarget->GetHeight());
@@ -314,13 +326,13 @@ namespace GEngine
                     { return std::unexpected(error); }, initialized.error());
             m_Window = m_EngineContext.MainWindow();
             const GLDebug::Group initialization("Application render resources");
-        
+
             if (m_Startup == ApplicationStartup::LegacyScene)
             {
                 GENGINE_CORE_INFO("Initialize Scene...");
                 m_Scene = CreateScopedPtr<Scene>("Scene");
             }
-         
+
 
             m_ProjectionType[0] = false;
             m_ProjectionType[1] = true;
@@ -333,10 +345,10 @@ namespace GEngine
 
             WindowCloseEvent->Subscribe(([this](WindowCloseParam windowParam)
                 {
-                  
+
                     auto windows = BaseApp::GetWindowManager();
                     if (auto p = windows->GetWindows().find(windowParam.ID); p != windows->GetWindows().end())
-                    {             
+                    {
                         if (p->second.get() == m_Window)
                         {
                             // Keep the main context alive through derived/base destruction.
@@ -351,12 +363,12 @@ namespace GEngine
                 }));
 
 
-         
+
 
             AppCloseEvent->Subscribe([this]()
                 {
                     OnCloseRequested();
-                 
+
 
                 });
 
@@ -374,7 +386,7 @@ namespace GEngine
             GetEventManager()->GetEventDispatcher().RegisterEvent(WindowCloseEvent);
             GetEventManager()->GetEventDispatcher().RegisterEvent(AppCloseEvent);
             GetEventManager()->GetEventDispatcher().RegisterEvent(AppQuitEvent);
-          
+
 
             const auto state = m_Window->GetState();
             m_Minimized = state.Minimized;
@@ -510,7 +522,7 @@ namespace GEngine
         //mouseState.SetCursorMode(CursorMode::LOCKED);
         //Vec2f mousePos = { mouseState.m_MousePos.x, mouseState.m_MousePos.y };
         //std::cout << "X: " << mousePos.x << " Y: " << mousePos.y << std::endl;
-   
+
 
         /*if (mouseState.m_XRel != m_LastXRel || mouseState.m_YRel != m_LastYRel)
         {
@@ -544,7 +556,7 @@ namespace GEngine
             GENGINE_CORE_INFO("Mouse button pressed");
         }
 
-      
+
   /*      if (m_Window->GetImGuiWindow()->WantCaptureKeyBoard())
         {
             GENGINE_CORE_INFO("ImGui capture keyboard");
@@ -584,7 +596,7 @@ namespace GEngine
        // {
           // std::cout << "right button is pressed" << std::endl;
             //input->SetRelativeMouseMode(true);
-            
+
             //GENGINE_CORE_INFO("relative - PosX: {}, PosY: {}", x, y);
 
             //if (mouseState.isFirstMouse())
@@ -814,7 +826,7 @@ namespace GEngine
 #else
                 Update(updateTime);
 #endif
-                
+
 
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
                 if(auditUpdate)FrameSpike::Add(FrameSpike::Update,FrameSpike::Now()-auditUpdate);
@@ -842,7 +854,7 @@ namespace GEngine
                 else if (*completed) ShutDown();
 #endif
             }
-         
+
         }
 #if GENGINE_RENDER_COUNTERS
         if (reportCounters) RenderCounters::ReportLastFrame();
@@ -876,7 +888,7 @@ namespace GEngine
 
     void BaseApp::ShutDown()
     {
-        m_Running = false; 
+        m_Running = false;
     }
 }
 

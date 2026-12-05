@@ -25,7 +25,7 @@ namespace GEngine
     // Native-free startup error transport; existing platform arguments stay phase-owned.
     using ApplicationInitializationError = std::variant<FramebufferError, Asset::TextureError, PlatformError, Asset::ShaderError, UniformBufferError, ModelImportError, ShapeRegistrationError, PhysicsShapeError, SceneError>;
     using ApplicationInitializationResult = std::expected<void, ApplicationInitializationError>;
-    enum class RenderTargetTextureFormat { None, RGBA8, RED_INTEGER, DEPTH24STENCIL8, Depth = DEPTH24STENCIL8 };
+    enum class RenderTargetTextureFormat { None, RGBA8, RED_INTEGER, DEPTH24STENCIL8, Depth = DEPTH24STENCIL8, RGBA16F };
     struct RenderTargetTextureSpecification
     {
         RenderTargetTextureSpecification() = default;
@@ -41,9 +41,10 @@ namespace GEngine
     struct RenderTargetSpecification
     {
         std::uint32_t Width = 0, Height = 0, Samples = 4;
-        RenderTargetAttachmentSpecification Attachments{RenderTargetTextureFormat::RGBA8, RenderTargetTextureFormat::Depth};
+        RenderTargetAttachmentSpecification Attachments{RenderTargetTextureFormat::RGBA16F, RenderTargetTextureFormat::Depth};
         bool SwapChainTarget = false;
     };
+    enum class HdrInspection { Off, Radiance, SimulatedSdr };
     enum class RenderTargetUsage : std::uint8_t
     {
         Attachment = 1, Sampled = 2, Readback = 4, Presentation = 8
@@ -181,7 +182,7 @@ namespace GEngine
 	};
 
 
-    enum class RenderTargetSurface { Scene, Resolved };
+    enum class RenderTargetSurface { Scene, Resolved, Display };
     class RenderTarget
     {
     public:
@@ -211,11 +212,23 @@ namespace GEngine
         bool IsMultiSampled() const { return GetSamples() > 1; }
         explicit operator bool() const noexcept { return bool(m_Render); }
         const FrameBuffer& Buffer(RenderTargetSurface surface = RenderTargetSurface::Scene) const
-        { return surface == RenderTargetSurface::Resolved && m_Resolved ? m_Resolved : m_Render; }
+        {
+            if (surface == RenderTargetSurface::Display && m_Display) return m_Display;
+            return surface != RenderTargetSurface::Scene && m_Resolved ? m_Resolved : m_Render;
+        }
         void Bind(FramebufferBinding binding = FramebufferBinding::ReadDraw, RenderTargetSurface surface = RenderTargetSurface::Scene) const
         { Buffer(surface).Bind(binding); }
         void UnBind() const { FrameBuffer::UnBind(); }
         [[nodiscard]] FramebufferResult BindAndBlitToScreen() const;
+        [[nodiscard]] FramebufferResult ResolveForDisplay(const FrameBuffer& destination) const;
+        [[nodiscard]] FramebufferResult SetHdrInspection(HdrInspection mode, float exposureEV);
+        HdrInspection InspectionMode() const noexcept { return m_Inspection; }
+        float InspectionEV() const noexcept { return m_InspectionEV; }
+        [[nodiscard]] FramebufferResult PrepareOverlay(bool needed);
+        const FrameBuffer& OverlayBuffer() const noexcept { return m_Overlay; }
+        bool IsLinearHdr() const noexcept { return m_Description.Storage.Colors[0] == FramebufferFormat::RGBA16F; }
+        std::uint64_t OverlayBytes() const noexcept;
+        [[nodiscard]] std::expected<Asset::AttachmentView, FramebufferError> DisplayColorView() const;
         [[nodiscard]] FramebufferResult ClearAttachment(std::uint32_t index, int value) const { return m_Render.ClearInteger(index, value); }
         [[nodiscard]] std::expected<int, FramebufferError> ReadPixel(std::uint32_t index, int x, int y) const;
         [[nodiscard]] FramebufferResult ReadColor(std::span<std::byte> rgba) const;
@@ -223,9 +236,17 @@ namespace GEngine
         [[nodiscard]] FramebufferResult OnResize(std::uint32_t width, std::uint32_t height);
         [[nodiscard]] FramebufferResult RenderSize(const Math::Vec2f& resolution = {512, 512});
         [[nodiscard]] FramebufferResult SetSamples(int samples);
+        [[nodiscard]] static FramebufferResult SetViewSamples(std::span<RenderTarget* const> views, unsigned samples);
     private:
+        struct Replacement;
+        FramebufferResult PrepareReplacement(const RenderTargetDesc&,Replacement&) const;
+        void CommitReplacement(Replacement&&) noexcept;
         bool Allows(RenderTargetUsage usage) const noexcept;
-        FrameBuffer m_Render, m_Resolved;
+        void ComposeDisplay(const FrameBuffer& destination) const;
+        FrameBuffer m_Render, m_Resolved, m_Display, m_Overlay;
+        std::shared_ptr<const Asset::Shader> m_DisplayProgram, m_InspectionProgram;
+        HdrInspection m_Inspection = HdrInspection::Off;
+        float m_InspectionEV = 0.f;
         RenderTargetDesc m_Description;
         std::uint64_t m_Reallocations = 0;
         bool m_HasAllocated = false;

@@ -84,8 +84,13 @@ namespace
             return panel;
         }
     };
-    std::uint64_t ViewTargetBytes(unsigned width,unsigned height,unsigned samples){
-        return std::uint64_t(width)*height*(8u*samples+8u+(samples>1?4u:0u));
+    std::uint64_t ViewTargetBytes(const RenderTarget& target,unsigned width,unsigned height,unsigned samples){
+        const auto& d=target.Description().Storage;
+        const auto color=FramebufferTexelBytes(d.Colors[0]);
+        const auto picking=FramebufferTexelBytes(FramebufferFormat::RedInteger)+FramebufferTexelBytes(FramebufferFormat::Depth24);
+        const auto display=target.IsLinearHdr()?FramebufferTexelBytes(FramebufferFormat::RGBA8):0u;
+        const auto ink=target.OverlayBytes()?FramebufferTexelBytes(FramebufferFormat::RGBA8)*samples:0u;
+        return std::uint64_t(width)*height*((color+FramebufferTexelBytes(d.Depth))*samples+(samples>1?color:0u)+display+picking+ink);
     }
     struct SceneViewport {
         Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};

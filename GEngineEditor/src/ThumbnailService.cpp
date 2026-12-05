@@ -58,10 +58,12 @@ namespace GEngine::Editor
         auto PreviewTarget(int width,int height)
         {
             auto storage=Storage(width,height);
+            storage.Colors[0]=FramebufferFormat::RGBA16F;
             storage.Samples=4;
             storage.Depth=FramebufferFormat::Depth24Stencil8;
             storage.DepthRenderbuffer=true;
-            return RenderTarget::Create(RenderTargetDesc{storage});
+            // The card/studio already owns its display image. Only the linear pair belongs here.
+            return RenderTarget::Create(RenderTargetDesc{storage,RenderTargetUsage::Attachment|RenderTargetUsage::Sampled});
         }
         // This local GL boundary copies a live source image to bounded display storage.
         // Restore all affected state before returning to scene submission.
@@ -971,7 +973,7 @@ namespace GEngine::Editor
         if(auto result=submit.Submit(*frame,draw,picks);!result)return fail(DescribeSubmissionError(result.error()));
         auto out=Buffer(width,height);
         if(!out)return fail(out.error().message);
-        if(auto copied=preview.color->Buffer().ResolveTo(*out);!copied)return fail(copied.error().message);
+        if(auto copied=preview.color->ResolveForDisplay(*out);!copied)return fail(copied.error().message);
         card.size={width,height};card.pixels.emplace(std::move(*out));++renders;
 
         auto& entry=pending->entry;
@@ -1446,7 +1448,10 @@ namespace GEngine::Editor
         constexpr glm::vec4 transparentStudio{39.f/255,44.f/255,53.f/255,0.f};
         const Vec4f background=env?Vec4f(env->bottom,1):transparentStudio;
         desc.backgroundColor=&background;desc.hideSkybox=!env || env->background!=StudioBackground::Skybox;
-        if(env){desc.skyDegrees=env->skyDegrees;desc.skyIntensity=env->skyIntensity;desc.projectSkySrgb=env->projectSky.id!=0;}
+        if(env){
+            desc.skyDegrees=env->skyDegrees;desc.skyIntensity=env->skyIntensity;desc.projectSkySrgb=env->projectSky.id!=0;
+            if(desc.projectSkySrgb)if(auto products=doc.EnvironmentProducts(env->projectSky))desc.skyIntensity*=products->RadianceScale();
+        }
         if(env && env->background==StudioBackground::Gradient)desc.gradientTop=&env->top;
         if(modelView){desc.selectedEntities=modelStage.highlight;desc.sortedSelection=true;desc.editorHiddenEntities=modelStage.hidden;}
         desc.pickingEnabled=false;EntityPickTable picks;submission->InvalidatePassContents();
@@ -1454,15 +1459,15 @@ namespace GEngine::Editor
         if(interactive){
             if(!stage.resolved || stage.resolved->Description().Width!=width || stage.resolved->Description().Height!=extent){
                 auto next=FrameBuffer::Create(Storage(width,extent));if(!next){card.error=next.error().message;return;}
-                if(auto result=destination->Buffer().ResolveTo(*next);!result){card.error=result.error().message;return;}
+                if(auto result=destination->ResolveForDisplay(*next);!result){card.error=result.error().message;return;}
                 stage.image.reset();stage.resolved.emplace(std::move(*next));
                 auto v=stage.resolved->ColorView();if(!v){card.error=v.error().message;return;}
                 stage.image.emplace(Asset::TextureView(std::move(*v)),"Asset workspace");
-            }else if(auto result=destination->Buffer().ResolveTo(*stage.resolved);!result){card.error=result.error().message;}
+            }else if(auto result=destination->ResolveForDisplay(*stage.resolved);!result){card.error=result.error().message;}
             return;
         }
         auto out=Buffer(Pixels,Pixels);if(!out){card.error=out.error().message;return;}
-        if(auto copied=target->Buffer().ResolveTo(*out);!copied){card.error=copied.error().message;return;}
+        if(auto copied=target->ResolveForDisplay(*out);!copied){card.error=copied.error().message;return;}
         card.pixels.emplace(std::move(*out));
     }
 }

@@ -2,6 +2,7 @@
 //out vec4 FragColor;
 
 layout(location = 0) out vec4 FragColor;
+uniform bool geLinearHdr = false;
 // Entity IDs belong to the dedicated integer picking pass.
 
 in VS_OUT {
@@ -858,8 +859,9 @@ void main()
     color += emissive;
     #endif
     #endif
-    // gamma correct
-    color = pow(color, vec3(1.0/1.8));
+    // Keep all accepted lighting contributions in FP32 until the attachment write.
+    // Explicit legacy RGBA8 receivers retain their historical display response.
+    color = geLinearHdr ? clamp(color, vec3(0.0), vec3(65504.0)) : pow(color, vec3(1.0/1.8));
     
     FragColor = vec4(color, 1.0);
 }

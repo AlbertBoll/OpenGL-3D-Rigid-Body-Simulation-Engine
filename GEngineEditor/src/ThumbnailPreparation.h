@@ -49,7 +49,7 @@ namespace GEngine::Editor::ThumbnailPreparation
     {
         static const auto value=[]{
             auto h=ThumbnailDisk::Seed;
-            for(auto file:{"Shaders/pbr_cascade_shadow.vert","Shaders/pbr_cascade_shadow.frag","Shaders/basic.vert","Shaders/basic.frag"}){
+            for(auto file:{"Shaders/pbr_cascade_shadow.vert","Shaders/pbr_cascade_shadow.frag","Shaders/skybox_environment.frag","Shaders/basic.vert","Shaders/basic.frag"}){
                 auto p=RuntimeAssets::TryFile(file);
                 if(p)if(auto digest=ThumbnailDisk::Fingerprint(PathFromUtf8(*p)))
                     h=ThumbnailDisk::Hash(std::as_bytes(std::span(digest->sha256)),h);
@@ -59,7 +59,7 @@ namespace GEngine::Editor::ThumbnailPreparation
     }
     inline std::string SceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
     {
-        return std::format("scene-v2/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
+        return std::format("scene-v3-linear-hdr-srgb/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
             ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
     }
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,

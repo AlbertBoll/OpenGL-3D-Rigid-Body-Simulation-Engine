@@ -14,7 +14,7 @@ void main()
 	vec3 direction = vec3(geSkyDisplay.x * uv.x - geSkyDisplay.y * uv.z, uv.y,
                           geSkyDisplay.y * uv.x + geSkyDisplay.x * uv.z);
     vec3 radiance = texture(u_skyBoxDay, direction).rgb * geSkyDisplay.z;
-    vec3 color = geSkyDisplay.w > 0.5
+    vec3 color = geSkyDisplay.w < 0.0 ? clamp(radiance, vec3(0.0), vec3(65504.0)) : geSkyDisplay.w > 0.5
         ? mix(1.055 * pow(radiance, vec3(1.0 / 2.4)) - 0.055, 12.92 * radiance, lessThanEqual(radiance, vec3(0.0031308)))
         : pow(radiance, vec3(1.0 / 2.2));
 

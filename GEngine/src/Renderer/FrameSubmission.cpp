@@ -2094,7 +2094,7 @@ void main(){ color=lineColor; }
         const auto& pickTarget=desc.picking.Buffer().Description();
         if (!desc.color || (desc.pickingEnabled && (!desc.picking || pickTarget.Width!=target.Width || pickTarget.Height!=target.Height))
             || (directionalShadow && !desc.cascadeShadow) || (pointShadow && !desc.pointShadow)
-            || target.ColorCount!=1 || target.Colors[0]!=FramebufferFormat::RGBA8 || target.Depth==FramebufferFormat::None
+            || target.ColorCount!=1 || (target.Colors[0]!=FramebufferFormat::RGBA8 && !desc.color.IsLinearHdr()) || target.Depth==FramebufferFormat::None
             || (directionalShadow && desc.cascadeShadow.Buffer().Description().Layers<5)
             || camera.viewportX || camera.viewportY || camera.viewportWidth!=target.Width || camera.viewportHeight!=target.Height)
             return Error("submission required target or dimensions",Code::InvalidTarget);
@@ -2127,6 +2127,7 @@ void main(){ color=lineColor; }
         std::unique_ptr<std::size_t[]> conservative(new (std::nothrow) std::size_t[count]);
         if(count && (!draws || !conservative)) return Error("submission metadata",Code::Allocation);
         std::size_t conservativeCount{};
+        bool hasHelperCandidates=false;
         for(std::size_t index=0;index<count;++index)
         {
             const auto& draw=frame.Draws()[index];
@@ -2188,6 +2189,8 @@ void main(){ color=lineColor; }
                     && ranges[i].materialSlot==draw.submesh.materialSlot) {prepared.submesh=i;found=true;break;}
             if(!found) return Error("draw submesh",Code::InvalidDraw);
             if(role->kind==SceneMaterialKind::Sky) conservative[conservativeCount++]=index;
+            else if(role->kind==SceneMaterialKind::Helper || role->kind==SceneMaterialKind::PointLight)
+                hasHelperCandidates=true;
         }
         auto visibility=RenderVisibility::Build(frame,0,{conservative.get(),conservativeCount});
         if(!visibility) return std::unexpected(SubmissionError{"frame visibility",visibility.error()});
@@ -2719,6 +2722,12 @@ void main(){ color=lineColor; }
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER,RenderBackend::LightRecordBinding,storage.lightUpload.Name());
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER,RenderBackend::LightTileBinding,storage.tileUpload.Name());
         }
+        const bool hdr=desc.color.IsLinearHdr();
+        auto background=desc.backgroundColor ? *desc.backgroundColor : glm::vec4(.1f,.1f,.1f,1.f);
+        if(hdr) for(unsigned i=0;i<3;++i) {
+            const float v=background[i];
+            background[i]=v<=.04045f?v/12.92f:std::pow((v+.055f)/1.055f,2.4f);
+        }
         auto begin=[&](RenderPass pass) {
             auto contract=DescribePass(pass,desc);
             if(pass==RenderPass::SpotShadow) {
@@ -2731,7 +2740,7 @@ void main(){ color=lineColor; }
             stats.trace.Pass(contract);
             // Signed picking attachment uses its typed clear operation below.
             if(pass==RenderPass::Picking) contract.colorLoad=PassLoad::Load;
-            Apply(contract,pass==RenderPass::Opaque?desc.backgroundColor:nullptr);
+            Apply(contract,pass==RenderPass::Opaque?&background:nullptr);
         };
         auto coverage=[&](const PreparedDraw& draw,const Shader& shader,bool selected=false)->std::expected<void,SubmissionError> {
             const auto& material=draw.resources->Material();
@@ -3251,6 +3260,7 @@ void main() {
             const auto& shader=*selected;
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
+            if(kind==SceneMaterialKind::Lit && previousReceiver!=&shader) SetUniform(shader,"geLinearHdr",hdr);
             Toggle(GL_CULL_FACE,pipeline.Description().cull!=CullMode::None);
             State::Get().CullFace(GL_BACK); State::Get().DepthFunc(RenderBackend::DepthFunction(pipeline.Depth().compare));
             State::Get().DepthMask(!sky && pipeline.Depth().write); Toggle(GL_BLEND,blend.enabled);
@@ -3264,7 +3274,7 @@ void main() {
             previousReceiver = &shader;
             if(sky){
                 const float angle=glm::radians(desc.skyDegrees);
-                glUniform4f(Location(shader,"geSkyDisplay"),std::cos(angle),std::sin(angle),desc.skyIntensity,desc.projectSkySrgb?1.f:0.f);
+                glUniform4f(Location(shader,"geSkyDisplay"),std::cos(angle),std::sin(angle),desc.skyIntensity,hdr?-1.f:desc.projectSkySrgb?1.f:0.f);
             }
             // The Profile program samples the view's pooled shadow pages on fixed units.
             if(kind==SceneMaterialKind::Lit && &shader != profile && assignUnits)
@@ -3351,6 +3361,14 @@ void main() {
             }
             return {};
         };
+        const bool needInk=hdr && ((stats.selectionRegion.width && stats.selectionRegion.height) ||
+            !frame.DebugLines().empty() || (desc.depthLines && !desc.depthLines->vertices.empty()) ||
+            (hasHelperCandidates && std::ranges::any_of(mainVisible,[&](auto i){
+                const auto kind=draws[i].role->kind;
+                return kind==SceneMaterialKind::Helper || (kind==SceneMaterialKind::PointLight && point && point->entity==draws[i].draw->entity);
+            })));
+        if(auto prepared=desc.color.PrepareOverlay(needInk);!prepared)
+            return std::unexpected(SubmissionError{"prepare display-referred overlay",prepared.error()});
         desc.color.Bind();
         if(sharedSelection) {
             PassTiming::Scope timing(RenderPass::SelectionMask);
@@ -3411,6 +3429,11 @@ void main() {
         {
             PassTiming::Scope timing(pass);
             previousSurface = nullptr;
+            if(pass==RenderPass::Debug && needInk) {
+                desc.color.OverlayBuffer().Bind();
+                Toggle(GL_SCISSOR_TEST,false);state.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+                constexpr GLfloat clear[]{0,0,0,0};glClearBufferfv(GL_COLOR,0,clear);
+            }
             begin(pass);
             if(pass==RenderPass::Opaque && desc.gradientTop && desc.backgroundColor){
                 if(!storage.backgroundVao){
@@ -3420,7 +3443,11 @@ out float height;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);height=p.y;gl_Position=vec4(p*2.0-1.0,0,1);})","background triangle"},
                         {Asset::ShaderStage::Fragment,R"(#version 450 core
 in float height;layout(location=0) uniform vec3 bottomColor;layout(location=1) uniform vec3 topColor;
-layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColor,clamp(height,0.0,1.0)),1);})","background gradient"}};
+layout(location=2) uniform bool linearHdr;
+layout(location=0) out vec4 color;void main(){
+    vec3 c=mix(bottomColor,topColor,clamp(height,0.0,1.0));
+    if(linearHdr)c=mix(pow((c+.055)/1.055,vec3(2.4)),c/12.92,lessThanEqual(c,vec3(.04045)));
+    color=vec4(c,1);})","background gradient"}};
                     auto program=Asset::CreateShaderProgram(stages);
                     if(!program)return std::unexpected(SubmissionError{"scene background",program.error()});
                     storage.backgroundGradient=std::move(*program);
@@ -3428,6 +3455,7 @@ layout(location=0) out vec4 color;void main(){color=vec4(mix(bottomColor,topColo
                 }
                 BindProgram(storage.backgroundGradient);
                 glUniform3fv(0,1,&desc.backgroundColor->x);glUniform3fv(1,1,&desc.gradientTop->x);
+                glUniform1i(2,hdr);
                 state.VertexArray(storage.backgroundVao);state.DepthMask(GL_FALSE);
                 Toggle(GL_DEPTH_TEST,false);Toggle(GL_STENCIL_TEST,false);Toggle(GL_CULL_FACE,false);
                 glDrawArrays(GL_TRIANGLES,0,3);
@@ -3795,7 +3823,7 @@ void main(){
             {
                 PassTiming::Scope timing(RenderPass::SelectionComposite);
                 selectionPass(RenderPass::SelectionComposite);
-                state.Framebuffer(GL_FRAMEBUFFER,FramebufferDetail::Backend::Name(desc.color.Buffer()));
+                state.Framebuffer(GL_FRAMEBUFFER,FramebufferDetail::Backend::Name(needInk?desc.color.OverlayBuffer():desc.color.Buffer()));
                 state.Viewport(region.x,region.y,region.width,region.height);
                 state.Scissor(region.x,region.y,region.width,region.height);
                 BindProgram(selection->composite);const auto& shader=selection->composite;
@@ -3825,7 +3853,7 @@ void main(){
                 glUniform2f(Location(shader,"pixelsPerDip"),desc.selectionPixelsPerDip.x,desc.selectionPixelsPerDip.y);
                 state.VertexArray(scratch.vao);
                 state.BlendEquation(GL_FUNC_ADD,GL_FUNC_ADD);
-                state.BlendFunction(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ZERO,GL_ONE);
+                state.BlendFunction(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,needInk?GL_ONE:GL_ZERO,needInk?GL_ONE_MINUS_SRC_ALPHA:GL_ONE);
                 if(sharedSelection && !distinctOwners) {
                     // Reject each actually covered scene sample, including edge
                     // samples. The composite can never alter selected PBR color.

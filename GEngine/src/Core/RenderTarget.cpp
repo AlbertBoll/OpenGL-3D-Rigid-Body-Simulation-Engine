@@ -2,6 +2,8 @@
 #include "Core/RenderTarget.h"
 #include "FramebufferBackend.h"
 #include "../Assets/ShaderBackend.h"
+#include "Renderer/FrameSubmission.h"
+#include "Renderer/PassTiming.h"
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -18,11 +20,33 @@ namespace GEngine
 
         // A display image is ordinary encoded RGBA8. ImGui and the native blit
         // consume those same bytes. Scene color and its resolve stay linear.
-        std::expected<std::shared_ptr<const Asset::Shader>,FramebufferError> DisplayProgram(bool inspection = false)
+        // Coordinates are in source texels, so the footprint stays dyadic even on odd view sizes.
+        // At radius one, pair adjacent linear taps: the four bilinear fetches are exactly
+        // the separable [1,2,1]/4 convolution, including at fractional pixel centers.
+        constexpr std::string_view TentFilter=R"(
+vec3 tent(sampler2D src, vec2 center, float radius) {
+    vec2 texel=1.0/vec2(textureSize(src,0));
+    if(radius==1.0) {
+        vec2 base=floor(center-0.5);
+        vec2 f=center-0.5-base;
+        vec2 a=(3.0-2.0*f)*0.25, b=1.0-a;
+        vec2 left=(base-0.5+(2.0-f)/(4.0*a))*texel;
+        vec2 right=(base+1.5+f/(4.0*b))*texel;
+        return textureLod(src,left,0).rgb*(a.x*a.y) + textureLod(src,vec2(right.x,left.y),0).rgb*(b.x*a.y)
+             + textureLod(src,vec2(left.x,right.y),0).rgb*(a.x*b.y) + textureLod(src,right,0).rgb*(b.x*b.y);
+    }
+    vec3 sum=vec3(0);
+    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
+        sum+=textureLod(src,(center+vec2(x,y)*radius)*texel,0).rgb*
+             (float((2-abs(x))*(2-abs(y)))*(1.0/16.0));
+    return sum;
+}
+)";
+        std::expected<std::shared_ptr<const Asset::Shader>,FramebufferError> DisplayProgram(bool inspection = false,bool bloom = false)
         {
             struct Entry { SDL_GLContext owner{}; std::weak_ptr<const Asset::Shader> program; };
-            static thread_local std::array<Entry,2> cache;
-            auto& entry=cache[inspection];
+            static thread_local std::array<Entry,3> cache;
+            auto& entry=cache[bloom?2:unsigned(inspection)];
             const auto context=SDL_GL_GetCurrentContext();
             if (context==entry.owner) if (auto shader=entry.program.lock()) return shader;
             constexpr std::string_view body=R"(
@@ -32,6 +56,11 @@ layout(binding=1,rgba8) writeonly uniform image2D displayImage;
 layout(binding=2,rgba8) readonly uniform image2D overlay;
 layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
 layout(location=0) uniform int overlaySamples;
+#ifdef GE_BLOOM
+layout(binding=0) uniform sampler2D reconstruction;
+layout(location=3) uniform float bloomStrength;
+layout(location=4) uniform float bloomRadius;
+#endif
 #ifdef GE_INSPECTION
 layout(location=1) uniform float diagnosticGain;
 layout(location=2) uniform bool simulateSdrClip;
@@ -40,6 +69,10 @@ void main() {
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
     vec4 value=imageLoad(scene,p);
+#ifdef GE_BLOOM
+    vec3 scatter=tent(reconstruction,(vec2(p)+0.5)*0.5,bloomRadius);
+    value.rgb=mix(value.rgb,scatter,bloomStrength);
+#endif
 #ifdef GE_INSPECTION
     if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
     value.rgb*=diagnosticGain;
@@ -57,6 +90,7 @@ void main() {
             try {
                 std::string source="#version 450 core\n";
                 if(inspection) source+="#define GE_INSPECTION\n";
+                if(bloom) {source+="#define GE_BLOOM\n";source+=TentFilter;}
                 source+=body;
                 const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"linear HDR compatibility display"}};
                 auto program=Asset::CreateShaderProgram(stages);
@@ -88,7 +122,109 @@ void main() {
                 return std::unexpected(FramebufferError{FramebufferErrorCode::Incomplete,"Overlay cannot share scene depth",storage.Width,storage.Height,storage.Samples});
             return layer;
         }
+
+        // The post chain temporarily owns texture unit 0. Leave all other targets/units alone.
+        struct BloomTextureUnit {
+            GLint active{},texture{},sampler{};
+            BloomTextureUnit() {
+                glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+                glActiveTexture(GL_TEXTURE0);
+                glGetIntegerv(GL_TEXTURE_BINDING_2D,&texture);
+                glGetIntegeri_v(GL_SAMPLER_BINDING,0,&sampler);
+                if(sampler)glBindSampler(0,0);
+            }
+            ~BloomTextureUnit() {
+                glBindTexture(GL_TEXTURE_2D,texture);
+                if(sampler)glBindSampler(0,sampler);
+                glActiveTexture(active);
+            }
+        };
+        struct BloomDrawState {
+            BloomTextureUnit unit;
+            GLint fbo{},program{},vao{},polygon[2]{},src{},dst{},srcAlpha{},dstAlpha{},eq{},eqAlpha{};
+            GLfloat viewport[4]{};
+            GLboolean mask[4]{},blend{},scissor{};
+            static constexpr GLenum features[]{GL_DEPTH_TEST,GL_STENCIL_TEST,GL_CULL_FACE,GL_RASTERIZER_DISCARD,
+                GL_COLOR_LOGIC_OP,GL_SAMPLE_COVERAGE,GL_SAMPLE_MASK,GL_SAMPLE_ALPHA_TO_COVERAGE};
+            std::array<GLboolean,std::size(features)> enabled{};
+            BloomDrawState() {
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&fbo);glGetIntegerv(GL_CURRENT_PROGRAM,&program);
+                glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetFloati_v(GL_VIEWPORT,0,viewport);
+                glGetIntegerv(GL_POLYGON_MODE,polygon);glGetBooleani_v(GL_COLOR_WRITEMASK,0,mask);
+                glGetIntegeri_v(GL_BLEND_SRC_RGB,0,&src);glGetIntegeri_v(GL_BLEND_DST_RGB,0,&dst);
+                glGetIntegeri_v(GL_BLEND_SRC_ALPHA,0,&srcAlpha);glGetIntegeri_v(GL_BLEND_DST_ALPHA,0,&dstAlpha);
+                glGetIntegeri_v(GL_BLEND_EQUATION_RGB,0,&eq);glGetIntegeri_v(GL_BLEND_EQUATION_ALPHA,0,&eqAlpha);
+                for(unsigned i=0;i<enabled.size();++i)if((enabled[i]=glIsEnabled(features[i])))glDisable(features[i]);
+                scissor=glIsEnabledi(GL_SCISSOR_TEST,0);if(scissor)glDisablei(GL_SCISSOR_TEST,0);
+                blend=glIsEnabledi(GL_BLEND,0);if(blend)glDisablei(GL_BLEND,0);
+                glColorMaski(0,GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+                if(polygon[0]!=GL_FILL)glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+            }
+            ~BloomDrawState() {
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);glUseProgram(program);glBindVertexArray(vao);
+                glViewportIndexedfv(0,viewport);glColorMaski(0,mask[0],mask[1],mask[2],mask[3]);
+                glBlendFuncSeparatei(0,src,dst,srcAlpha,dstAlpha);glBlendEquationSeparatei(0,eq,eqAlpha);
+                if(blend)glEnablei(GL_BLEND,0);else glDisablei(GL_BLEND,0);
+                if(scissor)glEnablei(GL_SCISSOR_TEST,0);
+                if(polygon[0]!=GL_FILL)glPolygonMode(GL_FRONT_AND_BACK,polygon[0]);
+                for(unsigned i=0;i<enabled.size();++i)if(enabled[i])glEnable(features[i]);
+            }
+        };
     }
+    struct RenderTarget::BloomPrograms {
+        GLuint vao{};
+        Asset::Shader down,up;
+        std::shared_ptr<const Asset::Shader> compose;
+        ~BloomPrograms(){if(vao)glDeleteVertexArrays(1,&vao);}
+        static std::expected<std::shared_ptr<const BloomPrograms>,FramebufferError> Acquire() {
+            static thread_local SDL_GLContext context{};
+            static thread_local std::weak_ptr<const BloomPrograms> cache;
+            const auto current=SDL_GL_GetCurrentContext();
+            if(current==context)if(auto retained=cache.lock())return retained;
+            constexpr std::string_view vertex=R"(#version 450 core
+void main(){
+    vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+    gl_Position=vec4(2.0*corner-1.0,0,1);
+})";
+            constexpr std::string_view downsample=R"(#version 450 core
+layout(binding=0) uniform sampler2D src;
+layout(location=0) out vec4 color;
+void main(){
+    vec2 center=2.0*gl_FragCoord.xy, texel=1.0/vec2(textureSize(src,0));
+    #define TAP(x,y) textureLod(src,(center+vec2(x,y))*texel,0).rgb
+    vec3 wide=TAP(-2,-2)+TAP(2,-2)+TAP(-2,2)+TAP(2,2);
+    vec3 crossTaps=TAP(0,-2)+TAP(-2,0)+TAP(2,0)+TAP(0,2);
+    vec3 inner=TAP(-1,-1)+TAP(1,-1)+TAP(-1,1)+TAP(1,1);
+    color=vec4(wide*(1.0/32.0)+crossTaps*(1.0/16.0)+(TAP(0,0)+inner)*(1.0/8.0),1);
+})";
+            try {
+                auto result=std::make_shared<BloomPrograms>();
+                std::string upsample="#version 450 core\n";
+                upsample+=TentFilter;
+                upsample+=R"(
+layout(binding=0) uniform sampler2D src;
+layout(location=0) uniform float radius;
+layout(location=1) uniform float weight;
+layout(location=0) out vec4 color;
+void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
+                auto compile=[&](std::string_view body,const char* label,Asset::Shader& shader)->FramebufferResult{
+                    const Asset::ShaderSource stages[]{{Asset::ShaderStage::Vertex,vertex,label},{Asset::ShaderStage::Fragment,body,label}};
+                    auto made=Asset::CreateShaderProgram(stages);
+                    if(!made){Asset::ReportShaderError(made.error());return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,label});}
+                    shader=std::move(*made);return {};
+                };
+                if(auto r=compile(downsample,"Bloom downsample",result->down);!r)return std::unexpected(r.error());
+                if(auto r=compile(upsample,"Bloom reconstruction",result->up);!r)return std::unexpected(r.error());
+                auto display=DisplayProgram(true,true);if(!display)return std::unexpected(display.error());
+                result->compose=std::move(*display);
+                glCreateVertexArrays(1,&result->vao);
+                if(!result->vao)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Bloom vertex array allocation failed"});
+                context=current;cache=result;return result;
+            } catch(const std::bad_alloc&) {
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Bloom program owner allocation failed"});
+            }
+        }
+    };
     std::expected<FinalFrameBuffer, FramebufferError> FinalFrameBuffer::Create(unsigned w, unsigned h)
     {
         auto d = ColorDescription(w, h); d.Colors[1] = FramebufferFormat::RedInteger; d.ColorCount = 2;
@@ -125,6 +261,12 @@ void main() {
         {
             m_Render = std::move(other.m_Render); m_Resolved = std::move(other.m_Resolved);
             m_Display = std::move(other.m_Display); m_Overlay = std::move(other.m_Overlay);
+            m_BloomPrograms=std::move(other.m_BloomPrograms);
+            m_BloomLevels=std::move(other.m_BloomLevels);
+            m_LevelCount=std::exchange(other.m_LevelCount,0);
+            m_Reconstructions=std::exchange(other.m_Reconstructions,0);
+            m_ResolvedValid=std::exchange(other.m_ResolvedValid,false);
+            m_BloomDirty=std::exchange(other.m_BloomDirty,true);
             m_DisplayProgram=std::move(other.m_DisplayProgram);
             m_InspectionProgram=std::move(other.m_InspectionProgram);
             m_Inspection=std::exchange(other.m_Inspection,HdrInspection::Off);
@@ -146,6 +288,10 @@ void main() {
         RenderTargetDesc desc;
         FrameBuffer scene, output, display, overlay;
         std::shared_ptr<const Asset::Shader> program;
+        std::shared_ptr<const BloomPrograms> bloomPrograms;
+        std::array<FrameBuffer,MaxBloomLevels> levels;
+        unsigned levelCount{};
+        bool replaceLevels{};
         bool changed{},sceneChanged{},resolveChanged{},displayChanged{};
     };
     FramebufferResult RenderTarget::Reconfigure(const RenderTargetDesc& desc)
@@ -177,6 +323,8 @@ void main() {
         const bool resolveChanged = resolved != m_Resolved.Description();
         auto& scene=next.scene; auto& output=next.output; auto& display=next.display; auto& overlay=next.overlay;
         const bool hdr=desc.Storage.Colors[0]==FramebufferFormat::RGBA16F;
+        if(!desc.bloom.Valid() || (desc.bloom.Active() && (!hdr || desc.Storage.Kind!=FramebufferKind::Image2D || !(usage & ~1u))))
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription,"Bloom requires a sampled linear HDR target and valid strength/radius"});
         auto displaySpec=FrameBufferSpecification{0,0,0,0};
         if (hdr && (usage & static_cast<unsigned>(RenderTargetUsage::Presentation))) {
             displaySpec=desc.Storage; displaySpec.Samples=1;
@@ -207,6 +355,27 @@ void main() {
             auto made=OverlayFor(scene); if (!made) return std::unexpected(made.error());
             overlay=std::move(*made);
         }
+        const bool active=desc.bloom.Active() && desc.Storage.Width && desc.Storage.Height;
+        next.replaceLevels=active!=bool(m_LevelCount) || (active &&
+            (desc.Storage.Width!=m_Description.Storage.Width || desc.Storage.Height!=m_Description.Storage.Height ||
+             desc.Storage.memoryKind!=m_Description.Storage.memoryKind));
+        if(next.replaceLevels && active) {
+            if(!m_BloomPrograms){
+                auto made=BloomPrograms::Acquire();if(!made)return std::unexpected(made.error());
+                next.bloomPrograms=std::move(*made);
+            }
+            FrameBufferSpecification level;
+            level.Colors[0]=FramebufferFormat::RGBA16F;level.ColorCount=1;level.memoryKind=desc.Storage.memoryKind;
+            FramebufferResult admitted{};
+            ForEachBloomLevel(desc.Storage.Width,desc.Storage.Height,[&](unsigned i,unsigned w,unsigned h){
+                if(!admitted)return;
+                level.Width=w;level.Height=h;
+                auto made=FrameBuffer::Create(level);
+                if(!made){admitted=std::unexpected(made.error());return;}
+                next.levels[i]=std::move(*made);++next.levelCount;
+            });
+            if(!admitted)return admitted;
+        }
         next.desc=desc; next.program=hdr ? std::move(program) : nullptr;
         next.changed=true;next.sceneChanged=sceneChanged;next.resolveChanged=resolveChanged;next.displayChanged=displayChanged;
         return {};
@@ -219,22 +388,42 @@ void main() {
         if(next.resolveChanged)m_Resolved.Commit(std::move(next.output));
         if(next.displayChanged)m_Display.Commit(std::move(next.display));
         if(next.sceneChanged)m_Overlay=std::move(next.overlay);
+        if(next.sceneChanged || next.resolveChanged)m_ResolvedValid=false;
+        if(next.bloomPrograms)m_BloomPrograms=std::move(next.bloomPrograms);
+        if(next.replaceLevels){m_BloomLevels=std::move(next.levels);m_LevelCount=next.levelCount;}
+        if(!m_ResolvedValid || next.replaceLevels || m_Description.bloom.radius!=next.desc.bloom.radius)m_BloomDirty=true;
         m_DisplayProgram=std::move(next.program);
         m_Description=next.desc; m_HasAllocated=m_HasAllocated || bool(m_Render);
         m_Reallocations+=replacing; RenderCounters::RecordTargetReallocation(replacing);
     }
-    FramebufferResult RenderTarget::SetViewSamples(std::span<RenderTarget* const> views,unsigned samples)
+    FramebufferResult RenderTarget::SetViewSamples(std::span<RenderTarget* const> views,unsigned samples,std::span<const BloomSettings> bloom)
     {
+        if(!bloom.empty() && bloom.size()!=views.size())return std::unexpected(InvalidSize());
         std::vector<Replacement> pending;
         try { pending.resize(views.size()); }
         catch(const std::bad_alloc&) {return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Cannot prepare view replacements"});}
         for(std::size_t i=0;i<views.size();++i) {
             if(!views[i] || std::find(views.begin(),views.begin()+i,views[i])!=views.begin()+i)return std::unexpected(InvalidSize());
             auto desc=views[i]->Description();desc.Storage.Samples=samples;
+            if(!bloom.empty())desc.bloom=bloom[i];
             if(auto prepared=views[i]->PrepareReplacement(desc,pending[i]);!prepared)return prepared;
         }
         for(std::size_t i=0;i<views.size();++i)views[i]->CommitReplacement(std::move(pending[i]));
         return {};
+    }
+    FramebufferResult RenderTarget::SetBloom(BloomSettings settings)
+    {
+        if(settings==m_Description.bloom)return {};
+        auto next=m_Description;next.bloom=settings;
+        return Reconfigure(next);
+    }
+    std::uint64_t RenderTarget::BloomStorageBytes() const
+    {
+        std::uint64_t bytes=0;
+        for(const auto& level:BloomLevels()){
+            const auto& d=level.Description();bytes+=std::uint64_t(d.Width)*d.Height*FramebufferTexelBytes(d.Colors[0]);
+        }
+        return bytes;
     }
     std::expected<RenderTarget, FramebufferError> RenderTarget::Create(const RenderTargetSpecification& spec)
     {
@@ -299,8 +488,54 @@ void main() {
                 if (auto r=m_Render.ResolveTo(m_Resolved,i,i); !r) return r;
         } else if (m_Render.Description().Samples!=1)
             return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"No single-sample HDR resolve was requested"});
+        m_ResolvedValid=true;
+        m_BloomDirty=true;
+        return RefreshDisplay(destination);
+    }
+    FramebufferResult RenderTarget::RefreshDisplay(const FrameBuffer& destination) const
+    {
+        const auto& d=destination.Description();
+        if(!m_ResolvedValid || !destination || !m_DisplayProgram || d.Samples!=1 || d.ColorCount!=1 ||
+           d.Colors[0]!=FramebufferFormat::RGBA8 || d.Width!=m_Description.Storage.Width || d.Height!=m_Description.Storage.Height)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"Post processing requires a matching display and a resolved HDR frame"});
+        if(m_LevelCount && m_BloomDirty)ReconstructBloom();
         ComposeDisplay(destination);
         return {};
+    }
+    void RenderTarget::ReconstructBloom() const
+    {
+        using Native=FramebufferDetail::Backend;
+        BloomDrawState restore;
+        glBindVertexArray(m_BloomPrograms->vao);
+        auto draw=[](const FrameBuffer& source,const FrameBuffer& dest) {
+            // Independent texture storage per level. Raster writes are ordered before subsequent sampling.
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER,Native::Name(dest));
+            glBindTexture(GL_TEXTURE_2D,Native::Color(source));
+            glViewportIndexedf(0,0,0,float(dest.Description().Width),float(dest.Description().Height));
+            glDrawArrays(GL_TRIANGLES,0,3);
+        };
+        {
+            PassTiming::Scope timing(RenderPass::BloomDownsample);
+            glUseProgram(Asset::ShaderBackendAccess::Program(m_BloomPrograms->down));
+            auto* input=&Buffer(RenderTargetSurface::Resolved);
+            for(const auto& level:BloomLevels()){draw(*input,level);input=&level;}
+            PassTiming::Submitted(m_LevelCount,m_LevelCount);timing.Complete();
+        }
+        if(m_LevelCount>1) {
+            PassTiming::Scope timing(RenderPass::BloomReconstruct);
+            glEnablei(GL_BLEND,0);glBlendEquationi(0,GL_FUNC_ADD);
+            glBlendFuncSeparatei(0,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ZERO);
+            glUseProgram(Asset::ShaderBackendAccess::Program(m_BloomPrograms->up));
+            glUniform1f(0,m_Description.bloom.radius);
+            // The coarse result is already the mean of its remaining levels.
+            for(unsigned i=m_LevelCount-1;i>0;--i){
+                const float coarseLevels=float(m_LevelCount-i);
+                glUniform1f(1,coarseLevels/(coarseLevels+1.f));
+                draw(m_BloomLevels[i],m_BloomLevels[i-1]);
+            }
+            PassTiming::Submitted(m_LevelCount-1,m_LevelCount-1);timing.Complete();
+        }
+        m_BloomDirty=false;++m_Reconstructions;
     }
     FramebufferResult RenderTarget::SetHdrInspection(HdrInspection mode,float exposureEV)
     {
@@ -317,19 +552,26 @@ void main() {
         }
         m_Inspection=mode;
         m_InspectionEV=exposureEV;
-        ComposeDisplay(m_Display);
-        return {};
+        return m_ResolvedValid ? RefreshDisplay(m_Display) : FramebufferResult{};
     }
     void RenderTarget::ComposeDisplay(const FrameBuffer& destination) const
     {
         const auto& d=destination.Description();
         using Native=FramebufferDetail::Backend;
         const bool inspection=m_Inspection!=HdrInspection::Off;
-        const GLuint shader=Asset::ShaderBackendAccess::Program(*(inspection?m_InspectionProgram:m_DisplayProgram));
+        std::optional<PassTiming::Scope> timing;
+        std::optional<BloomTextureUnit> texture;
+        if(m_LevelCount){timing.emplace(RenderPass::BloomCompose);texture.emplace();}
+        const auto& selected=m_LevelCount?m_BloomPrograms->compose:(inspection?m_InspectionProgram:m_DisplayProgram);
+        const GLuint shader=Asset::ShaderBackendAccess::Program(*selected);
         GLint previous{}; glGetIntegerv(GL_CURRENT_PROGRAM,&previous);
         const unsigned samples=m_Overlay ? m_Overlay.Description().Samples : 0;
         glUseProgram(shader); glUniform1i(0,static_cast<GLint>(samples));
-        if(inspection) {
+        if(m_LevelCount){
+            glBindTexture(GL_TEXTURE_2D,Native::Color(m_BloomLevels[0]));
+            glUniform1f(3,m_Description.bloom.strength);glUniform1f(4,m_Description.bloom.radius);
+        }
+        if(inspection || m_LevelCount) {
             glUniform1f(1,std::exp2(m_InspectionEV));
             glUniform1i(2,m_Inspection==HdrInspection::SimulatedSdr);
         }
@@ -342,6 +584,7 @@ void main() {
         glBindImageTexture(1,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
         if(samples) glBindImageTexture(samples==1?2:3,0,0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA8);
         glUseProgram(previous);
+        if(timing){PassTiming::Submitted(1,0);timing->Complete();}
     }
     FramebufferResult RenderTarget::PrepareOverlay(bool needed)
     {

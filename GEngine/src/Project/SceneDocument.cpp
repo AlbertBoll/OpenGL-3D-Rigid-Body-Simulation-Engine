@@ -261,6 +261,17 @@ namespace GEngine::Project
                 for(auto color:{view.backgroundColor,view.gradientTop,view.gradientBottom})
                     if(!Math::IsFinite(color)||glm::any(glm::lessThan(color,Vec3f(0)))||glm::any(glm::greaterThan(color,Vec3f(1))))w.fail("Invalid background color");
                 w.num("msaaSamples",view.samples);
+                if(w.src || view.bloom!=decltype(view.bloom){})w.object("bloom",[&](Fields& group){
+                    constexpr std::array names{"view1","view2","view3","view4"};
+                    for(unsigned i=0;i<names.size();++i){
+                        auto& setting=view.bloom[i];
+                        if(group.src || setting!=BloomSettings{})group.object(names[i],[&](Fields& fields){
+                            fields.boolean("enabled",setting.enabled);
+                            fields.num("strength",setting.strength);fields.num("radius",setting.radius);
+                            if(!setting.Valid())fields.fail("Invalid Bloom strength or radius");
+                        },false);
+                    }
+                },false);
                 if(!SceneViewSettings::ValidSamples(view.samples))w.fail("MSAA samples must be 1, 2, 4, 8 or 16");
                 w.num("textureAnisotropy",view.anisotropy);
                 if(!SceneViewSettings::ValidAnisotropy(view.anisotropy))w.fail("Texture anisotropy must be 1, 2, 4, 8 or 16");

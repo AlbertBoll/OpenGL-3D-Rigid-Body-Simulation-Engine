@@ -1399,7 +1399,9 @@ namespace GEngine::Project
             if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
             sampler=*cached;effective=(*actual)->Description().maxAnisotropy;
         }
-        if(value.samples!=contents_.view.samples && applySamples_)
+        if(applyTargets_ && (value.samples!=contents_.view.samples || value.bloom!=contents_.view.bloom)){
+            if(auto applied=applyTargets_(value);!applied)return applied;
+        }else if(value.samples!=contents_.view.samples && applySamples_)
             if(auto applied=applySamples_(value.samples);!applied)return applied;
         if(sampler){resources_->SetWorldTextureSampler(sampler);effectiveAnisotropy_=effective;}
         return {};
@@ -1407,6 +1409,8 @@ namespace GEngine::Project
     Result<void> SceneDocument::SetViewSettings(const SceneViewSettings& value)
     {
         if(auto safe=EnsurePaused();!safe)return safe;
+        if(!std::ranges::all_of(value.bloom,&BloomSettings::Valid))
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid Bloom strength or radius."});
         if(!std::isfinite(value.skyDegrees) || std::abs(value.skyDegrees)>180 || !std::isfinite(value.skyIntensity) || value.skyIntensity<0 || value.skyIntensity>8)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid skybox display settings."});
         if(!std::isfinite(value.iblIntensity) || value.iblIntensity<0 || value.iblIntensity>8)
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"IBL intensity must be between 0 and 8."});
@@ -1425,7 +1429,17 @@ namespace GEngine::Project
         History::Item item;item.before.revision=revision_;item.after.revision=nextRevision_;
         item.before.view=contents_.view;item.after.view=value;
         if(auto applied=ApplyViewResources(value);!applied)return applied;
-        contents_.view=value;revision_=nextRevision_++;history_->Remember(std::move(item));return {};
+        ApplyViewRevision(value,nextRevision_);revision_=nextRevision_++;history_->Remember(std::move(item));return {};
+    }
+    void SceneDocument::ApplyViewRevision(const SceneViewSettings& value,std::uint64_t nextRevision)
+    {
+        auto withoutPost=value;
+        withoutPost.bloom=contents_.view.bloom;
+        if(withoutPost==contents_.view){
+            postSourceRevision_=SceneRenderRevision();
+            postRevision_=nextRevision;
+        }
+        contents_.view=value;
     }
     Result<void> SceneDocument::Replay(bool redo, bool& changedAsset, std::string* changedTextureUri)
     {
@@ -1484,7 +1498,7 @@ namespace GEngine::Project
             if(auto r=WriteLayerName(project_,to.layerName->first,to.layerName->second,to.visibilityNames);!r)return r;
         }else if(to.view){
             if(auto applied=ApplyViewResources(*to.view);!applied)return applied;
-            contents_.view=*to.view;
+            ApplyViewRevision(*to.view,to.revision);
         }else if(to.solver){
             auto* w=Scene().GetPhysicsSystem()->GetPhysicsWorld();auto settings=w->ReadJoltSettings();
             if(!settings)return std::unexpected(Error{ErrorCode::Conflict,{},"Solver defaults require Jolt."});

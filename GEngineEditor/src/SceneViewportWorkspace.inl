@@ -70,7 +70,7 @@ FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additiona
     for(unsigned i=0;i<4;++i){
         if(i && (!session || !session->auxiliary[i-1]))continue;
         if(auto* target=ViewColor(i))
-            resident+=ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples());
+            resident+=ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples())+target->BloomStorageBytes();
         if(session)resident+=session->Pane(i).selectionBytes;
     }
     if(resident+additionalBytes>viewportBudget)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
@@ -85,26 +85,41 @@ FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additiona
 
 FramebufferResult ProjectEditorHost::SetPrimaryViewSamples(unsigned samples)
 {
+    return Session::ConfigureViews(*this,samples);
+}
+FramebufferResult ProjectEditorHost::Session::ConfigureViews(ProjectEditorHost& host,unsigned samples,const SceneViewSettings* settings)
+{
     // All views prepare before any commits. Equal-size display and picking images stay resident.
     std::array<RenderTarget*,4> views{};std::size_t count=0;
+    std::array<BloomSettings,4> post{};
+    std::array<bool,4> invalidate{},recompose{};
     std::uint64_t pending=0;
     for(unsigned i=0;i<4;++i){
-        if(i && (!session || !session->auxiliary[i-1]))continue;
-        auto* target=ViewColor(i);
-        if(!target || target->GetSamples()==samples)continue;
-        views[count++]=target;
+        if(i && (!host.session || !host.session->auxiliary[i-1]))continue;
+        auto* target=host.ViewColor(i);
+        if(!target)continue;
+        const auto old=target->Description().bloom;
+        const auto next=settings?settings->bloom[i]:old;
+        invalidate[i]=target->GetSamples()!=samples;
+        if(!invalidate[i] && next==old)continue;
+        views[count]=target;post[count++]=next;
+        recompose[i]=next!=old && (next.Active() || old.Active());
         const auto& d=target->Description().Storage;
+        if(next.Active() && !old.Active())pending+=BloomTargetBytes(d.Width,d.Height);
+        if(!invalidate[i])continue;
         const auto color=FramebufferTexelBytes(d.Colors[0]);
         const auto ink=target->OverlayBytes()?FramebufferTexelBytes(FramebufferFormat::RGBA8):0u;
         pending+=std::uint64_t(d.Width)*d.Height*((color+FramebufferTexelBytes(d.Depth)+ink)*samples+
             (d.Samples==1 && samples>1?color:0u));
     }
     if(!count)return {};
-    if(auto admitted=CheckViewAllocation(pending);!admitted)return admitted;
-    auto result=RenderTarget::SetViewSamples(std::span(views).first(count),samples);
-    if(result && session)for(unsigned i=0;i<4;++i){
-        if(i && !session->auxiliary[i-1])continue;
-        auto& pane=session->Pane(i);pane.imageValid=pane.pickValid=false;pane.sizePending=true;
+    if(pending)if(auto admitted=host.CheckViewAllocation(pending);!admitted)return admitted;
+    auto result=RenderTarget::SetViewSamples(std::span(views).first(count),samples,std::span(post).first(count));
+    if(result && host.session)for(unsigned i=0;i<4;++i){
+        if(i && !host.session->auxiliary[i-1])continue;
+        auto& pane=host.session->Pane(i);
+        if(invalidate[i]){pane.imageValid=pane.pickValid=false;pane.sizePending=true;}
+        pane.postDirty|=recompose[i];
     }
     return result;
 }
@@ -144,10 +159,13 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     };
     if(newSize || color->GetSamples()!=samples){
         if(desired.Width>8192 || desired.Height>8192){reject("Resolution exceeds the 8192-pixel target limit.");return;}
-        const auto allocation=ViewTargetBytes(color?*color:*m_RenderTarget,desired.Width,desired.Height,samples)-
+        const auto bloom=s.document->ViewSettings().bloom[slot];
+        const auto allocation=ViewTargetBytes(color?*color:*m_RenderTarget,desired.Width,desired.Height,samples)+
+            (newSize && bloom.Active()?BloomTargetBytes(desired.Width,desired.Height):0ull)-
             (newSize?0ull:8ull*desired.Width*desired.Height);
         if(auto admitted=CheckViewAllocation(allocation);!admitted){reject(admitted.error().message);return;}
         auto spec=m_RenderTarget->Description();
+        spec.bloom=bloom;
         spec.SizeSource=slot?TargetSizeSource::Fixed:TargetSizeSource::EditorViewport;
         spec.Storage.Width=desired.Width;spec.Storage.Height=desired.Height;
         std::optional<MousePickFrameBuffer> nextPick;
@@ -186,7 +204,7 @@ void ProjectEditorHost::RenderSceneViews()
     auto& s=*session;s.renderedViews=s.cachedViews=s.scenePreparations=0;
     if(SDL_GetWindowFlags(SDL_GetWindowFromID(GetWindow()->GetWindowID())) & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN))return;
     const auto& doc=*s.document;
-    const SceneViewport::Stamp shared{doc.Revision(),s.document->Resources().Publication().ContentRevision(),
+    const SceneViewport::Stamp shared{doc.SceneRenderRevision(),s.document->Resources().Publication().ContentRevision(),
         s.document->Scene().GetRenderAssignmentRevision(),s.outlineOwnersRevision,s.selected,s.transformPreviewRevision,
         s.liveRevision+s.document->Scene().GetPhysicsTiming().totalSteps,
         GetShadowQuality().resolution,m_RenderTarget->GetSamples(),s.showGrid,s.inspection,s.authoredProjectSky,s.content.SkySampling(),doc.SkyGeneration(),
@@ -223,12 +241,18 @@ void ProjectEditorHost::RenderSceneViews()
         const bool due=s.updates==ViewUpdates::AllLive || dirty ||
             (s.updates==ViewUpdates::Adaptive && active) ||
             (animated && (s.updates==ViewUpdates::OnDemand || !servicedDynamic));
-        if(!due){++v.reuses;++s.cachedViews;continue;}
+        if(!due){
+            if(v.postDirty){
+                if(auto refreshed=target->RefreshDisplay(target->Buffer(RenderTargetSurface::Display));!refreshed){s.message=refreshed.error().message;continue;}
+                v.postDirty=false;
+            }
+            ++v.reuses;++s.cachedViews;continue;
+        }
         RenderContext context{*m_Window,*GetWindowManager(),ViewColor(slot),true};
         v.imageValid=false;
         if(!batch)batch.emplace(s.document->Scene(),s.document->Resources());
         RenderSceneViewport(slot,context,false,&*batch);
-        if(v.imageValid){v.stamp=shared;++s.renderedViews;}
+        if(v.imageValid){v.postDirty=false;v.stamp=shared;++s.renderedViews;}
         if(!active && animated && !dirty){servicedDynamic=true;s.nextAux=(slot+1)%4;}
     }
 }

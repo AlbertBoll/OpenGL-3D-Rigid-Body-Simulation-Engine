@@ -63,10 +63,9 @@ namespace GEngine::Editor
             int index=static_cast<int>(value);
             if (ImGui::Combo("##value",&index,names)) value=static_cast<T>(index);
         }
-        void DrawDynamicRange(RenderTarget& target, const auto& label, float& dragStartEV, std::string& feedback)
+        int DrawDynamicRange(const RenderTarget& target,const auto& label)
         {
             constexpr const char* rangeTip = "HDR preserves highlights. SDR (Simulated) clips them before preview brightness is applied.";
-            constexpr const char* brightnessTip = "Reduce brightness to reveal HDR highlights. Drag to adjust, Ctrl-click to type, or right-click to reset.";
             constexpr std::array names{"HDR", "SDR (Simulated)"};
             int choice = target.InspectionMode() == HdrInspection::SimulatedSdr ? 1 : 0;
             label("Dynamic Range", rangeTip);
@@ -76,7 +75,11 @@ namespace GEngine::Editor
                 ImGui::EndCombo();
             }
             E::Tooltip(rangeTip);
-
+            return choice;
+        }
+        void DrawPreviewBrightness(RenderTarget& target,int choice,const auto& label,float& dragStartEV,std::string& feedback)
+        {
+            constexpr const char* brightnessTip = "Reduce brightness to reveal HDR highlights. Drag to adjust, Ctrl-click to type, or right-click to reset.";
             label("Preview Brightness", brightnessTip);
             const float previousEV = target.InspectionEV();
             float ev = previousEV;
@@ -102,6 +105,26 @@ namespace GEngine::Editor
                 if (auto result = target.SetHdrInspection(mode, ev); !result)
                     feedback = result.error().message;
             }
+        }
+        bool DrawBloomNumber(const char* id,float& draft,float authored,float speed,float low,float high,float reset)
+        {
+            const auto widget=ImGui::GetID(id);
+            if(ImGui::GetActiveID()!=widget && E::Numeric::state.editing!=widget)draft=authored;
+            const bool changed=E::Numeric::Scalar(id,draft,speed,E::Numeric::Closed(low,high),E::Numeric::Accept{},false,"%.3f",false);
+            const bool active=ImGui::IsItemActive() || E::Numeric::state.editing==widget;
+            if((active || ImGui::IsItemDeactivated()) && ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
+                draft=authored;
+                if(ImGui::GetActiveID()==widget)ImGui::ClearActiveID();
+                return false;
+            }
+            const bool commit=!active && (changed || ImGui::IsItemDeactivatedAfterEdit());
+            if(!E::Numeric::Error(widget))E::Tooltip("Drag to adjust. Alt-drag for fine control. Ctrl-click to type. Right-click to reset.");
+            if(ImGui::BeginPopupContextItem()){
+                const bool restore=ImGui::MenuItem("Reset to default",nullptr,false,authored!=reset);
+                ImGui::EndPopup();
+                if(restore){draft=reset;return true;}
+            }
+            return commit && draft!=authored;
         }
 
         constexpr const char* DistanceCurveNames[]{"Default (Current)", "Smooth", "Linear", "Quadratic"};
@@ -643,6 +666,7 @@ namespace GEngine::Editor
         unsigned pendingClose{},openViews=1,activeView{},routeView{},nextAux{},renderedViews{},cachedViews{};
         int resolutionTarget=-1; // Follow the active view until World Settings targets a specific one.
         float previewDragStartEV{}; // Escape restores the exposure at mouse-down.
+        static FramebufferResult ConfigureViews(ProjectEditorHost&,unsigned,const SceneViewSettings* = nullptr);
         unsigned SettingsViewport() const { return resolutionTarget < 0 ? activeView : unsigned(resolutionTarget); }
         unsigned scenePreparations{},simulationUpdates{};
         int dockNewSlot=-1;
@@ -1638,10 +1662,8 @@ namespace GEngine::Editor
             }
             if(!next.admittedSamples[std::ranges::find(SceneViewSettings::SampleLevels,requested)-SceneViewSettings::SampleLevels.begin()]){
                 fail(std::format("{}x MSAA is unavailable for the RGBA16F scene and its depth attachment.",requested));return;
-            }else if(auto applied=SetPrimaryViewSamples(requested);!applied){
-                fail(std::format("Cannot allocate the requested {}x RGBA16F view: {}",requested,applied.error().message));return;
             }
-            const bool ms=m_RenderTarget->GetSamples()>1;
+            const bool ms=requested>1;
             const bool shared=m_RenderTarget->Description().Storage.Depth==FramebufferFormat::Depth24Stencil8;
             for(bool multiple:{false,true})
                 if(auto ready=next.submission.PrepareSelectionPrograms(ms,shared,multiple);!ready){
@@ -1664,8 +1686,11 @@ namespace GEngine::Editor
                 }
             }
             next.document->BindSpotShadowTarget(prepareSpot);
-            next.document->BindViewportSamples([this](unsigned samples)->Result<void>{
-                if(auto result=SetPrimaryViewSamples(samples);!result)
+            if(auto applied=Session::ConfigureViews(*this,requested,&next.document->ViewSettings());!applied){
+                fail(applied.error().message);return;
+            }
+            next.document->BindViewportTargets([this](const SceneViewSettings& settings)->Result<void>{
+                if(auto result=Session::ConfigureViews(*this,settings.samples,&settings);!result)
                     return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},std::string(result.error().message)});
                 return {};
             });
@@ -1758,8 +1783,8 @@ namespace GEngine::Editor
         const auto selected=s.document->Resolve(s.selected).value_or(EntityRenderId{});
         s.selection.Prune(scene.RenderData());
         if (selected && !s.selection.Contains(selected)) s.selection.Select(scene.RenderData(),selected,false);
-        if (s.outlineRevision!=s.document->Revision() || s.lastOutlined!=s.selection.sorted) {
-            s.lastOutlined=s.selection.sorted;s.outlineRevision=s.document->Revision();s.outline.clear();
+        if (s.outlineRevision!=s.document->SceneRenderRevision() || s.lastOutlined!=s.selection.sorted) {
+            s.lastOutlined=s.selection.sorted;s.outlineRevision=s.document->SceneRenderRevision();s.outline.clear();
             s.outlineParts.clear();s.outlineOwners.clear();++s.outlineOwnersRevision;
             std::uint16_t owner=0;
             for (const auto id:s.selection.sorted) {
@@ -1889,7 +1914,7 @@ namespace GEngine::Editor
             }
             const auto& displayTarget=color->Buffer(RenderTargetSurface::Display);
             if(&displayTarget!=&resolve)f.viewportBytes+=payload(displayTarget.Description());
-            f.viewportBytes+=color->OverlayBytes();
+            f.viewportBytes+=color->OverlayBytes()+color->BloomStorageBytes();
             f.msaa=color->GetSamples();f.availableVram=s.availableVram;f.processBytes=s.workingSet;
             f.textureUploads=s.document->MaterialAssets().uploads;f.meshUploads=s.document->Resources().AuthoredMeshUploads();
             s.content.ReadThumbnailStats(f.thumbs,f.thumbGenerations,f.adoptions);
@@ -3542,6 +3567,12 @@ namespace GEngine::Editor
                     if(columns)ImGui::TableNextColumn();
                     ImGui::SetNextItemWidth(-1);
                 };
+                auto group=[&](const char* name){
+                    if(columns)ImGui::TableNextColumn();
+                    ImGui::TextDisabled("%s",name);
+                    if(columns)ImGui::TableNextColumn();
+                };
+                group("Quality");
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value() || s.sampleEdit.has_value());
                 label("Quality Profile","Applies the scene's rendering and shadow quality settings.");
                 qualityCombo(true);
@@ -3572,7 +3603,7 @@ namespace GEngine::Editor
                     if(std::popcount(s.openViews)>1){
                         static constexpr std::array names{"Viewport 1","Viewport 2","Viewport 3","Viewport 4"};
                         static constexpr std::array activeNames{"Active (Viewport 1)","Active (Viewport 2)","Active (Viewport 3)","Active (Viewport 4)"};
-                        label("Target Viewport","Choose the viewport for render resolution, dynamic range and the Diagnostics probe.");
+                        label("Target Viewport","Choose the viewport for resolution, dynamic range, post processing and the Diagnostics probe.");
                         const auto* active=activeNames[s.activeView];
                         if(ImGui::BeginCombo("##ResolutionTarget",s.resolutionTarget<0?active:names[s.resolutionTarget])){
                             if(ImGui::Selectable(active,s.resolutionTarget<0))s.resolutionTarget=-1;
@@ -3589,7 +3620,26 @@ namespace GEngine::Editor
                         ImGui::Text("%d x %d",target->GetWidth(),target->GetHeight());
                         if(target->IsLinearHdr()){
                             ImGui::PushID(int(slot));
-                            DrawDynamicRange(*target,label,s.previewDragStartEV,s.message);
+                            const int range=DrawDynamicRange(*target,label);
+                            group("Post Processing");
+                            auto authored=doc.ViewSettings();
+                            auto& bloom=authored.bloom[slot];
+                            auto& draft=s.viewDraft.bloom[slot];
+                            ImGui::BeginDisabled(!editing);
+                            label("Bloom","Scatter scene light around bright surfaces. Saved for this scene viewport.");
+                            bool changed=ImGui::Checkbox("##bloom",&bloom.enabled);
+                            ImGui::BeginDisabled(!bloom.enabled);
+                            label("Bloom Strength","Fraction of scene light scattered across neighboring pixels.");
+                            if(DrawBloomNumber("##strength",draft.strength,bloom.strength,.001f,0.f,.2f,BloomSettings{}.strength)){
+                                bloom.strength=draft.strength;changed=true;
+                            }
+                            label("Bloom Radius","Spread of the filter at each pyramid level, in texels.");
+                            if(DrawBloomNumber("##radius",draft.radius,bloom.radius,.01f,.5f,1.5f,BloomSettings{}.radius)){
+                                bloom.radius=draft.radius;changed=true;
+                            }
+                            ImGui::EndDisabled();ImGui::EndDisabled();
+                            if(changed)Accepted(doc.SetViewSettings(authored),s.message);
+                            DrawPreviewBrightness(*target,range,label,s.previewDragStartEV,s.message);
                             ImGui::PopID();
                         }
                     }else ImGui::TextDisabled("Waiting for viewport");
@@ -3759,18 +3809,19 @@ namespace GEngine::Editor
                         mode==HdrInspection::SimulatedSdr?"SDR (Simulated)":"HDR preview";
                     ImGui::Text("Presentation  %s   |   %.6g EV   |   %.6g x",presentation,view->InspectionEV(),
                                 std::exp2(view->InspectionEV()));
+                    ImGui::Text("Bloom  %zu RGBA16F levels   |   %.2f MiB",view->BloomLevels().size(),view->BloomStorageBytes()/1048576.);
                     if(ImGui::SmallButton("Probe viewport center")){
                         const int x=view->GetWidth()/2,y=view->GetHeight()/2;
                         auto rgb=view->Buffer(RenderTargetSurface::Resolved).ReadLinearPixel(0,x,y);
-                        s.hdrProbes[slot]=rgb?std::format("Viewport {} ({}, {})  pre-display linear RGB  {:.5g}, {:.5g}, {:.5g}",
+                        s.hdrProbes[slot]=rgb?std::format("Viewport {} ({}, {})  resolved linear RGB before Bloom  {:.5g}, {:.5g}, {:.5g}",
                             slot+1,x,y,(*rgb)[0],(*rgb)[1],(*rgb)[2]):rgb.error().message;
                     }
                     if(!s.hdrProbes[slot].empty())ImGui::TextUnformatted(s.hdrProbes[slot].c_str());
                     const auto samples=m_Window->Timings().Collected();
-                    for(auto pass:{RenderPass::Resolve,RenderPass::Present}) {
+                    for(auto pass:{RenderPass::Resolve,RenderPass::BloomDownsample,RenderPass::BloomReconstruct,RenderPass::BloomCompose,RenderPass::Present}) {
                         auto sample=std::find_if(samples.rbegin(),samples.rend(),[&](const auto& row){return row.pass==pass && row.completed;});
                         if(sample==samples.rend())continue;
-                        ImGui::Text("%s  CPU %.3f ms",pass==RenderPass::Resolve?"Resolve + display":"Present",sample->cpuNanoseconds*1.e-6);
+                        ImGui::Text("%s  CPU %.3f ms",pass==RenderPass::Resolve?"Resolve + display":PassLabel(pass).data(),sample->cpuNanoseconds*1.e-6);
                         if(sample->gpuNanoseconds){ImGui::SameLine();ImGui::Text("GPU %.3f ms",*sample->gpuNanoseconds*1.e-6);}
                     }
                 }
@@ -3781,7 +3832,7 @@ namespace GEngine::Editor
                 ImGui::TextDisabled("Scene preparations %u  |  Simulation updates %u",s.scenePreparations,s.simulationUpdates);
                 for(unsigned i=0;i<4;++i)if(s.openViews&(1u<<i)){
                     const auto& pane=s.Pane(i);const auto* target=ViewColor(i);
-                    const auto bytes=target?ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples()):0;
+                    const auto bytes=target?ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples())+target->BloomStorageBytes():0;
                     ImGui::Text("View %u  |  %s  |  %d x %d  |  %.1f MiB",i+1,
                         !pane.visible?"Hidden":i==s.activeView?"Active":"Visible",target?target->GetWidth():0,target?target->GetHeight():0,double(bytes+pane.selectionBytes)/1048576.);
                     if(target && ImGui::IsItemHovered()){

@@ -10,6 +10,7 @@
 #include "../tests/RestingContactDiagnosis.h"
 #include "../tests/EnvironmentProcessingChecks.h"
 #include "../tests/HdrResolveChecks.h"
+#include "../tests/BloomChecks.h"
 #ifdef GENGINE_PHASE29_QUALIFICATION
 #include "../tests/PassiveRagdollChecks.h"
 #endif
@@ -1870,6 +1871,11 @@ ApplicationInitializationResult RigidBodySimulationApp::InitializeResources()
     if (!resources)
         return SceneFailure(resources.error());
     m_SceneResources = std::move(*resources);
+    if(const char* directory=SDL_getenv("GENGINE_BLOOM_REFERENCE_DIRECTORY");directory && *directory){
+        if(!Rbs::CheckBloom(*m_SceneResources,*m_RenderTarget,std::filesystem::path(directory)))
+            return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"Bloom reference","See bloom.tsv"});
+        Log::GetCoreLogger()->info("RBS_BLOOM_REFERENCE_COMPLETE");
+    }
     if(const char* directory=SDL_getenv("GENGINE_HDR_REFERENCE_DIRECTORY");directory && *directory){
         if(!Rbs::CheckHdrResolve(*m_SceneResources,std::filesystem::path(directory)))
             return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"HDR reference","See hdr-resolve.tsv"});

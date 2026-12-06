@@ -55,7 +55,7 @@ namespace GEngine::Editor
             spec.memoryKind=GpuMemoryKind::Thumbnail;
             return spec;
         }
-        auto PreviewTarget(int width,int height)
+        auto PreviewTarget(int width,int height,BloomSettings bloom={})
         {
             auto storage=Storage(width,height);
             storage.Colors[0]=FramebufferFormat::RGBA16F;
@@ -63,7 +63,8 @@ namespace GEngine::Editor
             storage.Depth=FramebufferFormat::Depth24Stencil8;
             storage.DepthRenderbuffer=true;
             // The card/studio already owns its display image. Only the linear pair belongs here.
-            return RenderTarget::Create(RenderTargetDesc{storage,RenderTargetUsage::Attachment|RenderTargetUsage::Sampled});
+            return RenderTarget::Create(RenderTargetDesc{storage,RenderTargetUsage::Attachment|RenderTargetUsage::Sampled,
+                TargetSizeSource::Fixed,bloom});
         }
         // This local GL boundary copies a live source image to bounded display storage.
         // Restore all affected state before returning to scene submission.
@@ -165,6 +166,14 @@ namespace GEngine::Editor
             std::optional<Asset::Texture> image;
             int width{},extent{};
             float anisotropy{};
+            std::optional<BloomSettings> refusedPost;
+            void RefreshPost(BloomSettings bloom,std::string& status){
+                if(!target || !resolved || refusedPost==bloom)return;
+                if(refusedPost){refusedPost.reset();status.clear();}
+                if(target->Description().bloom==bloom)return;
+                if(auto changed=target->SetBloom(bloom);!changed){refusedPost=bloom;status=changed.error().message;return;}
+                if(auto shown=target->RefreshDisplay(*resolved);!shown)status=shown.error().message;
+            }
         };
         struct SkyReview : StudioImage {MaterialStudioView camera;SceneAssetRef ref;std::string status;bool rendered{};} skyReview;
         bool releaseSkyView{};
@@ -903,7 +912,7 @@ namespace GEngine::Editor
         }
         constexpr auto width=ThumbnailDisk::SceneWidth,height=ThumbnailDisk::SceneHeight;
         if(!preview.color){
-            auto target=PreviewTarget(width,height);
+            auto target=PreviewTarget(width,height,saved.ViewSettings().bloom[0]);
             if(!target)return fail(target.error().message);
             preview.color.emplace(std::move(*target));return false;
         }
@@ -1228,7 +1237,9 @@ namespace GEngine::Editor
     {
         auto& s=*state;auto& p=s.draft;
         if(p.asset!=item.ref){p.asset=item.ref;p.rendered=p.applied=0;}
-        if(p.rendered==change && p.view==view && p.anisotropy==s.doc.EffectiveAnisotropy())return;
+        if(p.rendered==change && p.view==view && p.anisotropy==s.doc.EffectiveAnisotropy()){
+            p.RefreshPost(s.doc.ViewSettings().bloom[0],p.status);return;
+        }
         p.anisotropy=s.doc.EffectiveAnisotropy();
         if(p.applied!=change){
             p.bindings=record.bindings;
@@ -1306,10 +1317,12 @@ namespace GEngine::Editor
         StudioImage& stage=skyOnly?static_cast<StudioImage&>(skyReview):modelView?static_cast<StudioImage&>(modelStage):static_cast<StudioImage&>(draft);
         auto& destination=interactive?stage.target:target;
         if(!destination || (interactive && (stage.extent!=extent || stage.width!=width))){
-            auto t=PreviewTarget(width,extent);
+            auto t=PreviewTarget(width,extent,interactive?doc.ViewSettings().bloom[0]:BloomSettings{});
             if(!t){card.error=t.error().message;return;}
             destination.emplace(std::move(*t));
             if(interactive){stage.width=width;stage.extent=extent;}
+        }else if(interactive) {
+            if(auto changed=destination->SetBloom(doc.ViewSettings().bloom[0]);!changed){card.error=changed.error().message;return;}
         }
         const Vec3f direction=env?Vec3f(-std::sin(glm::radians(env->yaw))*std::cos(glm::radians(env->elevation)),
             -std::sin(glm::radians(env->elevation)),-std::cos(glm::radians(env->yaw))*std::cos(glm::radians(env->elevation))):

@@ -92,6 +92,13 @@ namespace
         const auto ink=target.OverlayBytes()?FramebufferTexelBytes(FramebufferFormat::RGBA8)*samples:0u;
         return std::uint64_t(width)*height*((color+FramebufferTexelBytes(d.Depth))*samples+(samples>1?color:0u)+display+picking+ink);
     }
+    std::uint64_t BloomTargetBytes(unsigned w,unsigned h) {
+        std::uint64_t bytes=0;
+        ForEachBloomLevel(w,h,[&](unsigned,unsigned width,unsigned height){
+            bytes+=std::uint64_t(width)*height*FramebufferTexelBytes(FramebufferFormat::RGBA16F);
+        });
+        return bytes;
+    }
     struct SceneViewport {
         Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};
         CameraSnapshotDesc initialLens{};
@@ -114,7 +121,7 @@ namespace
         Vec2f bounds[2]{};
         std::optional<RenderTarget> color;
         std::optional<MousePickFrameBuffer> picking;
-        bool visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{};
+        bool visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{},postDirty{};
         double lastResizeTime=-1.;
         ImGuiID dockNode{};
         ImGuiID resizeOwner{};

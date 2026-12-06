@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/FrameBuffer.h"
+#include "Renderer/BloomSettings.h"
 #include "Core/Platform.h"
 #include "Assets/Shaders/Shader.h"
 #include "Assets/ModelImportError.h"
@@ -60,6 +61,7 @@ namespace GEngine
         RenderTargetUsage Usage = RenderTargetUsage::Attachment | RenderTargetUsage::Sampled
             | RenderTargetUsage::Readback | RenderTargetUsage::Presentation;
         TargetSizeSource SizeSource = TargetSizeSource::Fixed;
+        BloomSettings bloom{};
         bool operator==(const RenderTargetDesc&) const = default;
     };
     // Semantic convenience operations over one move-only framebuffer owner.
@@ -221,6 +223,12 @@ namespace GEngine
         void UnBind() const { FrameBuffer::UnBind(); }
         [[nodiscard]] FramebufferResult BindAndBlitToScreen() const;
         [[nodiscard]] FramebufferResult ResolveForDisplay(const FrameBuffer& destination) const;
+        // Recompose an already resolved image after a post-only edit. No scene submission or MSAA resolve.
+        [[nodiscard]] FramebufferResult RefreshDisplay(const FrameBuffer& destination) const;
+        [[nodiscard]] FramebufferResult SetBloom(BloomSettings settings);
+        std::span<const FrameBuffer> BloomLevels() const { return std::span(m_BloomLevels).first(m_LevelCount); }
+        std::uint64_t BloomStorageBytes() const;
+        std::uint64_t BloomReconstructions() const { return m_Reconstructions; }
         [[nodiscard]] FramebufferResult SetHdrInspection(HdrInspection mode, float exposureEV);
         HdrInspection InspectionMode() const noexcept { return m_Inspection; }
         float InspectionEV() const noexcept { return m_InspectionEV; }
@@ -236,13 +244,21 @@ namespace GEngine
         [[nodiscard]] FramebufferResult OnResize(std::uint32_t width, std::uint32_t height);
         [[nodiscard]] FramebufferResult RenderSize(const Math::Vec2f& resolution = {512, 512});
         [[nodiscard]] FramebufferResult SetSamples(int samples);
-        [[nodiscard]] static FramebufferResult SetViewSamples(std::span<RenderTarget* const> views, unsigned samples);
+        [[nodiscard]] static FramebufferResult SetViewSamples(std::span<RenderTarget* const> views, unsigned samples,
+            std::span<const BloomSettings> bloom = {});
     private:
         struct Replacement;
+        struct BloomPrograms;
         FramebufferResult PrepareReplacement(const RenderTargetDesc&,Replacement&) const;
         void CommitReplacement(Replacement&&) noexcept;
         bool Allows(RenderTargetUsage usage) const noexcept;
         void ComposeDisplay(const FrameBuffer& destination) const;
+        void ReconstructBloom() const;
+        std::shared_ptr<const BloomPrograms> m_BloomPrograms;
+        std::array<FrameBuffer,MaxBloomLevels> m_BloomLevels;
+        unsigned m_LevelCount{};
+        mutable bool m_BloomDirty = true, m_ResolvedValid = false;
+        mutable std::uint64_t m_Reconstructions{};
         FrameBuffer m_Render, m_Resolved, m_Display, m_Overlay;
         std::shared_ptr<const Asset::Shader> m_DisplayProgram, m_InspectionProgram;
         HdrInspection m_Inspection = HdrInspection::Off;

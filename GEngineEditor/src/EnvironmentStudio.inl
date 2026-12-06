@@ -277,7 +277,8 @@ void ThumbnailService::FlushReleasedSkies()
 }
 void ThumbnailService::RenderSky(const AssetItem& item,const MaterialStudioView& view,MousePickFrameBuffer& pick,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun)
 {
-    auto& s=*state;auto& p=s.skyReview;if(p.rendered && p.ref==item.ref && p.camera==view)return;
+    auto& s=*state;auto& p=s.skyReview;
+    if(p.rendered && p.ref==item.ref && p.camera==view){p.RefreshPost(s.doc.ViewSettings().bloom[0],p.status);return;}
     Card result;s.Render(item,result,s.doc.Resources(),s.surfaces,s.models,pick,point,sun,&view);
     p.status=std::move(result.error);p.rendered=!s.preparingEnvironment;p.ref=item.ref;p.camera=view;
     if(p.rendered && p.status.empty())++s.skyFrames;

@@ -32,7 +32,9 @@ void ThumbnailService::RenderModel(const AssetItem& item,const ModelStudioView& 
     auto& s=*state;auto& stage=s.modelStage;
     const bool newSession=stage.session!=view.session;
     if(!newSession && stage.asset==item.ref && stage.revision==view.revision && stage.camera==view.camera &&
-        stage.anisotropy==s.doc.EffectiveAnisotropy())return;
+        stage.anisotropy==s.doc.EffectiveAnisotropy()){
+        stage.RefreshPost(s.doc.ViewSettings().bloom[0],stage.status);return;
+    }
     auto* model=Model(item.ref);
     if(!model){RequestModel(item);stage.status=*Error(item)?Error(item):"Preparing model geometry...";return;}
     const bool live=s.doc.ModelAssets().models.contains(item.ref.uri);

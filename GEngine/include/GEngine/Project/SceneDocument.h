@@ -4,6 +4,7 @@
 #include "Mesh/GeometryTemplates.h"
 #include "Scene/_Scene.h"
 #include "Renderer/ShadowQuality.h"
+#include "Renderer/BloomSettings.h"
 #include <memory>
 #include <map>
 #include <array>
@@ -152,6 +153,7 @@ namespace GEngine::Project
         ShadowQualityDesc shadows{};
         std::array<float,5> cascadeSplits{20,40,100,320,1000};
         std::uint32_t visibleLayers=~std::uint32_t{0};
+        std::array<BloomSettings,4> bloom{};
         bool operator==(const SceneViewSettings&) const = default;
     };
     struct ProjectSolverDefaults {
@@ -210,6 +212,7 @@ namespace GEngine::Project
         const EntityRecord* Find(std::uint64_t id) const;
         std::optional<EntityRenderId> Resolve(std::uint64_t id) const;
         std::uint64_t Revision() const { return revision_; }
+        std::uint64_t SceneRenderRevision() const { return revision_==postRevision_ ? postSourceRevision_ : revision_; }
         bool Dirty() const { return revision_ != savedRevision_; }
         Result<void> Save();
 
@@ -269,6 +272,7 @@ namespace GEngine::Project
         void BindSpotShadowTarget(std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepare) { prepareSpot_=std::move(prepare); }
         void BindLightShadowTarget(std::function<Result<void>(Component::RenderLightKind)> prepare) { prepareLight_=std::move(prepare); }
         void BindViewportSamples(std::function<Result<void>(unsigned)> apply) { applySamples_=std::move(apply); }
+        void BindViewportTargets(std::function<Result<void>(const SceneViewSettings&)> apply) { applyTargets_=std::move(apply); }
         Result<void> Undo();
         Result<void> Redo();
         Result<void> Replay(bool redo, bool& changedAsset, std::string* changedTextureUri=nullptr);
@@ -284,6 +288,8 @@ namespace GEngine::Project
     private:
         struct Runtime;
         std::function<Result<void>(unsigned)> applySamples_;
+        std::function<Result<void>(const SceneViewSettings&)> applyTargets_;
+        void ApplyViewRevision(const SceneViewSettings&,std::uint64_t nextRevision);
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
         Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false);
         std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepareSpot_;
@@ -325,5 +331,6 @@ namespace GEngine::Project
         bool poseConflict_{};
         std::string diskBytes_;
         std::uint64_t revision_ = 1, savedRevision_ = 1, nextRevision_ = 2, skyGeneration_{};
+        std::uint64_t postRevision_{},postSourceRevision_{};
     };
 }

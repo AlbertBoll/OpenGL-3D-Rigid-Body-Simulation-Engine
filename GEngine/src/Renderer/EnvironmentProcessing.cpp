@@ -20,6 +20,7 @@ namespace GEngine
             return std::unexpected(Project::Error{code,{},std::move(message)});
         }
         constexpr std::size_t TransferSlice=256*1024;
+        constexpr std::size_t InteractiveSlice=2*TransferSlice;
         constexpr unsigned PreviewWidth(const EnvironmentRecord& r){return std::min(r.panoramaWidth,r.width);}
         struct Texture {
             GLuint name{};
@@ -157,10 +158,11 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             return std::min(remaining,std::max(1u,static_cast<unsigned>(capacity)/(width*pixelBytes)));
         }
         struct UploadRing {
-            static constexpr unsigned slots=2;
+            static constexpr unsigned defaultSlots=2, maxSlots=4;
+            unsigned slots=defaultSlots;
             std::size_t capacity=TransferSlice;
             GLuint buffer{};std::byte* mapped{};
-            std::array<GLsync,slots> fences{};unsigned next{};
+            std::array<GLsync,maxSlots> fences{};unsigned next{};
             GpuMemoryCharge charge;
             ~UploadRing(){
                 for(auto f:fences)if(f)glDeleteSync(f);
@@ -176,7 +178,9 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             }
             Project::Result<bool> Acquire(){
                 if(buffer)return Available(next);
-                if(capacity>TransferSlice && !charge.Resize(GpuMemoryKind::Transfer,capacity*slots))capacity=TransferSlice;
+                if(!charge.Resize(GpuMemoryKind::Transfer,capacity*slots)){
+                    slots=defaultSlots;capacity=TransferSlice;
+                }
                 const auto bytes=capacity*slots;
                 if(!charge.Resize(GpuMemoryKind::Transfer,bytes))return Failure("Insufficient GPU staging memory for an environment upload.");
                 constexpr GLbitfield access=GL_MAP_WRITE_BIT|GL_MAP_PERSISTENT_BIT|GL_MAP_COHERENT_BIT;
@@ -242,7 +246,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         const std::size_t diffuse=std::size_t(r.irradianceEdge)*r.irradianceEdge*36;
         const std::size_t auxiliary=diffuse+chain(r.specularEdge)+std::size_t(preview)*preview*3;
         return {chain(r.edge)+auxiliary,std::size_t(r.brdfEdge)*r.brdfEdge*8,std::size_t(r.width)*r.height*4,
-                TransferSlice*UploadRing::slots,auxiliary+chain(r.edge)};
+                InteractiveSlice*UploadRing::maxSlots,auxiliary+chain(r.edge)};
     }
     struct EnvironmentOriginalPanorama::Storage {Texture texture;std::unique_ptr<UploadRing> ring=std::make_unique<UploadRing>();unsigned row{};bool ready{};};
     EnvironmentOriginalPanorama::EnvironmentOriginalPanorama():storage_(std::make_unique<Storage>()){}
@@ -319,7 +323,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     struct EnvironmentProcessing::Work {
         enum class Step { Sky,Targets,Convert,Filter,Integrate,Lut,Diffuse,Specular,Preview,Source,Upload,Brdf,Bake,Restore,Mips,DrainRestore,Readback,Copy,Done } step=Step::Sky;
         unsigned mip=1,face{},transferRows{};
-        bool opening{};
+        bool batchedTransfers{},interactive{};
+        std::size_t restoreSlice=TransferSlice;
         bool cached() const{return bool(source->cachedProducts);}
         Step processing() const{return cached()?Step::Restore:Step::Bake;}
         std::shared_ptr<Project::PreparedEnvironment> source;
@@ -398,6 +403,9 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             w.step=convert && !w.cached()?Step::Filter:w.step==Step::Integrate?Step::Lut:Step::Integrate;
             return false;
         }
+        // A visible selection submits larger contiguous regions to the same shaders. Keep
+        // the cooperative CPU budget and at most one bounded GPU batch outstanding.
+        const unsigned regionScale=w.interactive?4u:1u;
         if(w.step==Step::Lut){
             auto& slot=k.luts[std::bit_width(r.brdfEdge)-8];
             g.lut=slot.lock();
@@ -419,7 +427,10 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             return false;
         }
         if(w.step==Step::Source || w.step==Step::Upload){
-            if(!w.upload)w.upload=std::make_unique<UploadRing>();
+            if(!w.upload){
+                w.upload=std::make_unique<UploadRing>();
+                if(w.interactive){w.upload->capacity=InteractiveSlice;w.upload->slots=UploadRing::maxSlots;}
+            }
             auto uploaded=UploadSource(w.panorama,*w.upload,w.row,*w.source->radiance,GpuMemoryKind::Transfer);
             if(!uploaded)return std::unexpected(uploaded.error());
             w.step=Step::Upload;
@@ -429,7 +440,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         if(w.step==Step::Brdf){
             auto& lut=*g.lut;
             if(lut.rows<r.brdfEdge){
-                PassState state;const auto rows=std::min(r.brdfEdge-lut.rows,std::max(1u,1024u/r.brdfEdge));
+                PassState state;const auto rows=std::min(r.brdfEdge-lut.rows,std::max(1u,regionScale*1024u/r.brdfEdge));
                 glNamedFramebufferTexture(k.fbo,GL_COLOR_ATTACHMENT0,lut.image.name,0);
                 if(glCheckNamedFramebufferStatus(k.fbo,GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)return Failure("BRDF integration target is incomplete.");
                 Rectangle(k,k.fbo,Native(k.integrate),r.brdfEdge,r.brdfEdge,lut.rows,rows);
@@ -441,7 +452,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         }
         if(w.step==Step::Mips){
             const auto side=r.edge>>w.mip;
-            const auto rows=std::min(side-w.row,std::max(1u,32768u/side));
+            const auto rows=std::min(side-w.row,std::max(1u,regionScale*32768u/side));
             // Read and draw attachments address disjoint levels of immutable storage.
             const bool scissor=glIsEnabled(GL_SCISSOR_TEST);glDisable(GL_SCISSOR_TEST);
             glNamedFramebufferTextureLayer(k.readFbo,GL_COLOR_ATTACHMENT0,g.skyName,w.mip-1,w.face);
@@ -463,12 +474,13 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             if(w.step==Step::Restore){
                 if(!w.upload){
                     w.upload=std::make_unique<UploadRing>();
-                    if(w.opening)w.upload->capacity=4*1024*1024;
+                    w.upload->capacity=w.restoreSlice;
+                    if(w.interactive)w.upload->slots=UploadRing::maxSlots;
                 }
                 auto available=w.upload->Acquire();if(!available || !*available)return available;
                 TransferState transfer(false,w.upload->buffer);
                 std::size_t used{};
-                const unsigned maxRegions=w.opening?12u:1u;
+                const unsigned maxRegions=w.batchedTransfers?12u:1u;
                 for(unsigned region=0;region<maxRegions && w.slice<w.slices.size();++region){
                     const auto& part=w.slices[w.slice];
                     const std::size_t stride=part.edge*6;
@@ -493,11 +505,11 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
                 glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,convolution?g.skyName:0);
                 Set(shader,"face",int(s.face));Set(shader,"mode",s.kind==3?5:s.kind==2?1:0);
                 if(convolution)Set(shader,"roughness",float(s.mip)/float(g.mips-1));else Set(shader,"gain",1.f/g.scale);
-                const auto rows=std::min(s.height()-w.row,std::max(1u,(convolution?2048u:32768u)/s.edge));
+                const auto rows=std::min(s.height()-w.row,std::max(1u,regionScale*(convolution?2048u:32768u)/s.edge));
                 Rectangle(k,k.fbo,shader,s.edge,s.height(),w.row,rows);w.row+=rows;
                 glNamedFramebufferTexture(k.fbo,GL_COLOR_ATTACHMENT0,0,0);
                 if(w.row==s.height())w.nextSlice();
-                finishBatch(w.row==0 && s.face==5);
+                finishBatch(w.slice==w.slices.size() || (!w.interactive && w.row==0 && s.face==5));
             }
             if(!w.cached() && s.kind==0 && s.face==5 && w.row==0){w.panorama.Reset();w.step=Step::Mips;}
             if(glGetError()!=GL_NO_ERROR)return Failure("Could not complete the environment product slice.");
@@ -510,7 +522,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         const auto& s=w.slices[w.slice];
         if(w.step==Step::Readback){
             if(!w.pbo){
-                if(w.opening && w.staging.Resize(GpuMemoryKind::Transfer,2*1024*1024))w.readCapacity=2*1024*1024;
+                if(w.batchedTransfers && w.staging.Resize(GpuMemoryKind::Transfer,2*1024*1024))w.readCapacity=2*1024*1024;
                 if(!w.staging.Resize(GpuMemoryKind::Transfer,w.readCapacity)){w.step=Step::Done;return true;}
                 glCreateBuffers(1,&w.pbo);glNamedBufferData(w.pbo,w.readCapacity,nullptr,GL_STREAM_READ);
                 if(!w.pbo || glGetError()!=GL_NO_ERROR){w.step=Step::Done;return true;}
@@ -536,13 +548,18 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         if(w.row==s.height())w.nextSlice();
         w.step=w.slice==w.slices.size()?Step::Done:Step::Readback;return w.step==Step::Done;
     }catch(const std::bad_alloc&){return Failure("Insufficient memory to finish environment preparation.");}
-    Project::Result<bool> EnvironmentProcessing::AdvanceOpening(){
+    Project::Result<bool> EnvironmentProcessing::AdvanceBudgeted(bool stopAtRenderable,const std::function<void(const char*)>& observe){
         auto& w=*work_;
-        w.opening=true;
+        w.batchedTransfers=true;w.interactive=stopAtRenderable;
+        // First mapping a large coherent transfer buffer can stall the interactive graphics context.
+        // Keep cache restoration batched while bounding the individual live transfer allocation.
+        w.restoreSlice=stopAtRenderable?InteractiveSlice:4*1024*1024;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
         const auto cursor=[&]{return std::tuple{w.step,w.slice,w.row,w.face,w.mip,w.batchFence,
             w.product->storage->lut?w.product->storage->lut->rows:0u,w.pbo,w.upload?w.upload->buffer:0u};};
         for(unsigned count=0;count<32;++count){
+            if(stopAtRenderable && Renderable())return true;
+            if(observe)observe(Stage());
             const auto previous=cursor();
             auto result=Advance();
             if(!result || *result)return result;
@@ -564,6 +581,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     }
     const char* EnvironmentProcessing::Stage() const{
         if(work_->batchFence)return "Finishing GPU batch";
+        if(work_->step==Work::Step::Restore && (!work_->upload || !work_->upload->buffer))return "Allocating restore ring";
         if(work_->step==Work::Step::Bake){
             constexpr std::array products{"Converting sky","Convolving irradiance","Prefiltering GGX","Rendering panorama preview"};
             return products[work_->slices[work_->slice].kind];
@@ -573,8 +591,12 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             "Integrating BRDF","Baking","Restoring cache","Building sky mips","Finishing cache upload","Caching","Caching","Ready"};
         return names[static_cast<unsigned>(work_->step)];
     }
+    bool EnvironmentProcessing::Renderable() const{
+        const auto& w=*work_;using Step=Work::Step;
+        return !w.batchFence && (w.step==Step::Readback || w.step==Step::Copy || w.step==Step::Done);
+    }
     std::shared_ptr<EnvironmentGeneration> EnvironmentProcessing::Completed() const{
-        return work_->step==Work::Step::Done?work_->product:nullptr;
+        return Renderable()?work_->product:nullptr;
     }
     std::shared_ptr<std::vector<std::byte>> EnvironmentProcessing::CachePayload() const{return work_->bytes;}
     std::filesystem::path EnvironmentCachePath(const std::filesystem::path& dir,const EnvironmentRecord& r){

@@ -1,0 +1,4194 @@
+{
+  "checkpoint": "Post-Phase-41 Editor UI/UX Modernization",
+  "owner_acceptance": "PENDING",
+  "state": "CORRECTED_RELEASE_AWAITING_RENEWED_INTEGRATED_OWNER_ACCEPTANCE",
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "tree": "eb9a4e0726b50b23f80ff793624e2d3abda5dfeb",
+    "annotated_tag": "pre-editor-phase-41-approved",
+    "annotated_tag_object": "ef9f4192611c719a7595f32926186d1fccb45e1c",
+    "remote_branch_and_peeled_tag": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "receipt_sha256": "af934822525a8ec7f3e51747a1bc020068eb2b4722075909df535b8d22ae711a",
+    "owner_record_sha256": "77a5fc99d3725b4aa4aecd5fef638e25cef72537109affc7ce71d0ae89befa59",
+    "owner_result": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f"
+  },
+  "phase41_publication": {
+    "path": "logs/pre_editor/phase-41/publication-01/publication-receipt.json",
+    "sha256": "1ac4d055ea9f7e1ed12c14551e5e40f8362d68d6b69e57574b1ecc73c7cfdfe9"
+  },
+  "product": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+    "bytes": 8432128,
+    "build": "MSBuild GEngine.sln /t:GEngineEditor /m:3 /p:Configuration=Release /p:Platform=x64",
+    "build_log": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/release-inventory-final.log",
+      "sha256": "06e295685ae82f9f8617e41cfedd482aae414ab968da6c873280384a9b843ad6"
+    },
+    "warnings": 0,
+    "errors": 0,
+    "review_archive": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/owner-responsiveness-release.zip",
+      "sha256": "f8733b70af4ec4ace545ee7018acaa03aea0f8f54e7ffb2daec2c5d25ff0534f"
+    }
+  },
+  "original_inspected_candidate": {
+    "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspected-post-phase-41-editor-ux.json",
+    "sha256": "bc8673831d6d8795b870779d50e54569a47ee9418e7e973c7eaa283a4854cbfc",
+    "release_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+    "disposition": "Owner requested corrections",
+    "previous_preflight_tree": "d903794f70e82fa88964a027edb3da1710347e0c"
+  },
+  "phase41_comparison": {
+    "historical_release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f",
+    "measured_release": {
+      "path": "runtime/tmp/post41ux/response/phase41/GEngineEditor.exe",
+      "sha256": "7f9fb25221306b10bd4a5aa909d1f2e5876708477b6333fa543b183646216d7b"
+    },
+    "source_commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "origin": "Rebuilt ordinary Release from pinned GEngine, GEngineEditorCore and GEngineEditor source with the same toolchain, unchanged dependencies and runtime assets. The historical executable was unavailable.",
+    "build_logs": [
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/control-GEngine.log",
+        "sha256": "42e88fceaa4acc9f2995f02c191217176bcdfcc4bb1a12c20d235875c93c18ed"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/control-GEngineEditorCore.log",
+        "sha256": "c6781259e04f0c49a120c19625307101e3b8337dd923ad3fb23c70ef38c215eb"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/control-GEngineEditor.log",
+        "sha256": "5a7d929398518c8b348e54759822a2192c960bfe06007663b06c8d53426fd4c3"
+      }
+    ]
+  },
+  "production_source_sha256": {
+    "GEngine/include/GEngine/Project/SceneDocument.h": "a1dc91a520c3fd3d73a735b4f85f855a336da2e6ad300b8a569e9becab87e860",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "680fecb5ed5631dad25e6634f8b021a237bea1855d1807a2941d32f85b796d45",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp": "f13072b2d297b9561697b76fe1d615a605944ba995a7077a2f7ece348c89714f",
+    "GEngine/src/Renderer/EnvironmentProcessing.h": "258981db242a95f17bb5664422ceec81545e448a730322407d3b01dbff92a49a",
+    "GEngineEditor/src/AssetImport.inl": "4feb647b0a376a6c8dcea6e963e2add99ef8148e5b0e2ffe192242a008d3161d",
+    "GEngineEditor/src/EnvironmentStudio.inl": "df6dc75465d9704a4912d9d508d097ee2fe0fcc008c8073378615f59816d932b",
+    "GEngineEditor/src/EnvironmentWorkspace.inl": "ceee3505ff5c861d4bb4deb96b5e149af68828d5ab37ce397492260c6f1e1f32",
+    "GEngineEditor/src/MaterialWorkspace.inl": "c1862783e84d035c181fbfed571deb6b32e1bfd45e951a51a97c26c9042ff1a1",
+    "GEngineEditor/src/ModelWorkspace.inl": "4ffd09e387aba68b715b268f1a9460c3bfdb9bbfc3730bf0e14e29e5e90a6ef7",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "3bc18cb84b2176574932610c1efef6a87fbc365cf266f9db6f864819dd86d5cd",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "257b351e7fa65eafa34bd7def03e8db33bde87361e2d822c5d9ab983aaea7b0c",
+    "GEngineEditor/src/ProjectEditorHost.h": "b90e6ee16538a0f57be43a4194fab0e70c3dc2e8a9d4e8d84bae4340ec31c50e",
+    "GEngineEditor/src/SceneViewport.inl": "801eddb30d182f0835c671d74d70fddfa862d177abd403cbd1d0d7ed61336fe4",
+    "GEngineEditor/src/SceneViewportWorkspace.inl": "a0fe65b6b70e22bc423e14836a0d79ccfbb207c601c7bd42a64b51439f286989",
+    "GEngineEditor/src/StudioSettings.inl": "076e6602ace755c145c02f14c13141708059bc3919ee969435d6c4e335883c40",
+    "GEngineEditor/src/ThumbnailPreparation.h": "d6d3860479029db9410e5b598756c0164b75fa4220b5ad5e580801e683840d5e",
+    "GEngineEditor/src/ThumbnailService.cpp": "ba4659660def51009fcebc738fe8ece652b0a835ff858bdfb17f3947ccc8ea48",
+    "GEngineEditor/src/ThumbnailService.h": "6a3fdf833c0726f7ad9834fc6cbee57acfc1e9f75bd5f228bf2cd5a7911dfdac",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h": "61fe9d00966adc1e0b44d8d4c07204509f1a80b5a36ed335380ebedcb1bdf7a7",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorWidgets.h": "18582aec7c44d62c8012f87f9081419b35fdf8bc30cabb59987d4d22e59619b4",
+    "GEngineEditorCore/src/EditorDesign.cpp": "b05762f537607b3560bc2d20f65a91ec35eaebde90ea970ad6b0ec29168937ed",
+    "GEngineEditorCore/src/EditorPanels.cpp": "e84673dbb1ceded1521801a36e1870026612fb4d08ece39e863cd43602cb7874"
+  },
+  "changed_since_inspected": [
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp",
+    "GEngine/src/Renderer/EnvironmentProcessing.h",
+    "GEngineEditor/src/EnvironmentStudio.inl",
+    "GEngineEditor/src/EnvironmentWorkspace.inl",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/ThumbnailPreparation.h",
+    "GEngineEditor/src/ThumbnailService.cpp",
+    "GEngineEditor/src/ThumbnailService.h",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h",
+    "GEngineEditorCore/src/EditorDesign.cpp"
+  ],
+  "scope_additions": [
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp",
+    "GEngine/src/Renderer/EnvironmentProcessing.h",
+    "GEngineEditor/src/ThumbnailPreparation.h"
+  ],
+  "private_reference_sha256": {
+    "A_Hazel_Animation_Workspace.jpeg": "4c3076196405834dff1845baeb466ee9b3faeaa7a8963502a356f3f8afb6727e",
+    "B_Hazel_Animation_Blend_Workspace.webp": "c29ad3eee5251273a2f26b621e2e804ec5677793329e8cbb412bc6ccc65e354a",
+    "C_GEngine_Current_Editor.jpeg": "272348ebffbd74625bc5c624bd0e73267a2271f6cf22e975091a97644d7f2785",
+    "D_Target_Scene_Workspace_1920x1080.png": "296fd65a1365088d9728c604b7cd3b88b655ff442603a47d1ab0d21f1d6a9633",
+    "E_Target_World_Settings_Layout.png": "9efd92295e5fdd66d0ac9e1ea5de5cdbf0562f31c564165fd75c891fe007fda4",
+    "F_Target_World_Settings_Hidden_1920x1080.png": "76a1e081c9fed9e3bb850b73bab0bd76fe28f084f0b6e3596153366540ed3720",
+    "README_FOR_CODEX.md": "353525fc74139aed7564ba0f25b93693efadc9e735780029be71b203a574899c",
+    "G_Target_Viewport_Overlay_Detail.png": "efd7d71fe9b0e71fa3778f1c705f54311d269b3a1b805c9f957b212812742c19"
+  },
+  "ordinary_release_captures": {
+    "inspected-workspace.jpg": {
+      "sha256": "b5e9ff1caaa03438f1c147155ead6bb118f64df908f01d0a1667012306c10506",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/source-visible.png",
+        "sha256": "29b7d01bc9bde99215da45a15768fd5f6ac5c58874fdecdcd7faa255f57e1420"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "saved-layout.jpg": {
+      "sha256": "971d8caa72a84225c5418c96217565c2f8fe7ff22b0ee46c9ccdb5212cebde5e",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/saved-topology.png",
+        "sha256": "90bdd6f9b60081ac3d2dc6c98e5ca27dc90635cb5e8d40292100871a9d87b8ce"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "reset-1920.jpg": {
+      "sha256": "6837017ca03f6da5df0e11f7ef6c37e87fdfe7374da77ffd8cc7a3ad832e1215",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/reset-full.png",
+        "sha256": "baab8a50151c5da41f091765e553173031c7d21c3b12748ac7ea94513910774c"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "reset-2560.jpg": {
+      "sha256": "b8f9bd61aea8c66f7485b7117f1fbf247c748a6c3a1eb28f24c19f8965acbac2",
+      "width": 2560,
+      "height": 1440,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/reset-1440.png",
+        "sha256": "835ef28ff2847e7547fbe6a02ca2d8fba0fc3908462c41ce8bb565a5ee1e987e"
+      },
+      "client_pixels": [
+        2560,
+        1440
+      ],
+      "crop": null
+    },
+    "overlay.png": {
+      "sha256": "f10ddf4fd3cba1b7704f5c2c9e0245615849ba37bdcb9661ecb5ee063135a428",
+      "width": 1143,
+      "height": 147,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/night-visible.png",
+        "sha256": "10b146542da385236152b82fe98411496db9e11e0141bf294599409433922234"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": [
+        348,
+        124,
+        1491,
+        271
+      ]
+    },
+    "gizmos.png": {
+      "sha256": "04f643af1ce1fc018ac31dac1917b158d2e95da3eaa932064af32ceee9d227b3",
+      "width": 723,
+      "height": 477,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/gizmos.png",
+        "sha256": "4e686005478e26a61c98c2f8f5429bc630c032307703d38650a4a58d726ad149"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": [
+        1128,
+        123,
+        1851,
+        600
+      ]
+    },
+    "snapping.png": {
+      "sha256": "2b8d9b0b1e519b1c174239e8ee2c1cd192b0011e534c3cf703a0e04db9d308b0",
+      "width": 723,
+      "height": 586,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/snapping.png",
+        "sha256": "20c3ed188c1115501daed9a34255692103cc86ab4286f956512ca0710c7b703e"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": [
+        1128,
+        123,
+        1851,
+        709
+      ]
+    },
+    "narrow.jpg": {
+      "sha256": "3b260541d6ee9f065f6c2acbbc660855fb0dbd4e83a914ac6c387878146433ef",
+      "width": 905,
+      "height": 735,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/narrow.png",
+        "sha256": "f0201a65b7f47a09fbea28def70bed234f4fbfb7269b8b77bdbd852379ff2e4d"
+      },
+      "client_pixels": [
+        905,
+        735
+      ],
+      "crop": null
+    },
+    "bottom-collapsed.jpg": {
+      "sha256": "6777c9509bed0d5c2ed01edc1c6dbe166a40acaf9149d2c04c82e0518e4a9028",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/bottom-collapsed.png",
+        "sha256": "76141d3211ec68b8ca6877941309d10dd8ad79631216059f7bbbbcda8239b0b3"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "bottom-restored.jpg": {
+      "sha256": "a08160a2968220795d3fc6a64d9869e42909cb079bd3a33aa8409aeba7b1f71e",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/bottom-restored.png",
+        "sha256": "0cabbf608d91a4d9733c1a69a593e38d5a87e631f5d134e85d6f6a1c00bf88c3"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "world-hidden.jpg": {
+      "sha256": "dd1fd8b33c67087b52d69c1f32f48cd728aa07f48b056dbab4b683c899833232",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/world-hidden.png",
+        "sha256": "6e55e0db0664f0a01e8c13ced803218fae2311292a80aacec855eaa896e1e3b2"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "environment-source.jpg": {
+      "sha256": "4dc118b877c9270d8e38e9f54de1492ef036a6bd76e7753f4b71f7d9b7589a74",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/source-visible.png",
+        "sha256": "76963c89993b5e3e69f531578bedc85c081321b9bb7f34482d963018ba9ed086"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "environment-night.jpg": {
+      "sha256": "ce814fa5b0e44fa3a5ac586a925baddf5547da877257991f59b81e986ac5fe2f",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/night-visible.png",
+        "sha256": "10b146542da385236152b82fe98411496db9e11e0141bf294599409433922234"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "environment-editor.jpg": {
+      "sha256": "50f98eff4a51528e6662eb181016acade5c1955400e48bfff14ee429ada6cec5",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/cold-studio.png",
+        "sha256": "1a8f025305691d053ba56b5c7a835b2172f9bc66d551ca841e5f4ecc970e1a50"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "scene-card.jpg": {
+      "sha256": "0236bbe3d47e4c271a3a6ffbfd423d0b80e18a858dae8fbd338bdfa0f3739a99",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/scene-card.png",
+        "sha256": "986647075e77bbc269dba74834eca756ff4ecc2814c394ca57d0254110697b18"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "material-cards.jpg": {
+      "sha256": "15e0cbb19c4899b3d88dc74e1d85fe14ff0595cf430884008b000525b3d82c67",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/reference-materials.png",
+        "sha256": "a6acde827480f4fad12fb83836330566c423f4e2b3a53bbabb4613e01532b1a1"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    },
+    "sponza-browser.jpg": {
+      "sha256": "b7a98f8323fa1768a67c894f40a0432c929c44ad894d5c0ae70562a096d473b1",
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "native_capture": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/folder-revisit.png",
+        "sha256": "746db1b15c37bed847f5d1f386f7a94acd3a8227ddea657fe7a98512fccb38ec"
+      },
+      "client_pixels": [
+        1920,
+        1080
+      ],
+      "crop": null
+    }
+  },
+  "native_captures": {
+    "shipcameraenv/camera-before": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/camera-before.png",
+      "sha256": "4c4f2e995081e67733b55bc0f35c7ac5c658bc4cc2321c33ea8f8eb18b5947b8"
+    },
+    "shipcameraenv/camera-after": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/camera-after.png",
+      "sha256": "62499c354cf7f29103732ffd684a1dc063d184e4cfc04c387572cf998f2c0a06"
+    },
+    "shipcameraenv/pan-zoom": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/pan-zoom.png",
+      "sha256": "423c52f75567abcb832617c63e967d2f28d5732d0de14765b774473f8d3bf2dc"
+    },
+    "shipextraenv/gizmos-edited": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/gizmos-edited.png",
+      "sha256": "837bf887d87b8aa0eec21c76043aeefe6bdbc253465a3aa94b556f585054502e"
+    },
+    "shipextraenv/snapping-edited": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/snapping-edited.png",
+      "sha256": "93795bba5f1168924e9656d93cbd6d88c44d7f21c48d7f5c8357a3e4b321ee45"
+    },
+    "shipextraenv/camera-icons-hidden": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/camera-icons-hidden.png",
+      "sha256": "1c217aef21d122d9489256626885ded9080a3d1acddf07f31d2ed044287fdf5e"
+    },
+    "shipextraenv/camera-icons-restored": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/camera-icons-restored.png",
+      "sha256": "4f83723e1b01c5432d0b013ba397ed6f7ea6e6b6dd2417995919ae091829fc3d"
+    },
+    "shipextraenv/profiler-selected": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/profiler-selected.png",
+      "sha256": "482d2de10b43298a30f10e777a6e12a7de49017b47b8500046a834d1e9b73cd1"
+    },
+    "shipextraenv/profiler-restored": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/profiler-restored.png",
+      "sha256": "f9b9f7441fb59988fd0193b1c0fdd693ebf955741792afb6c2f89f81dbf9a738"
+    },
+    "shipextraenv/profiler-collapsed": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/profiler-collapsed.png",
+      "sha256": "d8da6cdde6c466478add1b994a30efa07da5acab2a81d045a8d2f39bb750350f"
+    },
+    "shipownerresumeenv/reopened-collapsed": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/reopened-collapsed.png",
+      "sha256": "0769e9784714edd5a91ccdb8988d1aacb053c9d0c93cecef70440aef544968f1"
+    },
+    "shipownerresumeenv/reopened-expanded": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/reopened-expanded.png",
+      "sha256": "be40db54baed0a9d8f695daf2521241191a383c07953dfb0554ae1dc6625e3e3"
+    },
+    "shipenv/world-reopened": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/world-reopened.png",
+      "sha256": "80fb5acccc6a719b2d2d580187c1f70044b4e7473b748e38016ceaffdae741e5"
+    },
+    "shipenv/ready-studio": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/ready-studio.png",
+      "sha256": "1a8f025305691d053ba56b5c7a835b2172f9bc66d551ca841e5f4ecc970e1a50"
+    },
+    "shipenv/scene-card-warm": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/scene-card-warm.png",
+      "sha256": "27272fc2a00dc36c10122e00094ed2c47c7f43cc6cb5d7f200489c60370aa0e2"
+    },
+    "shipenv/night-again": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/night-again.png",
+      "sha256": "ea7c7571a55b91314d40ccf326ab77bf483284c363e8217fbc4f1b3c8d4df6ef"
+    },
+    "shipenv/source-again": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/source-again.png",
+      "sha256": "4b29c186de7647316f67dff00186e3ae3e1b42eedbe497bef7cad1f32e69dba2"
+    },
+    "shipenvwarm/disk-restored": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/disk-restored.png",
+      "sha256": "3291e738bbf6c4f983ca146c70a9f0a65b333fe163740b7e32ec3d6565b5cef5"
+    },
+    "shiplarge/initial-large": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/initial-large.png",
+      "sha256": "219e38ef60dfb0d96e5e3ffc82d60f4ab9c7b7151ce0de69c84621a19b0b17db"
+    },
+    "shiplarge/camera": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/camera.png",
+      "sha256": "7812b44caa50a757c5582bd4df626c7935560e93ed9a1271b47e5b23989750f6"
+    },
+    "shiplarge/open-scenes": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/open-scenes.png",
+      "sha256": "f192e02a6791d71e0bae905a4e34c8fc33cd0a6505f3fa737bcf1ff5723f70f8"
+    },
+    "releaseheavy/heavy-card": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/heavy-card.png",
+      "sha256": "18da0e8f283456b7c182a243034c2ac4a5cf351e14e78b136ba44f92b6652078"
+    },
+    "shipheavysettled/heavy-card": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/heavy-card.png",
+      "sha256": "183a68ac96043caf40d7d60aae002c85014e1458196007f7cb007aeaec14ba01"
+    },
+    "shipheavystartup/heavy-card": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/heavy-card.png",
+      "sha256": "96b74d7583e2ae9cf36387ab28b215c20dcbeaf3cd2b0065fce9f8842ca30779"
+    },
+    "shipbrowser/settled-browser": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/settled-browser.png",
+      "sha256": "c98aba77fb14511bfa831eb27fac41de1d41e97b31f5a5ceff28c4cb84ffe2f6"
+    },
+    "phase41large/initial-large": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/initial-large.png",
+      "sha256": "45602686eaaab361d65b1b69982c5945d8f85d7117a0838c139857918aeb4b68"
+    },
+    "phase41large/camera": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/camera.png",
+      "sha256": "58ff883273fe1d150f9b48216b61143d1343ea776183dd6b1510d782f1c828da"
+    },
+    "phase41large/open-scenes": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/open-scenes.png",
+      "sha256": "05bb71303d8f092d880b893285e1936d84820d90006a5ebb1f521bf8d89da966"
+    },
+    "phase41large/folder-revisit": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/folder-revisit.png",
+      "sha256": "9e3e8a2e411340a250af8feb410e2936f417cff66e94f28c00808570e3322a57"
+    },
+    "inspectedlarge/initial-large": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/initial-large.png",
+      "sha256": "e90bb5c3c44408c4b50d47d8c11c91f232af1216391fc3baf6acc33c72250f83"
+    },
+    "inspectedlarge/camera": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/camera.png",
+      "sha256": "bb93711d2620f906336b91c17ad44a03687d9c73b9b1a8b32c6db551d7b1c3e3"
+    },
+    "inspectedlarge/open-scenes": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/open-scenes.png",
+      "sha256": "9e3b0e3b4dd1a3fde6dc1e2f88c675cc6c60d22e54d009fa90422e8cdcbb4b50"
+    },
+    "inspectedlarge/folder-revisit": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/folder-revisit.png",
+      "sha256": "f0895e8c67bf0afbf2fdbe685119ee61351d964829d0ab8792480d3efbf748e6"
+    }
+  },
+  "fixtures": {
+    "large": {
+      "file": {
+        "path": "runtime/tmp/post41ux/response/large/Assets/Scenes/Sponza Day.gescene",
+        "sha256": "615674135812ddfc80e5a0fd9ae27be96975946eac8f06fdda2dc7e2c687a5dc"
+      },
+      "entities": 156,
+      "scene_view": {
+        "visibleLayers": 4294967295,
+        "cascadeSplits": [
+          20.0,
+          40.0,
+          100.0,
+          320.0,
+          1000.0
+        ],
+        "shadowQuality": "High",
+        "customShadowResolution": 4096,
+        "shadowByteBudget": 3221225472,
+        "shadowFallback": "None",
+        "backgroundType": "Gradient",
+        "gradientTop": [
+          0.32,
+          0.53,
+          0.79
+        ],
+        "gradientBottom": [
+          0.5,
+          0.55,
+          0.57
+        ],
+        "msaaSamples": 4
+      },
+      "inventory": 6056,
+      "primary_opaque_items": 519,
+      "primary_opaque_draws": 266,
+      "derived_texture_setup": "Sponza physical mip products were already available to the matched final runs, reused by hard link in isolated profiles. Inventory metadata and thumbnails started empty. All intervals exclude opening the project."
+    },
+    "environment": {
+      "path": "runtime/tmp/post41ux/response/env/Assets/Scenes/Linear HDR references.gescene",
+      "sha256": "1f8234c431b8dc10a095170f0db89fb111708898894a9693cf37d977727c9bb5"
+    }
+  },
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU",
+    "driver": "610.88",
+    "dedicated_MiB": 8192,
+    "windows_scale_percent": 150
+  },
+  "layout": {
+    "owner_saved": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/owner-imgui.ini",
+      "sha256": "14ed293a187032d9e28f0f35692a7d3f4cbe5fcc162d75c93ff331540283e18d"
+    },
+    "owner_scale_percent": 90,
+    "owner_original_preferences": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/owner-display.txt",
+      "sha256": "27eb7c9e18fbdfa429cb907df439bfc7b56a355cb36abe581f0bd617c9dba80a"
+    },
+    "explicit_reset_saved_tree": {
+      "path": "runtime/tmp/post41ux/response/profiles/shipownerenv/Profile/AppData/Local/GEngine/Editor/imgui.ini",
+      "sha256": "c8c21d43ca96eb1af47e0a0ec70b24b88ea9a94ec741e24827001fb7e3ce6ccc"
+    },
+    "fresh_saved_tree": {
+      "path": "runtime/tmp/post41ux/response/profiles/shipenv/Profile/AppData/Local/GEngine/Editor/imgui.ini",
+      "sha256": "c1e839d62e201f22996e548a490d2048a331ad9db2a0c3ffee2b81ed56c327aa"
+    },
+    "owner_reset_widths_at_1920": [
+      345,
+      1149,
+      422
+    ],
+    "owner_reset_left_heights": [
+      401,
+      604
+    ],
+    "owner_reset_center_heights": [
+      764,
+      241
+    ]
+  },
+  "matched_performance": {
+    "csv": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/responsiveness/interactive.csv",
+      "sha256": "c0b4297a0a8f65daf5e4e2a79d9b416531b84317526395148b4914a81be96876"
+    },
+    "measurements": {
+      "phase41large": {
+        "stationary": {
+          "fps": 125.8,
+          "frame_ms": {
+            "n": 278,
+            "mean": 7.9494,
+            "p95": 9.1334,
+            "p99": 9.7017,
+            "worst": 9.8391
+          },
+          "editor_ui_cpu_ms": {
+            "n": 278,
+            "mean": 0.3991,
+            "p95": 0.4902,
+            "p99": 0.6252,
+            "worst": 0.6797
+          },
+          "start_frame": 58290,
+          "end_frame": 58568,
+          "seconds": 2.2138
+        },
+        "camera": {
+          "fps": 118.97,
+          "frame_ms": {
+            "n": 471,
+            "mean": 8.4056,
+            "p95": 9.9837,
+            "p99": 10.5559,
+            "worst": 11.1685
+          },
+          "editor_ui_cpu_ms": {
+            "n": 471,
+            "mean": 0.4844,
+            "p95": 0.7046,
+            "p99": 0.9359,
+            "worst": 1.154
+          },
+          "start_frame": 58569,
+          "end_frame": 59040,
+          "seconds": 3.9672
+        },
+        "browser": {
+          "fps": 117.21,
+          "frame_ms": {
+            "n": 424,
+            "mean": 8.5316,
+            "p95": 11.6954,
+            "p99": 19.608,
+            "worst": 119.7153
+          },
+          "editor_ui_cpu_ms": {
+            "n": 424,
+            "mean": 0.514,
+            "p95": 0.6457,
+            "p99": 0.9346,
+            "worst": 4.8744
+          },
+          "start_frame": 59916,
+          "end_frame": 60340,
+          "seconds": 3.6277
+        },
+        "popup": {
+          "fps": 125.78,
+          "frame_ms": {
+            "n": 448,
+            "mean": 7.9504,
+            "p95": 9.057,
+            "p99": 9.5547,
+            "worst": 10.8077
+          },
+          "editor_ui_cpu_ms": {
+            "n": 448,
+            "mean": 0.4075,
+            "p95": 0.4952,
+            "p99": 0.5749,
+            "worst": 0.7034
+          },
+          "start_frame": 59135,
+          "end_frame": 59583,
+          "seconds": 3.5724
+        }
+      },
+      "inspectedlarge": {
+        "stationary": {
+          "fps": 134.12,
+          "frame_ms": {
+            "n": 295,
+            "mean": 7.4558,
+            "p95": 8.3031,
+            "p99": 8.8626,
+            "worst": 22.795
+          },
+          "editor_ui_cpu_ms": {
+            "n": 295,
+            "mean": 0.5508,
+            "p95": 0.6112,
+            "p99": 1.1229,
+            "worst": 19.9359
+          },
+          "start_frame": 37068,
+          "end_frame": 37363,
+          "seconds": 2.2093
+        },
+        "camera": {
+          "fps": 128.59,
+          "frame_ms": {
+            "n": 510,
+            "mean": 7.7764,
+            "p95": 9.1496,
+            "p99": 10.0879,
+            "worst": 10.7415
+          },
+          "editor_ui_cpu_ms": {
+            "n": 510,
+            "mean": 0.4966,
+            "p95": 0.631,
+            "p99": 0.8451,
+            "worst": 0.9599
+          },
+          "start_frame": 37364,
+          "end_frame": 37874,
+          "seconds": 3.9712
+        },
+        "browser": {
+          "fps": 127.48,
+          "frame_ms": {
+            "n": 462,
+            "mean": 7.8442,
+            "p95": 9.6967,
+            "p99": 18.3303,
+            "worst": 113.0142
+          },
+          "editor_ui_cpu_ms": {
+            "n": 462,
+            "mean": 0.4578,
+            "p95": 0.5709,
+            "p99": 0.8767,
+            "worst": 3.9475
+          },
+          "start_frame": 38826,
+          "end_frame": 39288,
+          "seconds": 3.6302
+        },
+        "popup": {
+          "fps": 135.23,
+          "frame_ms": {
+            "n": 490,
+            "mean": 7.3946,
+            "p95": 8.1613,
+            "p99": 8.6381,
+            "worst": 9.5688
+          },
+          "editor_ui_cpu_ms": {
+            "n": 490,
+            "mean": 0.4216,
+            "p95": 0.526,
+            "p99": 0.6357,
+            "worst": 0.9519
+          },
+          "start_frame": 37978,
+          "end_frame": 38468,
+          "seconds": 3.6284
+        }
+      },
+      "correctedlarge": {
+        "stationary": {
+          "fps": 133.04,
+          "frame_ms": {
+            "n": 292,
+            "mean": 7.5168,
+            "p95": 8.4386,
+            "p99": 8.9966,
+            "worst": 19.7668
+          },
+          "editor_ui_cpu_ms": {
+            "n": 292,
+            "mean": 0.5012,
+            "p95": 0.5297,
+            "p99": 0.7876,
+            "worst": 17.0422
+          },
+          "start_frame": 44558,
+          "end_frame": 44850,
+          "seconds": 2.2004
+        },
+        "camera": {
+          "fps": 125.96,
+          "frame_ms": {
+            "n": 496,
+            "mean": 7.939,
+            "p95": 9.531,
+            "p99": 10.2224,
+            "worst": 11.2845
+          },
+          "editor_ui_cpu_ms": {
+            "n": 496,
+            "mean": 0.4156,
+            "p95": 0.5155,
+            "p99": 0.6275,
+            "worst": 0.6592
+          },
+          "start_frame": 44851,
+          "end_frame": 45347,
+          "seconds": 3.9474
+        },
+        "browser": {
+          "fps": 125.51,
+          "frame_ms": {
+            "n": 455,
+            "mean": 7.9674,
+            "p95": 9.8321,
+            "p99": 18.6975,
+            "worst": 120.4047
+          },
+          "editor_ui_cpu_ms": {
+            "n": 455,
+            "mean": 0.5484,
+            "p95": 0.7607,
+            "p99": 1.5971,
+            "worst": 5.7548
+          },
+          "start_frame": 46303,
+          "end_frame": 46758,
+          "seconds": 3.6319
+        },
+        "popup": {
+          "fps": 132.81,
+          "frame_ms": {
+            "n": 477,
+            "mean": 7.5298,
+            "p95": 8.3436,
+            "p99": 8.8916,
+            "worst": 10.1073
+          },
+          "editor_ui_cpu_ms": {
+            "n": 477,
+            "mean": 0.4778,
+            "p95": 0.674,
+            "p99": 0.8015,
+            "worst": 1.0735
+          },
+          "start_frame": 45457,
+          "end_frame": 45934,
+          "seconds": 3.5961
+        }
+      },
+      "tunedlarge": {
+        "stationary": {
+          "fps": 132.0,
+          "frame_ms": {
+            "n": 291,
+            "mean": 7.5758,
+            "p95": 8.5682,
+            "p99": 9.1591,
+            "worst": 24.2658
+          },
+          "editor_ui_cpu_ms": {
+            "n": 291,
+            "mean": 0.7205,
+            "p95": 1.1183,
+            "p99": 1.5548,
+            "worst": 20.8197
+          },
+          "start_frame": 35321,
+          "end_frame": 35612,
+          "seconds": 2.2138
+        },
+        "camera": {
+          "fps": 124.32,
+          "frame_ms": {
+            "n": 499,
+            "mean": 8.044,
+            "p95": 10.1936,
+            "p99": 11.8212,
+            "worst": 18.0055
+          },
+          "editor_ui_cpu_ms": {
+            "n": 499,
+            "mean": 0.6285,
+            "p95": 1.1274,
+            "p99": 1.6759,
+            "worst": 2.5792
+          },
+          "start_frame": 35613,
+          "end_frame": 36112,
+          "seconds": 4.0209
+        },
+        "browser": {
+          "fps": 126.9,
+          "frame_ms": {
+            "n": 458,
+            "mean": 7.8802,
+            "p95": 9.525,
+            "p99": 34.6378,
+            "worst": 106.6689
+          },
+          "editor_ui_cpu_ms": {
+            "n": 458,
+            "mean": 0.4811,
+            "p95": 0.6216,
+            "p99": 1.3286,
+            "worst": 4.8386
+          },
+          "start_frame": 37094,
+          "end_frame": 37552,
+          "seconds": 3.6222
+        },
+        "popup": {
+          "fps": 136.77,
+          "frame_ms": {
+            "n": 491,
+            "mean": 7.3115,
+            "p95": 8.1323,
+            "p99": 8.5713,
+            "worst": 9.4958
+          },
+          "editor_ui_cpu_ms": {
+            "n": 491,
+            "mean": 0.5291,
+            "p95": 0.7012,
+            "p99": 0.9577,
+            "worst": 1.2696
+          },
+          "start_frame": 36227,
+          "end_frame": 36718,
+          "seconds": 3.5932
+        }
+      },
+      "releaselarge": {
+        "stationary": {
+          "fps": 133.51,
+          "frame_ms": {
+            "n": 295,
+            "mean": 7.4899,
+            "p95": 8.1282,
+            "p99": 8.9218,
+            "worst": 23.0048
+          },
+          "editor_ui_cpu_ms": {
+            "n": 295,
+            "mean": 0.5658,
+            "p95": 0.6277,
+            "p99": 0.8201,
+            "worst": 19.5161
+          },
+          "start_frame": 38870,
+          "end_frame": 39165,
+          "seconds": 2.2142
+        },
+        "camera": {
+          "fps": 129.36,
+          "frame_ms": {
+            "n": 509,
+            "mean": 7.7303,
+            "p95": 9.193,
+            "p99": 9.7904,
+            "worst": 12.672
+          },
+          "editor_ui_cpu_ms": {
+            "n": 509,
+            "mean": 0.487,
+            "p95": 0.6153,
+            "p99": 0.7929,
+            "worst": 1.2759
+          },
+          "start_frame": 39166,
+          "end_frame": 39675,
+          "seconds": 3.9446
+        },
+        "browser": {
+          "fps": 133.99,
+          "frame_ms": {
+            "n": 482,
+            "mean": 7.4634,
+            "p95": 8.6505,
+            "p99": 9.8076,
+            "worst": 28.6124
+          },
+          "editor_ui_cpu_ms": {
+            "n": 482,
+            "mean": 0.5599,
+            "p95": 1.2619,
+            "p99": 2.1419,
+            "worst": 6.9229
+          },
+          "start_frame": 40641,
+          "end_frame": 41123,
+          "seconds": 3.6034
+        },
+        "popup": {
+          "fps": 136.48,
+          "frame_ms": {
+            "n": 492,
+            "mean": 7.3272,
+            "p95": 8.1619,
+            "p99": 8.8299,
+            "worst": 9.4657
+          },
+          "editor_ui_cpu_ms": {
+            "n": 492,
+            "mean": 0.4853,
+            "p95": 0.6483,
+            "p99": 0.7556,
+            "worst": 1.0033
+          },
+          "start_frame": 39786,
+          "end_frame": 40278,
+          "seconds": 3.6059
+        }
+      },
+      "shiplarge": {
+        "stationary": {
+          "fps": 135.64,
+          "frame_ms": {
+            "n": 299,
+            "mean": 7.3722,
+            "p95": 8.0798,
+            "p99": 8.7638,
+            "worst": 24.5864
+          },
+          "editor_ui_cpu_ms": {
+            "n": 299,
+            "mean": 0.5677,
+            "p95": 0.6446,
+            "p99": 0.9355,
+            "worst": 21.7073
+          },
+          "start_frame": 11600,
+          "end_frame": 11899,
+          "seconds": 2.2109
+        },
+        "camera": {
+          "fps": 130.4,
+          "frame_ms": {
+            "n": 513,
+            "mean": 7.6688,
+            "p95": 9.1199,
+            "p99": 9.8804,
+            "worst": 12.5656
+          },
+          "editor_ui_cpu_ms": {
+            "n": 513,
+            "mean": 0.4823,
+            "p95": 0.5924,
+            "p99": 0.7129,
+            "worst": 0.8947
+          },
+          "start_frame": 11900,
+          "end_frame": 12413,
+          "seconds": 3.9447
+        },
+        "browser": {
+          "fps": 137.13,
+          "frame_ms": {
+            "n": 491,
+            "mean": 7.2921,
+            "p95": 8.2041,
+            "p99": 9.0553,
+            "worst": 11.0871
+          },
+          "editor_ui_cpu_ms": {
+            "n": 491,
+            "mean": 0.4551,
+            "p95": 0.5797,
+            "p99": 1.5433,
+            "worst": 4.5559
+          },
+          "start_frame": 13374,
+          "end_frame": 13865,
+          "seconds": 3.5932
+        },
+        "popup": {
+          "fps": 137.52,
+          "frame_ms": {
+            "n": 490,
+            "mean": 7.2715,
+            "p95": 8.1327,
+            "p99": 8.569,
+            "worst": 9.0443
+          },
+          "editor_ui_cpu_ms": {
+            "n": 490,
+            "mean": 0.4157,
+            "p95": 0.5159,
+            "p99": 0.6257,
+            "worst": 0.7183
+          },
+          "start_frame": 12518,
+          "end_frame": 13008,
+          "seconds": 3.5671
+        }
+      }
+    },
+    "repeat": {
+      "inspectedbrowser": {
+        "n": 458,
+        "fps": 126.49,
+        "p95": 10.111,
+        "p99": 20.453,
+        "worst": 133.095,
+        "worstWithinTimedRendererMs": 5.764,
+        "ui_cpu_mean": 0.544
+      },
+      "tunedbrowser": {
+        "n": 452,
+        "fps": 125.27,
+        "p95": 9.841,
+        "p99": 21.315,
+        "worst": 133.657,
+        "worstWithinTimedRendererMs": 6.486,
+        "ui_cpu_mean": 0.505
+      },
+      "releasebrowser": {
+        "n": 477,
+        "fps": 133.76,
+        "p95": 8.358,
+        "p99": 8.901,
+        "worst": 36.093,
+        "worstWithinTimedRendererMs": 7.411,
+        "ui_cpu_mean": 0.478
+      },
+      "shipbrowser": {
+        "n": 479,
+        "fps": 132.9,
+        "p95": 8.608,
+        "p99": 9.836,
+        "worst": 27.647,
+        "worstWithinTimedRendererMs": 7.566,
+        "ui_cpu_mean": 0.668
+      }
+    },
+    "fixed_physical_target": [
+      1920,
+      1080
+    ],
+    "client": [
+      1920,
+      1080
+    ],
+    "multisampling": 4,
+    "profile_display": {
+      "path": "runtime/tmp/post41ux/response/profiles/shiplarge/Profile/AppData/Local/GEngine/Editor/display.txt",
+      "sha256": "19bc109465d1d2885a09f5aa9f2948f9105ff03ad670c870c4093127d6b09ca3"
+    },
+    "profile_view": {
+      "path": "runtime/tmp/post41ux/response/profiles/shiplarge/Profile/AppData/Local/GEngine/Editor/scene-views.txt",
+      "sha256": "8f78d7d2659992d68a20345ccc6a0c40dff1ba9d8bc7f7af51b0a064a05782a3"
+    },
+    "swap_interval_requested": 0,
+    "manual_frame_limit": 0,
+    "quantiles": "Nearest rank over consecutive renderer frame starts, including gaps between frames. FPS is based on mean interval. Editor UI CPU is the existing named pass. Navigation, folder switches and popups are real foreground inputs. Trace collection was enabled on all comparison runs."
+  },
+  "loading": {
+    "phase41env": {
+      "cold-night": {
+        "firstVisibleMs": 4629.56,
+        "maxSamplingGapMs": 36.77,
+        "probe": "12 composited desktop samples in unchanged camera framing",
+        "framesDuringTransition": {
+          "n": 1765,
+          "fps": 381.61,
+          "p95": 4.337,
+          "p99": 4.961,
+          "worst": 31.897,
+          "ui_cpu_mean": 0.358
+        }
+      },
+      "resident-source": {
+        "firstVisibleMs": 14.5,
+        "maxSamplingGapMs": 34.62,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      },
+      "resident-night": {
+        "firstVisibleMs": 15.61,
+        "maxSamplingGapMs": 34.96,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      }
+    },
+    "inspectedenv2": {
+      "cold-night": {
+        "firstVisibleMs": 6413.12,
+        "maxSamplingGapMs": 127.98,
+        "probe": "12 composited desktop samples in unchanged camera framing",
+        "framesDuringTransition": {
+          "n": 1807,
+          "fps": 281.82,
+          "p95": 5.322,
+          "p99": 7.005,
+          "worst": 35.983,
+          "ui_cpu_mean": 0.724
+        }
+      },
+      "resident-source": {
+        "firstVisibleMs": 89.41,
+        "maxSamplingGapMs": 103.95,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      },
+      "resident-night": {
+        "firstVisibleMs": 82.9,
+        "maxSamplingGapMs": 107.03,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      }
+    },
+    "inspectedenvmatched": {
+      "cold-night": {
+        "firstVisibleMs": 4805.26,
+        "maxSamplingGapMs": 37.5,
+        "probe": "12 composited desktop samples in unchanged camera framing",
+        "framesDuringTransition": {
+          "n": 1762,
+          "fps": 366.75,
+          "p95": 4.409,
+          "p99": 5.019,
+          "worst": 30.88,
+          "ui_cpu_mean": 0.419
+        }
+      },
+      "resident-source": {
+        "firstVisibleMs": 19.85,
+        "maxSamplingGapMs": 34.89,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      },
+      "resident-night": {
+        "firstVisibleMs": 20.21,
+        "maxSamplingGapMs": 35.18,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      }
+    },
+    "shipenv": {
+      "cold-night": {
+        "firstVisibleMs": 725.95,
+        "maxSamplingGapMs": 38.08,
+        "probe": "12 composited desktop samples in unchanged camera framing",
+        "framesDuringTransition": {
+          "n": 232,
+          "fps": 321.93,
+          "p95": 4.749,
+          "p99": 12.871,
+          "worst": 31.806,
+          "ui_cpu_mean": 0.39
+        }
+      },
+      "resident-source": {
+        "firstVisibleMs": 20.61,
+        "maxSamplingGapMs": 35.3,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      },
+      "resident-night": {
+        "firstVisibleMs": 14.96,
+        "maxSamplingGapMs": 35.68,
+        "probe": "12 composited desktop samples in unchanged camera framing"
+      },
+      "observedStageWallMs": {
+        "requested": 0.389,
+        "queued": 0.017,
+        "worker-start": 1.221,
+        "descriptor-read": 0.423,
+        "source-start": 145.607,
+        "source-ready": 2.976,
+        "Allocating sky": 0.969,
+        "Preparing targets": 0.239,
+        "Preparing conversion program": 28.177,
+        "Preparing filter program": 12.774,
+        "Preparing BRDF program": 8.523,
+        "Allocating BRDF LUT": 0.582,
+        "Allocating irradiance": 0.285,
+        "Allocating GGX": 0.358,
+        "Allocating preview": 0.392,
+        "Allocating source": 2.628,
+        "Uploading panorama": 176.912,
+        "Integrating BRDF": 28.233,
+        "Rendering panorama preview": 45.539,
+        "Converting sky": 70.329,
+        "Building sky mips": 36.157,
+        "Convolving irradiance": 15.336,
+        "Prefiltering GGX": 102.187
+      },
+      "requestedToRegisteredMs": 680.256,
+      "sceneCard": {
+        "visibleDemandToPublishedMs": 255.398,
+        "folderDownToPublishedMs": 259.179,
+        "residentFolderDownToDrawMs": 3.042,
+        "diskProbe": "project://Assets/Scenes/Linear HDR references.gescene\tmiss\t0\t0\t0\t1.4995"
+      },
+      "studio": {
+        "coldSecondPressToDrawMs": 485.588,
+        "residentSecondPressToDrawMs": 5.625,
+        "registered": 1
+      }
+    },
+    "shipenvwarm": {
+      "disk-night": {
+        "firstVisibleMs": 445.09,
+        "maxSamplingGapMs": 35.86,
+        "probe": "12 composited desktop samples in unchanged camera framing",
+        "framesDuringTransition": {
+          "n": 139,
+          "fps": 313.59,
+          "p95": 5.386,
+          "p99": 7.358,
+          "worst": 8.707,
+          "ui_cpu_mean": 0.516
+        }
+      },
+      "observedStageWallMs": {
+        "requested": 0.42,
+        "queued": 0.015,
+        "worker-start": 0.98,
+        "descriptor-read": 52.933,
+        "source-verified": 126.406,
+        "cache-verified": 3.45,
+        "Allocating sky": 0.901,
+        "Preparing targets": 0.31,
+        "Preparing conversion program": 3.581,
+        "Preparing BRDF program": 4.053,
+        "Allocating BRDF LUT": 0.913,
+        "Allocating irradiance": 0.417,
+        "Allocating GGX": 0.565,
+        "Allocating preview": 2.862,
+        "Integrating BRDF": 28.214,
+        "Allocating restore ring": 0.865,
+        "Restoring cache": 185.265,
+        "Finishing cache upload": 2.97
+      },
+      "requestedToRegisteredMs": 415.12,
+      "sceneCard": {
+        "visibleDemandToPublishedMs": 16.931,
+        "folderDownToPublishedMs": 20.519,
+        "residentFolderDownToDrawMs": 4.108,
+        "diskProbe": "project://Assets/Scenes/Linear HDR references.gescene\thit\t12\t1\t14569\t8.6353"
+      }
+    },
+    "shipcards": {
+      "Gloss dielectric": {
+        "sourcePreparations": 1,
+        "diskHits": 0,
+        "published": 1,
+        "visibleToPublishedMs": 18.403
+      },
+      "Matte dielectric": {
+        "sourcePreparations": 1,
+        "diskHits": 0,
+        "published": 1,
+        "visibleToPublishedMs": 32.61
+      }
+    },
+    "shipcardsdisk": {
+      "Gloss dielectric": {
+        "sourcePreparations": 0,
+        "diskHits": 1,
+        "published": 1,
+        "visibleToPublishedMs": 9.106
+      },
+      "Matte dielectric": {
+        "sourcePreparations": 0,
+        "diskHits": 1,
+        "published": 1,
+        "visibleToPublishedMs": 17.287
+      }
+    },
+    "cameraDuringCold": {
+      "gestureStartMs": 126.65,
+      "firstSceneChangeMs": 150.08,
+      "changesObservedBeforePublication": 17,
+      "registrationMs": 679.67
+    },
+    "independentFileRead": {
+      "file": "night_bridge_4k.hdr",
+      "bytes": 24617125,
+      "elapsedMs": 14.558,
+      "conditions": "Same source, warm Windows file cache. Supplemental access-only probe. The production source stage includes read, SHA-256 and RGBE decode."
+    }
+  },
+  "retained_observations": {
+    "browser_repeat": {
+      "inspectedbrowser": {
+        "n": 458,
+        "fps": 126.49,
+        "p95": 10.111,
+        "p99": 20.453,
+        "worst": 133.095,
+        "worstWithinTimedRendererMs": 5.764,
+        "ui_cpu_mean": 0.544
+      },
+      "tunedbrowser": {
+        "n": 452,
+        "fps": 125.27,
+        "p95": 9.841,
+        "p99": 21.315,
+        "worst": 133.657,
+        "worstWithinTimedRendererMs": 6.486,
+        "ui_cpu_mean": 0.505
+      },
+      "releasebrowser": {
+        "n": 477,
+        "fps": 133.76,
+        "p95": 8.358,
+        "p99": 8.901,
+        "worst": 36.093,
+        "worstWithinTimedRendererMs": 7.411,
+        "ui_cpu_mean": 0.478
+      },
+      "shipbrowser": {
+        "n": 479,
+        "fps": 132.9,
+        "p95": 8.608,
+        "p99": 9.836,
+        "worst": 27.647,
+        "worstWithinTimedRendererMs": 7.566,
+        "ui_cpu_mean": 0.668
+      }
+    },
+    "largest_primary_browser_frame": {
+      "phase41large": {
+        "frame": 59947,
+        "secondsAfterStart": 0.25553630001377314,
+        "beginToEndMs": 6.169899948872626,
+        "beginToNextMs": 119.71529992297292,
+        "passes": [
+          [
+            "editor-ui",
+            0.393,
+            0,
+            0
+          ],
+          [
+            "present",
+            4.326,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.394,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.001,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.004,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.02,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.027,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.057,
+            0,
+            0
+          ]
+        ]
+      },
+      "inspectedlarge": {
+        "frame": 38883,
+        "secondsAfterStart": 0.42977019993122667,
+        "beginToEndMs": 7.106200093403459,
+        "beginToNextMs": 113.01420000381768,
+        "passes": [
+          [
+            "editor-ui",
+            0.49,
+            0,
+            0
+          ],
+          [
+            "present",
+            4.735,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.467,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.001,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.004,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.029,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.035,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.077,
+            0,
+            0
+          ]
+        ]
+      },
+      "correctedlarge": {
+        "frame": 46365,
+        "secondsAfterStart": 0.47063510003499687,
+        "beginToEndMs": 6.507699959911406,
+        "beginToNextMs": 120.40469993371516,
+        "passes": [
+          [
+            "editor-ui",
+            0.471,
+            0,
+            0
+          ],
+          [
+            "present",
+            4.331,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.458,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.002,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.004,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.026,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.031,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.068,
+            0,
+            0
+          ]
+        ]
+      },
+      "tunedlarge": {
+        "frame": 37151,
+        "secondsAfterStart": 0.42962419998366386,
+        "beginToEndMs": 6.630600080825388,
+        "beginToNextMs": 106.66889999993145,
+        "passes": [
+          [
+            "editor-ui",
+            0.452,
+            0,
+            0
+          ],
+          [
+            "present",
+            4.387,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.433,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.001,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.004,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.024,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.027,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.069,
+            0,
+            0
+          ]
+        ]
+      },
+      "releaselarge": {
+        "frame": 41120,
+        "secondsAfterStart": 3.554770200047642,
+        "beginToEndMs": 7.1625999407842755,
+        "beginToNextMs": 28.61239993944764,
+        "passes": [
+          [
+            "editor-ui",
+            0.996,
+            0,
+            0
+          ],
+          [
+            "present",
+            3.406,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.785,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.003,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.007,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.065,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.081,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.198,
+            0,
+            0
+          ]
+        ]
+      },
+      "shiplarge": {
+        "frame": 13844,
+        "secondsAfterStart": 3.4311745999148116,
+        "beginToEndMs": 11.023600003682077,
+        "beginToNextMs": 11.087100021541119,
+        "passes": [
+          [
+            "editor-ui",
+            0.479,
+            0,
+            0
+          ],
+          [
+            "present",
+            8.907,
+            0,
+            0
+          ],
+          [
+            "opaque",
+            0.487,
+            519,
+            266
+          ],
+          [
+            "masked",
+            0.001,
+            0,
+            0
+          ],
+          [
+            "skybox",
+            0.004,
+            0,
+            0
+          ],
+          [
+            "transparent",
+            0.024,
+            4,
+            4
+          ],
+          [
+            "debug",
+            0.032,
+            98,
+            1
+          ],
+          [
+            "resolve",
+            0.06,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "restore_small_ring_repeat": {
+      "visibleMs": 424.85,
+      "maxGap": 35.20849999040365,
+      "frames": {
+        "n": 149,
+        "fps": 353.68,
+        "p95": 4.552,
+        "p99": 7.869,
+        "worst": 7.939,
+        "ui_cpu_mean": 0.418
+      },
+      "registrationMs": 385.349,
+      "ringMs": 7.705
+    },
+    "prior_restore_no_screen_probe": {
+      "frames": 90,
+      "releaseToRegisterMs": 306.503,
+      "p95": 5.761,
+      "p99": 47.301,
+      "worst": 47.301,
+      "windowEndAfterRegistrationMs": 20
+    },
+    "prior_registered_and_visible_times": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/loading-metrics-pre-scroll.json",
+      "sha256": "b359c5663e52d404e5cb9c01988f10b44431bc20bad24b496b9be090966e502a"
+    },
+    "prior_browser_performance": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/interactive-metrics-pre-scroll.json",
+      "sha256": "f9cdca1777abc50c2cc69ded80fd4e2652e745a87a3ad370e2080d50a6790e0e"
+    },
+    "prior_binary": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/scroll-predecessor.zip",
+      "sha256": "3abaa5e704bbe2d6025e20962db73a3b2455730178b2205804df608eb6f1200d"
+    },
+    "source_and_metrics_before_restore_tuning": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/loading-metrics-before-tuning.json",
+      "sha256": "d6ab20e17143453830abf277f80e20e576867837a4c9f8b161415fc28ceb04ed"
+    },
+    "reviewed_before_restore_tuning": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/before-restore-tuning.zip",
+      "sha256": "791236b66cf7d71af9c5be3d52fe224872c7d659bd02928694e098550abc7ce5"
+    },
+    "before_inventory_batching": {
+      "pre-inventory-evidence.zip": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/pre-inventory-evidence.zip",
+        "sha256": "1d70527b4b585e6c54ac421a647c4e7f91977cd147a30d573435716ead9daf6b"
+      },
+      "reviewed-response-release.zip": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/reviewed-response-release.zip",
+        "sha256": "706f14f40d82ef3bd2631f81335b5e8292417a4f37c5bcb63a58112a77a7caf8"
+      },
+      "card-attribution-pre-inventory.json": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/card-attribution-pre-inventory.json",
+        "sha256": "d1387c20d7d9e7ce9af6ea099962eaaf669a0463514d730b963f79f3086b956d"
+      },
+      "interactive-metrics-pre-inventory.json": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/interactive-metrics-pre-inventory.json",
+        "sha256": "9fe1eb754c9620ca1ce08059f900a630ed92d575caf29026235d0ef5410b9af4"
+      },
+      "browser-repeat-pre-inventory.json": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/browser-repeat-pre-inventory.json",
+        "sha256": "fbbc06a24220bea94211fc2ad4eb157f4f9e2beaedff2456b64b372e0144920d"
+      },
+      "loading-metrics-pre-inventory.json": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/loading-metrics-pre-inventory.json",
+        "sha256": "a79153cde0831704fd14518e50ef5c19b2ca5b15ab83cb1ef05c290b35ba145b"
+      }
+    },
+    "prior_inspected_gated_sample": "Corrected matched Work Lamp sample: 59.99828 FPS, frame P95 17.7584 ms, P99 18.1284 ms. FPS and P95 missed their absolute objectives. P99 met its objective. Historical exceptions and suspended formal qualification carry forward.",
+    "previous_review_evidence": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/corrections/evidence.json",
+      "sha256": "a2ea98fd9aaa9e76dd95ed7e922a47a8addc244c7ce78459e33db9dd2a86bf7b"
+    },
+    "historic_phase41_findings": "15 of 84 relative crossings, 34 absolute misses, failed Bistro Interior crossover. D0 repeatability and OD-11 attribution inconclusive. Formal performance qualification suspended. Phase 40 exceptions and Phase 43 carry-forward remain as recorded."
+  },
+  "runs": {
+    "releaseheavystartup": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/environment-trace.csv",
+          "sha256": "8f825d3255547fc717105750f10224f9b86dff85a39cc521e5acc0709e1c8d8e"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/gpu-memory.csv",
+          "sha256": "dcec96d8e4a25f6e4311278e5a9d350b3ae984e35628562dd8fa86dc982331a6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/interaction.jsonl",
+          "sha256": "92de0e1b4d0f7a72142b1111658e32ff9ed5120ddcfd1424a36f8a74ad80f79d"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/markers.jsonl",
+          "sha256": "3b747edc7ca9d8da3bc5ae773f2dece969f70e779cdb72f2c7479be873fcdb81"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/passes-1.csv",
+          "sha256": "7f9cc6cb9f692c68ec17457a0b5b6f02ce71e35f8c9ff7e18e89645641e2abb1"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/passes-1.csv.clock.csv",
+          "sha256": "3a934fbec4181c2c179067ad116fe08bfabfdb00ff0ce99a5de6458099e0b230"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/scene-card-reads.tsv",
+          "sha256": "f5d2d0e6b5b8a073efa1c36fba8b8118ae08286b8f9047d383a28d86b2cdee39"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/session.json",
+          "sha256": "8377bf7f0f80914c46c53e185d2112b0aa6549081b8dfcbeaae49db484a212bd"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavystartup/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6076211088,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseheavysettled": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/environment-trace.csv",
+          "sha256": "5d521842fbef36d14f9759a406e3ecec2a38d1d44b1c712c203a710978a03da9"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/gpu-memory.csv",
+          "sha256": "dcec96d8e4a25f6e4311278e5a9d350b3ae984e35628562dd8fa86dc982331a6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/interaction.jsonl",
+          "sha256": "6a7ff9fe9cf409e88ac2239eaaa7abaf1c4d2aa29767f16ed596a77c114723e0"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/markers.jsonl",
+          "sha256": "90cbd78e36af2ad82cc2fe548f95f91c0f82cf8efc53846f4e04290c9130f337"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/passes-1.csv",
+          "sha256": "d5b798902b821a9103026aeafcc4b073244ea591994e268e19aad67bdafef48c"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/passes-1.csv.clock.csv",
+          "sha256": "d20806b7dd01493c12369f6ec7f1eb488be64627173bdd300c45c54bd61dd896"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/scene-card-reads.tsv",
+          "sha256": "88b99ecef020d634243485b1ec49d0fddae9dfb730814b2e6b735d952d9e8b51"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/session.json",
+          "sha256": "4bacbf8790c905525a282e61e0753d52dccee07f177b5d9f958c3994f8f3e121"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6076211088,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseheavy": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/environment-trace.csv",
+          "sha256": "2f615fbb210633aa4eda7467992a27633f554da3aabc2281adb3d49995120a81"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/gpu-memory.csv",
+          "sha256": "54f1ac5fa70e6135c214f7dd599ee8cc7096ebc50ab55949746f5e61ee74943f"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/interaction.jsonl",
+          "sha256": "2eeba06d70b681e77c5eab2356629f6c57834ad8ac8c0a2a576e9810f6eb85f7"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/markers.jsonl",
+          "sha256": "2dc187ced08454e9de2e1e654248e09a9042c432a6da6798595d3a96fe64adc8"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/passes-1.csv",
+          "sha256": "bb7b2ab3b842f038a7e61736f87a93640d797c0ac0d93e203ae6926e924fbc2a"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/passes-1.csv.clock.csv",
+          "sha256": "d1fb5f9093fb1ee0fe353b058679d2718dbb782bb3b17f848d397df0d4a37191"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/session.json",
+          "sha256": "f25f6eba200c7061a69a206e48bed8f03f34f17bcc554e74fd56836a135f3d64"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavy/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6041107152,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "tunedbrowser": {
+      "executable_sha256": "ffe0b85709af829e5284cac92509b1f3e36d891fd69cb0a1a547db42c7d8f2a6",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/environment-trace.csv",
+          "sha256": "cd925121d25edccdb85d780daa922fccd3cbc912f6f575838cb9830cee85db15"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/gpu-memory.csv",
+          "sha256": "0d13f07db7d3057615e4afbc66c1d500d8aa653da46c2b37f32d83f2d7bbdecd"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/interaction.jsonl",
+          "sha256": "f0d3bfd61c3dd33525b95caff1940c42fd4ed88d45447ab6a3c20a33609e4e39"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/markers.jsonl",
+          "sha256": "b72d54311f25ba3478015a84d413a611379d2685d7e4a99db375f65ad2f1d13d"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/passes-1.csv",
+          "sha256": "f1270c3179e07685bc6fbf07984384218a0d7ba882e02e44dd5d4b4f3a168f8d"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/passes-1.csv.clock.csv",
+          "sha256": "d13e7d8819227a67bb13766f52efe539b0df9708f324fd32148c638f356366fe"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/scene-card-reads.tsv",
+          "sha256": "4bb1a10179bf96385901c2ed1fdf75e93a90de4c333d483a3e4519d2132ca52f"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/session.json",
+          "sha256": "5c1fad5154d2241d386c4b0a74f07fe55d3991149a7e6f252a6944c1500d5f9e"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedbrowser/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6312271740,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "tunedlarge": {
+      "executable_sha256": "ffe0b85709af829e5284cac92509b1f3e36d891fd69cb0a1a547db42c7d8f2a6",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/environment-trace.csv",
+          "sha256": "aa7d68f6cf53d5397ca5ec2dbddefcdff2d4e5ff8c140d9aaf0ace52422aa0e3"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/gpu-memory.csv",
+          "sha256": "d62baf943ee89575f43722d4547854cda2fc88ba4696311fec873fa4e6206a6d"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/interaction.jsonl",
+          "sha256": "72eac4638b45f93f0d2a30fe1523ce48e2d70066b7c7a3d4d6c9a8c33434a588"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/markers.jsonl",
+          "sha256": "122b794d12587b8adf92bd4d250278a50bb4092f1dfc950c01ac945acb6aeae7"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/passes-1.csv",
+          "sha256": "2359d2e44e07473ee10c6c5897012675189890d97760c90e748307054dd94f23"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/passes-1.csv.clock.csv",
+          "sha256": "be9eb53c1d521cb8dc7667fbe9895d13563464bf1f743927c4cfe30d1567bfde"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/scene-card-reads.tsv",
+          "sha256": "09141b9dc09578e5b52deaea6cd8050f25f5b1d1ddcba141a2162f8b7e5c3331"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/session.json",
+          "sha256": "d956569b33847bc6a02a7aa4e0f3eaa58c39f288af21921d7eeda8c5ca7cae83"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedlarge/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6354317492,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "tunedenv": {
+      "executable_sha256": "ffe0b85709af829e5284cac92509b1f3e36d891fd69cb0a1a547db42c7d8f2a6",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/cold-night.json",
+          "sha256": "72046bb343f1caf292a055b6be2624f5c857572f4406f495a665144d4206d537"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/environment-trace.csv",
+          "sha256": "c862e81a08772b07d027e5178074821378c90e23a3aae2509d39f59ec3eaf31d"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/gpu-memory.csv",
+          "sha256": "022ae4de46aaf1420466c5cac9de9c689d3b19378a3a0b66f8e25b112323b421"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/interaction.jsonl",
+          "sha256": "319ac9fbfca27fbe02f4c6c02f4759efdd4ae123429dd9817a73f8fa95ce81ee"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/markers.jsonl",
+          "sha256": "2d5f4edb5a53717503b7104817689572bca4320d64057b68a7b17b75a63a5c57"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/passes-1.csv",
+          "sha256": "db3c464c831491df17168ff4696ccc844af015ce5a3be8ebfa405f150dfed8f6"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/passes-1.csv.clock.csv",
+          "sha256": "93fe7d09d5e211ab3395c7a20d2ac6dead71b71691b8da1f6fa9317f4b8fc8b4"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/resident-night.json",
+          "sha256": "4a8bc1ca7170b7934b89752370f7eb1a3177dae1869d21dbabc4ee87e0dc2262"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/resident-source.json",
+          "sha256": "fe391efe8c0604e3a32e64ea7b387b93a1f5197a8a8ce967e820bd53930ba7cc"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/scene-card-reads.tsv",
+          "sha256": "69b525a7bbaf1259da16978300f6891fee63706a36a76ea2fdac19d1648ee42a"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/session.json",
+          "sha256": "18bb31c543a7a9576ad4028207665fbd3cb09d2ba8e5fabc4d784867703b75ef"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 361681508,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "tunedenvwarm": {
+      "executable_sha256": "ffe0b85709af829e5284cac92509b1f3e36d891fd69cb0a1a547db42c7d8f2a6",
+      "exit": 0,
+      "inputs_and_observations": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/disk-night.json",
+          "sha256": "38d436d3b1aded91b94c43c8f2cea0fd3971c9d70421c2511eeee21484b7c56e"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/environment-trace.csv",
+          "sha256": "7f4ef7a938558f8f2b478de8312a79707e551714dcde83d59ef54cc887391b3f"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/gpu-memory.csv",
+          "sha256": "495503317d78f68c955e95e39041415b3ce898f8ef2c89a5af036e30bcbef2da"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/interaction.jsonl",
+          "sha256": "c533d5a3869b09a3d19f2e6eb016c88676c76b93342ec4d513fb74ede28103c6"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/markers.jsonl",
+          "sha256": "4087f8645e20b46e8c9dea3d9390c022ca4c32f7043e9ed93f4314304bb25f98"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/passes-1.csv",
+          "sha256": "c05a5b497361f3bfb9b9014bebdfc953c23fd70d334a0d36c5343425a1bc9968"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/passes-1.csv.clock.csv",
+          "sha256": "1ec963a6d037b1f97026916ee37fa8e603de264b6b2fbe177d9ad9675738c876"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/scene-card-reads.tsv",
+          "sha256": "9bc43f83ecf1ef10993ff7b7b9f2cdc7916587a027de853befafc7201bffb260"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/session.json",
+          "sha256": "d9b7addd30d617a2d73d77338b5e31a2d7fc94b8849d4cc5a143546f980f9e23"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/tunedenvwarm/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 260969084,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "phase41large": {
+      "executable_sha256": "7f9fb25221306b10bd4a5aa909d1f2e5876708477b6333fa543b183646216d7b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/environment-trace.csv",
+          "sha256": "dc3fb124ba33b9352b35fe7403d033b4dad0bb7ac38138d8a6d3e2004b3d7f83"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/gpu-memory.csv",
+          "sha256": "6630c48c6c0781b7785e70a91878ac1abb5618ef53e061b12632fdcefcf5a4f7"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/interaction.jsonl",
+          "sha256": "1cc99be84467138a647f4ef68e71e00fe51136087ccdf9b100ba5738b69c6c31"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/markers.jsonl",
+          "sha256": "e7a45895ee0931155e1598ef2ac67d0c09f14115bcb675bcacf265d2539d337b"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/passes-1.csv",
+          "sha256": "f806db0b1bff7f474a8a5cb2277e025175fac6fbe3470f41522d52cbc0e7be01"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/passes-1.csv.clock.csv",
+          "sha256": "ac575416a497637929862150caac96286437564259d597156dfcb9309c97dd39"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/scene-card-reads.tsv",
+          "sha256": "5a884f614aa59769f9678909ef437fd363d7b7eca9ef2f8914b4c2e8679234af"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/session.json",
+          "sha256": "b5fae1664b6ecb96cd1b8d163c95027004b02f6ef0f59f4c27b80432aa3c5c16"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41large/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6287207264,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "phase41env": {
+      "executable_sha256": "7f9fb25221306b10bd4a5aa909d1f2e5876708477b6333fa543b183646216d7b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/cold-night.json",
+          "sha256": "7d08d89cc6289aaa23f5444782e06fdf4b94899d9f85b3acc9bb7375a03a7c63"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/environment-trace.csv",
+          "sha256": "ea4117e86686a8006059cd9718277304ee774d8e921e7b821119306bf659baa3"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/gpu-memory.csv",
+          "sha256": "947a87a7bf820d65c92cd6adf0834f8ea90d9127b5044e1a3f02fc6d6b8720e2"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/interaction.jsonl",
+          "sha256": "76a02406eb318e9bcc7cfd2a9934c835cb7798198318c067f5ee2618f8184ea3"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/passes-1.csv",
+          "sha256": "7104c2548a73f07a7166c118de541ea53cf194832d15defac1112ab78d58150e"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/passes-1.csv.clock.csv",
+          "sha256": "ff4e4be0030fa5dba8674d3024d0ddb071b75224c82fca1f6461e4b16e1fd98c"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/resident-night.json",
+          "sha256": "2f01613023507d0b2f5a42eed005e850117702b923678cac29cca10677066cbc"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/resident-source.json",
+          "sha256": "efec77dc83f06e85f315b2d26d70edc68abb1c268f3466ff6efba543d8936103"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/session.json",
+          "sha256": "7f6824cb16af853603c3d8517a8f6b39890782f472a88e2e13f89f9be78421de"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/phase41env/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 294441596,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "inspectedenv2": {
+      "executable_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/cold-night.json",
+          "sha256": "8a801b91bee2ac913fd9f154aa5f2a35c933a9015ca3c0635c5b68af19affeb3"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/environment-trace.csv",
+          "sha256": "1616a268eadbe3fbb359bea67dd5bc4e98b7c20bec24e226648a022e8427e716"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/gpu-memory.csv",
+          "sha256": "616dd732800447ad56e2b6178f171593de8f23a84e03c8c438c44cbb7f08dff6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/interaction.jsonl",
+          "sha256": "df46cf1dc3311f8734fa5b0bebf516885156bd9f1d68a9aa6b0ff4bbd4c9b63c"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/passes-1.csv",
+          "sha256": "d66accbd5d19e5121408d3c3dfec819d6fada51aef22f6592ff929f9e9e651fc"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/passes-1.csv.clock.csv",
+          "sha256": "978b9d4fa6fea4802dd1c406a73381ba7c550f0cc4e68ac2bf8130a085a2b1e9"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/resident-night.json",
+          "sha256": "f53d896951cc60cc6626cf08f78b7406b085200c4a9e65e8df4dc7dc2e801f37"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/resident-source.json",
+          "sha256": "e09c35cda789874c2c9a78e0d7d1280e6238fd1d2d6893b035f1693be0802419"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/session.json",
+          "sha256": "561916eb3e7bcedf4a7fd9ac5ee3c28591511decfbc2216128fdb6498ab50da6"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenv2/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 293999228,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "inspectedenvmatched": {
+      "executable_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/cold-night.json",
+          "sha256": "36a3955d5929f060bbc072e006ed92f1ecc3137909e5dd28f204a7c68b9a1b03"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/environment-trace.csv",
+          "sha256": "4db7fa1d1a2e33f0e2579d7ec25dff472a45a25a16a14b5d27d5eea0eb2d773e"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/gpu-memory.csv",
+          "sha256": "616dd732800447ad56e2b6178f171593de8f23a84e03c8c438c44cbb7f08dff6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/interaction.jsonl",
+          "sha256": "7e83ec629d4f8f44399973385c7cbffb78efafefdafc932045f94f2e48496e01"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/passes-1.csv",
+          "sha256": "887dc832d76e3777b5d524026bb41a72030d60a1a068dacb62eb7e379bb13315"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/passes-1.csv.clock.csv",
+          "sha256": "1a4da57a7dafab43ff0a71f6f9330955f0438517638c28b9da2b444cd1b5ce67"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/resident-night.json",
+          "sha256": "89ceb9cfe7509aa15bfffb9246d0a9580ccd7044934aad303fda55aeee08ee81"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/resident-source.json",
+          "sha256": "f3c6bb4199a274342ef15011c64b30545425f70e9775ca60e608f5486d687f0b"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/session.json",
+          "sha256": "d9ca923ad3a2306b43573ca821773007d5be0a77d41567050f9b73811992dd77"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedenvmatched/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 293999228,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "inspectedlarge": {
+      "executable_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/environment-trace.csv",
+          "sha256": "37f7c6150b2a35e73c28facfccd0800f760a2971e514dd28f71265fe62f9a2cf"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/gpu-memory.csv",
+          "sha256": "26bde4788411b9d26d9c877c3327cb6b51b156ef752390de300d5bdd64ce16a8"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/interaction.jsonl",
+          "sha256": "6b3f6b839225e24c12dd85912351d0796ff6c700814dca930324968ffa9d4825"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/markers.jsonl",
+          "sha256": "f4f839f5ace44e597c1951f87b025422c44c9011d449538497bfd4c98df8faf5"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/passes-1.csv",
+          "sha256": "06c1d06459cf47b3b1511df4bb642ccdd98104e8be4af561742a4cbc9b7ceb5c"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/passes-1.csv.clock.csv",
+          "sha256": "98a1be6d48c1c585d36f32248d7b6c68da237c18213068f4dd1b128c114c2c95"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/scene-card-reads.tsv",
+          "sha256": "0861fa0fdef3f2b11b71507ec36f533c348676f4eb46a2bcc58953713531ef36"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/session.json",
+          "sha256": "5c77c08459726e90224b70ed41f171674c37c8882ec5374affd9a1872761bcc5"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedlarge/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6354316124,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "inspectedbrowser": {
+      "executable_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/environment-trace.csv",
+          "sha256": "80bb56bb263c48d159867587c769c0d680916de0cabea09600687356e0fae74d"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/gpu-memory.csv",
+          "sha256": "0d13f07db7d3057615e4afbc66c1d500d8aa653da46c2b37f32d83f2d7bbdecd"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/interaction.jsonl",
+          "sha256": "3779cd11d145fab9c5133145c3afc76020f7ea440eaf5168090ec77fa639609f"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/markers.jsonl",
+          "sha256": "155cefab18c59f812d49076c97395895efe3495511b828ff892b9e9b0526319d"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/passes-1.csv",
+          "sha256": "61830907e7757e96a26f4319b5af4ccb7d7a3559defdc7e956a6f6eaeef9c2b3"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/passes-1.csv.clock.csv",
+          "sha256": "e355c55895dd2d63f4d4bc2f7a6fb8e4683c031c5df34d95f7a7ab9317f29ff0"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/scene-card-reads.tsv",
+          "sha256": "4fbed0d054fafc539671f862eb206acc98b5f1a4c0ccbd4a2903434b5bf71305"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/session.json",
+          "sha256": "067dfa49e9574963d812cb0ec8e30fce0fb82f5d11298424278d8411e7e49e7b"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/inspectedbrowser/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6312271740,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "correctedlarge": {
+      "executable_sha256": "bb32e1fce324e1b227952368fc23f2daf14c51e6745b910897a76486c72c135a",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/environment-trace.csv",
+          "sha256": "20098f6297d4b77db57c4073ce810dc1faa2ce99eb8ccfca66de18d294b774ca"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/gpu-memory.csv",
+          "sha256": "a2859c3e9a9cebe7d8234ba6019f84b73443c9bedc8cca2a26be8527bfde17a1"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/interaction.jsonl",
+          "sha256": "efa991ff4eb070ba7401d12c24f6d3deb5abad50fbfb417eee4a935c17a9a11b"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/markers.jsonl",
+          "sha256": "3f8ee9f96fc44dfb4a6fac7d3174627add4a505f95064ff3dc2caca5bf1937c7"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/passes-1.csv",
+          "sha256": "ae6d8afe9d64d0eacf324754d0d3719dcccc5590c685baa231aa1ec7b20d67c7"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/passes-1.csv.clock.csv",
+          "sha256": "36edc79cf0cab9ae070628c29edf4741ebe64a94faf89755ff21d9711b44f735"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/scene-card-reads.tsv",
+          "sha256": "a90966f5f95906e276853533f289e6129f4e9655f5f0f35c39007223113aac1e"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/session.json",
+          "sha256": "128abf27ba074608eceb1d589b5ddef3f162de1c20b6ae1cf216b6261fa81a7d"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/correctedlarge/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6331946504,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "finalenv": {
+      "executable_sha256": "bb32e1fce324e1b227952368fc23f2daf14c51e6745b910897a76486c72c135a",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/cold-night.json",
+          "sha256": "685eeeb944978d8b37eb5286cc0a04fb6c92744c196fabe3bdbc26564e3585ff"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/environment-trace.csv",
+          "sha256": "39fa714dc4185d88bec407a4a9a3cf7a96ecfc48f4add64eda209446dd94a881"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/gpu-memory.csv",
+          "sha256": "022ae4de46aaf1420466c5cac9de9c689d3b19378a3a0b66f8e25b112323b421"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/interaction.jsonl",
+          "sha256": "00b8dd94dd91aaa6c10d1f26f895428987e717b6516b4a07b307c594b3391828"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/markers.jsonl",
+          "sha256": "7e1e1aa7868771a7a45d34d9a48b9cd9379e3ba3db4f2d62356cbe3e70fcf824"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/passes-1.csv",
+          "sha256": "8960c8d7cff64d6fbf60e3c096c8501902d58b2d12820df11a3ba3f9d548b99a"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/passes-1.csv.clock.csv",
+          "sha256": "b8051039a211615b408e9bde73f61e869ac50410db62313c0eb87f2cbd99b026"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/resident-night.json",
+          "sha256": "bc20cffb15520dc5fa9083ffce9d7f5ebf32fc7a507e2174ff2fa5e92318b954"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/resident-source.json",
+          "sha256": "b835eea5594816719da6d031d2dfad2f503300a3e2fcb4cfad5d8304ed882bfb"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/scene-card-reads.tsv",
+          "sha256": "260574fb4f329c39af31aa1f88c51eae3ac828a76060dd25f56baa1a35c5cdfc"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/session.json",
+          "sha256": "00386fe9d506cbbaca073d21a42e8ae04f140bafa8b133d62a308f039318c160"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 361681508,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "finalenvwarm": {
+      "executable_sha256": "bb32e1fce324e1b227952368fc23f2daf14c51e6745b910897a76486c72c135a",
+      "exit": 0,
+      "inputs_and_observations": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/disk-night.json",
+          "sha256": "2dbc14fd5e9130aa7c3834b620fc2b58fcf474e5abb4d946ed3677a8447210eb"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/environment-trace.csv",
+          "sha256": "f22fb052f3dec64df766f1c2f55ce59f877d2d89afb565432d8cab4696dc374f"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/gpu-memory.csv",
+          "sha256": "31e9c8ddcd499e261b92a816144d885c28dc5c64fb298b6aef493ec67472a88a"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/interaction.jsonl",
+          "sha256": "975c87fd5cbb511d4261d2c3a5f19f1e9a50cb0c9a2de34d1a8993e7d4570a9f"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/markers.jsonl",
+          "sha256": "56a7d52f8d7a8a55448377f5063fea310b01f2429787c5e71789d13386d98dbb"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/passes-1.csv",
+          "sha256": "fbd1a88b90e178d33a63099edae71c35f831cb00522f8596dd557113e4651a71"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/passes-1.csv.clock.csv",
+          "sha256": "54c85ad0e15999d18ec5749b15ad6dd594be5eea981d5a83a34dba5a6ceac21a"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/scene-card-reads.tsv",
+          "sha256": "779b8cc605eccd085ac01de172178caa796e9a5615a812a549cd65c198718e71"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/session.json",
+          "sha256": "028e71b2b1e9bd3b8e26e341319e9a95697fb469f6748a0b45040c1ca6059654"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarm/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 268309116,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "finalenvwarmrepeat": {
+      "executable_sha256": "bb32e1fce324e1b227952368fc23f2daf14c51e6745b910897a76486c72c135a",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/environment-trace.csv",
+          "sha256": "93ddcc24f2e0050f3d82b90678d748ffb79e46d7431248d381f01d7f746c125b"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/gpu-memory.csv",
+          "sha256": "31e9c8ddcd499e261b92a816144d885c28dc5c64fb298b6aef493ec67472a88a"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/interaction.jsonl",
+          "sha256": "c2a651841b9fc8c7889ccd3f79e4a15c25ca9eebc1db29b7afb171cc05e72baf"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/markers.jsonl",
+          "sha256": "573d65933f89460cd5b036190a667f4664f43434dc12bfe257504b129b9c620a"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/passes-1.csv",
+          "sha256": "91b5c9a8df8994b2a37a5d30a56d88ed63e05aa7cfd0ab5f8e1fb87295420476"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/passes-1.csv.clock.csv",
+          "sha256": "4e37625587576f3d0f43c51faa5db867e8d99608dd0d3d73db70033767233d63"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/session.json",
+          "sha256": "7ce2966f60839c63d74871498e2029eb20dae5be35e751f7a00112fbf16c17a2"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmrepeat/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 268309116,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "finalenvwarmtuned": {
+      "executable_sha256": "ffe0b85709af829e5284cac92509b1f3e36d891fd69cb0a1a547db42c7d8f2a6",
+      "exit": 0,
+      "inputs_and_observations": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/disk-night.json",
+          "sha256": "a6f4dfbe188a8e7ce77d424b38757cf17486c6a01e4c538ffffb04d45e22c249"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/environment-trace.csv",
+          "sha256": "53d4425c1584d3f0207f6185de206a6d585f4759f6502e7a494ffe1af0ca400f"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/gpu-memory.csv",
+          "sha256": "495503317d78f68c955e95e39041415b3ce898f8ef2c89a5af036e30bcbef2da"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/interaction.jsonl",
+          "sha256": "2f077904ad490f798c45b81a293c8788e2385cf6845c581e0dd84d78951c9c07"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/passes-1.csv",
+          "sha256": "418d5174eabceece10423f5caa003f0c61d1135880d793fa970dbff24bc4c9c0"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/passes-1.csv.clock.csv",
+          "sha256": "ca024da08668ed9493b5deb77fce30849eded2b8ca2f42e698e2c412fa690b2b"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/session.json",
+          "sha256": "b069d8a5304e587adb24c241ffcf1bf9e2a76a226a06c02921c406f9b5c956c4"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/finalenvwarmtuned/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 260969084,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaselarge": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/environment-trace.csv",
+          "sha256": "ed67b502e60926f9ee36695b310eff739db14dfa3b573134b4b224de844e699c"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/gpu-memory.csv",
+          "sha256": "26bde4788411b9d26d9c877c3327cb6b51b156ef752390de300d5bdd64ce16a8"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/interaction.jsonl",
+          "sha256": "629e7f63dda2680d7360a498df467957c3eee49b379d0989947f6808579c75fc"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/markers.jsonl",
+          "sha256": "c1129719f201a7037957710e898e5bd2a5d967fc52f9dc1d58b4403bacaacbe2"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/passes-1.csv",
+          "sha256": "21a403f442270b866ef2cd38665ce3a0237c6ad669d8feb9dd6993eecdeac453"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/passes-1.csv.clock.csv",
+          "sha256": "2a11cb7a3f6ff2002a2186706f8e3d20378b6e7a9c9347ace08c98cb99c5dc92"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/scene-card-reads.tsv",
+          "sha256": "4c6b1b35ffebf7f3fbc482968681f227b500dcb8a53770ab461e1a33b0bfa6a4"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/session.json",
+          "sha256": "cf6be11c1cfce8bd2677db2731305c595f91174ebfe25dd1b131c3b6844319dc"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaselarge/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6354316124,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releasebrowser": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/environment-trace.csv",
+          "sha256": "384cede484f3a1408a0e98a43267a8a87aaad73f3b5ad2b37652be443299d7d5"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/gpu-memory.csv",
+          "sha256": "c1b1e6fbde3a9e58f3f4257d4cd39c25ab8e72aaab052c369362e9597fe8d097"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/interaction.jsonl",
+          "sha256": "ce6c7b82b9428e6c63dee8e3c58acba4841b4ff601af03dfc60606b0e43437d0"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/markers.jsonl",
+          "sha256": "0781d2a434e873c87fe23756f407e95ac7458b5a5d264c3c3ebfe416df98e6e2"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/passes-1.csv",
+          "sha256": "63b4fb200b1f78e9773ee50695f89db92841a221ab7facf1f86f4ad46d0170bb"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/passes-1.csv.clock.csv",
+          "sha256": "5cf6dc85a864449399826a9ec2856e6d498b011d960852927a07f2969a7f361d"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/scene-card-reads.tsv",
+          "sha256": "ed235b345fbddcae5e3c72f5741240f541ec1823a0777fae8345d9139e249b73"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/session.json",
+          "sha256": "e98a9a332338ea4347bf36582e4d88a0e31ec3ea193c8f91b5cace0216ffb22d"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasebrowser/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6472429576,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseenv": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/cold-night.json",
+          "sha256": "3cb146249d7b41207731a228f43fcab44e233fa2406ab66fa61658d6b5bd66a8"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/environment-trace.csv",
+          "sha256": "17fe73cb914383876559bd71b2b951f0b7b818bdddce8191d630c57bac83f60c"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/gpu-memory.csv",
+          "sha256": "022ae4de46aaf1420466c5cac9de9c689d3b19378a3a0b66f8e25b112323b421"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/interaction.jsonl",
+          "sha256": "d6dbdc76781a2723756354da9e3ff7066d8622c0c0c9dee3984608baae6c4765"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/markers.jsonl",
+          "sha256": "841dd0f8048584293d82bd6e066fa659bda2676eae7f57dc024fd711fda34db9"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/passes-1.csv",
+          "sha256": "9463c90b827f3edab301483bdedca1d84c1265008f4dffafb145e1c663736700"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/passes-1.csv.clock.csv",
+          "sha256": "09c429b5793d8eb2d5e98cef99f86e3ee7b6ffd9e06273c37ed164e823ac4ced"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/resident-night.json",
+          "sha256": "24219b89ae22147d70f14063e553e980fe3ea595c4a69f91296a59298e831de7"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/resident-source.json",
+          "sha256": "538c0bdc9a18cd7b12d1f78ddfbca7433af33745f04926d3b8ee8dd3acc6e3b5"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/scene-card-reads.tsv",
+          "sha256": "b5bc0883c956c710cb665a259583c2368fe050d9db4f3fd405a5bbadeff72818"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/session.json",
+          "sha256": "f56d906f69b017cb502e302ee18f571dc8223cf7ab6ebbe0a2a5fb17a4409384"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 361681508,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseenvwarm": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/disk-night.json",
+          "sha256": "e2c27270fd45e498aaff5dc9261a3654fb16232ec282641166d8015228c6530b"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/environment-trace.csv",
+          "sha256": "50053e8374a9d31668579c284536235ff6dba53ac58b71c770c94761e46b1736"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/gpu-memory.csv",
+          "sha256": "495503317d78f68c955e95e39041415b3ce898f8ef2c89a5af036e30bcbef2da"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/interaction.jsonl",
+          "sha256": "ff77a060eb6104dc35e51234e56c5591bb5ec2a9727e6d9af5a7a91947c7f0c5"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/markers.jsonl",
+          "sha256": "16cb29ffefd45e6d8a37cdc75de1968a121c68d960fa55933f075e31430fa78d"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/passes-1.csv",
+          "sha256": "a3419917435dea531e285adfb843a8a83be7a748b1d2a889fe9f5cabf146a610"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/passes-1.csv.clock.csv",
+          "sha256": "7b063fe35d6b4d3684b8f78d02bd3166cfc6806899f0b09c2a93fd185ffbcb49"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/scene-card-reads.tsv",
+          "sha256": "786bd1b3d1b3da20c87a6013927bde40c0feb494c80c672edf894ca396a48ac2"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/session.json",
+          "sha256": "d3a2a6e188f1f6eb9e377aa1c83b59a8362d6353007e0ff7d763ab36dc159fcd"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseenvwarm/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 260969084,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releasecameraenv": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/camera-during-cold.json",
+          "sha256": "6c7d4f5f4483986e086d717a1df05cf4557b1ffdd41c70c7ad0c588149c4dab2"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/environment-trace.csv",
+          "sha256": "6d0ef1c9fb419d6969d13d7f5fdeb5e66838d030ec0f9037d6c4cbb68532cde9"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/gpu-memory.csv",
+          "sha256": "616dd732800447ad56e2b6178f171593de8f23a84e03c8c438c44cbb7f08dff6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/interaction.jsonl",
+          "sha256": "13f2214c63a1b56bb323044b2f229c0b7e99ccda619b92873e5cba3134afa3e1"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/passes-1.csv",
+          "sha256": "ab55b716f3710397d3f512954b209e39effcd831baad58f484442d9138da33d8"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/passes-1.csv.clock.csv",
+          "sha256": "d30bc220e6b8ee58fb554ab95f5732acdcce87dc6e4b33b5dc8896f9267eae5f"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/session.json",
+          "sha256": "041a62687c3ac033d478f971b880570403dfe641bad75b7c2b812e4fee155fbd"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecameraenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 293999228,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseownerenv": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/environment-trace.csv",
+          "sha256": "d7f1f0de28f65a7ddfdf1b67f2a9976c8785813c5be266f897f2390499b0e824"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/interaction.jsonl",
+          "sha256": "b5001a8cf31aa532da558dbbc4c568d7aec7b32ad6c2d1017c95738496510a5c"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/passes-1.csv",
+          "sha256": "b1bd47de92bc138f8f7c152bbaa4ab8e7c5c7befbb821d338d32e75da9f10a68"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/passes-1.csv.clock.csv",
+          "sha256": "042b75ec39fbeb239b9b4b8b279a9bb2da14e6ec62cc9aaa544440c44861006e"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/session.json",
+          "sha256": "f6eb0b942abfaf17a8e45e2d98d1998da11d862f6be15ff4d5d1a5348272c6c8"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseownerresumeenv": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/environment-trace.csv",
+          "sha256": "8fb372663fcc1963c85bee5cb00132d189fb3e91768f8e70f87dd0e43c517b71"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/interaction.jsonl",
+          "sha256": "f4c0182e711a8a675c355a5db50a0769d2a1d2225ac096a968d587a309617a6e"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/passes-1.csv",
+          "sha256": "f9576d6672f8f5b6e2c4d69acdd1cc3509d8ef816d8ea2f8d66689e8038ded28"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/passes-1.csv.clock.csv",
+          "sha256": "a24414e4d65ee69ceec9081d231e83f122818d130b7cc01ca6cffd1e85cc1a52"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/session.json",
+          "sha256": "a32629c5b99fdebfdd70d7a82a98bf882b7968bdd665c081dc9d88d2582af340"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseownerresumeenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releasecards": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/environment-trace.csv",
+          "sha256": "59cbf8176aab441d7bb29d59560d59a9892f863286d0312101a47b0653162195"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/gpu-memory.csv",
+          "sha256": "fe139c24f483e9adb70751fd5850afa4feb374f9daade81733d64705687397ac"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/interaction.jsonl",
+          "sha256": "15f323cc6137a2792ba6340c8d18c4ea9cf28923a13983d2b65a8ef834153ebd"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/passes-1.csv",
+          "sha256": "8311ac0d5f7b33ff14f4d296c43eae169e240d2d649e7b29569c651ac7f116d3"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/passes-1.csv.clock.csv",
+          "sha256": "a5384e1362b05f277e8c7410d067deb9c0c3b5bd25ed137038fb18d522f567f5"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/session.json",
+          "sha256": "4404835662bc6692e153fdbbe6a0be56942b4011e305364c749b62bc7defcc4b"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecards/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 196143192,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releasecardsdisk": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/environment-trace.csv",
+          "sha256": "98e0f495497b692b9932f47e5e55aacc4f0a222ac31622787e26440f536036b3"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/gpu-memory.csv",
+          "sha256": "0ca2d60144219743b5defcb3b015802cab0982af04bbd273c8c71d130356e5e2"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/interaction.jsonl",
+          "sha256": "f7ba67f0e5b912cb3e11717572b194dedc2678393d4edfdd558ca0d8b6397a49"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/passes-1.csv",
+          "sha256": "8debea0a693f1d83c2b0e957dfa8c38e6332f17408bee6e9c988f63cc96786f5"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/passes-1.csv.clock.csv",
+          "sha256": "d0c6c40d3712b27ebcb8a6e8be3d6664a80d30818aa478a50e8b11fc18468690"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/session.json",
+          "sha256": "55a8698ef9986fb468b1dfc09791ced8062f49bca947ec4a3365f370d969c11a"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releasecardsdisk/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193483412,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "releaseextraenv": {
+      "executable_sha256": "d71991a46f3d24bb61f316e6a4cfaab6efbf24ae50794200f161dffb60228c2b",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/environment-trace.csv",
+          "sha256": "5677b16ca3d5b3b915937841feea4d4959e1c2c95f700712cfd71722f0175fb2"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/interaction.jsonl",
+          "sha256": "f1066ec8414cceee48c4e12c79f6d36eb00466b6e2f7d39c850bb18971f2c9c7"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/passes-1.csv",
+          "sha256": "a4f4dbac5fa818545bedc1565de54505cbc5380a658fc8d0bd5cd570a851663f"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/passes-1.csv.clock.csv",
+          "sha256": "9d75c7bc393594308d464a5b9fccbeadd9635554dd5e1e93c58bf646b57adb29"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/session.json",
+          "sha256": "cc69fecb6434891950129a84ba55b48109bd807acc0192d593d6fdadde006b33"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseextraenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipheavystartup": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/environment-trace.csv",
+          "sha256": "1ac271cac9e2206bdccdc05c32b1193550c437b0a0d17c56a413915134396f49"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/gpu-memory.csv",
+          "sha256": "dcec96d8e4a25f6e4311278e5a9d350b3ae984e35628562dd8fa86dc982331a6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/interaction.jsonl",
+          "sha256": "8cd8fd8b1e2bac5b8d5bfc5e3781c16e026eccbbd3f75b5c67e06187a474a80d"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/markers.jsonl",
+          "sha256": "be3cb0d8627b61433a501eb816c692e0bf60291984e7bee4fb0fd1aa8a926249"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/passes-1.csv",
+          "sha256": "9631b013e4cb3a555545c9f3beb44ee4c84821ae368905695b30a3effab1802d"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/passes-1.csv.clock.csv",
+          "sha256": "cdaf5c14201715f1f024aa6d2d5d550f6a2760fe6dfad71aed1531c65b3d20c1"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/scene-card-reads.tsv",
+          "sha256": "c156ce261c512383aaf8ce057abf48480a13c590b318947523a9d8d4f6ea7901"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/session.json",
+          "sha256": "63ed876d3cfad9568cf596997748074b031dd8689d9079a05e902be429c756d1"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavystartup/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6076211088,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipheavysettled": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/environment-trace.csv",
+          "sha256": "bbb17944dcea66a5a7e36b6a5f765e03fa16214020cd8d1cb0a2bdac5db9bb7f"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/gpu-memory.csv",
+          "sha256": "dcec96d8e4a25f6e4311278e5a9d350b3ae984e35628562dd8fa86dc982331a6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/interaction.jsonl",
+          "sha256": "2928238315fda27a95a58483144c02ba0df165e8047b138fa608b61138ca29b7"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/markers.jsonl",
+          "sha256": "e5b85a45ea48161d52888f440a6371f13b86c96e88b1fc034d02e0658f09c819"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/passes-1.csv",
+          "sha256": "8a2fb2f4b83e7aa988dfc18146c4593b6be8246267912bf4f9b053702dc65806"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/passes-1.csv.clock.csv",
+          "sha256": "de84b84fa260d71e8d1e1a9020e41f5c5adaee27804be3e2d96d6f5d8ddab5a2"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/scene-card-reads.tsv",
+          "sha256": "3df0c94931ce392b6a44c5c6ab3bb4be003012d03624a39376348355264b8ff7"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/session.json",
+          "sha256": "0d7d3e344100c2e1fa9070177501a47b4fd7d3a5a3705efb9854bc0acd77e826"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6076211088,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipbrowser": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/environment-trace.csv",
+          "sha256": "435f543b1a420b0788f9649ede3c36cb4bffcd8202989358b49280ab2cf14c41"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/gpu-memory.csv",
+          "sha256": "c1b1e6fbde3a9e58f3f4257d4cd39c25ab8e72aaab052c369362e9597fe8d097"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/interaction.jsonl",
+          "sha256": "019b385c8cede78272875ac58b5cec8fa979b48fa693b1f20d13689d2112118a"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/markers.jsonl",
+          "sha256": "0d55d224de326e8079dfb7dbac6aa220ecef23e404e9ed873cb06e85e9f7243c"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/passes-1.csv",
+          "sha256": "64d19e9090ac901893e84e670d5a7056227ab07ab613fa2064cf8db0a35cf7b0"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/passes-1.csv.clock.csv",
+          "sha256": "8e44f39c1a99341e3f0682edf94a7d007330802bc9dcf7c83b752ed46a68ae7a"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/scene-card-reads.tsv",
+          "sha256": "79a167c3883d2f4334e106b0aa051e0becd4ede312a439830a8020e343131c4d"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/session.json",
+          "sha256": "51b0f258c1b6baf0f894eb58025d0597940f9fb7226f2c638ba2db5f6e497796"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipbrowser/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6472429576,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shiplarge": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/environment-trace.csv",
+          "sha256": "54df92d7cff2fc2a67e84d84eb3811c1bbda69dd2e0949496278a132800fa85e"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/gpu-memory.csv",
+          "sha256": "5dd1f31d3d06983ef0bae692fa6122a79ad664560def54228c61d3d6e8f867b3"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/interaction.jsonl",
+          "sha256": "bfca9ac53020b113ca33b3b6dbad7f702e8f809d7245e6d9b2fe7b4c1491b99a"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/markers.jsonl",
+          "sha256": "207d5a46a733478fe7291dc3a99caaf740412b5b325e31a5c0bb5dffbfff5939"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/passes-1.csv",
+          "sha256": "46344763a56b9d48d8c28c8fff00c5ba152a6ca4f5849ea962c39b1c48e55e5a"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/passes-1.csv.clock.csv",
+          "sha256": "8963572dbdf048a9f5094f0a745a0f56e0b62c1c29613aefd5edb66232fe3311"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/scene-card-reads.tsv",
+          "sha256": "0d460c11b7b50f884bdcf0ee65dc720d0782f232c63283f1e7a754c3ddc098db"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/session.json",
+          "sha256": "a251344e2daba2b3cd45a7e6d5bcdb4a16650bf9c3abe24cfa447ad61b37cb17"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shiplarge/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 6360610994,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipenv": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/cold-night.json",
+          "sha256": "8860e372de178aaf96fa08d936de50990fb1435283f6b08fbf6309e7692da8d5"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/environment-trace.csv",
+          "sha256": "3727127502c2b73906600bf81c6f4d86d20b3d09e0b6aca24b3d3012dfdf0922"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/gpu-memory.csv",
+          "sha256": "022ae4de46aaf1420466c5cac9de9c689d3b19378a3a0b66f8e25b112323b421"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/interaction.jsonl",
+          "sha256": "f02c2a0afe001226e9fe5414c2956fc459af7b993b530cc2c3af52dc5168dfca"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/markers.jsonl",
+          "sha256": "08940cf0edacdf8a4b2a667ccfe5d7c20ecc3d803f1c4600c8340b303aa9dd6b"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/passes-1.csv",
+          "sha256": "8d6bbb2556ea1ea14149a70b3e739bce84f25f07d4f94a1d7a02cfe51de96d18"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/passes-1.csv.clock.csv",
+          "sha256": "54d3f38f140f0f7c447623dc9114af5eeeb5382a33a0e056f6574fe4b6069a47"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/resident-night.json",
+          "sha256": "21a41aed949ffb0778cf9d8a0b335751e824797de24c5c944379c3700a873a30"
+        },
+        "resident-source.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/resident-source.json",
+          "sha256": "362f0e0b977904c974a924eeb3a787bdd3c5c67fc452faa50b84c4b19ef1e048"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/scene-card-reads.tsv",
+          "sha256": "3eadd0306cfdbb869496d5327ae29a9974cadf59165f596471a246a6fcfda6b7"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/session.json",
+          "sha256": "9d1350dd7509acfe73bf0a7ca03fdacc23a19548cc5f9f6d390a2d3746925abe"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 361681508,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipenvwarm": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/disk-night.json",
+          "sha256": "129c71d70366c7fe1d581d2c852a171ba05a91410ae13f833fc3f99e4b32e9db"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/environment-trace.csv",
+          "sha256": "92ede6098ac89ac47e6346a49e9e2608d4c7555cb2d885390e0dc3cd0a7d9d7d"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/gpu-memory.csv",
+          "sha256": "495503317d78f68c955e95e39041415b3ce898f8ef2c89a5af036e30bcbef2da"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/interaction.jsonl",
+          "sha256": "875b94660c7611a3a2d0d231cd91f1dcdb8856e0a2aff125d6da6cfc237ae45f"
+        },
+        "markers.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/markers.jsonl",
+          "sha256": "407e197b758b555fff316017612c593d44fdfaa066506c649b2995774f8cee6e"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/passes-1.csv",
+          "sha256": "657560d361a9e5be96537ea0223d6b79eab92270f6c3bb019ea776cf8707cdad"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/passes-1.csv.clock.csv",
+          "sha256": "73c119e7f937571ec8931aee51f302fdd0082869580b3ccbde05d62e8646c943"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/scene-card-reads.tsv",
+          "sha256": "7c1ef0af02140a4df6d0b3da396aaace49c639224ff5221d5a71f0e889aa0a31"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/session.json",
+          "sha256": "810b78874f34b80e1d4e5098c97dba12f83d1b94febd03b4668a267fc0c72a45"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipenvwarm/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 260969084,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipownerenv": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/environment-trace.csv",
+          "sha256": "bf29816cb982966b2bf7450dc8fa87b4159498fc72f7c90123428b78dab9bd5c"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/interaction.jsonl",
+          "sha256": "1d0ae718f5d77324c8aee584ed9210ede731089e137d44141d840bf621ea16e9"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/passes-1.csv",
+          "sha256": "dc8d4a3f20424dce198ca118b27262af2961249aca6c8389a1ca27593156789c"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/passes-1.csv.clock.csv",
+          "sha256": "f28158fbd584d0070b90e885c96e970ac298e8744c5366d677566a15fbbe199f"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/session.json",
+          "sha256": "a32756ad8fac97121314bb41d0fba0cfb1d9d8f1780f3395903c376030756217"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipownerresumeenv": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/environment-trace.csv",
+          "sha256": "019f4acdf15b4c06f73f0e4fa771040f7b0abecf2ca835ba31cac25db0249fb7"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/interaction.jsonl",
+          "sha256": "609355d7b11a9741678fa4e3919ce32a7ce5fac4c5f058b6204a9925c914e180"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/passes-1.csv",
+          "sha256": "4d9565181a584fc1877265e20cd5317e960b786f7ee6bc22d9ad7f8ad36242e6"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/passes-1.csv.clock.csv",
+          "sha256": "e59d919f20dd0adba8cbd2560bb48a54e8e5e2e0f669f8b750015f28b6a38780"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/session.json",
+          "sha256": "4a90b4224a6b9ac5f1956ccf2586dec99b5e1c07dc210faeab8739eeb6216fb2"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipownerresumeenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipcards": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/environment-trace.csv",
+          "sha256": "6b5de03133550d915b4ab29e53547da717419f0a2fdbea78a0e2609fcc5a8840"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/gpu-memory.csv",
+          "sha256": "fe139c24f483e9adb70751fd5850afa4feb374f9daade81733d64705687397ac"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/interaction.jsonl",
+          "sha256": "f3831e1f2d3ccc790d389baba5917a42426f00e564e6785ed734a620ad3acd6f"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/passes-1.csv",
+          "sha256": "18bf0e7d1519417e9f4520318cffaf14bd48c1233ca14138b91caa76dcf3a99c"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/passes-1.csv.clock.csv",
+          "sha256": "4507ec34b3f9c38cb06c8e89c4a82984ac439bcf4ab9261998f9a3231bbb72a1"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/session.json",
+          "sha256": "a2c67f4329d834ab2785e71dab2001a16bcc299e9d270b4501f4bd221a469b9e"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcards/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 196143192,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipcardsdisk": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/environment-trace.csv",
+          "sha256": "0e2195ffb9bae411a24102e62549364e7dcaafa3f9395a60ed568766d44c4633"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/gpu-memory.csv",
+          "sha256": "0ca2d60144219743b5defcb3b015802cab0982af04bbd273c8c71d130356e5e2"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/interaction.jsonl",
+          "sha256": "15641916f5c3dcf6000d644438f9af513d299ee6cbf383c06e825559a8fd179e"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/passes-1.csv",
+          "sha256": "b226027663d711e7156c5ce38c3f2ddf20c4065e583181dd62aaae49183083ce"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/passes-1.csv.clock.csv",
+          "sha256": "de81d71b04c72666ff2f5c15c5b569fc5b15165a78ef3e323cbb7367b2c59166"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/session.json",
+          "sha256": "e2074a3b4582e7be81aff5b38524b23f5dcccabd9f2195342a5146c53e153bc9"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcardsdisk/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193483412,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipcameraenv": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/camera-during-cold.json",
+          "sha256": "25fa97b24132e753ce209f0280b56601f985dd39505caf34be3d7caee9ca41b4"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/environment-trace.csv",
+          "sha256": "65bfbe21c71d401cf8b3b78064d74275effe59a15bc65f3ef4ac2e5ce0f44638"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/gpu-memory.csv",
+          "sha256": "616dd732800447ad56e2b6178f171593de8f23a84e03c8c438c44cbb7f08dff6"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/interaction.jsonl",
+          "sha256": "a6045b04e5e3d1e8521d93a9e609cd437c35fd529e00bf39c3a19de713f28068"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/passes-1.csv",
+          "sha256": "f5058b714e79dad9210279b61123ebea45eadf9ae62ea4748cc3a175eafb1a14"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/passes-1.csv.clock.csv",
+          "sha256": "c16baa952841efa7bd0ded2f02145f9c0f1d039e1d94e85e2c9990ac88f915a4"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/session.json",
+          "sha256": "8fb9ced68f5f45d3ce9ebe59ddbdddf1d38c55ee951eede983c62cf5668ca4be"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipcameraenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 293999228,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    },
+    "shipextraenv": {
+      "executable_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "inputs_and_observations": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/environment-trace.csv",
+          "sha256": "8639b4068c3ce0ca9c0df2d6e456a66c812222cb131168f154384c5763d0baf7"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/gpu-memory.csv",
+          "sha256": "7604b58921d95b530e9ba665f443944bb5c11725880f91421bc293ba2dae7cd5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/interaction.jsonl",
+          "sha256": "8647b62c607699d3e33d7074c9e3dc09eb9049ab63926ad9ad7a464b985fcd0f"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/passes-1.csv",
+          "sha256": "1a8c53cc373e10a118864d7a5b25286b515ce8332ca019829dc2c76bc207ea73"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/passes-1.csv.clock.csv",
+          "sha256": "f163a3a50756a48bb75069499eac59df0a7bef4b40d2960e539b391b62252630"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/session.json",
+          "sha256": "c404bc677447a7285c3130818346c0b7e2d4c6879a2ddb81f53775f20b011289"
+        },
+        "stdout.log": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipextraenv/stdout.log",
+          "sha256": "859dc3d4913e9723f4fd109fc33c5614f0275851d733da6f71a59ad6df76bf32"
+        }
+      },
+      "peak_logical_gpu_bytes": 193188500,
+      "live_logical_gpu_bytes_at_exit": 0,
+      "gpu_refusals": 0
+    }
+  },
+  "design_contract": {
+    "path": "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md",
+    "sha256": "95b4978dc886d0834e5bebcf391b4b75e07f45707b4c7914ee644490b19dcc9b"
+  },
+  "limitations": [
+    "Single available Windows display and GPU. Short representative workloads. The measured Phase 41 comparator is a fresh build of the published source.",
+    "Cold describes absence of matching derived products. The operating system file cache was not purged. Twelve fixed composited scene points locate the first observed visible change to within the reported sampling interval. Studio timing ends at first native image submission.",
+    "Optional persistent generation export can be superseded by a newer selection or project close. Compatible in-memory resources remain subject to document and GPU budgets.",
+    "Existing historical workload failures, capped Work Lamp results and pending Owner visual and performance acceptance remain open.",
+    "A first visit that keeps an expensive saved scene visible can still stall for its complete thumbnail render submission. Scrolling defers this operation until 400 ms after motion. Inventory batching lets visible work run before descriptor discovery completes."
+  ],
+  "browser_tail_investigation": {
+    "attribution_runs": {
+      "diagbrowser": {
+        "release_sha256": "af737f9e9a71121b15a44f226cd4d0e57098ce70905f30a0000653b26d5615d7",
+        "trace": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/diagbrowser/environment-trace.csv",
+          "sha256": "304d92866ad9ffcd9ed4cf9319957fdd192b373bc9be99194ad0d810601d5500"
+        },
+        "actions": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/diagbrowser/interaction.jsonl",
+          "sha256": "d150766e3c59b69b12588960ad43552f87a968f88cb382673807c80f5e455c51"
+        },
+        "exit": 0,
+        "scope": "Private attribution build with thresholded elapsed timers around existing native calls. Excluded from ordinary Release acceptance numbers.",
+        "stageSceneMaxMs": 128.373,
+        "submitMaxMs": null,
+        "openingAdvanceMaxMs": 29.695
+      },
+      "detailbrowser": {
+        "release_sha256": "b6c38e7721aade9597084c9c221ae482da00cf01d516c92ff7423967743ceaf8",
+        "trace": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/detailbrowser/environment-trace.csv",
+          "sha256": "53a3ea819fcdac7f93f42a0c6a961866582db08822238ed9f9473257a2f3e001"
+        },
+        "actions": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/detailbrowser/interaction.jsonl",
+          "sha256": "6745cdee79e90438f61cbdc58db06954de99e5bd229de95cabbf3515b3e330bb"
+        },
+        "exit": 0,
+        "scope": "Private attribution build with thresholded elapsed timers around existing native calls. Excluded from ordinary Release acceptance numbers.",
+        "stageSceneMaxMs": 127.721,
+        "submitMaxMs": 125.664,
+        "openingAdvanceMaxMs": 28.493
+      }
+    },
+    "steady_cold_capacity_card": {
+      "sourcePreparations": 1,
+      "published": 1,
+      "visibleToPublishedMs": 350.672,
+      "frameWorstMs": 114.086,
+      "p95Ms": 8.845,
+      "p99Ms": 114.086,
+      "frames": 40,
+      "scope": "First visible demand through publication, with 20 ms before demand and 40 ms after publication to include the spanning frame.",
+      "unscrolled": true,
+      "trace": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/environment-trace.csv",
+        "sha256": "bbb17944dcea66a5a7e36b6a5f765e03fa16214020cd8d1cb0a2bdac5db9bb7f"
+      },
+      "actions": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/shipheavysettled/interaction.jsonl",
+        "sha256": "2928238315fda27a95a58483144c02ba0df165e8047b138fa608b61138ca29b7"
+      }
+    },
+    "scrolled_card_demand": {
+      "tunedlarge": {
+        "visible-demand": 1,
+        "prepared-source": 1,
+        "published": 1
+      },
+      "tunedbrowser": {
+        "visible-demand": 1,
+        "prepared-source": 1,
+        "published": 1
+      },
+      "releaselarge": {
+        "visible-demand": 2,
+        "prepared-source": 0,
+        "published": 0
+      },
+      "releasebrowser": {
+        "visible-demand": 2,
+        "prepared-source": 0,
+        "published": 0
+      },
+      "shiplarge": {
+        "visible-demand": 2,
+        "prepared-source": 0,
+        "published": 0
+      },
+      "shipbrowser": {
+        "visible-demand": 2,
+        "prepared-source": 0,
+        "published": 0
+      }
+    },
+    "cold_capacity_card_during_fresh_inventory": {
+      "visibleDemandToPublicationMs": 344.072,
+      "visibleDemandToSourcePreparedMs": 163.732,
+      "preparedToCardMs": 180.34,
+      "worstFrameMs": 109.31,
+      "frameP99Ms": 109.31,
+      "assetIndexCompletedBetweenDemandAndPreparation": false,
+      "indexLine": [
+        "index",
+        "0",
+        "6056",
+        "6056",
+        "4.85501"
+      ]
+    },
+    "before_inventory_batching": {
+      "attribution_runs": {
+        "diagbrowser": {
+          "release_sha256": "af737f9e9a71121b15a44f226cd4d0e57098ce70905f30a0000653b26d5615d7",
+          "trace": {
+            "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/diagbrowser/environment-trace.csv",
+            "sha256": "304d92866ad9ffcd9ed4cf9319957fdd192b373bc9be99194ad0d810601d5500"
+          },
+          "actions": {
+            "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/diagbrowser/interaction.jsonl",
+            "sha256": "d150766e3c59b69b12588960ad43552f87a968f88cb382673807c80f5e455c51"
+          },
+          "exit": 0,
+          "scope": "Private attribution build with thresholded elapsed timers around existing native calls. Excluded from ordinary Release acceptance numbers.",
+          "stageSceneMaxMs": 128.373,
+          "submitMaxMs": null,
+          "openingAdvanceMaxMs": 29.695
+        },
+        "detailbrowser": {
+          "release_sha256": "b6c38e7721aade9597084c9c221ae482da00cf01d516c92ff7423967743ceaf8",
+          "trace": {
+            "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/detailbrowser/environment-trace.csv",
+            "sha256": "53a3ea819fcdac7f93f42a0c6a961866582db08822238ed9f9473257a2f3e001"
+          },
+          "actions": {
+            "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/detailbrowser/interaction.jsonl",
+            "sha256": "6745cdee79e90438f61cbdc58db06954de99e5bd229de95cabbf3515b3e330bb"
+          },
+          "exit": 0,
+          "scope": "Private attribution build with thresholded elapsed timers around existing native calls. Excluded from ordinary Release acceptance numbers.",
+          "stageSceneMaxMs": 127.721,
+          "submitMaxMs": 125.664,
+          "openingAdvanceMaxMs": 28.493
+        }
+      },
+      "steady_cold_capacity_card": {
+        "sourcePreparations": 1,
+        "published": 1,
+        "visibleToPublishedMs": 344.728,
+        "frameWorstMs": 112.7,
+        "p95Ms": 9.933,
+        "p99Ms": 112.7,
+        "frames": 40,
+        "scope": "First visible demand through publication, with 20 ms before demand and 40 ms after publication to include the spanning frame.",
+        "unscrolled": true,
+        "trace": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/environment-trace.csv",
+          "sha256": "5d521842fbef36d14f9759a406e3ecec2a38d1d44b1c712c203a710978a03da9"
+        },
+        "actions": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/responsiveness-01/releaseheavysettled/interaction.jsonl",
+          "sha256": "6a7ff9fe9cf409e88ac2239eaaa7abaf1c4d2aa29767f16ed596a77c114723e0"
+        }
+      },
+      "scrolled_card_demand": {
+        "tunedlarge": {
+          "visible-demand": 1,
+          "prepared-source": 1,
+          "published": 1
+        },
+        "tunedbrowser": {
+          "visible-demand": 1,
+          "prepared-source": 1,
+          "published": 1
+        },
+        "releaselarge": {
+          "visible-demand": 2,
+          "prepared-source": 0,
+          "published": 0
+        },
+        "releasebrowser": {
+          "visible-demand": 2,
+          "prepared-source": 0,
+          "published": 0
+        }
+      },
+      "cold_capacity_card_during_fresh_inventory": {
+        "visibleDemandToPublicationMs": 2855.553,
+        "visibleDemandToSourcePreparedMs": 2663.519,
+        "preparedToCardMs": 192.034,
+        "worstFrameMs": 118.584,
+        "frameP99Ms": 8.805,
+        "assetIndexCompletedBetweenDemandAndPreparation": true,
+        "indexLine": [
+          "index",
+          "0",
+          "6056",
+          "6056",
+          "3.85012"
+        ]
+      }
+    }
+  },
+  "thumbnail_scheduling": {
+    "visible_queue_capacity": 24,
+    "meaning": "Visible enqueue events count a newly observed demand. Refreshing priority on an already queued item coalesces into its existing job. Requests that go offscreen can recur on a later visit. Scene cache probes include cancelled or scrolled-past assets.",
+    "ordinary_runs": {
+      "shiplarge": {
+        "counts_by_visible_asset": {
+          "project://Assets/Scenes/Bistro Exterior.gescene": {
+            "visible-demand": 3,
+            "prepared-source": 3
+          },
+          "project://Assets/Scenes/Bistro Exterior - IBL Showcase.gescene": {
+            "visible-demand": 3
+          },
+          "project://Assets/Scenes/Bistro Exterior - Lighting Stress.gescene": {
+            "visible-demand": 3
+          },
+          "project://Assets/Scenes/Bistro Interior.gescene": {
+            "visible-demand": 3,
+            "prepared-source": 2
+          },
+          "project://Assets/Scenes/Bistro Interior - IBL Showcase.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Bistro Interior - Lighting Stress.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Capacity Overflow 257.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Dense Overlap 256 Lights.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Distributed 256 Lights.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Environment Showcase.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Environment Showcase - IBL Only.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Industrial Warehouse.gescene": {
+            "visible-demand": 1
+          }
+        },
+        "visible_enqueue_events": 24,
+        "distinct_visible_enqueues": 12,
+        "disk_scene_probes": {
+          "miss": 24
+        },
+        "distinct_scene_probes": 12
+      },
+      "shipbrowser": {
+        "counts_by_visible_asset": {
+          "project://Assets/Scenes/Bistro Exterior.gescene": {
+            "visible-demand": 3,
+            "prepared-source": 3
+          },
+          "project://Assets/Scenes/Bistro Exterior - IBL Showcase.gescene": {
+            "visible-demand": 3
+          },
+          "project://Assets/Scenes/Bistro Exterior - Lighting Stress.gescene": {
+            "visible-demand": 3
+          },
+          "project://Assets/Scenes/Bistro Interior.gescene": {
+            "visible-demand": 3,
+            "prepared-source": 2
+          },
+          "project://Assets/Scenes/Bistro Interior - IBL Showcase.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Bistro Interior - Lighting Stress.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Capacity Overflow 257.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Dense Overlap 256 Lights.gescene": {
+            "visible-demand": 2
+          },
+          "project://Assets/Scenes/Distributed 256 Lights.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Environment Showcase.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Environment Showcase - IBL Only.gescene": {
+            "visible-demand": 1
+          },
+          "project://Assets/Scenes/Industrial Warehouse.gescene": {
+            "visible-demand": 1
+          }
+        },
+        "visible_enqueue_events": 24,
+        "distinct_visible_enqueues": 12,
+        "disk_scene_probes": {
+          "miss": 24
+        },
+        "distinct_scene_probes": 12
+      },
+      "shipenv": {
+        "counts_by_visible_asset": {
+          "project://Assets/Environments/Night Bridge/Night Bridge.geenvironment": {
+            "visible-demand": 1,
+            "published": 1
+          },
+          "project://Assets/Scenes/Linear HDR references.gescene": {
+            "visible-demand": 1,
+            "prepared-source": 1,
+            "published": 1,
+            "resident-visible": 1
+          },
+          "project://Assets/Environments/Studio Small 03/Studio Small 03.geenvironment": {
+            "visible-demand": 1,
+            "published": 1,
+            "resident-visible": 2
+          }
+        },
+        "visible_enqueue_events": 3,
+        "distinct_visible_enqueues": 3,
+        "disk_scene_probes": {
+          "miss": 1
+        },
+        "distinct_scene_probes": 1
+      },
+      "shipenvwarm": {
+        "counts_by_visible_asset": {
+          "project://Assets/Environments/Night Bridge/Night Bridge.geenvironment": {
+            "visible-demand": 1,
+            "published": 1
+          },
+          "project://Assets/Scenes/Linear HDR references.gescene": {
+            "visible-demand": 1,
+            "published": 1,
+            "resident-visible": 1
+          }
+        },
+        "visible_enqueue_events": 2,
+        "distinct_visible_enqueues": 2,
+        "disk_scene_probes": {
+          "hit": 1
+        },
+        "distinct_scene_probes": 1
+      },
+      "shipcards": {
+        "counts_by_visible_asset": {
+          "project://Assets/Materials/Reference/Gloss dielectric.gematerial": {
+            "visible-demand": 1,
+            "prepared-source": 1,
+            "published": 1
+          },
+          "project://Assets/Materials/Reference/Matte dielectric.gematerial": {
+            "visible-demand": 1,
+            "prepared-source": 1,
+            "published": 1
+          }
+        },
+        "visible_enqueue_events": 2,
+        "distinct_visible_enqueues": 2,
+        "disk_scene_probes": {},
+        "distinct_scene_probes": 0
+      },
+      "shipcardsdisk": {
+        "counts_by_visible_asset": {
+          "project://Assets/Materials/Reference/Gloss dielectric.gematerial": {
+            "visible-demand": 1,
+            "disk-hit": 1,
+            "published": 1
+          },
+          "project://Assets/Materials/Reference/Matte dielectric.gematerial": {
+            "visible-demand": 1,
+            "disk-hit": 1,
+            "published": 1
+          }
+        },
+        "visible_enqueue_events": 2,
+        "distinct_visible_enqueues": 2,
+        "disk_scene_probes": {},
+        "distinct_scene_probes": 0
+      },
+      "shipheavystartup": {
+        "counts_by_visible_asset": {
+          "project://Assets/Scenes/Capacity Overflow 257.gescene": {
+            "visible-demand": 1,
+            "prepared-source": 1,
+            "published": 1
+          }
+        },
+        "visible_enqueue_events": 1,
+        "distinct_visible_enqueues": 1,
+        "disk_scene_probes": {
+          "miss": 1
+        },
+        "distinct_scene_probes": 1
+      },
+      "shipheavysettled": {
+        "counts_by_visible_asset": {
+          "project://Assets/Scenes/Capacity Overflow 257.gescene": {
+            "visible-demand": 1,
+            "prepared-source": 1,
+            "published": 1
+          }
+        },
+        "visible_enqueue_events": 1,
+        "distinct_visible_enqueues": 1,
+        "disk_scene_probes": {
+          "miss": 1
+        },
+        "distinct_scene_probes": 1
+      }
+    }
+  }
+}

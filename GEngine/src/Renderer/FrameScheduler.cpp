@@ -164,6 +164,9 @@ namespace GEngine
         if(scheduledWindow) return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::FrameActive});
         if ((scene && context.legacyScene.invoke) || (scene && context.color != &scene->targets.color))
             return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::InvalidInput});
+        if(context.authorUIBeforeViews && (scene || context.legacyScene.invoke || !context.sceneViews.invoke ||
+            !context.editorUI.invoke || context.windows.GetWindows().size()!=1))
+            return std::unexpected(ScheduleError{FrameStage::BeginFrame,ScheduleCode::InvalidInput});
         if(scene && !scene->resources.Publication().CanPublish())
             return std::unexpected(ScheduleError{FrameStage::UpdateFrameResources,ScheduleCode::FrameActive});
         if(context.uploads && scene && &context.uploads->Publication() != &scene->resources.Publication())
@@ -218,9 +221,20 @@ namespace GEngine
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
         if(auditResources)FrameSpike::Add(FrameSpike::Resources,FrameSpike::Now()-auditResources);
 #endif
+        struct PendingUI {
+            Window* window{};
+            ~PendingUI(){if(window)(void)window->EndUI(UIFrameDisposition::Discard);}
+        } prepared;
+        if(context.authorUIBeforeViews){
+            PassTiming::Scope timing(timings,RenderPass::EditorUI,TimingCounts::Unavailable,false);
+            if(auto begun=context.window.BeginUI();!begun)return std::unexpected(ScheduleError{FrameStage::Pass,begun.error()});
+            prepared.window=&context.window;
+            if(auto authored=context.editorUI();!authored)return std::unexpected(authored.error());
+            timing.Complete();
+        }
         if(auto drawn=DrawView(context,scene,stats);!drawn)return std::unexpected(drawn.error());
         if(context.sceneViews.invoke)if(auto extra=context.sceneViews();!extra)return std::unexpected(extra.error());
-        // The entire scene is finished before entering any external UI backend.
+        // Every scene pass finishes before the UI backend submits its draw data.
         // Window IDs give deterministic traversal of the legacy unordered owner map.
         auto& windows=context.windows.GetWindows();
         auto nextWindow=[&](std::uint32_t previous)->Window* {
@@ -242,8 +256,12 @@ namespace GEngine
                 PassTiming::Scope timing(window->Timings(),RenderPass::EditorUI,TimingCounts::Unavailable,false);
                 const auto size=window->GetFramebufferPixelSize();
                 RenderBackend::EstablishUIState(size.Width,size.Height);
-                if(auto ui=window->BeginUI(); !ui) return std::unexpected(ScheduleError{FrameStage::Pass,ui.error()});
-                auto authored=context.editorUI();
+                ScheduleResult authored;
+                if(prepared.window==window)prepared.window=nullptr;
+                else{
+                    if(auto ui=window->BeginUI(); !ui) return std::unexpected(ScheduleError{FrameStage::Pass,ui.error()});
+                    authored=context.editorUI();
+                }
                 // Balance authoring on failure without submitting its partial UI frame.
                 auto finished=window->EndUI(authored ? UIFrameDisposition::Submit : UIFrameDisposition::Discard);
                 if(!finished) return std::unexpected(ScheduleError{FrameStage::Pass,finished.error()});

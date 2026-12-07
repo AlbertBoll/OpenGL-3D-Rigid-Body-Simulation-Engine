@@ -199,7 +199,7 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     if(!slot)SetEditorViewportPixels(view.logical,desired);
 }
 
-void ProjectEditorHost::RenderSceneViews()
+void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
 {
     auto& s=*session;s.renderedViews=s.cachedViews=s.scenePreparations=0;
     if(SDL_GetWindowFlags(SDL_GetWindowFromID(GetWindow()->GetWindowID())) & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN))return;
@@ -209,6 +209,9 @@ void ProjectEditorHost::RenderSceneViews()
         s.liveRevision+s.document->Scene().GetPhysicsTiming().totalSteps,
         GetShadowQuality().resolution,m_RenderTarget->GetSamples(),s.showGrid,s.inspection,s.authoredProjectSky,s.content.SkySampling(),doc.SkyGeneration(),
         s.pilot?0:display.colliderMode,s.pilot?0:s.localPreview,!s.pilot && bool(s.authoredPreview)};
+    // The scene picker owns navigation while open. A clean Adaptive view can
+    // present its existing frame until its content, pose, or settings change.
+    const bool picker=s.mode==E::EditorMode::Edit && s.content.SceneEnvironmentPickerOpen();
     bool servicedDynamic=false;
     std::optional<SceneViewBatch> batch;
     const unsigned start=s.nextAux;
@@ -217,7 +220,7 @@ void ProjectEditorHost::RenderSceneViews()
         if((ordinal && slot==s.activeView) || !(s.openViews&(1u<<slot)))continue;
         auto& v=s.Pane(slot);
         if(!v.visible || (s.maximized>=0 && s.maximized!=int(slot)))continue;
-        PrepareViewResolution(slot);
+        if(!layoutPrepared)PrepareViewResolution(slot);
         if(!v.logical.Width || !v.logical.Height || (!slot && !HasVisibleViewport()))continue;
         const bool active=slot==s.activeView;
         const auto* target=ViewColor(slot);
@@ -239,7 +242,7 @@ void ProjectEditorHost::RenderSceneViews()
         const bool dirty=!v.imageValid || v.stamp!=staticStamp || projectionChanged || needsPicking;
         const bool animated=v.stamp.simulation!=shared.simulation;
         const bool due=s.updates==ViewUpdates::AllLive || dirty ||
-            (s.updates==ViewUpdates::Adaptive && active) ||
+            (s.updates==ViewUpdates::Adaptive && active && !picker) ||
             (animated && (s.updates==ViewUpdates::OnDemand || !servicedDynamic));
         if(!due){
             if(v.postDirty){
@@ -329,8 +332,7 @@ void ProjectEditorHost::CameraToolbar(unsigned slot, bool compact)
         const bool enabled=pilotOwner || (entity && entity->camera && !entity->body);
         const char* label=pilotOwner?"Stop Piloting###PilotCamera":"Pilot Camera###PilotCamera";
         ImGui::BeginDisabled(!enabled);
-        const bool pressed=compact ? D::MenuItem(label) :
-            D::Button(label,D::ButtonKind::Compact,{E::Px(102),D::ButtonHeight(D::ButtonKind::Compact)},pilotOwner);
+        const bool pressed=D::MenuItem(label);
         ImGui::EndDisabled();
         E::Tooltip(pilotOwner?"Keep the camera pose. Escape discards changes.":"Navigate the selected scene camera.");
         if(pressed){
@@ -339,9 +341,9 @@ void ProjectEditorHost::CameraToolbar(unsigned slot, bool compact)
         }
     };
     ImGui::BeginDisabled(s.Captured() || (piloting && !pilotOwner));
-    const float field=std::clamp((ImGui::GetContentRegionAvail().x-E::Px(150))*.5f,E::Px(56),E::Px(140));
-    ImGui::SetNextItemWidth(field);
-    if(ImGui::BeginCombo("##CameraView",directionNames[int(v.direction)],ImGuiComboFlags_HeightLargest)){
+    if(compact)D::Subheading("Camera");
+    if(compact)ImGui::SetNextItemWidth(-1.f);
+    if(!compact || ImGui::BeginCombo("##CameraView",directionNames[int(v.direction)],ImGuiComboFlags_HeightLargest)){
         ImGui::BeginDisabled(piloting);
         if(D::MenuItem("Free View",nullptr,v.direction==ViewDirection::Free))
             s.preferencesDirty|=v.ApplyCameraCommand(ViewDirection::Free);
@@ -354,14 +356,16 @@ void ProjectEditorHost::CameraToolbar(unsigned slot, bool compact)
                 s.preferencesDirty|=v.ApplyCameraCommand(binding.command);
         }
         ImGui::EndDisabled();
-        if(compact || pilotOwner){
+        if(!compact || pilotOwner){
             D::MenuSeparator();
-            if(compact)pilotControl();
+            if(!compact)pilotControl();
             if(pilotOwner && D::MenuItem("Cancel Camera Changes","Esc"))FinishPilot(false);
         }
-        ImGui::EndCombo();
+        if(compact)ImGui::EndCombo();
     }
-    E::Tooltip("Camera View");ImGui::SameLine();ImGui::SetNextItemWidth(field);
+    if(compact)E::Tooltip("Camera view and navigation shortcuts");
+    if(!compact){ImGui::EndDisabled();return;}
+    ImGui::SetNextItemWidth(-1);
     ImGui::BeginDisabled(piloting);
     if(ImGui::BeginCombo("##Projection",v.initialLens.projection==Projection::Orthographic?"Orthographic":"Perspective")){
         for(const auto p:{Projection::Perspective,Projection::Orthographic})
@@ -369,12 +373,9 @@ void ProjectEditorHost::CameraToolbar(unsigned slot, bool compact)
                 s.preferencesDirty|=v.ApplyCameraCommand(p);
         ImGui::EndCombo();
     }
-    E::Tooltip("Projection");ImGui::SameLine();
-    if(ImGui::SmallButton(s.maximized==int(slot)?"Restore":"Maximize")){
-        s.activeView=s.routeView=slot;s.maximized=s.maximized==int(slot)?-1:int(slot);v.pickValid=false;
-    }
+    E::Tooltip("Projection");
     ImGui::EndDisabled();
-    if(!compact){ImGui::SameLine();pilotControl();}
+    pilotControl();
     ImGui::EndDisabled();
 }
 

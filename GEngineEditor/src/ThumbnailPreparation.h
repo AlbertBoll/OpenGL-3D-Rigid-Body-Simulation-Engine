@@ -65,13 +65,20 @@ namespace GEngine::Editor::ThumbnailPreparation
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
         const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
         std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={},
-        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={})
+        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={},ThumbnailDisk::SceneSignatures* signatures=nullptr)
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
         entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
         if(item.kind==AssetKind::Scene)entry.key=SceneKey(project,uri,device);
-        if(!requireResources && ThumbnailDisk::Load(directory,project,entry,stop)){
+        auto restore=[&]{
+            if(!signatures)return ThumbnailDisk::Load(directory,project,entry,stop);
+            auto lease=signatures->Begin(directory);
+            const bool hit=ThumbnailDisk::Load(directory,project,entry,stop,signatures);
+            signatures->Flush();
+            return hit;
+        };
+        if(!requireResources && restore()){
             if(item.kind==AssetKind::Texture){
                 auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}
                 out->sampler=t->Sampling();out->inheritsWorldSampler=t->UsesWorldSampler();

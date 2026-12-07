@@ -67,6 +67,8 @@ namespace GEngine::Editor
         void EnvironmentSettings(bool editing,std::string& message);
         glm::vec3 SkySampling() const;
         bool EnvironmentNumberActive() const;
+        bool SceneEnvironmentPickerOpen() const;
+        bool SceneEnvironmentPickerIdle() const;
         void RefreshAfterHistory(const std::string& changedTextureUri);
         DropResult Drop(std::optional<glm::vec3> placement, EntityRenderId hit, std::uint64_t& selected, std::string& message,const AssetPlacement& fit={});
         Asset::AsyncUploadQueue* PreparePreview(MousePickFrameBuffer&, PointShadowFrameBuffer&, CascadeShadowFrameBuffer&,
@@ -114,9 +116,10 @@ namespace GEngine::Editor
     private:
         struct Session;
         void Request(OpenRequest request);
+        void BeginOpening();
         void DrawProject(bool popupInputOwned);
         void RenderSceneViewport(unsigned,RenderContext&,bool,SceneViewBatch* = nullptr);
-        void RenderSceneViews();
+        void RenderSceneViews(bool layoutPrepared=false);
         void PrepareViewResolution(unsigned slot);
         void DrawResolutionCombo(unsigned slot);
         FramebufferResult CheckViewAllocation(std::uint64_t additionalBytes);
@@ -130,10 +133,12 @@ namespace GEngine::Editor
         void CameraToolbar(unsigned slot, bool compact);
         RenderTarget* ViewColor(unsigned);
         MousePickFrameBuffer* ViewPicking(unsigned);
+        void DrawSettingsWorkspace();
         void DrawAppearance();
+        bool SettingsActive() const;
         void SaveDisplay();
         void DrawDisplay();
-        void DrawPlacementToolbar();
+        void DrawPlacementSettings();
         EditorCore::PlacementPreferences placement;
         bool WantsDetailedMetrics() const;
         void SetTimingActive(bool);
@@ -179,6 +184,8 @@ namespace GEngine::Editor
             unsigned limit=60;
             bool lightIcons=true,cameraIcons=true,selectedBounds=true,allBounds=false,transform=true;
             int iconSize=32, colliderMode=0, pivotMode=0;
+            bool hierarchy=true, properties=true, world=true, content=true, diagnostics=true, legacyTheme=false, bottomCollapsed=false;
+            std::array<unsigned,3> bottomTabSelection{};
         } display;
         bool ownsTimings{},timingUnavailable{};
         bool openAppearance{};

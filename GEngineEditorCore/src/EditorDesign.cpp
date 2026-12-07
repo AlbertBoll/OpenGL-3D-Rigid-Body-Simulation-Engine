@@ -22,7 +22,7 @@ namespace GEngine::EditorCore::Design
         // Inter's hhea line box is 2478 units per 2048 em. ImGui 1.88's stb
         // backend accepts a line-box height, whereas the design sizes are em pixels.
         constexpr std::array<TextStyle,size_t(Type::Count)> styles{{
-            {RegularFace,15},{MediumFace,15},{SemiboldFace,15},{SemiboldFace,16},{RegularFace,13},
+            {RegularFace,14},{MediumFace,14},{SemiboldFace,14},{SemiboldFace,14},{RegularFace,13},
             {SemiboldFace,32},{SemiboldFace,28},{MediumFace,18},{SemiboldFace,20},
             {RegularFace,16},{MediumFace,16},{SemiboldFace,17},{RegularFace,14}
         }};
@@ -138,13 +138,13 @@ namespace GEngine::EditorCore::Design
             if(!font)return false;
             fonts[i]=font; font->Scale=1.f/framebuffer;
             const bool ordinary=i==size_t(Type::Body) || i==size_t(Type::BrowserBody);
-            const bool shared=(em==15 || em==16) && !ordinary;
+            const bool shared=(em==styles[size_t(Type::Body)].em || em==styles[size_t(Type::BrowserBody)].em) && !ordinary;
             if(ordinary || (!shared && extraRanges.Size>1))
                 if(!AddFace(ChineseFace,em,density,ordinary?commonRanges.Data:extraRanges.Data,true))return false;
         }
         if(!atlas.Build())return false;
         for(size_t i=0;i<styles.size();++i) {
-            auto* source=styles[i].em==15?Font(Type::Body):styles[i].em==16?Font(Type::BrowserBody):nullptr;
+            auto* source=styles[i].em==styles[size_t(Type::Body)].em?Font(Type::Body):styles[i].em==styles[size_t(Type::BrowserBody)].em?Font(Type::BrowserBody):nullptr;
             if(source && source!=fonts[i])ShareChinese(*source,*fonts[i]);
         }
         io.FontDefault=Font(Type::Body);
@@ -152,32 +152,52 @@ namespace GEngine::EditorCore::Design
         lastDensity=density;lastFramebufferScale=framebuffer;pendingGlyphs=false;
         return true;
     }
+    void SetLegacyTheme(bool legacy)
+    {
+        palette=legacy?Legacy:Neutral;
+        AppliedScale=-1.f;
+    }
     void ApplyStyle(ImGuiStyle& s)
     {
-        s.WindowPadding={PanelInset,PanelInset};s.FramePadding={7,5};s.ItemSpacing={7,4};s.ItemInnerSpacing={5,3};
-        s.CellPadding={3,2};s.ScrollbarSize=9;s.GrabMinSize=7;s.IndentSpacing=TreeIndent;
-        s.WindowRounding=0;s.ChildRounding=4;s.FrameRounding=4;s.PopupRounding=5;s.TabRounding=3;
+        s.WindowPadding={PanelInset,PanelInset};s.FramePadding={5,4};s.ItemSpacing={5,4};s.ItemInnerSpacing={4,3};
+        s.CellPadding={2,1};s.ScrollbarSize=9;s.GrabMinSize=7;s.IndentSpacing=TreeIndent;
+        s.WindowRounding=0;s.ChildRounding=2;s.FrameRounding=2;s.PopupRounding=3;s.TabRounding=2;
         s.WindowBorderSize=0;s.ChildBorderSize=0;s.FrameBorderSize=0;s.PopupBorderSize=1;
-        s.WindowMinSize={128,72};s.DisabledAlpha=.44f;
+        s.WindowMinSize={100,68};s.DisabledAlpha=.53f;
         auto& c=s.Colors;
-        c[ImGuiCol_WindowBg]=Color(0x20242B);c[ImGuiCol_ChildBg]=Color(0x20242B);c[ImGuiCol_PopupBg]=Color(0x242830);
-        c[ImGuiCol_Text]=Color(0xEBEEF4);c[ImGuiCol_TextDisabled]=Color(0xA1ADBD);
-        c[ImGuiCol_TitleBg]=c[ImGuiCol_MenuBarBg]=Color(0x181B21);c[ImGuiCol_TitleBgActive]=Color(0x272D36);
-        c[ImGuiCol_DockingEmptyBg]=Color(0x181B21);c[ImGuiCol_Border]=c[ImGuiCol_Separator]=Color(0x343B46);
-        c[ImGuiCol_FrameBg]=Color(0x171B21);c[ImGuiCol_FrameBgHovered]=Color(0x293341);c[ImGuiCol_FrameBgActive]=Color(0x344659);
-        c[ImGuiCol_Button]=c[ImGuiCol_Header]=Color(0x303640);c[ImGuiCol_ButtonHovered]=c[ImGuiCol_HeaderHovered]=Color(0x3B495A);
-        c[ImGuiCol_ButtonActive]=c[ImGuiCol_HeaderActive]=Color(0x365C83);
-        c[ImGuiCol_Tab]=c[ImGuiCol_TabUnfocused]=Color(0x22272E);
-        c[ImGuiCol_TabActive]=c[ImGuiCol_TabUnfocusedActive]=Color(0x363F4D);c[ImGuiCol_TabHovered]=Color(0x405573);
-        c[ImGuiCol_ResizeGrip]=Color(0x465061,.25f);c[ImGuiCol_ScrollbarBg]=Color(0x1B1E24);
-        c[ImGuiCol_ScrollbarGrab]=Color(0x444D59);c[ImGuiCol_CheckMark]=c[ImGuiCol_SliderGrab]=Color(0x77ABE2);
-        c[ImGuiCol_DragDropTarget]=Color(0xD9B45B);c[ImGuiCol_NavHighlight]=Color(0x6498D2);
+        const auto color=ImGui::ColorConvertU32ToFloat4;
+        c[ImGuiCol_WindowBg]=c[ImGuiCol_ChildBg]=c[ImGuiCol_PopupBg]=color(Panel);
+        c[ImGuiCol_Text]=color(Ink);c[ImGuiCol_TextDisabled]=color(Muted);
+        c[ImGuiCol_TitleBg]=c[ImGuiCol_MenuBarBg]=c[ImGuiCol_DockingEmptyBg]=color(Window);
+        c[ImGuiCol_Border]=c[ImGuiCol_Separator]=c[ImGuiCol_TableBorderLight]=c[ImGuiCol_TableBorderStrong]=color(Line);
+        c[ImGuiCol_FrameBg]=color(palette.input);c[ImGuiCol_FrameBgActive]=color(Control);
+        c[ImGuiCol_Button]=c[ImGuiCol_Header]=c[ImGuiCol_TitleBgActive]=color(Control);
+        c[ImGuiCol_ButtonHovered]=c[ImGuiCol_HeaderHovered]=c[ImGuiCol_FrameBgHovered]=
+            c[ImGuiCol_TabHovered]=c[ImGuiCol_ButtonActive]=c[ImGuiCol_HeaderActive]=color(palette.hover);
+        c[ImGuiCol_Tab]=c[ImGuiCol_TabUnfocused]=color(Window);
+        c[ImGuiCol_TabActive]=c[ImGuiCol_TabUnfocusedActive]=color(Control);
+        c[ImGuiCol_ScrollbarBg]=color(Window);c[ImGuiCol_ScrollbarGrab]=color(palette.hover);
+        c[ImGuiCol_ScrollbarGrabHovered]=c[ImGuiCol_ScrollbarGrabActive]=color(palette.disabled);
+        c[ImGuiCol_CheckMark]=c[ImGuiCol_SliderGrab]=c[ImGuiCol_DragDropTarget]=color(Gold);
+        c[ImGuiCol_NavHighlight]=c[ImGuiCol_SliderGrabActive]=c[ImGuiCol_SeparatorHovered]=
+            c[ImGuiCol_SeparatorActive]=c[ImGuiCol_ResizeGripHovered]=c[ImGuiCol_ResizeGripActive]=color(Accent);
+        auto translucent=color(Accent);translucent.w=.35f;
+        c[ImGuiCol_ResizeGrip]=c[ImGuiCol_TextSelectedBg]=c[ImGuiCol_DockingPreview]=translucent;
     }
     void Label(const char* text,Type role,ImU32 color)
     {
         ObserveText(Font(role),text);
         ImGui::PushFont(Font(role));ImGui::PushStyleColor(ImGuiCol_Text,color);ImGui::TextUnformatted(text);
         ImGui::PopStyleColor();ImGui::PopFont();
+    }
+    void Subheading(const char* text)
+    {
+        Label(text,Type::Caption,Muted);
+        ImGui::SameLine();
+        const auto p=ImGui::GetCursorScreenPos();
+        const float y=p.y+ImGui::GetTextLineHeight()*.5f;
+        ImGui::GetWindowDrawList()->AddLine({p.x,y},{p.x+ImGui::GetContentRegionAvail().x,y},Line);
+        ImGui::NewLine();
     }
     void Glyph(ImDrawList& d,Icon icon,ImVec2 center,float size,ImU32 tint)
     {
@@ -196,12 +216,26 @@ namespace GEngine::EditorCore::Design
         case Icon::Folder:case Icon::Open:
             path({{2,15.7f},{2,5},{6.4f,5},{8.4f,7},{17.5f,7},{17.5f,9}});path({{2,16},{4,9},{19,9},{16,16}},true);break;
         case Icon::Recent:circle(10,10,7.3f);path({{10,5},{10,10},{13.8f,12}});break;
+        case Icon::Select:
+            path({{4,2},{16,11},{10.5f,11.5f},{13,17},{10.5f,18},{8,12.5f},{4,16}},true);break;
+        case Icon::Maximize:
+            path({{3,8},{3,3},{8,3}});path({{12,3},{17,3},{17,8}});
+            path({{17,12},{17,17},{12,17}});path({{8,17},{3,17},{3,12}});break;
+        case Icon::Visibility:case Icon::Hidden:
+            path({{1,10},{5,6},{10,4.5f},{15,6},{19,10},{15,14},{10,15.5f},{5,14}},true);
+            circle(10,10,2.4f);if(icon==Icon::Hidden)line(3,2,17,18);break;
         case Icon::Plus:line(4,10,16,10);line(10,4,10,16);break;
         case Icon::Search:circle(8.4f,8.4f,5.3f);line(12,12,17,17);break;
         case Icon::Back:case Icon::Forward:{float m=icon==Icon::Forward?1.f:-1.f;line(10-6*m,10,10+6*m,10);
             path({{10,4},{10+6*m,10},{10,16}});break;}
         case Icon::Up:path({{4,10},{10,4},{16,10}});line(10,4,10,17);break;
         case Icon::Models:rect(2,5,9,12);rect(11,2,18,9);rect(11,11,18,18);break;
+        case Icon::Snapping:
+            path({{3,3},{3,11},{5,15},{8,17},{12,17},{15,15},{17,11},{17,3},{13,3},{13,11},{11,13},{9,13},{7,11},{7,3}},true);
+            line(3,7,7,7);line(13,7,17,7);break;
+        case Icon::Gizmos:
+            line(10,10,10,4);line(10,10,4,14);line(10,10,16,14);
+            circle(10,3,1.7f);circle(3,15,1.7f);circle(17,15,1.7f);break;
         case Icon::Grid:rect(3,3,8,8);rect(12,3,17,8);rect(3,12,8,17);rect(12,12,17,17);break;
         case Icon::Materials:path({{2,7},{10,3},{18,7},{10,11}},true);path({{2,11},{10,15},{18,11}});path({{4,15},{10,18},{16,15}});break;
         case Icon::Textures:rect(2,3,18,17);circle(6.5f,7,1.1f);path({{3,15},{8,10},{11,13},{14,9},{18,14}});break;
@@ -275,46 +309,19 @@ namespace GEngine::EditorCore::Design
             draw.AddText(font, size, pen, color, text, end, 0, &clip);
         }
 
-        constexpr float Radius = 4.5f, Edge = 1.f, HorizontalPadding = 11.f;
-        struct ButtonPalette { unsigned top, bottom, border; };
-        constexpr ButtonPalette neutral{0x414A57,0x303843,0x596470}, tool{0x373E49,0x2E353F,0x4A5563},
-            blue{0x487DAC,0x35618A,0x6091BA}, choice{0x3E6D98,0x315575,0x608AB0},
-            danger{0x734B51,0x573B42,0x8D626A}, inactive{0x2F343D,0x292E36,0x404650};
-
-        ImU32 Paint(unsigned rgb, float light, float alpha)
+        constexpr float Radius=2.f, Edge=1.f, HorizontalPadding=8.f;
+        void ButtonFace(ImDrawList& draw,const ImRect& box,ButtonKind kind,bool selected,
+                        bool emphasized,bool disabled,bool hovered,bool pressed,float)
         {
-            auto color = Color(rgb, alpha);
-            color.x = std::clamp(color.x + light, 0.f, 1.f);
-            color.y = std::clamp(color.y + light, 0.f, 1.f);
-            color.z = std::clamp(color.z + light, 0.f, 1.f);
-            return ImGui::ColorConvertFloat4ToU32(color);
-        }
-
-        void ButtonFace(ImDrawList& draw, const ImRect& box, ButtonKind kind, bool selected,
-                        bool emphasized, bool disabled, bool hovered, bool pressed, float alpha)
-        {
-            const bool light = kind == ButtonKind::Toolbar || kind == ButtonKind::Compact || kind == ButtonKind::Toggle;
-            const auto face = disabled ? inactive : selected ? choice : emphasized ? blue :
-                kind == ButtonKind::Destructive ? danger : light ? tool : neutral;
-            const float radius = Px(light ? 3.5f : Radius), edge = Px(Edge);
-            const float lift = hovered && !disabled ? .045f : 0.f;
-            const ImU32 top = Paint(pressed ? face.bottom : face.top, pressed ? -.04f : lift, alpha);
-            const ImU32 bottom = Paint(pressed ? face.top : face.bottom, pressed ? -.02f : lift, alpha);
-            if (!disabled && !pressed && !light)
-                draw.AddRectFilled({box.Min.x, box.Min.y + edge}, {box.Max.x, box.Max.y + edge},
-                                   Paint(0x0B0E13, 0, alpha * .48f), radius);
-            const int first = draw.VtxBuffer.Size;
-            draw.AddRectFilled(box.Min, box.Max, top, radius);
-            ImGui::ShadeVertsLinearColorGradientKeepAlpha(&draw, first, draw.VtxBuffer.Size,
-                box.Min, {box.Min.x, box.Max.y}, top, bottom);
-            draw.AddRect(box.Min, box.Max, Paint(face.border, pressed ? -.045f : lift * 1.6f, alpha), radius, 0, edge);
-            if (!disabled && box.GetWidth() > 2 * radius) {
-                const float left = box.Min.x + radius, right = box.Max.x - radius;
-                draw.AddLine({left, box.Min.y + edge}, {right, box.Min.y + edge},
-                    Paint(pressed ? 0x0A0C10 : 0xDBEAFF, 0, alpha * (pressed ? .54f : light ? .10f : .19f)), edge);
-                draw.AddLine({left, box.Max.y - edge}, {right, box.Max.y - edge},
-                    Paint(pressed ? 0xCCD9EB : 0x10141B, 0, alpha * (pressed ? .13f : .4f)), edge);
-            }
+            if(kind==ButtonKind::Overlay && (disabled || (!selected && !hovered && !pressed)))return;
+            ImU32 face=Control;
+            if(disabled) face=Panel;
+            else if(selected) face=Accent;
+            else if(hovered || pressed) face=palette.hover;
+            else if(kind==ButtonKind::Toolbar || kind==ButtonKind::Transport) face=Window;
+            draw.AddRectFilled(box.Min,box.Max,ImGui::GetColorU32(face),Px(Radius));
+            if(emphasized && !disabled)
+                draw.AddLine({box.Min.x+Px(3),box.Max.y-Px(1)},{box.Max.x-Px(3),box.Max.y-Px(1)},Accent,Px(1));
         }
 
         struct ButtonContent
@@ -338,7 +345,7 @@ namespace GEngine::EditorCore::Design
             const char* end = ImGui::FindRenderedTextEnd(label);
             const ImRect ink = iconOnly ? ImRect(0,0,0,0) : InkBounds(font, fontSize, label, end);
             const bool compact = kind == ButtonKind::Compact;
-            const float glyph = withIcon ? Px(minHeight >= 36 ? 18.f : 15.f) : 0.f;
+            const float glyph = withIcon ? Px(minHeight >= 36 ? 18.f : IconSize) : 0.f;
             const float gap = withIcon && !iconOnly ? Px(5) : 0.f;
             const float contentWidth = glyph + gap + ink.GetWidth();
             const float height = std::max({ButtonHeight(kind), Px(minHeight), fontSize + Px(compact ? 2.f : 6.f)});
@@ -378,7 +385,8 @@ namespace GEngine::EditorCore::Design
                 const bool emphasized = kind == ButtonKind::Primary || (kind == ButtonKind::Transport && icon && *icon == Icon::Play);
                 ButtonFace(draw, box, kind, selected, emphasized, disabled, hovered, pressed, alpha);
             }
-            const ImU32 tint = disabled ? Paint(0x909AA8, 0, alpha) : ImGui::GetColorU32(ImGuiCol_Text);
+            const ImU32 tint = disabled ? palette.disabled : selected && !axis ? Window :
+                (kind==ButtonKind::Transport || kind==ButtonKind::Overlay) && icon && (*icon==Icon::Pause || *icon==Icon::Play) ? palette.running : Ink;
             if (icon) {
                 const float x = iconOnly ? box.GetCenter().x : box.GetCenter().x - contentWidth * .5f + glyph * .5f;
                 Glyph(draw, *icon, {x, box.GetCenter().y}, glyph, tint);
@@ -400,13 +408,9 @@ namespace GEngine::EditorCore::Design
 
     namespace
     {
-        constexpr float MenuBarHeight = 35, MenuTabHeight = 31, MenuRowHeight = 34;
+        constexpr float MenuBarHeight = 28, MenuTabHeight = 26, MenuRowHeight = 26;
         constexpr float MenuInset = 7, MenuPadding = 12, MenuIcon = 17, MenuIconGap = 10;
-        constexpr float MenuColumnGap = 10, MenuTabPadding = 15;
-        constexpr ButtonPalette menuNormal{0x39424D,0x2B323C,0x515C69},
-            menuHover{0x52687F,0x3F5165,0x8195AA}, menuOpen{0x314457,0x3E5369,0x657C93},
-            menuPressed{0x25374A,0x34495D,0x526B83}, menuDisabled{0x2D333B,0x282D34,0x414951};
-
+        constexpr float MenuColumnGap = 10, MenuTabPadding = 9;
         float MenuRowSpacing(float logicalHeight)
         {
             return std::max(0.f, std::round(Px(logicalHeight)) - ImGui::GetFontSize());
@@ -429,8 +433,8 @@ namespace GEngine::EditorCore::Design
                 ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, Px(Radius));
                 ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, Px(Edge));
                 ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, Px(Edge));
-                ImGui::PushStyleColor(ImGuiCol_PopupBg, Color(0x252C34));
-                ImGui::PushStyleColor(ImGuiCol_Border, Color(0x4A5663));
+                ImGui::PushStyleColor(ImGuiCol_PopupBg, Panel);
+                ImGui::PushStyleColor(ImGuiCol_Border, Line);
             }
             ~MenuPopupStyle() { ImGui::PopStyleColor(2); ImGui::PopStyleVar(4); }
         };
@@ -438,34 +442,9 @@ namespace GEngine::EditorCore::Design
         void MenuFace(ImDrawList& draw, const ImRect& box, bool tab, bool disabled,
                       bool hover, bool held, bool opened, bool focus, float alpha)
         {
-            if(tab){
-                if(disabled || !(hover || held || opened || focus))return;
-                draw.AddRectFilled(box.Min,box.Max,Paint(held?0x354656:opened?0x344557:0x303C49,0,alpha),Px(Radius));
-                if(focus)draw.AddRect(box.Min,box.Max,Paint(0x819DB9,0,alpha),Px(Radius),0,Px(Edge));
-                return;
-            }
             if(disabled || !(hover || held || opened || focus))return;
-            const auto& palette = disabled ? menuDisabled : held ? menuPressed : opened ? menuOpen :
-                (hover || focus) ? menuHover : menuNormal;
-            const bool inset = held || opened;
-            const float radius = Px(Radius), edge = Px(Edge);
-            const ImU32 top = Paint(palette.top,0,alpha), bottom = Paint(palette.bottom,0,alpha);
-            const int first = draw.VtxBuffer.Size;
-            draw.AddRectFilled(box.Min,box.Max,top,radius);
-            ImGui::ShadeVertsLinearColorGradientKeepAlpha(&draw,first,draw.VtxBuffer.Size,
-                box.Min,{box.Min.x,box.Max.y},top,bottom);
-            draw.AddRect(box.Min,box.Max,Paint(focus ? 0xA4C2DF : palette.border,0,alpha),radius,0,edge);
-            if (disabled) return;
-            if (focus) {
-                ImRect inner = box;
-                inner.Expand(-2.f*edge);
-                draw.AddRect(inner.Min,inner.Max,Paint(0xD2E3F5,0,alpha*.69f),radius-2.f*edge,0,edge);
-            }
-            const float left = box.Min.x + radius, right = box.Max.x - radius;
-            draw.AddLine({left,box.Min.y+edge},{right,box.Min.y+edge},
-                Paint(inset ? 0x101B28 : 0xD2E2F2,0,alpha*(inset ? .75f : hover || focus ? .32f : .16f)),edge);
-            draw.AddLine({left,box.Max.y-edge},{right,box.Max.y-edge},
-                Paint(inset ? 0xA9BBCB : 0x10171E,0,alpha*(inset ? .22f : .60f)),edge);
+            draw.AddRectFilled(box.Min,box.Max,held || opened?Control:palette.hover,Px(Radius));
+            if(focus)draw.AddRect(box.Min,box.Max,Accent,Px(Radius));
         }
 
         void MenuContents(ImDrawList& draw, const ImRect& box, const char* label, const char* shortcut,
@@ -474,8 +453,8 @@ namespace GEngine::EditorCore::Design
         {
             ImFont* font = Font(tab ? Type::Medium : Type::Body);
             const float size = LineHeight(font);
-            const ImU32 ink = Paint(disabled ? 0x939DA9 : 0xEEF2F7,0,alpha);
-            const ImU32 secondary = Paint(disabled ? 0x8994A0 : 0xB7C5D4,0,alpha);
+            const ImU32 ink = disabled?palette.disabled:Ink;
+            const ImU32 secondary = disabled?palette.disabled:Muted;
             const char* end = ImGui::FindRenderedTextEnd(label);
             if (tab) {
                 DrawInk(draw,box,InkBounds(font,size,label,end),label,end,font,size,ink);
@@ -563,14 +542,32 @@ namespace GEngine::EditorCore::Design
 
     bool ContentTab(const char* label,bool selected)
     {
-        ImGui::PushStyleColor(ImGuiCol_Button,selected?Color(0x2E3742):Color(0x242930));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,Color(0x354250));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,Color(0x394C5D));
+        ImGui::PushStyleColor(ImGuiCol_Button,selected?Control:Panel);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,palette.hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,Control);
         const bool pressed=ImGui::Button(label);
         ImGui::PopStyleColor(3);
         if(selected){const auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();
             ImGui::GetWindowDrawList()->AddLine({lo.x,hi.y-1},{hi.x,hi.y-1},Accent,Px(2));}
         return pressed;
+    }
+
+    bool BeginToolPopup(const char* name)
+    {
+        if(!ImGui::IsPopupOpen(name))return false;
+        const auto* viewport=ImGui::GetWindowViewport();
+        const float width=std::max(1.f,std::min(Px(304),viewport->WorkSize.x-2*Px(PanelInset)));
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowSizeConstraints({width,0},{width,std::max(1.f,viewport->WorkSize.y-2*Px(PanelInset))});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{Px(5),Px(4)});
+        if(BeginMenuPopup(name))return true;
+        ImGui::PopStyleVar();
+        return false;
+    }
+    void EndToolPopup()
+    {
+        ImGui::EndPopup();
+        ImGui::PopStyleVar();
     }
 
     bool BeginMenuPopup(const char* name)
@@ -615,7 +612,7 @@ namespace GEngine::EditorCore::Design
     float ButtonHeight(ButtonKind kind)
     {
         return Px(kind == ButtonKind::Compact ? 23.f : kind == ButtonKind::Toolbar ||
-                  kind == ButtonKind::Toggle || kind == ButtonKind::Transport ? 30.f : 32.f);
+                  kind == ButtonKind::Toggle || kind == ButtonKind::Transport || kind == ButtonKind::Overlay ? ToolHeight : 26.f);
     }
 
     ImVec2 ActionSize(const char* label, ButtonKind kind, bool iconOnly, float minHeight)
@@ -680,7 +677,7 @@ namespace GEngine::EditorCore::Design
     bool Section(const char* title,Icon icon,bool open,const char* stableId,bool* remove)
     {
         ImGui::Dummy({0,std::max(0.f,Px(ComponentGap)-2*ImGui::GetStyle().ItemSpacing.y)});
-        const float h=std::max(Px(RowHeight),ImGui::GetFrameHeight());
+        const float h=std::max(Px(HeaderHeight),ImGui::GetFrameHeight());
         ImGui::PushID(stableId?stableId:title);auto id=ImGui::GetID("expanded");
         auto* store=ImGui::GetStateStorage();bool expanded=store->GetBool(id,open);
         const float menuWidth=remove?h:0;
@@ -688,7 +685,7 @@ namespace GEngine::EditorCore::Design
             expanded=!expanded;store->SetBool(id,expanded);
         }
         auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();auto& d=*ImGui::GetWindowDrawList();
-        d.AddRectFilled(a,b,ImGui::IsItemHovered()?Control:IM_COL32(40,45,54,255),Px(3));
+        d.AddRectFilled(a,b,ImGui::IsItemHovered()?palette.hover:Control,Px(3));
         float mid=(a.y+b.y)*.5f;
         if(expanded)d.AddTriangleFilled({a.x+Px(5),mid-Px(2)},{a.x+Px(12),mid-Px(2)},{a.x+Px(8.5f),mid+Px(2.5f)},Muted);
         else d.AddTriangleFilled({a.x+Px(7),mid-Px(4)},{a.x+Px(7),mid+Px(4)},{a.x+Px(11),mid},Muted);
@@ -709,7 +706,7 @@ namespace GEngine::EditorCore::Design
     {
         auto p=ImGui::GetCursorScreenPos();
         const float width=ImGui::GetContentRegionAvail().x;
-        const float iconSize=width<Px(175)?Px(24):Px(34);
+        const float iconSize=Px(22);
         const float textWidth=std::max(1.f,width-iconSize-Px(8));
         auto* heading=Font(Type::PanelHeading);auto* caption=Font(Type::Caption);
         ObserveText(heading,title);ObserveText(caption,sub);
@@ -717,7 +714,7 @@ namespace GEngine::EditorCore::Design
         const float subtitleHeight=caption->CalcTextSizeA(LineHeight(caption),FLT_MAX,textWidth,sub).y;
         auto& d=*ImGui::GetWindowDrawList();
         d.AddRectFilled(p,{p.x+iconSize,p.y+iconSize},Control,Px(5));
-        Glyph(d,icon,{p.x+iconSize*.5f,p.y+iconSize*.5f},iconSize*.54f,IM_COL32(150,185,223,255));
+        Glyph(d,icon,{p.x+iconSize*.5f,p.y+iconSize*.5f},Px(IconSize),Muted);
         const float x=p.x+iconSize+Px(8);
         d.AddText(heading,LineHeight(heading),{x,p.y},Ink,title,nullptr,textWidth);
         d.AddText(caption,LineHeight(caption),{x,p.y+titleHeight+Px(3)},Muted,sub,nullptr,textWidth);
@@ -748,13 +745,8 @@ namespace GEngine::EditorCore::Design
         ImVec2 o{(a.x+b.x-s)*.5f,(a.y+b.y-s*.72f)*.5f};
         auto pt=[&](float x,float y){return ImVec2(o.x+x*s,o.y+y*s);};
         auto poly=[&](std::initializer_list<ImVec2> v,ImU32 col){for(auto p:v)d.PathLineTo(pt(p.x,p.y));d.PathFillConvex(col);};
-        poly({{.02f,.63f},{.02f,.075f},{.06f,.035f},{.32f,.035f},{.40f,.125f},{.90f,.125f},{.94f,.16f},{.94f,.64f},{.90f,.68f},{.06f,.68f}},IM_COL32(155,111,54,255));
-        d.AddRectFilled(pt(.08f,.17f),pt(.90f,.54f),IM_COL32(245,215,163,255),s*.022f);
-        // Fold, top lip and beveled face retain their silhouette at every card size.
-        poly({{.04f,.24f},{.09f,.205f},{.95f,.205f},{.98f,.24f},{.91f,.665f},{.87f,.70f},{.09f,.70f},{.045f,.66f}},IM_COL32(217,171,96,255));
-        d.AddLine(pt(.095f,.235f),pt(.933f,.235f),IM_COL32(248,209,143,255),std::max(1.f,s*.014f));
-        d.AddLine(pt(.10f,.673f),pt(.865f,.673f),IM_COL32(189,142,77,255),std::max(1.f,s*.014f));
-        Glyph(d,category,pt(.51f,.46f),s*.245f,IM_COL32(114,78,39,245));
+        poly({{.02f,.64f},{.02f,.09f},{.31f,.09f},{.41f,.19f},{.94f,.19f},{.94f,.65f}},Muted);
+        d.AddRectFilled(pt(.02f,.24f),pt(.96f,.70f),palette.folder,s*.025f);
     }
     void SandboxArt(ImDrawList& d,ImVec2 a,ImVec2 b)
     {

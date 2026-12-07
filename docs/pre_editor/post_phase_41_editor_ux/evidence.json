@@ -1,0 +1,471 @@
+{
+  "checkpoint": "Post-Phase-41 Editor UI/UX Modernization",
+  "state": "Candidate for integrated Owner visual and functional acceptance",
+  "owner_acceptance": "PENDING",
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "tree": "eb9a4e0726b50b23f80ff793624e2d3abda5dfeb",
+    "annotated_tag": "pre-editor-phase-41-approved",
+    "annotated_tag_object": "ef9f4192611c719a7595f32926186d1fccb45e1c",
+    "remote_branch_and_peeled_tag": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "receipt_sha256": "af934822525a8ec7f3e51747a1bc020068eb2b4722075909df535b8d22ae711a",
+    "owner_record_sha256": "77a5fc99d3725b4aa4aecd5fef638e25cef72537109affc7ce71d0ae89befa59",
+    "owner_result": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f"
+  },
+  "product": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "bytes": 8404992,
+    "sha256": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973",
+    "build": "MSBuild GEngine.sln /t:GEngineEditor /p:Configuration=Release /p:Platform=x64",
+    "build_log_sha256": "9c8f59fa320ceb06dd03c77d732c5e866a0f5db59a193a620a139b10ecc04b85",
+    "exit": 0,
+    "warnings": 0,
+    "errors": 0
+  },
+  "production_source_sha256": {
+    "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h": "835e545201a6e794eff07cda57da56b738144ab58b18e56f98a0c83928f394bd",
+    "GEngineEditorCore/src/EditorDesign.cpp": "8cd9bb877f74d0538607df31b793760840808d118edc8b78edbb80109fbba66a",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorWidgets.h": "18582aec7c44d62c8012f87f9081419b35fdf8bc30cabb59987d4d22e59619b4",
+    "GEngineEditorCore/src/EditorPanels.cpp": "37162cd1a634df342665b1ed5ba7ef9f9dca809d94c2f5010596444fd81d3bf0",
+    "GEngineEditor/src/ProjectEditorHost.h": "74e5c9e9ccde524fdb67de419c11379cc129f654dfc9d99a3becc866173d5e3d",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "20bbba2448a4a0d0ee1bdb045186abbbf2ea2140ddee27618937c0805988bf4a",
+    "GEngineEditor/src/SceneViewportWorkspace.inl": "1438fd953c12efa275f2ebd608631b4b52c392c26fdcb2442fdf0183bde35f38",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "c233cbf4125a96169f2eb38b3833815a0e520821d4e178307c16b6a2aef5757d",
+    "GEngineEditor/src/StudioSettings.inl": "076e6602ace755c145c02f14c13141708059bc3919ee969435d6c4e335883c40",
+    "GEngineEditor/src/ModelWorkspace.inl": "4ffd09e387aba68b715b268f1a9460c3bfdb9bbfc3730bf0e14e29e5e90a6ef7",
+    "GEngineEditor/src/MaterialWorkspace.inl": "c1862783e84d035c181fbfed571deb6b32e1bfd45e951a51a97c26c9042ff1a1",
+    "GEngineEditor/src/EnvironmentWorkspace.inl": "afb8094228364142f12281b22be6f0c7fa7386bd1f1dfb0a23cc1f604574afdd",
+    "GEngineEditor/src/ThumbnailService.h": "341ab1a977dc99a43993c4c094b444d4d4273ce4a68b99eba04c9aa72f76fb8d",
+    "GEngineEditor/src/ThumbnailService.cpp": "0014ac9392a395fda32aab694803265af672a72fdc80b6886d71d1c7626cc604"
+  },
+  "private_reference_sha256": {
+    "A_Hazel_Animation_Workspace.jpeg": "4c3076196405834dff1845baeb466ee9b3faeaa7a8963502a356f3f8afb6727e",
+    "B_Hazel_Animation_Blend_Workspace.webp": "c29ad3eee5251273a2f26b621e2e804ec5677793329e8cbb412bc6ccc65e354a",
+    "C_GEngine_Current_Editor.jpeg": "272348ebffbd74625bc5c624bd0e73267a2271f6cf22e975091a97644d7f2785",
+    "D_Target_Scene_Workspace_1920x1080.png": "296fd65a1365088d9728c604b7cd3b88b655ff442603a47d1ab0d21f1d6a9633",
+    "E_Target_World_Settings_Layout.png": "9efd92295e5fdd66d0ac9e1ea5de5cdbf0562f31c564165fd75c891fe007fda4",
+    "F_Target_World_Settings_Hidden_1920x1080.png": "76a1e081c9fed9e3bb850b73bab0bd76fe28f084f0b6e3596153366540ed3720",
+    "README_FOR_CODEX.md": "353525fc74139aed7564ba0f25b93693efadc9e735780029be71b203a574899c"
+  },
+  "ordinary_release_captures": {
+    "before-1920.png": {
+      "sha256": "cc12c122aab696a1c069cf469a13fb922f3740207facba687fc66ec6d7db8626",
+      "size": [
+        1920,
+        1080
+      ],
+      "capture": "before/work-lamp-1920.png"
+    },
+    "before-2560.png": {
+      "sha256": "b0cda851e32e90f08ce4a96a5b9c4309519f2a3ae230e265c0f3c63d9d47ed3b",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "before/work-lamp-2560.png"
+    },
+    "matched-1920.png": {
+      "sha256": "3b6ce1c17bcaed3e1c1dcb3a4a1cd6024b3cb344ba7c762abdfc6bdb113f41a0",
+      "size": [
+        1920,
+        1080
+      ],
+      "capture": "final/matched-1920.png"
+    },
+    "matched-2560.png": {
+      "sha256": "e113cbd8e88483e3a7066b923736f7dbaf36f92f653f878c8f8075b6fe3c495f",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/matched-2560.png"
+    },
+    "scene-1920.png": {
+      "sha256": "b352dc76caa7527b0bdbd4a2ce75e160b8142223259dd7fddee20a8d7265927c",
+      "size": [
+        1920,
+        1080
+      ],
+      "capture": "final/scene-1920.png"
+    },
+    "scene-2560.png": {
+      "sha256": "1e40197158be73bc9c46f1ab12125637ca00829f47e31a0d1f64ddd64be574a6",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/scene-2560.png"
+    },
+    "world-hidden.png": {
+      "sha256": "b824e3801e9244523266e902e7ff51709e2a37bd99858aff44266abc1e8f2e93",
+      "size": [
+        1920,
+        1080
+      ],
+      "capture": "final/hidden-1920.png"
+    },
+    "world-environment.png": {
+      "sha256": "0fac70cfc21eeca2084bb771c834b67dee55438eca38fbd249abc3766c2d29dc",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/ibl-gradient.png"
+    },
+    "world-narrow.png": {
+      "sha256": "b99f627d337a6951f0bb1e4df0dc0158401361f07459affd969263d89ebe2d58",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/ibl-narrow.png"
+    },
+    "rendering-narrow.png": {
+      "sha256": "75e145b4478a01fee3fb408406deccf92397a89fd5aca4e4963f2c674377cbfb",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/rendering-narrow.png"
+    },
+    "content-browser.png": {
+      "sha256": "35aea44463b5544989863bb3e716c818b8a1c6edc129f75edd7d1788c18c4ac6",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/content-browser.png"
+    },
+    "model-editor.png": {
+      "sha256": "8a21c4e643722844ea537c5d5eb3334c0de5228f2349632511f305d34ddd11e6",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/model-editor.png"
+    },
+    "material-editor.png": {
+      "sha256": "0bc760fb5ded030639ce64da2dbeb226210d3e30c3b51f429a51d3e881b96594",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/material-editor.png"
+    },
+    "environment-editor.png": {
+      "sha256": "ec21a92d3c6d44f4be4383da752cb1bf59571678b4ff3d1abf53f1302d43f21a",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/environment-editor.png"
+    },
+    "view-1.png": {
+      "sha256": "044f372fac1d5712ed61dbff5c26178094f2dbdb114dfe57ebe0b7c0cfb7a2cf",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "authored/view-1-hdr.png"
+    },
+    "view-2.png": {
+      "sha256": "4417fcdd920da38544f0236cf81d76b77a79839cce387328d954eb5cd4f68a01",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "authored/view-2-sdr.png"
+    },
+    "reopened-view-2.png": {
+      "sha256": "76408ec28bf6cf873fdfc38628282e14f18b7f2b87e6a688422b4b5bacb45137",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "authored/reopened-view-2.png"
+    },
+    "multi-selection.png": {
+      "sha256": "f7102d5aa4fc03c247f43bbf1f413c56f2ee17a6097209e547d5a0831e2785ca",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "final/multi-selection.png"
+    },
+    "resident-ldr-card.png": {
+      "sha256": "149734d202f53f26a75994872b6c8e1d696a87defa97075ba671ac902fdbc6da",
+      "size": [
+        2560,
+        1440
+      ],
+      "capture": "ldrcard/locked-card.png"
+    },
+    "toolbar.png": {
+      "sha256": "1e83f7dac3d51048592e35386b06a20ac885680778096bd6939cec479403e35d",
+      "size": [
+        1525,
+        58
+      ],
+      "pixel_crop_of": "scene-2560.png",
+      "box_ltrb": [
+        465,
+        82,
+        1990,
+        140
+      ]
+    },
+    "properties.png": {
+      "sha256": "753ddcd079d660850e7ca88a9e99d37cec9958d81317891484ca71970b6f9909",
+      "size": [
+        463,
+        1368
+      ],
+      "pixel_crop_of": "scene-2560.png",
+      "box_ltrb": [
+        0,
+        40,
+        463,
+        1408
+      ]
+    },
+    "content-detail.png": {
+      "sha256": "fee44c21371db18cb4f5d6069bd7accc1a906875fe03bac888be84dfe90f2052",
+      "size": [
+        1533,
+        318
+      ],
+      "pixel_crop_of": "content-browser.png",
+      "box_ltrb": [
+        463,
+        1085,
+        1996,
+        1403
+      ]
+    }
+  },
+  "local_capture_root": "logs/pre_editor/post-phase-41-editor-ux",
+  "local_interaction_screenshots_sha256": {
+    "Layout and upgrade": {
+      "upgrade/old-layout-retained.png": "441aac1bc0746e1304896fb696a95f91ff64c750f643dfbe70fbe15f1f8497b3",
+      "upgrade/old-layout-reset.png": "b3972338b87410d1c872e5799fbd24ccab49cfb5b95e12bb02d62fc027690ac9",
+      "review/saved-splitter.png": "5b7359dc17dc3303ff36f470468ee7ed8d3a07d38756c4bc81d3ae85bc0a666a",
+      "restore/reopened-layout.png": "ebad4baa8f1e53ffa7ccdcf4c76ac75e2cd89cfba74b90e9de41d8c4305184e3",
+      "restore/reset-layout.png": "e16a4763eb661e2c3c8a351ac24e480cdd3ed01ca639f0417b38564efa78eca6",
+      "review/restored-right.png": "560ad8a466d6e94d4da993734bf57dcd6c329872700fa3382c522f77f15e4fa1",
+      "reopen/diagnostics-docked.png": "3f32a9ac198c00cf5ec729ae57382aeb83d7584242da6f26893805792e184f67"
+    },
+    "DPI and Editor scale": {
+      "restore/appearance.png": "5bf6e575bece5e7a362dcec8c51cc2e26f641e569a512ac5457e365ca8d964ba",
+      "restore/scale-125.png": "3fb1fe53e1ef3286c47388e22774ac25201cf615f76d0852ba6bfec1bd11c95c",
+      "restore/scale-150.png": "2a1b12ebd2a61d4180687f5f53edfed4ee7cf1af86883d4e20c74ef70cc7b387"
+    },
+    "Picking, camera and tools": {
+      "review/tool-select.png": "7ccd80909666afa444bcfe80eeb6ed232fec05490acc280c2d6ac87fd229e13e",
+      "review/tool-move.png": "529d910f3b38457f8996025a128e47ec76b1f3d7c982588fef7e619b1ea73aa7",
+      "review/tool-rotate.png": "2b3926c30fd3a7023b32a5bee0594cc35e74e114128d3c94969404f8198f95f3",
+      "review/tool-scale.png": "011c03cbeab6421d776e7af6a663fb84c7dfdde7856c4e9440b9a903243ebc3e",
+      "review/maximized.png": "a278b36f2bf54356942df660b86062bbbe08d3b0965004adcaeac7cd099e34cd",
+      "review/navigated.png": "5136c9fc1ae5f7d4b05a9ed91f7dd3cc095b4e05e5de322fce57a15de98509e8",
+      "review/navigation-return.png": "e1fdef9c6f9269709cc549a679f29e1a0bd59c9d8c0dcccecbf5dd5a81680645",
+      "upgrade/visibility-off.png": "609c8293ac6361bd88bdbe4489c919a0fcb04bf8804af4c50422f1c645e59402",
+      "upgrade/visibility-restored.png": "9614a828877fad5f36fc7d5f3726e8e1c3047684bf80ce5616d7fabd4329bf61"
+    },
+    "Transport": {
+      "review/running.png": "205683e48c10fbec72c26c5fe792c3f68ee903174c7fc917d05436737c040623",
+      "review/transport-p.png": "089067fa7720b01efa1b64dae9c261e536f04e75cd9ba33fa18fcbbd27149f04",
+      "review/workspace-menu.png": "feec2e83533194bad920ea9948f2b3bac6e5a3aab37dd570ab3507437204dde2",
+      "reopen/shared-running.png": "110b66fc8cb709e521078fc7bd751a2d8bc3e8126d2cac068a0643b95bda5ab7",
+      "reopen/shared-stop.png": "7d5df3866d62ab7c172841a24b7af670cfe4d67c3873ae17fc5edc29149c1f42"
+    },
+    "Content Browser and history": {
+      "review/content-list.png": "b70b514215137b21fe7c0aa0292e50b677969fd7de31e6cb8e50df4e491839cd",
+      "review/asset-drop.png": "dcd7a9e561017b1338c67dc76f1d3dd35d1d9081e99c4cd00c3fbdfdef2f496a",
+      "review/drop-undo.png": "bd404f000c2c2be58b073654afe4dd96f3e951a4cef530be12383d8655f2605d",
+      "review/drop-redo.png": "10a668fa86e520d5a8d8608fff21487eb2f45347f3d717d9015aaa5dd7551cee"
+    },
+    "Numeric edits": {
+      "edits/fixture.png": "600cf1945b84db826d647f090169d2ca9daf04c2a5924418a40f9599c34f2c64",
+      "edits/numeric-drag.png": "1e24ad33f04d5941c5e9072e9ac62ef6a97cdcacee187a0dfcc21ea8722d38ed",
+      "edits/numeric-precise.png": "73b6f51e5841bc1f1c191673ec02d247bf48f23e37619301ebd402888ce9ae7c",
+      "edits/numeric-cancel.png": "b4c7b4bf45b3eafdc16b844aa9fde68b7ceb1b6b033ee56e2e7ba86e6c46c903",
+      "edits/numeric-reset-menu.png": "12779ce5b0222817a45a3f430934419a6a0110312ffd13da322e274a5bd10c70",
+      "edits/numeric-reset.png": "6ba50ae7ca64a58e2cceeb717baab18bb279f5c9ab53533a2a3e8278c3b960c7",
+      "edits/numeric-undo.png": "98c690bc517805592859ad0d344e3377690a193919aafa6851db304926e30a7f",
+      "edits/numeric-redo.png": "a0cb6928f329133f71e2eadc036939049a1780022223a2ab85cef8b33b7d5248",
+      "world/intensity-drag.png": "6e26e3b774c8827388a23f599432fccd3195387bcd5549377c2d0be808ea255c",
+      "world/intensity-fine.png": "d03a9cbe11b0b857cc4cad2212f82a66009caaa04dece1576554a45665e65291"
+    },
+    "World, save and reload": {
+      "world/environment-world-ready.png": "5ac053fa38046542673353520cd2c9eec4e55cab4ccd36453de71790ffaae803",
+      "world/world-restored.png": "2c8248a0e67f2a443408aec9a594fa5923ded3fccb0f961aa8989fb477bfd1e7",
+      "edits/two-views.png": "d7e95af19ab6626bc8fa681ba8b24240b04f8deb326ee86628b4f2eb4adb351f",
+      "edits/view-2-sdr.png": "960c787e65528fb1d2b136033cebf63f24bb0f8607bd05f4f16d3d61cc81170a",
+      "edits/view-1-saved.png": "d2e3a3ccd5bf122a7cc5c3c4bdc80f3805598485339da9c37e79dbf2df592349",
+      "reopen/reopened.png": "dff008643e4783ce7addd9fd2920b1f0830801a6d1263588dafdd784d08e8b54",
+      "reopen/reopened-view1.png": "8a4dedb127ac64417a0540bcad595ce0099f9644a1dc7742300a5246cf7fe178"
+    },
+    "Final navigation and tools": {
+      "final/tool-move.png": "f0440f669cbc48565fc9d04f81f9be262dff18d294892f9474e86b6670c662af",
+      "final/tool-rotate.png": "0874fc4a8ee4b3babe32e1acd318563e207d3f5c241433185aac5e0a6fab3278",
+      "final/tool-scale.png": "a63ba5d1640cefb9b6f6a23a934291c37a33cb000b1414277987b70fb25e8a41",
+      "final/scene-2560.png": "1e40197158be73bc9c46f1ab12125637ca00829f47e31a0d1f64ddd64be574a6",
+      "final/hidden-1920.png": "b824e3801e9244523266e902e7ff51709e2a37bd99858aff44266abc1e8f2e93"
+    },
+    "Final numeric and transport": {
+      "authored/drag.png": "a76dcc9041f98e67a8d367f2d9c89a4c334b59f4403a30186c5510101ec3675f",
+      "authored/precise.png": "810a3a7e2fbc0393ab941c42137721ab126f252504303e7ecaf7f561cd3ace4a",
+      "authored/cancel.png": "4bdf7459621d12be374f086ebf9a4e01d044fa913f75a6a214495c4a00606d84",
+      "authored/reset.png": "47fbeb10e688e26cf6be3292fb25d61bfed75c99354938b44190ea5f94b01877",
+      "authored/undo.png": "160f91dae53d6a9d3687374dde9f1fa4fa491d2f15e2460354b4a2dc87018fb0",
+      "authored/redo.png": "4a3217f7ce80d296f87570f55fc964770a5d3044028e8b9172571eefe4b8ef7c",
+      "authored/shared-running.png": "2cc0fdc91bddbf06a335eed75840748744298dbadaee6410aac7baca96c1c3f0",
+      "authored/paused.png": "fff6799c917f1a56c4a3d75c36739534e093f229d71e626f9cbd01bfcae7b6ca",
+      "authored/shared-stop.png": "7dff958408cda68348e4bff4f6eb84c95e7f5cac816c5ffadb89ddacb3cf0259"
+    },
+    "Final cached environment": {
+      "ldrcard/cold-hidden.png": "b7da4219437c69f1ad0586a1529927e1bd165e915a28e1511be75bc3655093d9",
+      "ldrcard/locked-card.png": "149734d202f53f26a75994872b6c8e1d696a87defa97075ba671ac902fdbc6da",
+      "ldrcard/locked-narrow.png": "8145cb4407b1819ac3c63068ad7ef4a43ea5672cf699c10c518a517cb4165b32",
+      "final/restored-world.png": "b2ca4a06d6eb2e7b1d7334812ba2162f1e810ec280c7eac33d01e18254cf9446"
+    }
+  },
+  "matched_performance": {
+    "input": {
+      "scene": "Work Lamp",
+      "scene_sha256": "e602383fd15373d773ef077c2a15b4cfd490657ae6929a2c2d8f2bb5efa6ba9a",
+      "render_target": [
+        1920,
+        1080
+      ],
+      "client": [
+        2560,
+        1440
+      ],
+      "camera": "authored primary pose in Free View",
+      "samples": 16,
+      "dynamic_range": "HDR",
+      "bloom": false,
+      "selected": "Work Lamp",
+      "windows_display_percent": 150,
+      "editor_scale_percent": 100
+    },
+    "method": "Consecutive native QPC frame starts within the two 12-second steady markers. Percentiles use nearest rank. Editor UI uses the renderer pass CPU timer on the same intervals.",
+    "times": {
+      "before": {
+        "exe": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f",
+        "start_frame": 2300,
+        "end_frame": 3020,
+        "marker_seconds": 12.013684100005776,
+        "fps": 59.99967350161888,
+        "frame_ms": {
+          "n": 720,
+          "mean": 16.66675736115495,
+          "p50": 16.69920003041625,
+          "p95": 17.758599948138,
+          "p99": 18.285500002093613,
+          "max": 18.514800001867115
+        },
+        "editor_ui_cpu_ms": {
+          "n": 720,
+          "mean": 0.5434833333333333,
+          "p50": 0.5206,
+          "p95": 0.694,
+          "p99": 1.0672,
+          "max": 1.2059
+        }
+      },
+      "final": {
+        "exe": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973",
+        "start_frame": 1831,
+        "end_frame": 2550,
+        "marker_seconds": 12.004353899974376,
+        "fps": 59.99986648174785,
+        "frame_ms": {
+          "n": 719,
+          "mean": 16.666703755152575,
+          "p50": 16.67700009420514,
+          "p95": 17.79099996201694,
+          "p99": 18.189099966548383,
+          "max": 18.291700049303472
+        },
+        "editor_ui_cpu_ms": {
+          "n": 719,
+          "mean": 0.5245204450625869,
+          "p50": 0.5151,
+          "p95": 0.6242,
+          "p99": 0.7772,
+          "max": 0.9669
+        }
+      }
+    },
+    "csv": "matched-timing.csv",
+    "csv_sha256": "e31263fbb5bf41a7055b2ebff3f341a76828a21f20cd5f323581679d49d917c0",
+    "objectives": {
+      "fps_min": 60,
+      "p95_ms_max": 16.67,
+      "p99_ms_max": 20
+    },
+    "result": "Both samples are below the strict unrounded 60 FPS threshold and above the absolute P95 objective. Both meet P99. Formal qualification remains suspended."
+  },
+  "authoring_readback": {
+    "disposable_scene_bloom": {
+      "view1": {
+        "enabled": true,
+        "strength": 0.08299999684095383,
+        "radius": 1.0
+      },
+      "view2": {
+        "enabled": true,
+        "strength": 0.19099999964237213,
+        "radius": 1.0
+      }
+    },
+    "view2_preview_before_exit": "SDR (Simulated), 70%",
+    "view2_preview_after_reopen": "HDR, 100%"
+  },
+  "production_launch": {
+    "default_asset_discovery": [
+      "upgrade",
+      "final",
+      "authored",
+      "ldrcard"
+    ],
+    "final_release_clean_exits": [
+      "final",
+      "authored",
+      "ldrcard"
+    ]
+  },
+  "local_capture_executables": {
+    "before": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f",
+    "review": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "restore": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "edits": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "reopen": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "world": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "upgrade": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "final": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973",
+    "authored": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973",
+    "ldrcard": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973"
+  },
+  "final_environment_cache_test": {
+    "exclusive_original_face_copies_while_displayed": [
+      "posx.png",
+      "negx.png",
+      "posy.png",
+      "negy.png",
+      "posz.png",
+      "negz.jpg"
+    ],
+    "reads_denied": 6,
+    "released_handles": 6
+  },
+  "supporting_candidate": {
+    "sha256": "c5eafbe232f091385b165379c93f5dccd451c173c3bc3e5460fb1fdc87f3dc9c",
+    "scope": "Earlier interaction and scale checks. The final correction adds a resident thumbnail lookup and reads a previously loaded LDR atlas in World Settings. The final test opened and resized the panel with all six copied scene face sources held exclusively. All published after screenshots and the final matched timing sample use the final release."
+  },
+  "phase43_carry_forward": "Phase 43 integrated performance convergence, visual realism, adaptive high-resolution thumbnails and final material and presentation review. Retain every earlier Phase 40 exception and its original tested identity."
+}

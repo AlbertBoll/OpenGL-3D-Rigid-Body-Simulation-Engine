@@ -121,7 +121,7 @@ namespace
         Vec2f bounds[2]{};
         std::optional<RenderTarget> color;
         std::optional<MousePickFrameBuffer> picking;
-        bool visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{},postDirty{};
+        bool navigationPending{},visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{},postDirty{};
         double lastResizeTime=-1.;
         ImGuiID dockNode{};
         ImGuiID resizeOwner{};
@@ -213,7 +213,7 @@ namespace
         }
     };
 
-    bool DrawOrientation(SceneViewport& pane,const ImVec2 origin,const ImVec2 size,bool enabled,bool& preferencesDirty) {
+    bool DrawOrientation(SceneViewport& pane,const ImVec2 origin,const ImVec2 size,bool enabled,bool& preferencesDirty,Manager::InputManager& input) {
         if(!pane.snapshot || size.x<E::Px(100) || size.y<E::Px(90))return false;
         auto& ui=ImGui::GetIO();auto& draw=*ImGui::GetWindowDrawList();
         const float radius=E::Px(size.x<E::Px(350)?24.f:30.f),hit=E::Px(8);
@@ -253,6 +253,12 @@ namespace
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             if(ImGui::IsMouseClicked(0))preferencesDirty|=pane.ApplyCameraCommand(directions[over]);
         }
-        return hovered;
+        if(enabled){
+            const auto offset=ImGui::GetMainViewport()->Pos;
+            for(const auto& tip:tips)
+                (void)input.AddUIRegion({tip.point.x-hit-offset.x,tip.point.y-hit-offset.y,
+                                         tip.point.x+hit-offset.x,tip.point.y+hit-offset.y});
+        }
+        return over>=0;
     }
 }

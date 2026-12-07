@@ -58,6 +58,7 @@ namespace GEngine::Editor
         std::vector<Project::ModelNodeEdit> poses;
         std::uint64_t session{},revision=1,bindingRevision=1;
     };
+    void TraceEnvironmentSelection(const char* stage,const Project::SceneAssetRef&);
     class ThumbnailService
     {
     public:
@@ -67,14 +68,19 @@ namespace GEngine::Editor
         ThumbnailService(ThumbnailService&&) noexcept;
         Asset::AsyncUploadQueue* Queue() const;
         ~ThumbnailService();
-        void Draw(const AssetItem&, ImVec2 minimum, ImVec2 maximum, bool priority=false);
+        void Draw(const AssetItem&, ImVec2 minimum, ImVec2 maximum, bool priority=false,bool compact=false);
+        bool DrawCached(const AssetItem&, ImVec2 minimum, ImVec2 maximum);
         Project::Result<bool> PrepareSky(const Project::SceneAssetRef&,std::shared_ptr<Project::PreparedEnvironment> prepared={});
         Project::Result<bool> PrepareOpeningSky(const Project::SceneAssetRef&,const ThumbnailService* active);
         void FlushReleasedSkies();
         void ReleaseSky(const Project::SceneAssetRef&,bool unpublished);
         const Project::EnvironmentRecord* SkyDetails(const Project::SceneAssetRef&) const;
         void RequestEnvironmentBake(const Project::SceneAssetRef&,Project::EnvironmentRecord,bool reimport,bool save=false);
-        void CancelEnvironmentBake(const Project::SceneAssetRef&);
+        Project::Result<bool> PrepareSceneSky(Project::InstalledVisual);
+        void PrioritizeEnvironment(const Project::SceneAssetRef&);
+        void SupersedeSceneSky(const Project::SceneAssetRef&);
+        void CancelEnvironmentBake(const Project::SceneAssetRef&,bool closing=false);
+        bool EnvironmentPending(const Project::SceneAssetRef&) const;
         float EnvironmentProgress(const Project::SceneAssetRef&,std::string& status) const;
         Project::Result<void> DrawEnvironmentProduct(const Project::SceneAssetRef&,EnvironmentPreview,unsigned mip,float ev,ImVec2,ImVec2,
             const EnvironmentFraming* framing=nullptr,bool original=false);
@@ -103,17 +109,19 @@ namespace GEngine::Editor
         const std::string& ModelStatus() const;
         size_t ModelFrames() const;
         double ModelSubmitMs() const;
-        bool ScheduleAuthoring(std::function<void()> work,size_t reservation);
+        bool ScheduleAuthoring(std::function<void()> work,size_t reservation,bool inventory=false);
         bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
         bool OpeningPrefetchAvailable();
         void FinishOpeningJobs();
-        void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer);
+        void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer,bool scrollingCards,bool environmentPreparing);
         void Invalidate(const Project::SceneAssetRef&);
         const Project::ModelCache::Published* Model(const Project::SceneAssetRef&) const;
         void Adopt(const Project::SceneAssetRef&);
         size_t Adoptions() const;
+        void RetryFailedCard(const AssetItem&);
         const char* Error(const AssetItem&) const;
         std::optional<Asset::SamplerDesc> Sampler(const Project::SceneAssetRef&) const;
+        bool CardsPending() const;
         size_t Entries() const;
         size_t RenderCount() const;
     private:

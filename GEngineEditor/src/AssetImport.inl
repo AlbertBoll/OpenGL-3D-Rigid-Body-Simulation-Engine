@@ -193,19 +193,35 @@ void ProjectContent::PollImports(bool editing)
     }
     if(!s.jobs.empty()){s.PollFolder();s.PollJobs();}
     if(!s.pendingSky)return;
-    if(!editing || s.pendingSkyRevision!=s.doc.Revision()){s.pendingSky.reset();return;}
-    auto ready=s.thumbs.PrepareSky(s.pendingSky->ref);
-    if(!ready){s.diagnostic=ready.error().detail;s.pendingSky.reset();}
-    else if(*ready){auto item=*s.pendingSky;std::uint64_t owner{};s.Place(item,{},owner);}
+    if(!editing){s.CancelSky();return;}
+    if(s.pendingSkyRevision!=s.doc.Revision()){
+        const auto* sky=s.SceneSky();
+        if((sky?sky->id:0)!=s.pendingSkyOwner ||
+            (sky && (sky->visual!=s.previousVisual || sky->environment!=s.previousAsset))){
+            s.CancelSky();return;
+        }
+        s.pendingSkyRevision=s.doc.Revision();
+    }
+    const auto& item=*s.pendingSky;
+    auto ready=item.ref.id?s.thumbs.PrepareSky(item.ref):s.thumbs.PrepareSceneSky(static_cast<InstalledVisual>(item.provider));
+    if(!Check(ready,s.skyError)){s.diagnostic=s.skyError;s.pendingSky.reset();return;}
+    if(*ready){
+        std::uint64_t owner{};
+        s.AssignSky(item,s.pendingSkyBackground,owner);
+        s.pendingSky.reset();
+    }
 }
 Asset::AsyncUploadQueue* ProjectContent::PendingUploads() const {return state->thumbs.Queue();}
 Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
 {
-    auto& s=*state;auto pending=s.doc.PendingSkies();if(pending.empty())return true;
+    auto& s=*state;auto pending=s.doc.PendingSkies();
+    if(pending.empty()){s.Refresh();return true;}
     const auto [id,ref]=pending.front();
     auto ready=s.thumbs.PrepareOpeningSky(ref,active?&active->state->thumbs:nullptr);if(!ready || !*ready)return ready;
     if(auto bound=s.doc.BindProjectSky(s.doc.Scene(),id,ref);!bound)return std::unexpected(bound.error());
-    s.doc.FinishSky(id);return s.doc.PendingSkies().empty();
+    s.doc.FinishSky(id);
+    if(!s.doc.PendingSkies().empty())return false;
+    s.Refresh();return true;
 }
 void ProjectContent::State::PollJobs()
 {

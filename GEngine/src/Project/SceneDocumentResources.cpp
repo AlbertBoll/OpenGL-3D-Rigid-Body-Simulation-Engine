@@ -407,7 +407,9 @@ namespace GEngine::Project
             auto inserted=cache.emplace(ref.uri,std::move(sky)).first;
             if(persist){auto saved=persist();if(!saved){cache.erase(inserted);return saved;}}
         }
-        ++skyGeneration_;
+        // Only a generation used by this scene changes its rendered presentation.
+        // Unassigned previews live in the same bounded cache without expiring the viewport.
+        if(std::ranges::any_of(contents_.entities,[&](const auto& entity){return entity.environment==ref;}))++skyGeneration_;
         return {};
     }
     Result<void> SceneDocument::BindProjectSky(_Scene& scene,std::uint64_t id,const SceneAssetRef& ref)
@@ -828,7 +830,7 @@ namespace GEngine::Project
         if(auto r=EnsureEditable(id);!r)return r;auto e=*Find(id);
         if(e.visibility==value)return {};e.visibility=value;return ApplyEdit(id,std::move(e),Edit::Visibility);
     }
-    Result<std::uint64_t> SceneDocument::PlaceEnvironment(EntityRecord asset)
+    Result<std::uint64_t> SceneDocument::PlaceEnvironment(EntityRecord asset,bool useSkyboxBackground)
     {
         if(!asset.IsSky() || (asset.environment && !HasSky(*asset.environment)))
             return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Select a supported skybox asset."});
@@ -837,6 +839,7 @@ namespace GEngine::Project
             const auto* previous=Find(id);
             if(!previous)return std::unexpected(Error{ErrorCode::Conflict,project_.file,"The skybox entity has retired."});
             if(previous->visual==asset.visual && previous->environment==asset.environment){
+                if(!useSkyboxBackground)return id;
                 auto view=contents_.view;view.background=BackgroundType::Skybox;
                 if(auto ok=SetViewSettings(view);!ok)return std::unexpected(ok.error());
                 return id;
@@ -847,6 +850,7 @@ namespace GEngine::Project
         }else{
             auto placed=Create(std::move(asset));if(!placed)return placed;id=*placed;
         }
+        if(!useSkyboxBackground)return id;
         auto& command=history_->done.back();
         command.before.placedBackground=contents_.view.background;
         command.after.placedBackground=BackgroundType::Skybox;

@@ -250,7 +250,7 @@ namespace GEngine::Project
         Result<void> ApplyTexture(std::string_view uri, const TextureRecord&);
         Result<void> ReplaceTextureSource(std::string_view uri, const std::filesystem::path& source);
         Result<void> ReloadTexture(std::string_view uri);
-        Result<std::uint64_t> PlaceEnvironment(EntityRecord);
+        Result<std::uint64_t> PlaceEnvironment(EntityRecord, bool useSkyboxBackground=true);
         Result<void> SetEnvironment(std::uint64_t id,InstalledVisual);
         Result<void> SetLight(std::uint64_t id, const Component::RenderLightComponent&, std::optional<bool> enabled = std::nullopt);
         Result<void> SetCamera(std::uint64_t id, const Component::RenderCameraComponent&);

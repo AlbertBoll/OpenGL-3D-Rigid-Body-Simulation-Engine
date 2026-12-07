@@ -1,0 +1,164 @@
+{
+  "checkpoint": "Post-Phase-41 Editor UI/UX Modernization",
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "tree": "eb9a4e0726b50b23f80ff793624e2d3abda5dfeb",
+    "annotated_tag": "pre-editor-phase-41-approved",
+    "annotated_tag_object": "ef9f4192611c719a7595f32926186d1fccb45e1c",
+    "remote_branch_and_peeled_tag": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "receipt_sha256": "af934822525a8ec7f3e51747a1bc020068eb2b4722075909df535b8d22ae711a",
+    "owner_record_sha256": "77a5fc99d3725b4aa4aecd5fef638e25cef72537109affc7ce71d0ae89befa59",
+    "owner_result": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f"
+  },
+  "branch": "pre-editor/refactor",
+  "proposed_annotated_tag": "pre-editor-post-phase-41-editor-ux-modernization-checkpoint",
+  "state": "OWNER_APPROVED",
+  "eligible_for_publication": true,
+  "owner_acceptance": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "reviewed_release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66",
+  "review": {
+    "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_FINAL_CORRECTIONS_REVIEW.md",
+    "sha256": "efd1af145f423e0df11abb08b9c66a466ceae26954532e96160c696bb7297491"
+  },
+  "design": {
+    "path": "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md",
+    "sha256": "e81e9e5399327f6783865724fdd286950c4cb401c692002a25b14ce7df335cd6"
+  },
+  "evidence": {
+    "path": "docs/pre_editor/post_phase_41_editor_ux/final_corrections/evidence.json",
+    "sha256": "82454337786d2ae9fb6ecce93197a03b2bc88f67f0e04332ca326ba4aa80bb5e"
+  },
+  "performance": "RenderingShowcase resident Night Bridge and Studio Small 03 first changed desktop samples at 27.61 and 23.22 ms. Four environment cards published within 196.31 ms in Simulation Ready. Actual RenderingShowcase selection to visible. Cold Night Bridge 1166.28 ms, persistent 819.39 ms, resident 114.17 ms. Matched uncapped Sponza browser P95/P99/worst 8.20/9.06/11.09 ms. Focused repeat 8.61/9.84/27.65 ms. A steady cold 257-light card had a 114.1 ms worst frame. Earlier adverse distributions, formal qualification status and documented exceptions retain their original disposition.",
+  "carry_forward": "Phase 43 integrated performance convergence, visual realism, adaptive high-resolution thumbnails and final material and presentation review. Retain every earlier Phase 40 exception and its original tested identity.",
+  "previous_owner_review": {
+    "disposition": "Owner requested direct mode segments, recovery for stuck environment cards and lower resident selection latency.",
+    "reviewed_release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+    "review": {
+      "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_OWNER_FOLLOWUP_REVIEW.md",
+      "sha256": "7c13729230f824451b2a303c3801b83ad62f22fe158422aea5f27899fc8328b7"
+    },
+    "evidence": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/evidence.json",
+      "sha256": "dd41b6d0ce62a57e306094f791ff79f578f9804b01ad1862219e4bda0fa17c98"
+    },
+    "pending_receipt_sha256": "91992877901e656127d0b7126fb0e0ef38ab57e43644b1cf3def5037d7702e8d",
+    "previous_owner_review": {
+      "disposition": "Owner requested transport, viewport, project startup and environment responsiveness corrections.",
+      "reviewed_release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "review": {
+        "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_RESPONSIVENESS_REVIEW.md",
+        "sha256": "2ccbea6d775396692fec98c8577e8dea54adba3398eb5a4454b216faef5e4f2b"
+      },
+      "evidence": {
+        "path": "docs/pre_editor/post_phase_41_editor_ux/responsiveness/evidence.json",
+        "sha256": "ace93799c53a475e18b54fa69ad3d182f6846a2587604a18e88192d43a200108"
+      },
+      "pending_receipt_sha256": "1bb61f637e4a1b70b91d9f097e634fe3a1488431664e38e634a30409736c5b45",
+      "previous_owner_review": {
+        "disposition": "Owner requested responsiveness, loading and workspace corrections after renewed inspection.",
+        "reviewed_release_sha256": "a87b456196189f5347d6fe31ea87d88c653884769bd43da62f0f2541544994e8",
+        "review": {
+          "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_CORRECTIONS_REVIEW.md",
+          "sha256": "0e60269d8f83bb81656aea4e917951abf73b127d672cf52a4651ca26af7c9893"
+        },
+        "evidence": {
+          "path": "docs/pre_editor/post_phase_41_editor_ux/corrections/evidence.json",
+          "sha256": "a2ea98fd9aaa9e76dd95ed7e922a47a8addc244c7ce78459e33db9dd2a86bf7b"
+        },
+        "pending_receipt_sha256": "bc8673831d6d8795b870779d50e54569a47ee9418e7e973c7eaa283a4854cbfc",
+        "previous_owner_review": {
+          "disposition": "Changes requested by Owner after inspection",
+          "reviewed_release_sha256": "8065b9384ac2748fca0bef3eda5a6509b9875a155f58112f73bcedff06731973",
+          "review": {
+            "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_REVIEW.md",
+            "sha256": "fa1b6a793d8612893cfce7eb3b23609c51b732167a399446d6c535b154cf89e9"
+          },
+          "evidence": {
+            "path": "docs/pre_editor/post_phase_41_editor_ux/evidence.json",
+            "sha256": "c838f4432ffe8dddf2c59d3e8a0afed7c6fb92c01d1f14693132c0e44c1183d1"
+          },
+          "pending_receipt_sha256": "384ff5511e5b84693c4a3efadd3ad32c258bd8caab451f453604590b12b194ff"
+        }
+      }
+    }
+  },
+  "phase41_publication_receipt": {
+    "path": "logs/pre_editor/phase-41/publication-01/publication-receipt.json",
+    "sha256": "1ac4d055ea9f7e1ed12c14551e5e40f8362d68d6b69e57574b1ecc73c7cfdfe9"
+  },
+  "ownerDecision": {
+    "checkpoint": "Post-Phase-41 Editor UI/UX Modernization",
+    "F_OWNER": "PASS",
+    "decision": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "ordinaryReleaseSHA256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66",
+    "manualInspection": "Owner reports final visual, functional and performance inspection passed with the documented exceptions.",
+    "namedProductionPaths": {
+      "GEngine/include/GEngine/Project/SceneDocument.h": "a1dc91a520c3fd3d73a735b4f85f855a336da2e6ad300b8a569e9becab87e860",
+      "GEngine/include/GEngine/Renderer/FrameScheduler.h": "f7051025ccf7443bb5f020bd54b218bf1fdd25d60e0835f17a346dfe333aad9f",
+      "GEngine/src/Project/SceneDocumentResources.cpp": "65109c14e0d6941720361b35e7114b12e58bbf32cebcdede782ab18e99497100",
+      "GEngine/src/Renderer/EnvironmentProcessing.cpp": "f4222ca2c777c5f08ba00d06b0e2eb1c3cd9a23d0700f6a7fe956be26a7d246b",
+      "GEngine/src/Renderer/EnvironmentProcessing.h": "258981db242a95f17bb5664422ceec81545e448a730322407d3b01dbff92a49a",
+      "GEngine/src/Renderer/FrameScheduler.cpp": "fc98ee59f4cf46b5f55c69a4da973a6ff78c8f56d05393df53ce944c8ecd85c7",
+      "GEngineEditor/src/AssetImport.inl": "c1014f4fceb77d812487cd773ddea4f76fb7a0adca6c4b7bbb0a5e68be2d4c0a",
+      "GEngineEditor/src/EnvironmentStudio.inl": "dec5cea7c39c352d38e7f03cbd64c5f4721b0a668046371f4301344da6444144",
+      "GEngineEditor/src/EnvironmentWorkspace.inl": "ceee3505ff5c861d4bb4deb96b5e149af68828d5ab37ce397492260c6f1e1f32",
+      "GEngineEditor/src/MaterialWorkspace.inl": "c1862783e84d035c181fbfed571deb6b32e1bfd45e951a51a97c26c9042ff1a1",
+      "GEngineEditor/src/ModelWorkspace.inl": "4ffd09e387aba68b715b268f1a9460c3bfdb9bbfc3730bf0e14e29e5e90a6ef7",
+      "GEngineEditor/src/ProjectAssetBrowser.cpp": "0cc9f364be7f2d506c2d5f734e886afc4f71c34b1f6e3371405a7addf9545d75",
+      "GEngineEditor/src/ProjectEditorHost.cpp": "9d8f72b3a699b478bae6db9b46ba4e461fbb0936e5501c4b9fe458df5ef30f12",
+      "GEngineEditor/src/ProjectEditorHost.h": "a1e7f5854da77edbb46aaae481e8f421bfd803d347bd0cc64ff1ea74aa237d0b",
+      "GEngineEditor/src/SceneViewport.inl": "801eddb30d182f0835c671d74d70fddfa862d177abd403cbd1d0d7ed61336fe4",
+      "GEngineEditor/src/SceneViewportWorkspace.inl": "cdbe8bf1251a66a71b4041c9bf19e13791f4b44e259cc733f8877a49c7aa8e08",
+      "GEngineEditor/src/StudioSettings.inl": "076e6602ace755c145c02f14c13141708059bc3919ee969435d6c4e335883c40",
+      "GEngineEditor/src/ThumbnailPreparation.h": "d6d3860479029db9410e5b598756c0164b75fa4220b5ad5e580801e683840d5e",
+      "GEngineEditor/src/ThumbnailService.cpp": "f509c16a6abb5b283095a8b346234324e74d62f73a4dfdd04d8d0ec7016bc9cd",
+      "GEngineEditor/src/ThumbnailService.h": "2fd1141e17728ce12bd28b69cd9e3b2fbcafd67154b923995018fa0379e355c1",
+      "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h": "61fe9d00966adc1e0b44d8d4c07204509f1a80b5a36ed335380ebedcb1bdf7a7",
+      "GEngineEditorCore/include/GEngineEditorCore/EditorWidgets.h": "18582aec7c44d62c8012f87f9081419b35fdf8bc30cabb59987d4d22e59619b4",
+      "GEngineEditorCore/src/EditorDesign.cpp": "b05762f537607b3560bc2d20f65a91ec35eaebde90ea970ad6b0ec29168937ed",
+      "GEngineEditorCore/src/EditorPanels.cpp": "e84673dbb1ceded1521801a36e1870026612fb4d08ece39e863cd43602cb7874"
+    },
+    "controllingReview": {
+      "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_FINAL_CORRECTIONS_REVIEW.md",
+      "sha256": "efd1af145f423e0df11abb08b9c66a466ceae26954532e96160c696bb7297491"
+    },
+    "designContract": {
+      "path": "docs/pre_editor/EDITOR_UX_DESIGN_CONTRACT.md",
+      "sha256": "e81e9e5399327f6783865724fdd286950c4cb401c692002a25b14ce7df335cd6"
+    },
+    "reusedEvidence": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/final_corrections/evidence.json",
+      "sha256": "82454337786d2ae9fb6ecce93197a03b2bc88f67f0e04332ca326ba4aa80bb5e"
+    },
+    "reviewedPreflight": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/preflight.json",
+      "sha256": "2129488bb72f0b6fbff8271fe8d5a2104d996fce62cf837545d9af7cf646f3dc"
+    },
+    "reviewedTree": "5e9de107187438dc6e4bd0b47f13b1ed3eb9e805",
+    "preservedPhase41Performance": {
+      "original": "FAIL. 15 of 84 relative comparisons crossed limits. 34 candidate windows missed absolute targets. The original Bloom plus fused display GPU P95 maximum was 0.3338 ms.",
+      "crossover": "FAIL. In the Bistro Interior stationary crossover, on versus first off crossed P95 (+1.0912 ms) and P99 (+1.4907 ms). On versus final off crossed P99 (+1.2174 ms). Bloom plus display GPU P95 was 0.2816 ms.",
+      "repeatabilityAndAttribution": "INCONCLUSIVE. Matched repeatability and driver versus CPU causal attribution remain unresolved. OD-11 remains INCONCLUSIVE. Formal performance qualification remains SUSPENDED."
+    },
+    "thresholds": {
+      "fpsLossPercent": 5,
+      "p95IncreaseMs": "max(5%, 0.2 ms)",
+      "p99IncreaseMs": "max(5%, 0.5 ms)",
+      "absoluteFps": 60,
+      "absoluteP95Ms": 16.67,
+      "absoluteP99Ms": 20,
+      "bloomPlusEntireDisplayGpuP95Ms": 0.8
+    },
+    "phase43CarryForward": [
+      "Phase 43 integrated performance convergence, visual realism, adaptive high-resolution thumbnails and final material and presentation review. Retain every earlier Phase 40 exception and its original tested identity.",
+      "Retain all Phase 40 and Phase 41 failures, exceptions, original measurements and inconclusive attribution.",
+      "Cold environments still require full-quality preparation or verified GPU restore. Cold complex scene thumbnails retain their first-publication hitches, including the 114.1 ms frame on the 257-light scene."
+    ],
+    "authority": "APPROVE POST-PHASE-41 EDITOR UI/UX MODERNIZATION",
+    "publicationAuthorized": true
+  },
+  "reviewedPendingManifestSHA256": "0f20b166c95364576d42f0d50f9cd385b5b03cf529d9fdc2775927baa1d29e81"
+}

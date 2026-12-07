@@ -83,7 +83,7 @@ void ProjectContent::State::DrawWorkspace()
         !ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId|ImGuiPopupFlags_AnyPopupLevel) && ImGui::GetIO().KeyCtrl;
     const auto action=[&](const char* label,D::Icon icon,bool enabled,bool primary=false){
         ImGui::BeginDisabled(!enabled);
-        const bool hit=D::Action(label,icon,primary?D::ButtonKind::Primary:D::ButtonKind::Toolbar);
+        const bool hit=D::Action(label,icon,primary?D::ButtonKind::Primary:D::ButtonKind::Compact);
         ImGui::EndDisabled();return hit;
     };
     if(returnToModel && modelDoc){
@@ -95,7 +95,7 @@ void ProjectContent::State::DrawWorkspace()
     ImGui::SameLine();D::Label(m.value.name.c_str(),D::Type::Medium);
     ImGui::SameLine();D::Label(m.dirty?"Unsaved changes":readOnly?"Read-only":"Project material",D::Type::Caption,D::Muted);
     E::Tooltip(readOnly?"Copy to Project to edit this material.":"Save to update objects that use this material.");
-    ImGui::SameLine();if(action("Close",D::Icon::Stop,true))closeMaterial=true;
+    ImGui::SameLine();if(action("Close",D::Icon::Back,true))closeMaterial=true;
     if(ImGui::GetContentRegionAvail().x>D::ActionSize("Import Assets",D::ButtonKind::Compact).x)ImGui::SameLine();
     if(D::Action("Import Assets",D::Icon::Open,D::ButtonKind::Compact))ResumeImports();
     ImGui::Separator();
@@ -143,7 +143,7 @@ void ProjectContent::State::DrawWorkspace()
         const ImVec2 canvas{std::max(1.f,space.x),std::max(E::Px(64),space.y-E::Px(46))};
         ImGui::InvisibleButton("Orbit preview",canvas,ImGuiButtonFlags_MouseButtonLeft);
         auto* draw=ImGui::GetWindowDrawList();
-        draw->AddRectFilled(a,{a.x+canvas.x,a.y+canvas.y},IM_COL32(39,44,53,255),E::Px(4));
+        draw->AddRectFilled(a,{a.x+canvas.x,a.y+canvas.y},D::Control,E::Px(2));
         const auto scale=ImGui::GetIO().DisplayFramebufferScale;
         const float factor=std::min(1.f,1536.f/std::max(canvas.x*scale.x,canvas.y*scale.y));
         auto dimension=[&](float n){return std::clamp(int(std::ceil(n*factor/16))*16,32,1536);};

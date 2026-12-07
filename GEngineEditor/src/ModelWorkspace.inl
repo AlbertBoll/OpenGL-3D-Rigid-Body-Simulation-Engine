@@ -385,7 +385,7 @@ void ProjectContent::State::DrawModelWorkspace()
     const char* scope=collisionPage?(d.request.instances && d.request.targets.size()==1?"Scene instance / Collider":"Model asset / Inspection"):d.request.instances?"Scene instances / Overrides":d.request.item.collection?"Installed model / Defaults":"Model asset / Defaults";
     next(scope);D::Label(scope,D::Type::Caption,D::Muted);
     if(!collisionPage && !d.request.instances)E::Tooltip("Scene instances inherit these assignments unless overridden.");
-    next("Close");if(action("Close",D::Icon::Stop,true))closeModel=true;
+    next("Close");if(action("Close",D::Icon::Back,true))closeModel=true;
     next("Import Assets");if(action("Import Assets",D::Icon::Open,true))ResumeImports();
     ImGui::Separator();
     auto* published=thumbs.Model(d.request.item.ref);

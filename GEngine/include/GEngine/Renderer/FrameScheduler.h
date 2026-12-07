@@ -32,7 +32,10 @@ namespace GEngine
         FrameCallback legacyScene;     // Isolated compatibility draw body, no resolve/UI/present.
         FrameCallback editorUI;        // UI authoring only; native backend calls stay in Window.
         Asset::AsyncUploadQueue* uploads{}; // Optional generic queue, drained before updateResources.
-        FrameCallback sceneViews; // Additional scene work on this owner before UI and presentation.
+        FrameCallback sceneViews; // Owner-thread scene work before UI submission and presentation.
+        // A single-window owner may resolve interactive edits before composing its
+        // views. Keep UI-referenced target storage alive until normal UI submission.
+        bool authorUIBeforeViews{};
     };
     struct FrameSceneInput
     {

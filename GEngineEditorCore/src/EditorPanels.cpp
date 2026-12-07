@@ -201,8 +201,12 @@ namespace GEngine::EditorCore
             ImGui::PushID(label);
             const float width = ImGui::GetContentRegionAvail().x;
             const float measured=ImGui::CalcTextSize(label,ImGui::FindRenderedTextEnd(label)).x + Px(4);
-            const float labelWidth=Design::Installed()?std::max(measured,std::clamp(width*.40f,Px(72),Px(154))):std::min(Px(124),width*.29f);
-            const float minWidth=Design::Installed()?std::max(Px(194),labelWidth+std::max(Px(80),minimumValueWidth)+2*ImGui::GetStyle().CellPadding.x):Px(360);
+            const float labelWidth=Design::Installed()?width*Design::LabelFraction:std::min(Px(124),width*.29f);
+            const float minValue=std::max(Px(112),minimumValueWidth);
+            // Keep ordinary rows on one grid. Reserve a readable control width,
+            // then stack the whole panel when that two-column layout no longer fits.
+            const float minWidth=Design::Installed()?std::max({Px(250),measured,
+                (minValue+4*ImGui::GetStyle().CellPadding.x)/(1.f-Design::LabelFraction)}):Px(360);
             table = width >= minWidth && ImGui::BeginTable("row", 2, ImGuiTableFlags_SizingStretchProp);
             if (table)
             {
@@ -292,7 +296,7 @@ bool PrepareLayout(bool& prepared, bool& reset, int& version,bool projectTools)
     const auto dock=ImHashStr("MyDockSpace",0,ImHashStr("DockSpace Demo"));
     if(version<CurrentLayoutVersion)
     {
-        if(IsRecognizedLegacyDefault(dock))
+        if(!projectTools && IsRecognizedLegacyDefault(dock))
         {
             reset=true;
             migrated=true;
@@ -313,16 +317,24 @@ bool PrepareLayout(bool& prepared, bool& reset, int& version,bool projectTools)
             MigrateDock("Body Transform", "Properties");
         const bool content = MigrateDock("Console / Diagnostics", "Content Browser / Diagnostics") ||
             MigrateDock("Custom shader reload", "Content Browser / Diagnostics");
-        if (hierarchy || properties || content || ImGui::FindWindowSettings(ImHashStr("Viewport")))
+        if (ImGui::DockBuilderGetNode(dock) && (hierarchy || properties || content || ImGui::FindWindowSettings(ImHashStr("Viewport"))))
         {
             // Existing layouts (including deliberately floating panes) remain authoritative.
             if (!hierarchy) ImGui::DockBuilderDockWindow("Hierarchy", dock);
             if (!properties) ImGui::DockBuilderDockWindow("Properties", dock);
-            if (!content) ImGui::DockBuilderDockWindow("Content Browser / Diagnostics", dock);
+            if (!content && !projectTools) ImGui::DockBuilderDockWindow("Content Browser / Diagnostics", dock);
             if (!ImGui::FindWindowSettings(ImHashStr("World Settings")))
             {
-                const auto* saved = ImGui::FindWindowSettings(ImHashStr("Properties"));
-                ImGui::DockBuilderDockWindow("World Settings", saved && saved->DockId ? saved->DockId : dock);
+                const auto* saved=ImGui::FindWindowSettings(ImHashStr("Properties"));
+                auto node=saved && saved->DockId?saved->DockId:dock;
+                if(projectTools){
+                    auto* root=ImGui::DockBuilderGetNode(dock);
+                    auto* body=root->SplitAxis==ImGuiAxis_X?root->ChildNodes[1]:nullptr;
+                    // A saved full-height side can outlive the window's own settings.
+                    if(body && body->SplitAxis==ImGuiAxis_X && body->ChildNodes[1]->IsLeafNode())
+                        node=body->ChildNodes[1]->ID;
+                }
+                ImGui::DockBuilderDockWindow("World Settings",node);
             }
             if(projectTools) {
                 const auto* old=ImGui::FindWindowSettings(ImHashStr("Content Browser / Diagnostics"));
@@ -345,22 +357,32 @@ bool PrepareLayout(bool& prepared, bool& reset, int& version,bool projectTools)
     ImGui::DockBuilderSetNodePos(dock,{viewport->WorkPos.x,viewport->WorkPos.y+bar});
     ImGui::DockBuilderSetNodeSize(dock,{viewport->WorkSize.x,std::max(100.f,viewport->WorkSize.y-bar)});
     auto center=dock;
-    // The left column reaches the bottom edge: Properties remains bottom-left.
-    // Bottom diagnostics belong to the remaining center/right area.
-    const float workWidth=viewport->WorkSize.x;
-    const float panelMin=std::min(Px(180),std::max(1.f,(workWidth-4.f)/3.f));
-    const float leftWidth=std::clamp(workWidth*.24f,panelMin,workWidth-2*panelMin-4.f);
-    auto left=ImGui::DockBuilderSplitNode(center,ImGuiDir_Left,leftWidth/workWidth,nullptr,&center);
-    const float bottomRatio = std::clamp(Px(260) / viewport->WorkSize.y, .25f, .45f);
-    const auto bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,bottomRatio,nullptr,&center);
-    const float remainingWidth=ImGui::DockBuilderGetNode(center)->Size.x;
-    const float rightWidth=std::clamp(workWidth*.20f,panelMin,std::max(panelMin,remainingWidth-panelMin-2.f));
-    const auto right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,rightWidth/remainingWidth,nullptr,&center);
-    // Keep entity rows visible below the search field at larger UI scales.
-    // This runs only for a new layout or the owner's explicit Reset Layout.
-    const float leftHeight = ImGui::DockBuilderGetNode(left)->Size.y;
-    const float hierarchyRatio = std::clamp(Px(200) / std::max(1.f, leftHeight), .34f, .55f);
-    const auto properties=ImGui::DockBuilderSplitNode(left,ImGuiDir_Down,1.f-hierarchyRatio,nullptr,&left);
+    ImGuiID left{},right{},bottom{},properties{};
+    if(projectTools){
+        // Split the full-height sides first. An empty side leaf then yields its
+        // space to both center panes through ImGui's normal node visibility.
+        left=ImGui::DockBuilderSplitNode(center,ImGuiDir_Left,.18f,nullptr,&center);
+        right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,.22f/.82f,nullptr,&center);
+        bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,.24f,nullptr,&center);
+        properties=ImGui::DockBuilderSplitNode(left,ImGuiDir_Down,.60f,nullptr,&left);
+    }else{
+        // The left column reaches the bottom edge: Properties remains bottom-left.
+        // Bottom diagnostics belong to the remaining center/right area.
+        const float workWidth=viewport->WorkSize.x;
+        const float panelMin=std::min(Px(180),std::max(1.f,(workWidth-4.f)/3.f));
+        const float leftWidth=std::clamp(workWidth*.24f,panelMin,workWidth-2*panelMin-4.f);
+        left=ImGui::DockBuilderSplitNode(center,ImGuiDir_Left,leftWidth/workWidth,nullptr,&center);
+        const float bottomRatio = std::clamp(Px(260) / viewport->WorkSize.y, .25f, .45f);
+        bottom=ImGui::DockBuilderSplitNode(center,ImGuiDir_Down,bottomRatio,nullptr,&center);
+        const float remainingWidth=ImGui::DockBuilderGetNode(center)->Size.x;
+        const float rightWidth=std::clamp(workWidth*.20f,panelMin,std::max(panelMin,remainingWidth-panelMin-2.f));
+        right=ImGui::DockBuilderSplitNode(center,ImGuiDir_Right,rightWidth/remainingWidth,nullptr,&center);
+        // Keep entity rows visible below the search field at larger UI scales.
+        // This runs only for a new layout or the owner's explicit Reset Layout.
+        const float leftHeight = ImGui::DockBuilderGetNode(left)->Size.y;
+        const float hierarchyRatio = std::clamp(Px(200) / std::max(1.f, leftHeight), .34f, .55f);
+        properties=ImGui::DockBuilderSplitNode(left,ImGuiDir_Down,1.f-hierarchyRatio,nullptr,&left);
+    }
     ImGui::DockBuilderDockWindow("Hierarchy",left);
     ImGui::DockBuilderDockWindow("Viewport",center);
     ImGui::DockBuilderDockWindow("Properties",properties);
@@ -530,10 +552,12 @@ namespace GEngine::EditorCore
         const float labelWidth=cap->CalcTextSizeA(D::LineHeight(cap),FLT_MAX,0,details?"Renderer CPU":"Frame time").x;
         const float valueWidth=cap->CalcTextSizeA(D::LineHeight(cap),FLT_MAX,0,"0000.00 ms").x;
         const float width=labelWidth+valueWidth+Px(29),height=title+line*(details?7:1)+Px(13);
-        const float reserved=axes?Px(70):0,margin=Px(7);
+        // The signed endpoints and caption use a 24 or 30 px radius and 8 px targets.
+        const bool compactAxes=area.x<Px(350);
+        const float reserved=axes?Px(compactAxes?71.f:83.f):0,margin=Px(7);
         const bool below=area.x<width+reserved+2*margin;
         const float right=origin.x+area.x-margin-(below?0:reserved);
-        const float top=origin.y+margin+(below && axes?Px(55):0);
+        const float top=origin.y+margin+(below && axes?Px(compactAxes?82.f:94.f):0);
         if(right-width<origin.x || top+title+line+Px(10)>origin.y+area.y)return;
         auto& d=*ImGui::GetWindowDrawList();d.PushClipRect(origin,{origin.x+area.x,origin.y+area.y},true);
         d.AddRectFilled({right-width,top},{right,std::min(top+height,origin.y+area.y)},IM_COL32(20,26,34,220),Px(5));

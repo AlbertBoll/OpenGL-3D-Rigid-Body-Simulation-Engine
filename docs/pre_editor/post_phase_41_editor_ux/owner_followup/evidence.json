@@ -1,0 +1,1514 @@
+{
+  "product": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb"
+  },
+  "local_reviewed_executable_archive": {
+    "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewed-release.zip",
+    "sha256": "2d10c23bb5d2168cc0940fe45f8c0bf1abc7612ef8bb944d0a152337327e9db5"
+  },
+  "owner_acceptance": "PENDING",
+  "published": false,
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "tree": "eb9a4e0726b50b23f80ff793624e2d3abda5dfeb",
+    "annotated_tag": "pre-editor-phase-41-approved",
+    "annotated_tag_object": "ef9f4192611c719a7595f32926186d1fccb45e1c",
+    "remote_branch_and_peeled_tag": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "receipt_sha256": "af934822525a8ec7f3e51747a1bc020068eb2b4722075909df535b8d22ae711a",
+    "owner_record_sha256": "77a5fc99d3725b4aa4aecd5fef638e25cef72537109affc7ce71d0ae89befa59",
+    "owner_result": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f"
+  },
+  "previous_inspected_release": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+  "previous_review": {
+    "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_RESPONSIVENESS_REVIEW.md",
+    "sha256": "2ccbea6d775396692fec98c8577e8dea54adba3398eb5a4454b216faef5e4f2b"
+  },
+  "previous_evidence": {
+    "path": "docs/pre_editor/post_phase_41_editor_ux/responsiveness/evidence.json",
+    "sha256": "ace93799c53a475e18b54fa69ad3d182f6846a2587604a18e88192d43a200108"
+  },
+  "build": {
+    "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/release-03.log",
+    "sha256": "9236a85ddc116444586616dd9dc1f9b8e1dacbbc496e5209442c0ee99d402fc1"
+  },
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU",
+    "driver": "610.88",
+    "dedicated_MiB": 8192,
+    "windows_scale_percent": 150
+  },
+  "project": {
+    "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\RenderingShowcase.geproject",
+    "sha256": "ce6afba208a44c15a93fd3261c241e5cdfcf9243520d131cf05775f2645ccac7"
+  },
+  "authored_inputs_verified": [
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\RenderingShowcase.geproject",
+      "sha256": "ce6afba208a44c15a93fd3261c241e5cdfcf9243520d131cf05775f2645ccac7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior - IBL Showcase.gescene",
+      "sha256": "ee9e9b064931b260a4a8372ffd2effb8d624c054fa914b9d287e025ef52ff60a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior - Lighting Stress.gescene",
+      "sha256": "5a8637b62b444f4caee81fbf19053cc23feb77fb03dc7dac34ebed782e91d69f"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior.gescene",
+      "sha256": "fca85fbbe2996475dd189a44105fcf4de8e31e064498386d5d8d00725d885364"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior - IBL Showcase.gescene",
+      "sha256": "756c36d63ddf11e348147af8a6a51a876837e8b46336b3a491643e706306a97a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior - Lighting Stress.gescene",
+      "sha256": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior.gescene",
+      "sha256": "7abbf793751c4579764c0e2e9796b394b4e23f1a57bb78c9a1623e4dfff43fa8"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Capacity Overflow 257.gescene",
+      "sha256": "d001319d697c40976087b9bc10ed24a3abaaf487d3b54cc44e0b8e166a6af94d"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Dense Overlap 256 Lights.gescene",
+      "sha256": "80588163a549f142471a778a8475b094d1ed2924009293a244beb1ec43cf6bb5"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Distributed 256 Lights.gescene",
+      "sha256": "bd742de95a669cec62ea213e87d2631d7c60ac02e88e4d2e1a7f68b26a254130"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Environment Showcase - IBL Only.gescene",
+      "sha256": "6ca2df4be05f9907ee523669c3279151515274cb15145d9978364004238fdd3e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Environment Showcase.gescene",
+      "sha256": "93e4f9d2cdf5a83d73df5ff0b28e1d0e2b3e0459e2acb8b6abbb7a7c6e179f1b"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Industrial Warehouse.gescene",
+      "sha256": "4ffc451bf4f54bae45e0dfcc93d614c40c5341580a6cebfce43d155677a61482"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Local Shadow Contact.gescene",
+      "sha256": "acf91425460994e70ff879cddae2c90fdb77876836fa90606cabf6ac6f5caaf3"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Medieval Village.gescene",
+      "sha256": "e5eb7cd032949359863ca9d7ea0fbfe325ce15586de7a4af6e598904eb55af4b"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Mixed Independent Shadows.gescene",
+      "sha256": "30658a024f92e006aa0b3e154805610b33510c5bca12b4bc1290cf9975a87c10"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\PBR Material Gallery.gescene",
+      "sha256": "b9367bd9e5d4e83afe6f8385c0d980e5852ec5eb496db09438156088cd4109b7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Shadow Contact.gescene",
+      "sha256": "94ea5550d5be9a02f0760261afe59167337f02a12c70da07434047a67c6f075e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day - IBL Showcase.gescene",
+      "sha256": "b5f4fc5292cf2bee8184b4e8e088cfbded61039696117f3b2cfeb57f833c4b2c"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day - Lighting Stress.gescene",
+      "sha256": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day.gescene",
+      "sha256": "615674135812ddfc80e5a0fd9ae27be96975946eac8f06fdda2dc7e2c687a5dc"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night - IBL Showcase.gescene",
+      "sha256": "4aa697349d056755737608cafa8b93187497b4519bb6be013308334475300a89"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night - Lighting Stress.gescene",
+      "sha256": "6f70a1da8b6623d1e911daf49e6b99364e19e72e8752129614c06f1978335fd7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night.gescene",
+      "sha256": "e216b34bda94b2e881109d9926760c03402c4920a494e7e305dd3df458ebb95e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Work Lamp.gescene",
+      "sha256": "e602383fd15373d773ef077c2a15b4cfd490657ae6929a2c2d8f2bb5efa6ba9a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Night Bridge\\Night Bridge.geenvironment",
+      "sha256": "0b60aca96e50c26d525b431a1f6697a41f79e9775783899fd3321ad1ece9884a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Studio Small 03\\Studio Small 03.geenvironment",
+      "sha256": "f6f30fed9a734b55b85b1eee9a432f59bbf6e9aefc578f33638c9ad4b132c448"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Sunny Country Road\\Sunny Country Road.geenvironment",
+      "sha256": "1f5a5f3bb1357d316e9d7dc4aa3918d70aa8c535f5703b727ed7272ebc53704f"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Venice Sunset\\Venice Sunset.geenvironment",
+      "sha256": "46485f83951a11bea31c223befb36ba8c1fccaf2f0309421b7a54802c3da47bc"
+    }
+  ],
+  "config": {
+    "scene-views.txt": {
+      "path": "runtime/tmp/post41ux/followup/scene-views.txt",
+      "sha256": "9a22b3d73f958f13d9bf789eebafd533686e45b5429d67319376b522a91ed13d"
+    },
+    "display.txt": {
+      "path": "runtime/tmp/post41ux/followup/display.txt",
+      "sha256": "f69e505d8bbf6008c1493680974c67e508dcb9575518e0fc634f7b3c9b6ba03c"
+    },
+    "ui-scale.txt": {
+      "path": "runtime/tmp/post41ux/followup/ui-scale.txt",
+      "sha256": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+    },
+    "imgui.ini": {
+      "path": "runtime/tmp/post41ux/followup/imgui.ini",
+      "sha256": "9940b1df4b44ad7a5073837ee6d0597c1f6279494f754b995bd601317cc3da66"
+    },
+    "restore-layout.ini": {
+      "path": "runtime/tmp/post41ux/followup/restore-layout.ini",
+      "sha256": "4eab0e0f40ce015851492edb4b4fb9ec5bb0ef51533f8acc829607d5f60053e7"
+    }
+  },
+  "comparison_conditions": "1920 × 1080 desktop client, 150% monitor DPI, 100% user scale. Owner Match Viewport, Work Lamp, same pose, presentation cap and VSync, quality, MSAA and Bloom. The test enabled Skybox and IBL temporarily, then discarded edits. OS file-cache temperature was uncontrolled. Cold means an empty derived cache. Restart retained the verified product. Resident reused the live generation.",
+  "method": "Native mouse release through first visible change in at least four of eight scene samples below the HUD. Twelve initial and settled RGB samples per case matched across binaries. Independent scene input, worker, GPU-stage and process logs supply attribution. Frame intervals come from end-to-end scheduler timestamps. The present sampler includes the compositor and observation interval.",
+  "comparisons": {
+    "cold-night": {
+      "asset": "Night Bridge",
+      "inspected": {
+        "selection_to_visible_ms": 2989.1,
+        "sampling_max_interval_ms": 35.66,
+        "stages_ms_after_release": {
+          "requested": 5.53,
+          "queued": 5.87,
+          "worker-start": 5.89,
+          "descriptor-read": 7.03,
+          "source-start": 7.28,
+          "source-ready": 130.35,
+          "Allocating sky": 138.59,
+          "Preparing targets": 139.56,
+          "Preparing conversion program": 139.81,
+          "Preparing filter program": 165.13,
+          "Preparing BRDF program": 176.7,
+          "Allocating BRDF LUT": 187.72,
+          "Allocating irradiance": 188.25,
+          "Allocating GGX": 188.54,
+          "Allocating preview": 189.08,
+          "Allocating source": 189.4,
+          "Uploading panorama": 204.21,
+          "Integrating BRDF": 1270.96,
+          "Rendering panorama preview": 1421.22,
+          "Converting sky": 1571.8,
+          "Building sky mips": 1987.65,
+          "Convolving irradiance": 2221.12,
+          "Prefiltering GGX": 2271.17,
+          "registered": 2916.25
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/cold-night.json",
+          "sha256": "7b7551a394f5e976097e8de382891d036218f8fb62b4777f8ad974079edc94ca"
+        },
+        "initial": [
+          2435375,
+          2764341,
+          1448996,
+          1448996,
+          2435375,
+          2435375,
+          2566961,
+          2435375,
+          2435375,
+          2435375,
+          2764341,
+          2435375
+        ],
+        "visible": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 179,
+          "longest_present_interval_ms": 27.19,
+          "editor_ui_cpu_max_ms": 3.24
+        }
+      },
+      "corrected": {
+        "selection_to_visible_ms": 1166.28,
+        "sampling_max_interval_ms": 35.28,
+        "stages_ms_after_release": {
+          "requested": 1.72,
+          "queued": 2.05,
+          "worker-start": 2.09,
+          "descriptor-read": 3.05,
+          "source-start": 3.29,
+          "source-ready": 117.58,
+          "Allocating sky": 133.42,
+          "Preparing targets": 134.37,
+          "Preparing conversion program": 134.66,
+          "Preparing filter program": 160.69,
+          "Preparing BRDF program": 172.5,
+          "Allocating BRDF LUT": 184.02,
+          "Allocating irradiance": 184.39,
+          "Allocating GGX": 184.63,
+          "Allocating preview": 185.03,
+          "Allocating source": 185.4,
+          "Uploading panorama": 185.75,
+          "Integrating BRDF": 465.5,
+          "Rendering panorama preview": 516.66,
+          "Converting sky": 566.86,
+          "Building sky mips": 683.79,
+          "Convolving irradiance": 833.19,
+          "Prefiltering GGX": 849.03,
+          "registered": 1095.91
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/cold-night.json",
+          "sha256": "accacd825ca8c6b8c2305a45987ab2f003af3a93d20cab5437d4f5df7449f6f7"
+        },
+        "initial": [
+          2435375,
+          2764341,
+          1448996,
+          1448996,
+          2435375,
+          2435375,
+          2566961,
+          2435375,
+          2435375,
+          2435375,
+          2764341,
+          2435375
+        ],
+        "visible": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 69,
+          "longest_present_interval_ms": 43.03,
+          "editor_ui_cpu_max_ms": 3.3
+        }
+      },
+      "matched_initial_and_final_rgb_samples": 12
+    },
+    "cold-studio": {
+      "asset": "Studio Small 03",
+      "inspected": {
+        "selection_to_visible_ms": 2758.85,
+        "sampling_max_interval_ms": 35.37,
+        "stages_ms_after_release": {
+          "requested": 8.66,
+          "queued": 8.98,
+          "worker-start": 9.01,
+          "descriptor-read": 9.92,
+          "source-start": 10.25,
+          "source-ready": 132.52,
+          "Allocating sky": 141.37,
+          "Preparing targets": 142.13,
+          "Preparing conversion program": 142.36,
+          "Preparing filter program": 142.54,
+          "Preparing BRDF program": 142.69,
+          "Allocating BRDF LUT": 142.84,
+          "Allocating irradiance": 142.99,
+          "Allocating GGX": 143.16,
+          "Allocating preview": 143.37,
+          "Allocating source": 157.46,
+          "Uploading panorama": 158.03,
+          "Integrating BRDF": 1223.42,
+          "Rendering panorama preview": 1223.81,
+          "Converting sky": 1358.15,
+          "Building sky mips": 1774.3,
+          "Convolving irradiance": 2007.35,
+          "Prefiltering GGX": 2040.63,
+          "registered": 2674.8
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/cold-studio.json",
+          "sha256": "7562bac8123d8a22754823d990ec1b740da2a371383e41d23829dd4292831163"
+        },
+        "initial": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "visible": [
+          8029064,
+          4409680,
+          2238769,
+          2304305,
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 165,
+          "longest_present_interval_ms": 18.75,
+          "editor_ui_cpu_max_ms": 1.09
+        }
+      },
+      "corrected": {
+        "selection_to_visible_ms": 1022.4,
+        "sampling_max_interval_ms": 35.2,
+        "stages_ms_after_release": {
+          "requested": 4.36,
+          "queued": 4.7,
+          "worker-start": 4.72,
+          "descriptor-read": 5.75,
+          "source-start": 6.01,
+          "source-ready": 122.38,
+          "Allocating sky": 138.1,
+          "Preparing targets": 138.86,
+          "Preparing conversion program": 139.16,
+          "Preparing filter program": 139.37,
+          "Preparing BRDF program": 139.55,
+          "Allocating BRDF LUT": 139.73,
+          "Allocating irradiance": 139.91,
+          "Allocating GGX": 153.62,
+          "Allocating preview": 154.31,
+          "Allocating source": 154.69,
+          "Uploading panorama": 154.92,
+          "Integrating BRDF": 420.87,
+          "Rendering panorama preview": 421.2,
+          "Converting sky": 454.76,
+          "Building sky mips": 572.33,
+          "Convolving irradiance": 721.87,
+          "Prefiltering GGX": 722.85,
+          "registered": 954.72
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/cold-studio.json",
+          "sha256": "403021383bcce0493c61ed0b8d4a919446c9f90b1bea60cf3296afb337e0439a"
+        },
+        "initial": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "visible": [
+          8029064,
+          4409680,
+          2238769,
+          2304305,
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 60,
+          "longest_present_interval_ms": 23.23,
+          "editor_ui_cpu_max_ms": 1.41
+        }
+      },
+      "matched_initial_and_final_rgb_samples": 12
+    },
+    "disk-night": {
+      "asset": "Night Bridge",
+      "inspected": {
+        "selection_to_visible_ms": 1520.17,
+        "sampling_max_interval_ms": 35.26,
+        "stages_ms_after_release": {
+          "requested": 3.92,
+          "queued": 4.3,
+          "worker-start": 4.33,
+          "descriptor-read": 5.34,
+          "source-verified": 43.68,
+          "cache-verified": 139.28,
+          "Allocating sky": 153.33,
+          "Preparing targets": 154.3,
+          "Preparing conversion program": 154.59,
+          "Preparing BRDF program": 169.47,
+          "Allocating BRDF LUT": 186.17,
+          "Allocating irradiance": 186.67,
+          "Allocating GGX": 186.87,
+          "Allocating preview": 187.25,
+          "Integrating BRDF": 187.56,
+          "Allocating restore ring": 335.86,
+          "Restoring cache": 336.68,
+          "Finishing cache upload": 1436.33,
+          "registered": 1438.68
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/disk-night.json",
+          "sha256": "b7adc89cf739276c20be799ac5e8b9876169fc5ff610df8c08392d137f81cd77"
+        },
+        "initial": [
+          2435375,
+          2698549,
+          1448996,
+          1448996,
+          2435375,
+          2435375,
+          2501168,
+          2435375,
+          2435375,
+          2435375,
+          2698548,
+          2435375
+        ],
+        "visible": [
+          16777208,
+          8488069,
+          3422528,
+          3422528,
+          16769743,
+          16443345,
+          15264228,
+          16777215,
+          16773338,
+          16777211,
+          8552315,
+          16777210
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 90,
+          "longest_present_interval_ms": 26.5,
+          "editor_ui_cpu_max_ms": 3.61
+        }
+      },
+      "corrected": {
+        "selection_to_visible_ms": 819.39,
+        "sampling_max_interval_ms": 36.33,
+        "stages_ms_after_release": {
+          "requested": 19.29,
+          "queued": 19.63,
+          "worker-start": 19.65,
+          "descriptor-read": 20.6,
+          "source-verified": 57.65,
+          "cache-verified": 149.1,
+          "Allocating sky": 150.83,
+          "Preparing targets": 151.71,
+          "Preparing conversion program": 151.94,
+          "Preparing BRDF program": 167.34,
+          "Allocating BRDF LUT": 184.04,
+          "Allocating irradiance": 184.58,
+          "Allocating GGX": 184.87,
+          "Allocating preview": 185.29,
+          "Integrating BRDF": 185.61,
+          "Allocating restore ring": 234.49,
+          "Restoring cache": 235.21,
+          "Finishing cache upload": 734.2,
+          "registered": 736.52
+        },
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/disk-night.json",
+          "sha256": "fbe616ecdd5b4a3d021ba3c0480ff8223285a956b0330326ba5e914d932de2f5"
+        },
+        "initial": [
+          2435375,
+          2698549,
+          1448996,
+          1448996,
+          2435375,
+          2435375,
+          2501168,
+          2435375,
+          2435375,
+          2435375,
+          2698548,
+          2435375
+        ],
+        "visible": [
+          16777208,
+          8488069,
+          3422528,
+          3422528,
+          16769743,
+          16443345,
+          15264228,
+          16777215,
+          16773338,
+          16777211,
+          8552315,
+          16777210
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 48,
+          "longest_present_interval_ms": 24.41,
+          "editor_ui_cpu_max_ms": 3.53
+        }
+      },
+      "matched_initial_and_final_rgb_samples": 12
+    },
+    "resident-night": {
+      "asset": "Night Bridge",
+      "inspected": {
+        "selection_to_visible_ms": 114.81,
+        "sampling_max_interval_ms": 35.61,
+        "stages_ms_after_release": {},
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/resident-night.json",
+          "sha256": "2a256dfe8efe1b7850aeeaf6e1e246517d6d75c98c62a1692e62d85eef56df00"
+        },
+        "initial": [
+          8029064,
+          4409680,
+          2238769,
+          2304305,
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "visible": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 6,
+          "longest_present_interval_ms": 17.1,
+          "editor_ui_cpu_max_ms": 0.77
+        }
+      },
+      "corrected": {
+        "selection_to_visible_ms": 114.17,
+        "sampling_max_interval_ms": 34.79,
+        "stages_ms_after_release": {},
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/resident-night.json",
+          "sha256": "a7974c42eb3f6e43b34a60f3e2de61b7414e4e3765a1a8e7743427cac2b0664f"
+        },
+        "initial": [
+          8029064,
+          4409680,
+          2238769,
+          2304305,
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "visible": [
+          16777209,
+          6909296,
+          3422528,
+          3422528,
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "frame_sample": {
+          "completed_inter_present_intervals": 5,
+          "longest_present_interval_ms": 17.41,
+          "editor_ui_cpu_max_ms": 0.59
+        }
+      },
+      "matched_initial_and_final_rgb_samples": 12
+    }
+  },
+  "final_cold_night_repeat": {
+    "selection_to_visible_ms": 1165.32,
+    "sampling_max_interval_ms": 35.61,
+    "stages_ms_after_release": {
+      "requested": 14.56,
+      "queued": 15.01,
+      "worker-start": 15.03,
+      "descriptor-read": 16.14,
+      "source-start": 16.41,
+      "source-ready": 131.93,
+      "Allocating sky": 146.55,
+      "Preparing targets": 147.48,
+      "Preparing conversion program": 147.8,
+      "Preparing filter program": 174.24,
+      "Preparing BRDF program": 186.34,
+      "Allocating BRDF LUT": 196.09,
+      "Allocating irradiance": 196.66,
+      "Allocating GGX": 196.92,
+      "Allocating preview": 197.39,
+      "Allocating source": 197.77,
+      "Uploading panorama": 213.53,
+      "Integrating BRDF": 479.31,
+      "Rendering panorama preview": 529.34,
+      "Converting sky": 580.92,
+      "Building sky mips": 696.5,
+      "Convolving irradiance": 847.34,
+      "Prefiltering GGX": 864.37,
+      "registered": 1109.77
+    },
+    "raw": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/cold-night.json",
+      "sha256": "589e8e175e63a78568e3cd1d40c3c3a92fe495461470bd39a47bca23a945d58e"
+    },
+    "initial": [
+      2435375,
+      2764341,
+      1448996,
+      1448996,
+      2435375,
+      2435375,
+      2566961,
+      2435375,
+      2435375,
+      2435375,
+      2764341,
+      2435375
+    ],
+    "visible": [
+      16777209,
+      6909296,
+      3422528,
+      3422528,
+      16770514,
+      16706517,
+      14014418,
+      16711422,
+      16772824,
+      16777209,
+      6908521,
+      16777208
+    ],
+    "frame_sample": {
+      "completed_inter_present_intervals": 68,
+      "longest_present_interval_ms": 41.6,
+      "editor_ui_cpu_max_ms": 3.82
+    }
+  },
+  "camera_during_cold": {
+    "first_orbit_after_release_ms": 128.01,
+    "first_changed_scene_samples_after_orbit_ms": 89.47,
+    "first_changed_scene_samples_after_release_ms": 217.48,
+    "replacement_registered_ms": 1967.82,
+    "raw": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/camera-during-cold.json",
+      "sha256": "ffd48cbfd3b9faf0bd7f8f49b636b72e91bb3da9ac1c635209c305a19f2a40cc"
+    }
+  },
+  "saved_scene_open_ms": {
+    "request": 0.0102,
+    "feedback-presented": 16.1452,
+    "descriptor": 32.6714,
+    "services": 49.1662,
+    "deserialized": 66.6769,
+    "scene-resources": 399.512,
+    "session-prepared": 402.858,
+    "environment-ready": 467.89,
+    "published": 481.282,
+    "input-enabled": 496.416,
+    "scene-presented": 534.393
+  },
+  "producer_checks": {
+    "scene_thumbnail_source_bakes_for_venice": 1,
+    "explicit_scene_open": "source identity verified, resident generation reused",
+    "preview_card": "published"
+  },
+  "production_source_sha256": {
+    "GEngine/include/GEngine/Project/SceneDocument.h": "a1dc91a520c3fd3d73a735b4f85f855a336da2e6ad300b8a569e9becab87e860",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "65109c14e0d6941720361b35e7114b12e58bbf32cebcdede782ab18e99497100",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp": "f4222ca2c777c5f08ba00d06b0e2eb1c3cd9a23d0700f6a7fe956be26a7d246b",
+    "GEngine/src/Renderer/EnvironmentProcessing.h": "258981db242a95f17bb5664422ceec81545e448a730322407d3b01dbff92a49a",
+    "GEngineEditor/src/AssetImport.inl": "c1014f4fceb77d812487cd773ddea4f76fb7a0adca6c4b7bbb0a5e68be2d4c0a",
+    "GEngineEditor/src/EnvironmentStudio.inl": "dec5cea7c39c352d38e7f03cbd64c5f4721b0a668046371f4301344da6444144",
+    "GEngineEditor/src/EnvironmentWorkspace.inl": "ceee3505ff5c861d4bb4deb96b5e149af68828d5ab37ce397492260c6f1e1f32",
+    "GEngineEditor/src/MaterialWorkspace.inl": "c1862783e84d035c181fbfed571deb6b32e1bfd45e951a51a97c26c9042ff1a1",
+    "GEngineEditor/src/ModelWorkspace.inl": "4ffd09e387aba68b715b268f1a9460c3bfdb9bbfc3730bf0e14e29e5e90a6ef7",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "5ded1630aabe7f191eae175a394d75d83cad22db63ec1774ea4d399aa00d086d",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "33bab17a09617bb754a225f3ad895e721c4a7c16dfe5d2f4db045f4440f2ed07",
+    "GEngineEditor/src/ProjectEditorHost.h": "0b85b87822794756b488dc3a877afb6e9c1e206354fa171e7571075a51ac3e8d",
+    "GEngineEditor/src/SceneViewport.inl": "801eddb30d182f0835c671d74d70fddfa862d177abd403cbd1d0d7ed61336fe4",
+    "GEngineEditor/src/SceneViewportWorkspace.inl": "a0fe65b6b70e22bc423e14836a0d79ccfbb207c601c7bd42a64b51439f286989",
+    "GEngineEditor/src/StudioSettings.inl": "076e6602ace755c145c02f14c13141708059bc3919ee969435d6c4e335883c40",
+    "GEngineEditor/src/ThumbnailPreparation.h": "d6d3860479029db9410e5b598756c0164b75fa4220b5ad5e580801e683840d5e",
+    "GEngineEditor/src/ThumbnailService.cpp": "8fd97690236eed172f90e9f0c5fdcc77572b725e8b4c91b25f7576818635e344",
+    "GEngineEditor/src/ThumbnailService.h": "6a3fdf833c0726f7ad9834fc6cbee57acfc1e9f75bd5f228bf2cd5a7911dfdac",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h": "61fe9d00966adc1e0b44d8d4c07204509f1a80b5a36ed335380ebedcb1bdf7a7",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorWidgets.h": "18582aec7c44d62c8012f87f9081419b35fdf8bc30cabb59987d4d22e59619b4",
+    "GEngineEditorCore/src/EditorDesign.cpp": "b05762f537607b3560bc2d20f65a91ec35eaebde90ea970ad6b0ec29168937ed",
+    "GEngineEditorCore/src/EditorPanels.cpp": "e84673dbb1ceded1521801a36e1870026612fb4d08ece39e863cd43602cb7874"
+  },
+  "changed_since_inspected_release": [
+    "GEngine/src/Project/SceneDocumentResources.cpp",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp",
+    "GEngineEditor/src/AssetImport.inl",
+    "GEngineEditor/src/EnvironmentStudio.inl",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/ThumbnailService.cpp"
+  ],
+  "ordinary_release_captures": {
+    "startup-before.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/startup-before.jpg",
+      "sha256": "04017da86d9393f16176e7ba722fa6388be690303d1b9482d452b12102f331bb",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/startup-choices.png",
+          "sha256": "fb44b3a2e6e3ffef7d618a4f5e2f4515a91afb6613d19b605aad6350501fc838"
+        }
+      ],
+      "release_sha256": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "width": 1920,
+      "height": 1080
+    },
+    "startup-choices.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/startup-choices.jpg",
+      "sha256": "913de3ba2efbb0a2c67338c45a1a7c5df44eaa6b7007b92c3f371302f8e18135",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/startup-choices.png",
+          "sha256": "05167e1216f5a9ea6babc885b6d59717d609d240cfa9f38fc53e21e725a56150"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "returned-edit.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/returned-edit.jpg",
+      "sha256": "40d1c0bcb88c412a79fa12694a6f6111e23971666e3976e0053f4b95151c3c8e",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/returned-edit.png",
+          "sha256": "5229cd9ef119afb310e143273e2b5deac0acf8eec39d30d562a7df92ce95f35a"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "grid-on.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/grid-on.jpg",
+      "sha256": "477afb6176377b75f8191f7e83e16948077c30111baf427fb9564cbc0ed06dc0",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/grid-on.png",
+          "sha256": "30e30ee42a704889fa65821432c3f5d047ca0c2a71483ad4d682393a5d995526"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "grid-off.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/grid-off.jpg",
+      "sha256": "6789acab20ca0107b2337972a6f34f679d177f4d7df5357ec95b9c3145ca6ad7",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/grid-off.png",
+          "sha256": "2abf7ac45e6d4f42c05df87fe8238fe97bb851676595d67321904edc7457cde0"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "gizmos.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/gizmos.jpg",
+      "sha256": "63fb0adf78aa7a070e82809095615b043408529f9458cd21d7441db70e6d7e3e",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/gizmos.png",
+          "sha256": "7f818adfd1e7275b842d68a9018aebe9879811a91187536185a3b7c284c14d62"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "snapping.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/snapping.jpg",
+      "sha256": "9fab102ed49147ffcf58b964db01cb81b273b3fa6c43dca42067429be3212be1",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/snapping.png",
+          "sha256": "a77da2cad4027a66de7195f7ee371051fd17746b8e8421d8c22605d354c0700e"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "camera.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/camera.jpg",
+      "sha256": "dc9b82b01d6e5e77547a5d5b0250c36b2ff238708f0cc3a821f1ba78ec83ae62",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/camera.png",
+          "sha256": "c5e6062cf20aed0c9ca252ddfde74994d50e3f5f93187c151365964154c1c2e0"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "night-bridge.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/night-bridge.jpg",
+      "sha256": "5b0b78f8e8121ecf48416155540a4675ccd68140fcc01ea3c6bf8fbb801de36c",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/night.png",
+          "sha256": "dfdab90426222d7b2536a43bd82d587edafcb50932c01dd6cf06a0c7b0bab79d"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "studio-small.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/studio-small.jpg",
+      "sha256": "5ff6f945cef37b9e43aa9c2d1da77432e719a3ddab5ce57bb7053c22d113371d",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/studio.png",
+          "sha256": "8ef1bed484c8ae4a107e787f3d57f50e20b34362222cc5125e7e798e6df7d272"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "selection-pending.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/selection-pending.jpg",
+      "sha256": "911c956de5033e680eb27e6f1a0e7c5a108a41645350d59b2710e603fd986289",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/selection-pending.png",
+          "sha256": "27b28f8a10b8e6ed7b968c4dfb833597092ee6cad86e7d7700d2e85a7eac87f4"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "authored-scene.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/authored-scene.jpg",
+      "sha256": "658cda7b81726efb7a0aa6110f1ac122bcb47ed217cdb679a1764c53630fd7ce",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/authored-card.png",
+          "sha256": "eacaaa3811f332d97a328a05c470338ac0f184b592bfc6c5a5fd2c3e563fdee2"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1920,
+      "height": 1080
+    },
+    "transport.jpg": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/transport.jpg",
+      "sha256": "6ceaad6a0d40470acacb6bd918562f6fa9d88203f761949244d599e4ce4e0bb8",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/mode-picker.png",
+          "sha256": "1294d3c3f20102fefaa8816a1d4cff530fe1a4508af108e0691a0411e3444d35"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-ready.png",
+          "sha256": "8f21c0e93c29ab4066877c50be70818ae97ec12a22de31d420bd653387b93cab"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-running.png",
+          "sha256": "2d6599bea732356e3d78484343a306ff0cec735070d14a5c24a1dd4df9a3595e"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-paused.png",
+          "sha256": "64a26457b5fa1b6b9dc34c21405a8f2756590263a7192cddbe5fe796594f9bc6"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-resumed.png",
+          "sha256": "e70c9b69dd729f402226f10cbd6077683a75365495f3ab9db6234284b813db03"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-stopped.png",
+          "sha256": "625ba2e89955e5caa51431f9c9aa1378aa434b130bd87767bb8af480644d7035"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/simulation-reset.png",
+          "sha256": "a69b48a62acaba8149ff60bac8b6bc585ce805811363185b1167485ba8b9d32c"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/return-menu.png",
+          "sha256": "a702e6d9411f5196259c3adf011500991a0e71352d16e3dee82fdbb4cf1ca6a7"
+        },
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/returned-edit.png",
+          "sha256": "5229cd9ef119afb310e143273e2b5deac0acf8eec39d30d562a7df92ce95f35a"
+        }
+      ],
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "width": 1380,
+      "height": 594
+    }
+  },
+  "native_sessions": {
+    "observed": {
+      "exe": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 754553644,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/cold-night.json",
+          "sha256": "7b7551a394f5e976097e8de382891d036218f8fb62b4777f8ad974079edc94ca"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/cold-studio.json",
+          "sha256": "7562bac8123d8a22754823d990ec1b740da2a371383e41d23829dd4292831163"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/environment-trace.csv",
+          "sha256": "3e6cfb541f3fd636d075065889fb3b4245de6935668bf78688f6c50e2c4bbe71"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/gpu-memory.csv",
+          "sha256": "f4aaf89830d40be75b023fd334faf90c1b37b805600298f054bdb76e62ed119a"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/interaction.jsonl",
+          "sha256": "29b5554a51230fe01ccf84c61cebf30aa957f762c999c2af7725a7ee0779f1d6"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/passes-1.csv",
+          "sha256": "ec13ef4ff8b5f74382fd1935af077fbea42891f34740bced3f66533c2c9b422e"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/passes-1.csv.clock.csv",
+          "sha256": "0a4eed747a812f03087a8fc30adeac5a9b7d88f6aff8b7276fae6afc6b7a2f46"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/resident-night.json",
+          "sha256": "2a256dfe8efe1b7850aeeaf6e1e246517d6d75c98c62a1692e62d85eef56df00"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observed/session.json",
+          "sha256": "1935d9cd2c153b3a9fc1dccfb879bd1fde946910203686aa1eee4e275ce7a9c9"
+        }
+      }
+    },
+    "observeddisk": {
+      "exe": "6e286ec706abd15ab0a127a682607962569eae58ffbd0852f71c8cfc2cf3a41c",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 693739120,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/disk-night.json",
+          "sha256": "b7adc89cf739276c20be799ac5e8b9876169fc5ff610df8c08392d137f81cd77"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/environment-trace.csv",
+          "sha256": "c959b2e57276b06c41c77133361530d7d3861d8d5e850b66daab6f0f573ab79c"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/gpu-memory.csv",
+          "sha256": "b45d9ee7d31e2d4974f8e3fe8ab5a143695cb474eaebf8c55a5f6554d73abc59"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/interaction.jsonl",
+          "sha256": "8ec3599f0448977b883a166d6716c36494750e713cb8b68e3989c6355c9450a5"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/passes-1.csv",
+          "sha256": "3456ba4d636859a3259b5161ff8a8811652721c036bffd4eb7b8f6cc02d8f5de"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/passes-1.csv.clock.csv",
+          "sha256": "af3c18df793432eeff2d61d4905e7b20b218863efe68584cb9857e2a7e5e35b7"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/observeddisk/session.json",
+          "sha256": "e758cc612f08832cca28438c5e439ea822ed591846e98b92584a11b6871a10bd"
+        }
+      }
+    },
+    "fixed": {
+      "exe": "2f85e6550d5e930b02e132f53c36b21723099de1c072cc7c160a25bedc15db90",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 1478300136,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/camera-during-cold.json",
+          "sha256": "f38f4a40084e7bd969a9996267b7a13273bef0831fda56d2ce0198334195cbec"
+        },
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/cold-night.json",
+          "sha256": "3cf33088dc6954a3e9c38768cd339ec02bc2a64748a789e18b8d5076612bd5c8"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/cold-studio.json",
+          "sha256": "73d43bdc35765b77d1a0479ff7323e62b10dad94c0bef3988f25d9233fb36552"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/environment-trace.csv",
+          "sha256": "a1ce4422686e328794f6b791fd3b850b5c6e2e247467588a01d7c0d6339940cc"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/gpu-memory.csv",
+          "sha256": "b5c37f49c3794988abb4e420fe03db25e1aae92da59c34fda288e4aea859c18d"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/interaction.jsonl",
+          "sha256": "235ed1ec98c44ddb776910ad23bfe81ba88f03f79d4add6641383fe01fd10b67"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/passes-1.csv",
+          "sha256": "9f422b2735108b4fcce879eda6c7f851f863fd612240a59b970e161b35ee9d63"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/passes-1.csv.clock.csv",
+          "sha256": "69aa48a4ddd605ea066775440676c4774557a52bd1a82ab336a83735caedb492"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/resident-night.json",
+          "sha256": "2802f8d948a1ba0b77625e81fd92e15e85bde07d4401c5456088bc6e9347eff3"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/scene-card-reads.tsv",
+          "sha256": "6dc03c079fc5d4b3ab540ad585df481189dc9652d748fa0bda7674c859249247"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixed/session.json",
+          "sha256": "bf3630f5b5c452e29bfad0f7553b3ee178514f4edb87cd01510c754b63d362c0"
+        }
+      }
+    },
+    "fixeddisk": {
+      "exe": "2f85e6550d5e930b02e132f53c36b21723099de1c072cc7c160a25bedc15db90",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 693739120,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/disk-night.json",
+          "sha256": "1d58be517a924e811afa3e863c5d71313b4770d136a6eaea633ff67de243b330"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/environment-trace.csv",
+          "sha256": "f675159dd2489aeb49b0c8392dbbc2576de7926fa29abbbb019882aa9d41a30e"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/gpu-memory.csv",
+          "sha256": "b45d9ee7d31e2d4974f8e3fe8ab5a143695cb474eaebf8c55a5f6554d73abc59"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/interaction.jsonl",
+          "sha256": "860864af7542c3405d65e475a7b2cd4ba7c65d0a072ff0d41de769a6e1a8277d"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/passes-1.csv",
+          "sha256": "f59b82cb06773d50c8c76cb3cfe5fa9f948b3385016c782c6aa2f9d505ab00ab"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/passes-1.csv.clock.csv",
+          "sha256": "9abf14a0ad167587ba7d66e3d5eafeab67f0a5ee5c6f09620eb87a0a6bf2f891"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/fixeddisk/session.json",
+          "sha256": "b4d4d665926050bf6f38ed54a0613286a1cf9db7360e628661128f5013e3c7f2"
+        }
+      }
+    },
+    "final": {
+      "exe": "0da87afb7e4d0b189ae0a70e27f921bbac619b92e7d3cc0fdfaa6e50e7056dcd",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 1492861788,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/camera-during-cold.json",
+          "sha256": "71a82fb919044ce0af354156fac97ad8695c3b53b983814b20333c83a9d966e5"
+        },
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/cold-night.json",
+          "sha256": "3c18a77ed9ef1f6661009825fcd629abe9d5c1d81ec333176b21ddd0a8959a3b"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/cold-studio.json",
+          "sha256": "3617e12043e3d182ef8db93b545cd34c68d76eec1d48d32e794842ddfffcd969"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/environment-trace.csv",
+          "sha256": "967e11569a47cffe8dbfccd4b51e306119e54b717f4a858196892db224572395"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/gpu-memory.csv",
+          "sha256": "f85f6eec114c601e00c3259d0ae6795137a64028193f0689b41218e38b425947"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/interaction.jsonl",
+          "sha256": "c226ba3ce33118f7ab5149ea246865eda446a8aed3ed6a773db51c480cf19cb1"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/passes-1.csv",
+          "sha256": "440fe7c84e7a20c822a92e7ba3169149cf077eb12f632d194b33e6903522450e"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/passes-1.csv.clock.csv",
+          "sha256": "f38c9341072fbb9e16c00721344e2a1e53a5a7b9de3208f6e24d2f4f9f6ef599"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/resident-night.json",
+          "sha256": "640338005bfc4c515df907c2b8bf7ed71b0667cb83c45a179c60ea0163d57b61"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/scene-card-reads.tsv",
+          "sha256": "6eb39b90a3cc6b6390c22c8742fe69549a3c691020f7ab17dde626d7ad6b5a21"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/final/session.json",
+          "sha256": "656e7400c5cedc7b8a189e6cdc0b4acfab67467e31310a4dba9cbeea1fb64362"
+        }
+      }
+    },
+    "finaldisk": {
+      "exe": "0da87afb7e4d0b189ae0a70e27f921bbac619b92e7d3cc0fdfaa6e50e7056dcd",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 693017104,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/disk-night.json",
+          "sha256": "449a4a7077766ee011d2c432de77445563a33491964169d147a739294b01fd32"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/environment-trace.csv",
+          "sha256": "a5b21253f41d25800b3a54288d5f9ce3188a1a4cc0b6a105af74053e90c07bda"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/gpu-memory.csv",
+          "sha256": "2239ee73207ca78d49b58df5e4de896f00bdb272698e02292ab8fb511a931ba4"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/interaction.jsonl",
+          "sha256": "6b262dac796ae225e967a0cc48ed1f7cbb3a1bf9c0f1538cf50123c372203503"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/passes-1.csv",
+          "sha256": "c3b3dd52a60e8da5804a48ce3e90c85fa56b26f8065cc692067919aacc20344f"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/passes-1.csv.clock.csv",
+          "sha256": "0b7d182bc0a0623692e95e44a142a75b3b6ca8b958a934ec3beecb46006d5ad9"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/finaldisk/session.json",
+          "sha256": "384785e7930de74a9d64ddacfa3c73c72f2e962492e0bdc2b24b58b305eacd64"
+        }
+      }
+    },
+    "review": {
+      "exe": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 1492859452,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/camera-during-cold.json",
+          "sha256": "ffd48cbfd3b9faf0bd7f8f49b636b72e91bb3da9ac1c635209c305a19f2a40cc"
+        },
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/cold-night.json",
+          "sha256": "accacd825ca8c6b8c2305a45987ab2f003af3a93d20cab5437d4f5df7449f6f7"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/cold-studio.json",
+          "sha256": "403021383bcce0493c61ed0b8d4a919446c9f90b1bea60cf3296afb337e0439a"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/environment-trace.csv",
+          "sha256": "65f416775ee3740ebbd3978abec5d2b442cff381095553ab08b501bf86aabf51"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/gpu-memory.csv",
+          "sha256": "67e416922ab4f66bd5bc9f19c0e77224c1c88fadbc525abf0fd87e21c592b5f8"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/interaction.jsonl",
+          "sha256": "d85453bfcf2bb91a395e02eb4fe6c8e47439582a42c85d60d26530fd48e0090c"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/passes-1.csv",
+          "sha256": "5bd1c4e710cfe825bd303ac6a835ddf150992a81685c7564c555eedc12db9945"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/passes-1.csv.clock.csv",
+          "sha256": "aff3d1401dddd7976c0679c26c63e263ffe3b22f686afcb39db6c1444f2d5c38"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/resident-night.json",
+          "sha256": "a7974c42eb3f6e43b34a60f3e2de61b7414e4e3765a1a8e7743427cac2b0664f"
+        },
+        "scene-card-reads.tsv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/scene-card-reads.tsv",
+          "sha256": "1e296f5162f676a19b5ec3f0be1edc13598b9a3356b31fb61a9af3cdc741e02d"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/review/session.json",
+          "sha256": "d276c328d318246992914a2763751e0a76eb0cd0060e0f14891d043502c33cf8"
+        }
+      }
+    },
+    "reviewdisk": {
+      "exe": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 693017104,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/disk-night.json",
+          "sha256": "6a617439b6febd8c8b6c19642ad4a0ef55b7aff622406e83c4ff75475fcc3fba"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/environment-trace.csv",
+          "sha256": "e9bc5a4b1382341111a23fec56fd0d85ea38fde14d44d5e131a16d2b74fdc0d7"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/gpu-memory.csv",
+          "sha256": "2239ee73207ca78d49b58df5e4de896f00bdb272698e02292ab8fb511a931ba4"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/interaction.jsonl",
+          "sha256": "76361ec6273cce41943d311aec9a7ca57a7f52c60ef8fe3f2a4261a8cf4c3e39"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/passes-1.csv",
+          "sha256": "80cd56bdd5da55e5a56eaa85daecec3e4acceeda2c2d16a67cfbea7ae6fd3f31"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/passes-1.csv.clock.csv",
+          "sha256": "3bc73f618d1cc6b10e34743b8b6777770a4af2cc9ca1fac8edd6ac75c4a1e1b2"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewdisk/session.json",
+          "sha256": "96065b777c6ef0a5cd24ca491adf3be2ac3c90735bee10939e7e3f8beb747d09"
+        }
+      }
+    },
+    "reviewrestore": {
+      "exe": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 693739120,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/disk-night.json",
+          "sha256": "fbe616ecdd5b4a3d021ba3c0480ff8223285a956b0330326ba5e914d932de2f5"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/environment-trace.csv",
+          "sha256": "76f9b746a4bb85578293fbf739f68bedc8dc36f5ba2134b4e91fdbd56e07ff53"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/gpu-memory.csv",
+          "sha256": "b45d9ee7d31e2d4974f8e3fe8ab5a143695cb474eaebf8c55a5f6554d73abc59"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/interaction.jsonl",
+          "sha256": "082b48d5f597121cc80e1410fa0442881dbecc1e1ec6ae351c7bf0ee38822a84"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/passes-1.csv",
+          "sha256": "85a987f117037c0fc4d403ac5669ad225e46907eb7d8ff0edc8ce54553da1ba2"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/passes-1.csv.clock.csv",
+          "sha256": "1abe8e406122d9242eca4bd1d65db8b638be0ceb0db5c264738ddf29d6f3e943"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/reviewrestore/session.json",
+          "sha256": "d67487cce7a8c4be939ba1156ebf46f3314cca46f47637e2a63b37452e58b770"
+        }
+      }
+    },
+    "repeatcold": {
+      "exe": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+      "exit": 0,
+      "memory": {
+        "peak_bytes": 689769700,
+        "live_at_exit": 0,
+        "refusals": 0
+      },
+      "local_raw": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/cold-night.json",
+          "sha256": "589e8e175e63a78568e3cd1d40c3c3a92fe495461470bd39a47bca23a945d58e"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/environment-trace.csv",
+          "sha256": "e3be693c363b3d211b63f78d42087703ae2e03a6cba37db9d021e3cf9aeeab4c"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "gpu-memory.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/gpu-memory.csv",
+          "sha256": "f1eb1341da656976e757cfa6bd086f1bb752f53296a1ad3c1b584d5a8ae57551"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/interaction.jsonl",
+          "sha256": "3ffd9f1e5c9802a36a9f46e7a1a0005124b604f6a14aa358eb44079c4eb6cf5b"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/passes-1.csv",
+          "sha256": "e2e53e4325343890a92e35a717498bcbfb5460f79aea6eaf83c0ea49a4b6deb1"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/passes-1.csv.clock.csv",
+          "sha256": "92b1087b7a9428a006e2f46ed0ed02246097334850cf3e26b7c10bdef91bcd4b"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/owner-followup-01/repeatcold/session.json",
+          "sha256": "40f70a5ccd5a3edb21631ed7a6186d5f8c14e3f7c52f83ddaa4f90c68b8d901a"
+        }
+      }
+    }
+  },
+  "intermediate_observations": {
+    "reviewdisk": "The first corrected disk run used the original higher-resolution docking file. It measured 736.11 ms. Repeat reviewrestore uses the inspected restart layout with the same actual pixel lattice.",
+    "fixed": "Saved Environment Showcase waited for the optional export and its Venice preview card failed during admission. The trace carried the previous scene name after discard. The actual captured scene had 28 entities and a saved Venice Sunset assignment.",
+    "final": "The first follow-up repair published the saved scene in 1444.38 ms and the card succeeded. The trace still showed one Venice bake in the disposable thumbnail owner plus another for the explicit scene open. The last repair retains the completed generation through the existing project provider."
+  },
+  "limitations": [
+    "One machine and the actual Owner presentation settings. Resident differences smaller than an observation interval are inconclusive.",
+    "During a cold load the prior complete environment is displayed. GPU generation and verified disk upload still take measurable time. A thumbnail-only cold generation can be memory-resident without a persistent export.",
+    "Historical rendering and expensive cold scene-card exceptions retain their previous dispositions."
+  ]
+}

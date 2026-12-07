@@ -157,8 +157,10 @@ namespace GEngine::Editor
         std::string diagnostic;
         bool dirty{}, refresh{true};
         int importSpace{}, typeFilter{-1};
-        float tileWidth=116.f;
-        bool descending{};
+        float tileWidth=112.f;
+        float previousCardScroll{};
+        double resumeColdSceneCards{};
+        bool descending{},listView{};
         std::array<char,128> search{};
         std::vector<std::string> history{"Assets"}, directories;
         std::map<std::string,std::vector<std::string>,std::less<>> children;
@@ -285,7 +287,10 @@ namespace GEngine::Editor
         void StudioSettings(StudioEnvironment&);
         const Item* ChooseSky(const SceneAssetRef&,int builtin,bool allowNone,bool& clear);
         const Item* CurrentSky(const SceneAssetRef&,int builtin);
+        std::optional<Item> admittedSky;
+        std::vector<Item> installedEnvironments;
         std::optional<Item> inspectedSky,pendingSky,requestedView;
+        int scenePickerFrame=-1;
         WorkspaceOrigin skyOrigin;
         bool focusEnvironment{},compactSkyDetails{};
         MaterialStudioView skyView;
@@ -304,7 +309,19 @@ namespace GEngine::Editor
         std::optional<EnvironmentRecord> environmentDraft;
         std::string environmentMessage;
         int skyViewFrame=-2,envDropFrame=-2,inspectedFace=-1;
-        std::uint64_t pendingSkyRevision{};
+        const EntityRecord* SceneSky() const {
+            const auto& entities=doc.Entities();
+            const auto current=std::ranges::find_if(entities,[](const auto& entity){return entity.IsSky();});
+            return current==entities.end()?nullptr:&*current;
+        }
+        void CancelSky();
+        DropResult AssignSky(const Item&,bool useBackground,std::uint64_t&);
+        DropResult PrepareSkyChoice(const Item&,bool useBackground,std::uint64_t&);
+        bool pendingSkyBackground{};
+        std::uint64_t pendingSkyRevision{},pendingSkyOwner{};
+        std::optional<InstalledVisual> previousVisual;
+        std::optional<SceneAssetRef> previousAsset;
+        std::string skyError;
         ImRect envDropArea;
         std::array<ImRect,6> faceAreas{};
         std::array<fs::path,6> installedFaceFiles{};
@@ -375,6 +392,7 @@ namespace GEngine::Editor
         }
         void IncludeModelDependencies();
         void Actions(bool editing);
+        float CardHeight(float width) const;
         bool Card(const Item*,std::string_view folder,const char* title,const char* subtitle,D::Icon icon,float w,bool editing);
         DropResult Place(const Item&,Vec3f,std::uint64_t&,bool dropped=false,const AssetPlacement& fit={});
         enum class ModelPage { Model, Materials, Collision, Dependencies };
@@ -478,6 +496,9 @@ namespace GEngine::Editor
         void DrawModelPages(ModelDocument&,const ModelCache::Published&);
         State(SceneDocument& owner,ThumbnailService&& prepared,LibraryResult library) : doc(owner),thumbs(std::move(prepared))
         {
+            for(int i=0;i<int(Environments.size());++i)if(*Environments[i] && InstalledVisualAvailable(static_cast<InstalledVisual>(i)))
+                installedEnvironments.push_back({{0,std::string("engine://sky/")+Environments[i]},Kind::Environment,Environments[i],i,"Engine Content/Environments","Engine resource"});
+            items=installedEnvironments;
             GLint limit{};glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&limit);cubeLimit=unsigned(std::max(limit,0));
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&imageLimit);
             if(Check(library,diagnostic) && *library){
@@ -494,8 +515,10 @@ namespace GEngine::Editor
         };
         bool initialInventory=true;
         std::shared_ptr<std::atomic_bool> inventoryStop;
-        std::shared_ptr<std::packaged_task<AssetListing()>> inventoryTask;
-        std::future<AssetListing> inventory;
+        struct InventoryWork;
+        std::shared_ptr<InventoryWork> inventory;
+        std::shared_ptr<std::packaged_task<bool()>> inventoryTask;
+        std::future<bool> inventoryStep;
         struct FolderSnapshot {
             std::vector<std::string> directories;
             std::vector<Item> scenes;
@@ -503,7 +526,7 @@ namespace GEngine::Editor
         std::future<FolderSnapshot> rootFolders,allFolders;
         struct DescriptorEntry {fs::path path;Kind kind;fs::file_time_type stamp;};
         static void Collect(const Descriptor& project,const fs::path& folder,AssetListing& listing,
-                            std::vector<DescriptorEntry>* records,const std::atomic_bool* stop=nullptr)
+                            std::vector<DescriptorEntry>* records,const std::atomic_bool* stop=nullptr,const fs::path* visited=nullptr)
         {
             auto& [next,directories,stamps,diagnostic]=listing;
             const auto root=project.Root();
@@ -516,7 +539,7 @@ namespace GEngine::Editor
                 const auto& path=it->path();
                 if (it->is_symlink(e)) {it.disable_recursion_pending();continue;}
                 if (it->is_directory(e)) {
-                    if(!records)it.disable_recursion_pending();
+                    if(!records || (visited && path==*visited))it.disable_recursion_pending();
                     if(reparse(path)){it.disable_recursion_pending();continue;}
                     const auto name=path.filename();
                     const auto package=path.parent_path()/path.parent_path().filename();
@@ -591,41 +614,82 @@ namespace GEngine::Editor
             bool cancelled{},cancelledByUser{},viewportDrop{},selectOnPublish=true;
         };
         std::optional<ModelPlacement> placing;
-        static AssetListing ReadInventory(const Descriptor& project,const std::atomic_bool* stop,
-                                          std::promise<FolderSnapshot>& rootReady,std::promise<FolderSnapshot>& treeReady)
-        {
-            const auto start=std::chrono::steady_clock::now();
-            const auto assets=project.Root()/"Assets";
-            const auto legacy=project.Root()/"Scenes";
-            std::error_code ec;
-            AssetListing quick;
-            Collect(project,assets,quick,nullptr,stop);
-            // Read actual folders and saved scene names. No project descriptor or image is opened here.
-            if(std::ranges::contains(quick.directories,"Assets/Scenes"))Collect(project,assets/"Scenes",quick,nullptr,stop);
-            if(fs::is_directory(legacy,ec)){
-                quick.directories.emplace_back("Scenes");Collect(project,legacy,quick,nullptr,stop);
-            }
-            rootReady.set_value({std::move(quick.directories),std::move(quick.items)});
-            AssetListing listing;std::vector<DescriptorEntry> records;
-            Collect(project,assets,listing,&records,stop);
-            if(fs::is_directory(legacy,ec)){
-                listing.directories.emplace_back("Scenes");
-                Collect(project,legacy,listing,&records,stop);
-            }
-            treeReady.set_value({listing.directories,listing.items});
-            if(!stop->load(std::memory_order_relaxed)){
-                BrowserMetadata::Index index(project);ReadEntries(project,listing,records,&index,stop);
-                if(!stop->load(std::memory_order_relaxed)){
-                    index.Complete();
-                    if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
-                        std::ofstream log(PathFromUtf8(path),std::ios::app);
-                        log<<"index,"<<index.hits<<','<<index.parsed<<','<<records.size()<<','
-                           <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<'\n';
-                    }
+        struct InventoryWork {
+            Descriptor project;
+            std::shared_ptr<std::atomic_bool> stop;
+            std::promise<FolderSnapshot> roots,tree;
+            AssetListing listing;
+            std::vector<DescriptorEntry> records;
+            std::optional<BrowserMetadata::Index> index;
+            size_t cursor{};
+            bool foldersComplete{};
+            std::chrono::steady_clock::time_point started;
+
+            void DiscoverFolders()
+            {
+                started=std::chrono::steady_clock::now();
+                const auto assets=project.Root()/"Assets";
+                const auto legacy=project.Root()/"Scenes";
+                std::error_code ec;
+                AssetListing quick;
+                Collect(project,assets,quick,nullptr,stop.get());
+                if(std::ranges::contains(quick.directories,"Assets/Scenes"))Collect(project,assets/"Scenes",quick,nullptr,stop.get());
+                const bool hasLegacy=fs::is_directory(legacy,ec);
+                if(hasLegacy){
+                    quick.directories.emplace_back("Scenes");Collect(project,legacy,quick,nullptr,stop.get());
                 }
+                // Project environments are actionable as soon as their descriptors validate.
+                // Traverse their standard directory once, before the rest of the project.
+                Collect(project,assets/"Environments",listing,&records,stop.get());
+                index.emplace(project);
+                const auto first=std::partition(records.begin(),records.end(),[](const auto& e){return e.kind==Kind::Environment;});
+                cursor=std::min<size_t>(first-records.begin(),batchSize);
+                ReadEntries(project,listing,std::span<const DescriptorEntry>(records).first(cursor),&*index,stop.get());
+                quick.items.insert(quick.items.end(),listing.items.begin(),listing.items.end());
+                roots.set_value({std::move(quick.directories),std::move(quick.items)});
             }
-            return listing;
-        }
+
+            static constexpr size_t batchSize=64;
+            void DiscoverRemainingFolders()
+            {
+                const auto assets=project.Root()/"Assets",legacy=project.Root()/"Scenes";
+                const auto visited=assets/"Environments";
+                std::error_code ec;
+                Collect(project,assets,listing,&records,stop.get(),&visited);
+                const bool hasLegacy=fs::is_directory(legacy,ec);
+                if(hasLegacy){
+                    listing.directories.emplace_back("Scenes");Collect(project,legacy,listing,&records,stop.get());
+                }
+                tree.set_value({listing.directories,listing.items});
+            }
+
+            bool Advance()
+            {
+                if(!index){
+                    DiscoverFolders();
+                    return stop->load(std::memory_order_relaxed);
+                }
+                if(!foldersComplete){
+                    DiscoverRemainingFolders();foldersComplete=true;
+                    if(stop->load(std::memory_order_relaxed))return true;
+                }
+                // Release the shared worker between batches so a visible card or explicit
+                // asset open never queues behind the entire project's descriptor inventory.
+                auto batch=std::span<const DescriptorEntry>(records).subspan(cursor);
+                batch=batch.first(std::min(batchSize,batch.size()));
+                ReadEntries(project,listing,batch,&*index,stop.get());
+                if(stop->load(std::memory_order_relaxed))return true;
+                cursor+=batch.size();
+                if(cursor<records.size())return false;
+                index->Complete();
+                if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+                    std::ofstream log(PathFromUtf8(path),std::ios::app);
+                    log<<"index,"<<index->hits<<','<<index->parsed<<','<<records.size()<<','
+                       <<std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count()<<'\n';
+                }
+                return true;
+            }
+        };
         void ShowFolders(std::future<FolderSnapshot>& pending)
         {
             if(!pending.valid() || pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
@@ -633,29 +697,31 @@ namespace GEngine::Editor
             if(!initialInventory || refresh)return;
             directories=std::move(partial.directories);directories.emplace_back("Assets");
             std::ranges::sort(directories);directories.erase(std::unique(directories.begin(),directories.end()),directories.end());
-            items=std::move(partial.scenes);std::ranges::sort(items,{},&Item::label);++generation;
+            items=std::move(partial.scenes);
+            items.insert(items.end(),installedEnvironments.begin(),installedEnvironments.end());
+            std::ranges::sort(items,{},&Item::label);++generation;
         }
         void Refresh()
         {
-            if(!refresh && !inventory.valid())return;
-            if(!inventory.valid()){
+            if(!refresh && !inventory)return;
+            if(!inventory){
                 inventoryStop=std::make_shared<std::atomic_bool>(false);
-                std::promise<FolderSnapshot> roots,tree;
-                rootFolders=roots.get_future();allFolders=tree.get_future();
-                inventoryTask=std::make_shared<std::packaged_task<AssetListing()>>(
-                    [project=doc.Project(),stop=inventoryStop,roots=std::move(roots),tree=std::move(tree)]() mutable {
-                        return ReadInventory(project,stop.get(),roots,tree);
-                    });
-                inventory=inventoryTask->get_future();
+                inventory=std::make_shared<InventoryWork>();
+                inventory->project=doc.Project();inventory->stop=inventoryStop;
+                rootFolders=inventory->roots.get_future();allFolders=inventory->tree.get_future();
                 refresh=false;
             }
             if(refresh)inventoryStop->store(true,std::memory_order_relaxed);
-            if(inventoryTask && thumbs.ScheduleAuthoring([task=inventoryTask]{(*task)();},DefaultModelRequestBytes))
+            if(!inventoryStep.valid()){
+                inventoryTask=std::make_shared<std::packaged_task<bool()>>([work=inventory]{return work->Advance();});
+                inventoryStep=inventoryTask->get_future();
+            }
+            if(inventoryTask && thumbs.ScheduleAuthoring([task=inventoryTask]{(*task)();},DefaultModelRequestBytes,true))
                 inventoryTask.reset();
             ShowFolders(rootFolders);ShowFolders(allFolders);
-            if(inventory.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
-            auto listing=inventory.get();
-            inventoryStop.reset();
+            if(inventoryStep.wait_for(std::chrono::seconds(0))!=std::future_status::ready || !inventoryStep.get())return;
+            auto listing=std::move(inventory->listing);
+            inventory.reset();inventoryStop.reset();
             // An asset changed during discovery. Keep the old catalogue until its replacement is ready.
             if(refresh)return;
             initialInventory=false;
@@ -688,8 +754,7 @@ namespace GEngine::Editor
             for(auto folder:{"Engine Content","Engine Content/Geometry","Engine Content/Materials","Engine Content/Environments","Engine Content/Lights","Installed Collections"})
                 directories.emplace_back(folder);
             for(int i=0;i<int(GeometryNames.size());++i)builtin(Kind::Geometry,i,GeometryNames[i],"engine://geometry/");
-            for(int i=0;i<int(Environments.size());++i)if(*Environments[i] && InstalledVisualAvailable(static_cast<InstalledVisual>(i)))
-                builtin(Kind::Environment,i,Environments[i],"engine://sky/");
+            next.insert(next.end(),installedEnvironments.begin(),installedEnvironments.end());
             for(int i=0;i<int(Lights.size());++i)builtin(Kind::Light,i,Lights[i],"engine://light/");
             if(auto recipes=AssemblyRecipeCatalog(doc.Project());Check(recipes,diagnostic)){
                 int order=0;for(auto& recipe:*recipes)
@@ -1053,30 +1118,66 @@ namespace GEngine::Editor
         }else if(item.kind==Kind::Light){
             record.light.emplace().kind=static_cast<Component::RenderLightKind>(item.provider);
         }else if(item.kind==Kind::Environment){
-            if(item.ref.id && !doc.HasSky(item.ref)){pendingSky=item;pendingSkyRevision=doc.Revision();return DropResult::Deferred;}
-            pendingSky.reset();
-            if(item.ref.id)record.environment=item.ref;else record.visual=static_cast<InstalledVisual>(item.provider);
-            record.transform.translation={};
-            SceneAssetRef previous;
-            for(const auto& current:doc.Entities())if(current.IsSky()){record.id=current.id;if(current.environment)previous=*current.environment;break;}
-            if(auto placed=doc.PlaceEnvironment(std::move(record));Check(placed,diagnostic)){
-                if(previous.id && previous!=item.ref)thumbs.ReleaseSky(previous,true);
-                active=*placed;selected.reset();return DropResult::Accepted;
-            }
-            return DropResult::None;
+            return PrepareSkyChoice(item,true,active);
         }else return DropResult::None;
         if(auto r=doc.Create(std::move(record));Check(r,diagnostic)){
             active=*r;selected.reset();return DropResult::Accepted;
         }
         return DropResult::None;
     }
+    void ProjectContent::State::CancelSky()
+    {
+        if(pendingSky)thumbs.SupersedeSceneSky(pendingSky->ref);
+        pendingSky.reset();
+    }
+    ProjectContent::DropResult ProjectContent::State::AssignSky(const Item& item,bool useBackground,std::uint64_t& active)
+    {
+        EntityRecord record;record.name=item.label;
+        if(item.ref.id)record.environment=item.ref;
+        else record.visual=static_cast<InstalledVisual>(item.provider);
+        SceneAssetRef previous;
+        if(const auto* sky=SceneSky()){
+            record.id=sky->id;
+            if(sky->environment)previous=*sky->environment;
+        }
+        auto placed=doc.PlaceEnvironment(std::move(record),useBackground);
+        if(!Check(placed,skyError)){diagnostic=skyError;return DropResult::None;}
+        TraceEnvironmentSelection("bound",item.ref);
+        if(previous.id && previous!=item.ref)thumbs.ReleaseSky(previous,false);
+        active=*placed;
+        if(useBackground)selected.reset();
+        return DropResult::Accepted;
+    }
+    ProjectContent::DropResult ProjectContent::State::PrepareSkyChoice(const Item& item,bool useBackground,std::uint64_t& active)
+    {
+        TraceEnvironmentSelection("selected",item.ref);
+        if(pendingSky && pendingSky->ref!=item.ref)CancelSky();
+        skyError.clear();
+        thumbs.PrioritizeEnvironment(item.ref);
+        auto ready=item.ref.id?thumbs.PrepareSky(item.ref):thumbs.PrepareSceneSky(static_cast<InstalledVisual>(item.provider));
+        if(!Check(ready,skyError)){diagnostic=skyError;pendingSky.reset();return DropResult::None;}
+        if(*ready){pendingSky.reset();return AssignSky(item,useBackground,active);}
+        const auto* sky=SceneSky();
+        pendingSkyOwner=sky?sky->id:0;
+        previousVisual=sky?sky->visual:std::nullopt;
+        previousAsset=sky?sky->environment:std::nullopt;
+        pendingSky=item;pendingSkyBackground=useBackground;pendingSkyRevision=doc.Revision();
+        return DropResult::Deferred;
+    }
+    float ProjectContent::State::CardHeight(float width) const
+    {
+        if(listView)return E::Px(D::HeaderHeight);
+        const float captions=D::LineHeight(D::Font(D::Type::Medium))+D::LineHeight(D::Font(D::Type::Caption))+E::Px(7);
+        const float room=std::max(E::Px(26),ImGui::GetWindowHeight()-captions-2*ImGui::GetStyle().ItemSpacing.y);
+        return std::min(width*.55f,room)+captions;
+    }
     bool ProjectContent::State::Card(const Item* item,std::string_view folder,const char* title,const char* subtitle,
         D::Icon icon,float width,bool editing)
     {
         const ImVec2 a=ImGui::GetCursorScreenPos();
-        const float picture=width*.72f;
         const float titleHeight=D::LineHeight(D::Font(D::Type::Medium));
-        const float height=picture+titleHeight+D::LineHeight(D::Font(D::Type::Caption))+E::Px(9);
+        const float height=CardHeight(width);
+        const float picture=listView?height:height-titleHeight-D::LineHeight(D::Font(D::Type::Caption))-E::Px(7);
         const ImVec2 b{a.x+width,a.y+height};
         ImGui::PushID(item?item->ref.uri.c_str():folder.data());
         const bool clicked=ImGui::InvisibleButton("##card",{width,height});
@@ -1089,22 +1190,27 @@ namespace GEngine::Editor
             Select(*item);
         if(ImGui::IsItemVisible()){
             auto& draw=*ImGui::GetWindowDrawList();
-            const ImU32 top=IM_COL32(39,44,53,255);
-            draw.AddRectFilled(a,b,chosen?IM_COL32(51,73,99,255):hover?IM_COL32(51,57,68,255):IM_COL32(43,48,57,255),E::Px(4));
-            draw.AddRectFilled(a,{b.x,a.y+picture},top,E::Px(4),ImDrawFlags_RoundCornersTop);
-            if(item)draw.AddRectFilledMultiColor({a.x+1,a.y+2},{b.x-1,a.y+picture},
-                IM_COL32(53,60,72,255),IM_COL32(53,60,72,255),IM_COL32(31,35,43,255),IM_COL32(31,35,43,255));
-            ImVec2 lo{a.x+E::Px(2),a.y+E::Px(2)},hi{b.x-E::Px(2),a.y+picture-E::Px(2)};
+            draw.AddRectFilled(a,b,hover?D::palette.hover:D::Control,E::Px(2));
+            const float imageWidth=listView?picture:width;
+            ImVec2 lo{a.x+E::Px(2),a.y+E::Px(2)},hi{a.x+imageWidth-E::Px(2),a.y+picture-E::Px(2)};
             if(!item)D::FolderArt(draw,lo,hi,icon);
             else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene)
                 thumbs.Draw(*item,lo,hi,chosen || (item->kind==Kind::Scene && hover && ImGui::GetCurrentContext()->HoveredIdTimer>.25f));
-            else D::Glyph(draw,icon,{(a.x+b.x)*.5f,a.y+picture*.5f},picture*.54f,D::Muted);
-            D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+E::Px(2)},{b.x-E::Px(4),b.y},title,D::Font(D::Type::Medium),D::Ink);
-            D::TextClipped(draw,{a.x+E::Px(7),a.y+picture+titleHeight+E::Px(4)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),D::Muted);
-            if(chosen || hover)draw.AddRect(a,b,chosen?D::Accent:D::Line,E::Px(4),0,E::Px(chosen?2.f:1.f));
+            else D::Glyph(draw,icon,{(lo.x+hi.x)*.5f,a.y+picture*.5f},picture*.54f,D::Muted);
+            if(listView){
+                const float typeWidth=std::min(width*.30f,E::Px(128));
+                D::TextClipped(draw,{hi.x+E::Px(6),a.y+(height-titleHeight)*.5f},{b.x-typeWidth,b.y},
+                               title,D::Font(D::Type::Medium),D::Ink);
+                D::TextClipped(draw,{b.x-typeWidth+E::Px(4),a.y+(height-D::LineHeight(D::Font(D::Type::Caption)))*.5f},
+                               b,subtitle,D::Font(D::Type::Caption),D::Muted);
+            }else{
+                D::TextClipped(draw,{a.x+E::Px(6),a.y+picture+E::Px(2)},{b.x-E::Px(4),b.y},title,D::Font(D::Type::Medium),D::Ink);
+                D::TextClipped(draw,{a.x+E::Px(6),a.y+picture+titleHeight+E::Px(3)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),D::Muted);
+            }
+            if(chosen)draw.AddRect(a,b,D::Gold,E::Px(2),0,E::Px(1.5f));
         }
         if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f){
-            if(item && item->kind==Kind::Scene){
+            if(item && (item->kind==Kind::Scene || *thumbs.Error(*item))){
                 const char* error=thumbs.Error(*item);
                 ImGui::SetTooltip("%s\n%s",title,*error?error:"Double-click or drag into the viewport to open.");
             }else ImGui::SetTooltip("%s\n%s",title,item?(item->folder.empty()?item->semantic.c_str():item->folder.c_str()):"Double-click to open");
@@ -1125,6 +1231,8 @@ namespace GEngine::Editor
             else{
                 if(item->kind==Kind::Model && D::MenuItem("Open Model Editor",nullptr,false,editing&&!dirty,D::Icon::Models))OpenModelDoc({*item});
                 if(item->kind==Kind::Material && D::MenuItem("Edit Material",nullptr,false,editing&&!dirty,D::Icon::Materials))OpenMaterial(*item);
+                if(item->kind==Kind::Environment && *thumbs.Error(*item) && D::MenuItem("Retry preview",nullptr,false,true,D::Icon::Reset))
+                    thumbs.RetryFailedCard(*item);
                 if(D::MenuItem("Inspect asset",nullptr,false,true,D::Icon::Search)){Select(*item);if(item->kind==Kind::Environment)OpenEnvironment(*item);}
                 if(item->kind==Kind::Texture && !item->collection && D::MenuItem("Create Material from Texture...",nullptr,false,editing&&!dirty,D::Icon::Materials))NewMaterial(item);
                 if(item->kind==Kind::Texture && D::MenuItem("Used by materials"))ShowRelationships(*item,true);
@@ -1192,9 +1300,33 @@ namespace GEngine::Editor
         if(arrow("Parent folder",D::Icon::Up,path!="Assets" && path!="Engine Content" && path!="Installed Collections")){
             auto parent=Utf8(PathFromUtf8(path).parent_path());s.Navigate(parent.empty() || path.starts_with("@")?"Assets":parent);
         }
-        ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x-E::Px(125),E::Px(70),E::Px(250)));
-        std::string hint=std::string("Search ")+scope;
-        ImGui::InputTextWithHint("##search",hint.c_str(),s.search.data(),s.search.size());
+        const auto breadcrumb=[&]{
+            if(auto rel=s.related.find(path);rel!=s.related.end())ImGui::TextDisabled("%s",rel->second.label.c_str());
+            else {
+                const bool sceneRoot=path=="Scenes" || path.starts_with("Scenes/");
+                const bool virtualRoot=path.starts_with("@") || sceneRoot;
+                const auto rootEnd=path.find('/');
+                ImGui::TextUnformatted(scope);
+                if(ImGui::IsItemClicked())s.Navigate(installed?"Installed Collections":engine?"Engine Content":"Assets");
+                auto segment=virtualRoot?size_t(0):rootEnd==std::string::npos?path.size():rootEnd+1;
+                while(segment<path.size()){
+                    const auto end=std::min(path.find('/',segment),path.size());
+                    ImGui::SameLine();ImGui::TextDisabled("/");ImGui::SameLine();
+                    ImGui::TextUnformatted(path.data()+segment,path.data()+end);
+                    if(ImGui::IsItemClicked() && end<path.size())s.Navigate(path.substr(0,end));
+                    segment=end+1;
+                }
+                if(engine || installed){ImGui::SameLine();ImGui::TextDisabled("Read-only");}
+            }
+        };
+        const float remaining=ImGui::GetContentRegionAvail().x;
+        const float trailWidth=ImGui::CalcTextSize(path.c_str()).x+ImGui::CalcTextSize(scope).x+E::Px(45);
+        const bool inlinePath=remaining>trailWidth+E::Px(295) && !s.related.contains(path);
+        if(inlinePath){ImGui::AlignTextToFramePadding();breadcrumb();ImGui::SameLine();}
+        if(remaining<E::Px(165))ImGui::NewLine();
+        else if(remaining>E::Px(290))ImGui::SetCursorPosX(ImGui::GetCursorPosX()+ImGui::GetContentRegionAvail().x-E::Px(290));
+        ImGui::SetNextItemWidth(std::max(E::Px(65),ImGui::GetContentRegionAvail().x-2*(D::ButtonHeight(D::ButtonKind::Toolbar)+ImGui::GetStyle().ItemSpacing.x)));
+        ImGui::InputTextWithHint("##search","Search assets...",s.search.data(),s.search.size());
         E::Tooltip("Search by asset name in the current scope, including subfolders.");
         ImGui::SameLine();
         if(D::Action("Filter",D::Icon::Filter,D::ButtonKind::Toggle,true,s.typeFilter>=0))ImGui::OpenPopup("Filters");
@@ -1206,25 +1338,36 @@ namespace GEngine::Editor
         ImGui::SameLine();
         if(D::Action("View options",D::Icon::Sort,D::ButtonKind::Toolbar,true))ImGui::OpenPopup("View options");
         if(D::BeginMenuPopup("View options")){
-            ImGui::Checkbox("Descending order",&s.descending);ImGui::SliderFloat("Card size",&s.tileWidth,70.f,170.f,"%.0f");
+            if(D::MenuItem("Grid",nullptr,!s.listView,true,D::Icon::Grid))s.listView=false;
+            if(D::MenuItem("List",nullptr,s.listView,true,D::Icon::Sort))s.listView=true;
+            D::MenuSeparator();
+            E::Check("Descending order",s.descending);
+            ImGui::BeginDisabled(s.listView);
+            {E::PropertyRow row("Thumbnail size");ImGui::SliderFloat("##size",&s.tileWidth,70.f,170.f,"%.0f");}
+            ImGui::EndDisabled();
             if(D::MenuItem("Refresh library",nullptr,false,true,D::Icon::Reset))s.refresh=true;
             ImGui::EndPopup();
         }
         ImGui::Separator();
         const float avail=ImGui::GetContentRegionAvail().x;
         if(ImGui::BeginTable("Content sources and assets",2,ImGuiTableFlags_Resizable|ImGuiTableFlags_BordersInnerV|ImGuiTableFlags_SizingStretchProp)){
-        ImGui::TableSetupColumn("Sources",ImGuiTableColumnFlags_WidthFixed,std::min(avail*.30f,E::Px(177)));
+        ImGui::TableSetupColumn("Sources",ImGuiTableColumnFlags_WidthFixed,std::min(avail*.32f,ImGui::CalcTextSize("Installed Collections").x+ImGui::GetTreeNodeToLabelSpacing()+E::Px(8)));
         ImGui::TableSetupColumn("Assets",ImGuiTableColumnFlags_WidthStretch);ImGui::TableNextColumn();
         ImGui::BeginChild("Sources",{0,0});s.DrawSources();ImGui::EndChild();ImGui::TableNextColumn();
-        if(auto rel=s.related.find(path);rel!=s.related.end())ImGui::TextDisabled("%s",rel->second.label.c_str());
-        else {
-            const auto slash=path.find('/');
-            const auto trail=slash==std::string::npos?(path=="Scenes"?"/ Scenes":""):path.substr(slash);
-            ImGui::TextDisabled("%s  /  %s%s%s",s.doc.Project().name.c_str(),scope,trail.c_str(),(engine||installed)?"   [read-only]":"");
-        }
+        if(!inlinePath)breadcrumb();
         ImGui::BeginChild("Asset cards",{0,0},false);
+        const auto* cardWindow=ImGui::GetCurrentWindow();
+        const auto& input=*ImGui::GetCurrentContext();
+        const float cardScroll=ImGui::GetScrollY();
+        if(cardScroll!=s.previousCardScroll && (input.WheelingWindow==cardWindow ||
+            input.ActiveId==ImGui::GetWindowScrollbarID(ImGui::GetCurrentWindow(),ImGuiAxis_Y))){
+            // A cold scene submission is indivisible on this context. Let the user finish
+            // scrolling before committing a draw for a card that may already be leaving.
+            s.resumeColdSceneCards=ImGui::GetTime()+.4;
+        }
+        s.previousCardScroll=cardScroll;
         const float gap=E::Px(6),space=std::max(1.f,ImGui::GetContentRegionAvail().x);
-        const float w=std::min(space,E::Px(s.tileWidth));
+        const float w=s.listView?space:std::min(space,E::Px(s.tileWidth));
         const int cols=std::max(1,int((space+gap+.25f)/(w+gap)));
         int count=0;
         {
@@ -1237,13 +1380,13 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
             }
             s.List(path);count=int(s.listing.size());
-            ImGuiListClipper clip;clip.Begin((count+cols-1)/cols,w*.72f+D::LineHeight(D::Font(D::Type::Medium))+D::LineHeight(D::Font(D::Type::Caption))+E::Px(9)+ImGui::GetStyle().ItemSpacing.y);
+            ImGuiListClipper clip;clip.Begin((count+cols-1)/cols,s.CardHeight(w)+ImGui::GetStyle().ItemSpacing.y);
             while(clip.Step())for(int row=clip.DisplayStart;row<clip.DisplayEnd;++row)for(int col=0;col<cols;++col){
                 const int n=row*cols+col;if(n>=count)break;if(col)ImGui::SameLine(0,gap);
                 const auto entry=s.listing[n];
                 if(entry.folder){
                     const auto& d=s.directories[entry.index];auto name=Utf8(PathFromUtf8(d).filename());
-                    if(s.Card(nullptr,d,name.c_str(),installed?"Collection folder":engine?"Engine folder":"Project folder",D::Icon::Folder,w,editing))s.Navigate(d);
+                    if(s.Card(nullptr,d,name.c_str(),installed?"Collection folder":engine?"Engine folder":"Folder",D::Icon::Folder,w,editing))s.Navigate(d);
                 }else{
                     const auto& i=s.items[entry.index];
                     const char* sub=i.kind==Kind::Texture && !i.semantic.empty()?i.semantic.c_str():Types[int(i.kind)];
@@ -1309,28 +1452,48 @@ namespace GEngine::Editor
     {
         if(!ref.id && builtin<0)return nullptr;
         auto i=ref.id?FindItem(ref):std::ranges::find_if(items,[&](const Item& item){return item.kind==Kind::Environment && !item.ref.id && item.provider==builtin;});
-        return i!=items.end() && i->kind==Kind::Environment?&*i:nullptr;
+        if(i!=items.end() && i->kind==Kind::Environment)return &*i;
+        // A saved scene may refer to an environment outside the standard asset folder.
+        // Its admitted descriptor is authoritative while the catalogue is still arriving.
+        if(ref.id)if(const auto* record=thumbs.SkyDetails(ref)){
+            if(!admittedSky || admittedSky->ref!=ref || admittedSky->label!=record->name)
+                admittedSky=Item{ref,Kind::Environment,record->name};
+            return &*admittedSky;
+        }
+        return nullptr;
     }
     const Item* ProjectContent::State::ChooseSky(const SceneAssetRef& project,int builtin,bool allowNone,bool& clear)
     {
         const auto match=[&](const Item& item){return project.id?item.ref==project:!item.ref.id && item.provider==builtin;};
         const auto* current=CurrentSky(project,builtin);
-        const char* label=current?current->label.c_str():"None";const Item* picked=nullptr;
+        const char* label=current?current->label.c_str():"Choose environment...";const Item* picked=nullptr;
         ImGui::SetNextItemWidth(-1);
-        if(ImGui::BeginCombo("##environment asset",label)){
+        if(ImGui::BeginCombo("##environment asset",nullptr,ImGuiComboFlags_CustomPreview)){
+            if(allowNone)scenePickerFrame=ImGui::GetFrameCount();
             if(allowNone && ImGui::Selectable("None",current==nullptr))clear=true;
             for(bool local:{true,false}){
                 ImGui::Separator();D::Label(local?"Project Assets":"Engine Content  /  Read-only",D::Type::Caption,D::Muted);
                 for(const auto& item:items)if(item.kind==Kind::Environment && bool(item.ref.id)==local){
                     ImGui::PushID(item.ref.uri.c_str());auto a=ImGui::GetCursorScreenPos();const float side=ImGui::GetFrameHeight();
                     if(ImGui::Selectable("##choose",match(item),0,{0,side}))picked=&item;
-                    thumbs.Draw(item,a,{a.x+side,a.y+side},false);
+                    thumbs.Draw(item,a,{a.x+side,a.y+side},false,true);
+                    if(ImGui::IsItemHovered() && *thumbs.Error(item))ImGui::SetTooltip("%s",thumbs.Error(item));
                     ImGui::GetWindowDrawList()->AddText({a.x+side+E::Px(7),a.y+(side-ImGui::GetFontSize())*.5f},ImGui::GetColorU32(ImGuiCol_Text),item.label.c_str());
                     ImGui::PopID();
                 }
             }
             ImGui::EndCombo();
         }
+        // The ordinary selectable owns activation. Draw its result in the same
+        // frame, including when a cold choice keeps the previous sky on screen.
+        if(ImGui::BeginComboPreview()){
+            auto& lastItem=ImGui::GetCurrentContext()->LastItemData;
+            const auto comboItem=lastItem; // Preserve the whole selector as the asset drop target.
+            ImGui::TextUnformatted(picked?picked->label.c_str():clear?"Choose environment...":label);
+            ImGui::EndComboPreview();
+            lastItem=comboItem;
+        }
+        if(allowNone && (picked || clear))scenePickerFrame=-1;
         return picked;
     }
     void ProjectContent::EnvironmentSettings(bool editing,std::string& message)
@@ -1343,35 +1506,70 @@ namespace GEngine::Editor
         const auto* sky=s.skyId?s.doc.Find(s.skyId):nullptr;SceneAssetRef ref;
         if(sky && sky->environment)ref=*sky->environment;
         int builtin=sky && sky->visual?int(*sky->visual):-1;
-        auto* match=s.CurrentSky(ref,builtin);
-        if(match){
-            ImVec2 a=ImGui::GetCursorScreenPos();float w=ImGui::GetContentRegionAvail().x,h=E::Px(64);
-            ImGui::Dummy({w,h});s.thumbs.Draw(*match,a,{a.x+w,a.y+h},true);
-            ImGui::TextDisabled("%s",ref.id?"Project environment":"Engine Content  /  Read-only");
+        const auto& shownRef=s.pendingSky?s.pendingSky->ref:ref;
+        const int shownBuiltin=s.pendingSky?s.pendingSky->provider:builtin;
+        const auto* match=s.pendingSky?&*s.pendingSky:s.CurrentSky(ref,builtin);
+        ImGui::BeginDisabled(!editing);
+        if(!editing || s.worldNumberRevision!=s.doc.Revision())s.worldNumber.field=EnvironmentValue::None;
+        s.worldNumberRevision=s.doc.Revision();
+        auto settings=s.doc.ViewSettings();
+        auto number=[&](EnvironmentValue key,const char* label,float& authored,float speed,float low,float high,float reset,const char* format){
+            E::PropertyRow row(label,EnvironmentDragTip);
+            float draft=authored;
+            if(s.worldNumber.Draw(key,"##value",draft,speed,low,high,reset,format)){
+                authored=draft;return true;
+            }
+            return false;
+        };
+        bool changed=E::Check("Skybox visibility",settings.skyVisible);
+        changed|=number(EnvironmentValue::Brightness,"Background intensity",settings.skyIntensity,.02f,0,8,1,"%.2f");
+        if(changed)Check(s.doc.SetViewSettings(settings),message);
+
+        D::Subheading("Environment Asset");
+        const float side=ImGui::GetFrameHeight()*1.9f;
+        const auto corner=ImGui::GetCursorScreenPos();
+        ImGui::Dummy({side,side});
+        auto& draw=*ImGui::GetWindowDrawList();
+        const ImVec2 end{corner.x+side,corner.y+side};
+        if(!match || !s.thumbs.DrawCached(*match,corner,end)){
+            const auto* resident=match && shownRef.id?s.thumbs.SkyDetails(shownRef):nullptr;
+            if(resident && resident->IsHdr()){
+                // The HDR card is the published Preview BMP, independent of the source panorama.
+                s.thumbs.Draw(*match,corner,end,false,true);
+            }else if(resident){
+                // Scene admission already uploaded the LDR face strip.
+                s.thumbs.DrawSkyFace(shownRef,4,corner,end);
+            }else{
+                draw.AddRectFilled(corner,end,D::Control,E::Px(2));
+                D::Glyph(draw,D::Icon::Environments,{corner.x+side*.5f,corner.y+side*.5f},side*.5f,D::Muted);
+            }
         }
-        ImGui::BeginDisabled(!editing);bool clear=false;const Item* choice=nullptr;
-        {E::PropertyRow row("Environment");choice=s.ChooseSky(ref,builtin,true,clear);}
-        if(ImGui::BeginDragDropTarget()){if(const auto* asset=s.Payload(Kind::Environment,false))choice=asset;ImGui::EndDragDropTarget();}
-        if(choice){std::uint64_t id{};s.Place(*choice,{},id);}
-        if(clear){s.pendingSky.reset();if(sky)Check(s.doc.Delete(s.skyId),message);}
+        ImGui::SameLine();ImGui::BeginGroup();
+        bool clear=false;
+        const Item* choice=s.ChooseSky(shownRef,shownBuiltin,true,clear);
+        if(ImGui::BeginDragDropTarget()){
+            if(const auto* asset=s.Payload(Kind::Environment,false))choice=asset;
+            ImGui::EndDragDropTarget();
+        }
+        ImGui::BeginDisabled(!match);
+        const bool compactLink=ImGui::GetContentRegionAvail().x<D::ActionSize("Open Environment Editor",D::ButtonKind::Compact).x;
+        const char* link=compactLink?"Open editor":"Open Environment Editor";
+        if(D::Action(link,D::Icon::Open,D::ButtonKind::Compact,ImGui::GetContentRegionAvail().x<D::ActionSize(link,D::ButtonKind::Compact).x) && match)s.OpenEnvironment(*match);
+        E::Tooltip("Open the selected environment in the Environment Editor.");
+        ImGui::EndDisabled();ImGui::EndGroup();
+        if(choice){std::uint64_t id{};s.PrepareSkyChoice(*choice,false,id);}
+        if(clear){s.CancelSky();s.skyError.clear();if(sky)Check(s.doc.Delete(s.skyId),message);}
         if(s.pendingSky)ImGui::TextDisabled("Preparing %s...",s.pendingSky->label.c_str());
-        if(!clear){
-            auto settings=s.doc.ViewSettings();bool changed=false;
-            {E::PropertyRow row("Skybox visibility");changed|=ImGui::Checkbox("##sky visible",&settings.skyVisible);}
-            {E::PropertyRow row("Enable IBL","Light surfaces and reflections with the environment.");changed|=ImGui::Checkbox("##ibl",&settings.iblEnabled);}
-            if(!editing || s.worldNumberRevision!=s.doc.Revision())s.worldNumber.field=EnvironmentValue::None;
-            s.worldNumberRevision=s.doc.Revision();
-            auto number=[&](EnvironmentValue key,const char* label,float& authored,float speed,float low,float high,float reset,const char* format){
-                E::PropertyRow row(label,EnvironmentDragTip);
-                float draft=authored;
-                if(s.worldNumber.Draw(key,"##value",draft,speed,low,high,reset,format)){authored=draft;changed=true;}
-            };
-            number(EnvironmentValue::Ibl,"IBL intensity",settings.iblIntensity,.02f,0,8,1,"%.2f");
-            number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
-            number(EnvironmentValue::Brightness,"Background intensity",settings.skyIntensity,.02f,0,8,1,"%.2f");
-            if(changed)Check(s.doc.SetViewSettings(settings),message);
-            if(match && D::Action("Open Environment Editor",D::Icon::Environments))s.OpenEnvironment(*match);
-        }
+        if(!s.skyError.empty())ImGui::TextWrapped("%s",s.skyError.c_str());
+        settings=s.doc.ViewSettings();
+        D::Subheading("Image-Based Lighting");
+        changed=E::Check("Enable IBL",settings.iblEnabled,"Light surfaces and reflections with the environment.");
+        ImGui::BeginDisabled(!settings.iblEnabled);
+        changed|=number(EnvironmentValue::Ibl,"IBL intensity",settings.iblIntensity,.02f,0,8,1,"%.2f");
+        ImGui::EndDisabled();
+        D::Subheading("Shared Environment Transform");
+        changed|=number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
+        if(changed)Check(s.doc.SetViewSettings(settings),message);
         ImGui::EndDisabled();
     }
     glm::vec3 ProjectContent::SkySampling() const
@@ -1384,6 +1582,11 @@ namespace GEngine::Editor
             if(s.worldNumber.field==EnvironmentValue::Ibl)sampling.z=s.worldNumber.current;
         }
         return sampling;
+    }
+    bool ProjectContent::SceneEnvironmentPickerOpen() const {return state->scenePickerFrame==ImGui::GetFrameCount();}
+    bool ProjectContent::SceneEnvironmentPickerIdle() const {
+        return SceneEnvironmentPickerOpen() && !state->pendingSky && !state->inventory &&
+            state->jobs.empty() && !state->thumbs.CardsPending();
     }
     bool ProjectContent::EnvironmentNumberActive() const {return state->worldNumber.Active();}
     void ProjectContent::MaterialAssignment(std::uint64_t id,bool editing,std::string& message)
@@ -1714,7 +1917,8 @@ namespace GEngine::Editor
         const bool skyVisible=s.showIntake || (s.inspectedSky && s.inspectedFace<0);
         if(skyVisible && s.requestedView && s.skyViewFrame>=ImGui::GetFrameCount()-1)
             s.thumbs.RenderSky(*s.requestedView,s.skyView,picking,point,sun);
-        s.thumbs.Generate(picking,point,sun,deferThumbnails);
+        const bool preparing=s.pendingSky.has_value() || (s.inspectedSky && s.thumbs.EnvironmentPending(s.inspectedSky->ref));
+        s.thumbs.Generate(picking,point,sun,deferThumbnails,ImGui::GetTime()<s.resumeColdSceneCards,preparing);
         return state->thumbs.Queue();
     }
 }

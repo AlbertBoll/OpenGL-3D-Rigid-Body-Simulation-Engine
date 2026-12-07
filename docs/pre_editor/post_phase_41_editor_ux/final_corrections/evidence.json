@@ -1,0 +1,1165 @@
+{
+  "product": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+  },
+  "local_reviewed_executable_archive": {
+    "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/reviewed-release.zip",
+    "sha256": "dac8b0a0b6d1e141109ee7cd6f6052b7e81944e5b6ec4ac346b83dda26352aa9"
+  },
+  "owner_acceptance": "PENDING",
+  "published": false,
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "remote": "origin",
+    "commit": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "tree": "eb9a4e0726b50b23f80ff793624e2d3abda5dfeb",
+    "annotated_tag": "pre-editor-phase-41-approved",
+    "annotated_tag_object": "ef9f4192611c719a7595f32926186d1fccb45e1c",
+    "remote_branch_and_peeled_tag": "27b7895f7c4651851fa212c0be43d3766d51e84b",
+    "receipt_sha256": "af934822525a8ec7f3e51747a1bc020068eb2b4722075909df535b8d22ae711a",
+    "owner_record_sha256": "77a5fc99d3725b4aa4aecd5fef638e25cef72537109affc7ce71d0ae89befa59",
+    "owner_result": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+    "release_sha256": "5b698d4300d41df76d15279b49523909cebc01c8b576d10903319e50f825000f"
+  },
+  "previous_inspected_release": {
+    "path": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb"
+  },
+  "previous_review": {
+    "path": "docs/pre_editor/POST_PHASE_41_EDITOR_UX_OWNER_FOLLOWUP_REVIEW.md",
+    "sha256": "7c13729230f824451b2a303c3801b83ad62f22fe158422aea5f27899fc8328b7"
+  },
+  "previous_evidence": {
+    "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/evidence.json",
+    "sha256": "dd41b6d0ce62a57e306094f791ff79f578f9804b01ad1862219e4bda0fa17c98"
+  },
+  "build": {
+    "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-07.log",
+    "sha256": "6db3af2e76ab30b39747c7c7c700e13f2a18fa7924665a28b90815e093d2dd30"
+  },
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU",
+    "driver": "610.88",
+    "dedicated_MiB": 8192,
+    "windows_scale_percent": 150
+  },
+  "project": {
+    "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\RenderingShowcase.geproject",
+    "sha256": "ce6afba208a44c15a93fd3261c241e5cdfcf9243520d131cf05775f2645ccac7"
+  },
+  "authored_inputs_verified": [
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\RenderingShowcase.geproject",
+      "sha256": "ce6afba208a44c15a93fd3261c241e5cdfcf9243520d131cf05775f2645ccac7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior - IBL Showcase.gescene",
+      "sha256": "ee9e9b064931b260a4a8372ffd2effb8d624c054fa914b9d287e025ef52ff60a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior - Lighting Stress.gescene",
+      "sha256": "5a8637b62b444f4caee81fbf19053cc23feb77fb03dc7dac34ebed782e91d69f"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Exterior.gescene",
+      "sha256": "fca85fbbe2996475dd189a44105fcf4de8e31e064498386d5d8d00725d885364"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior - IBL Showcase.gescene",
+      "sha256": "756c36d63ddf11e348147af8a6a51a876837e8b46336b3a491643e706306a97a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior - Lighting Stress.gescene",
+      "sha256": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Bistro Interior.gescene",
+      "sha256": "7abbf793751c4579764c0e2e9796b394b4e23f1a57bb78c9a1623e4dfff43fa8"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Capacity Overflow 257.gescene",
+      "sha256": "d001319d697c40976087b9bc10ed24a3abaaf487d3b54cc44e0b8e166a6af94d"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Dense Overlap 256 Lights.gescene",
+      "sha256": "80588163a549f142471a778a8475b094d1ed2924009293a244beb1ec43cf6bb5"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Distributed 256 Lights.gescene",
+      "sha256": "bd742de95a669cec62ea213e87d2631d7c60ac02e88e4d2e1a7f68b26a254130"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Environment Showcase - IBL Only.gescene",
+      "sha256": "6ca2df4be05f9907ee523669c3279151515274cb15145d9978364004238fdd3e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Environment Showcase.gescene",
+      "sha256": "f00e09717d8fa3a2193be3a24a18ba20c6b863ff008b129b00adaf16a48e81b3"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Industrial Warehouse.gescene",
+      "sha256": "4ffc451bf4f54bae45e0dfcc93d614c40c5341580a6cebfce43d155677a61482"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Local Shadow Contact.gescene",
+      "sha256": "acf91425460994e70ff879cddae2c90fdb77876836fa90606cabf6ac6f5caaf3"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Medieval Village.gescene",
+      "sha256": "e5eb7cd032949359863ca9d7ea0fbfe325ce15586de7a4af6e598904eb55af4b"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Mixed Independent Shadows.gescene",
+      "sha256": "30658a024f92e006aa0b3e154805610b33510c5bca12b4bc1290cf9975a87c10"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\PBR Material Gallery.gescene",
+      "sha256": "b9367bd9e5d4e83afe6f8385c0d980e5852ec5eb496db09438156088cd4109b7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Shadow Contact.gescene",
+      "sha256": "94ea5550d5be9a02f0760261afe59167337f02a12c70da07434047a67c6f075e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day - IBL Showcase.gescene",
+      "sha256": "b5f4fc5292cf2bee8184b4e8e088cfbded61039696117f3b2cfeb57f833c4b2c"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day - Lighting Stress.gescene",
+      "sha256": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Day.gescene",
+      "sha256": "615674135812ddfc80e5a0fd9ae27be96975946eac8f06fdda2dc7e2c687a5dc"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night - IBL Showcase.gescene",
+      "sha256": "4aa697349d056755737608cafa8b93187497b4519bb6be013308334475300a89"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night - Lighting Stress.gescene",
+      "sha256": "6f70a1da8b6623d1e911daf49e6b99364e19e72e8752129614c06f1978335fd7"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Sponza Night.gescene",
+      "sha256": "e216b34bda94b2e881109d9926760c03402c4920a494e7e305dd3df458ebb95e"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Scenes\\Work Lamp.gescene",
+      "sha256": "e602383fd15373d773ef077c2a15b4cfd490657ae6929a2c2d8f2bb5efa6ba9a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Night Bridge\\Night Bridge.geenvironment",
+      "sha256": "0b60aca96e50c26d525b431a1f6697a41f79e9775783899fd3321ad1ece9884a"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Studio Small 03\\Studio Small 03.geenvironment",
+      "sha256": "f6f30fed9a734b55b85b1eee9a432f59bbf6e9aefc578f33638c9ad4b132c448"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Sunny Country Road\\Sunny Country Road.geenvironment",
+      "sha256": "1f5a5f3bb1357d316e9d7dc4aa3918d70aa8c535f5703b727ed7272ebc53704f"
+    },
+    {
+      "path": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase\\Assets\\Environments\\Venice Sunset\\Venice Sunset.geenvironment",
+      "sha256": "74aad7f3ab700290869fa9c16c32ead3d06886dd610b633a6c5e97c735a427af"
+    }
+  ],
+  "config": {
+    "scene-views.txt": {
+      "path": "runtime/tmp/post41ux/finalux/scene-views.txt",
+      "sha256": "9a22b3d73f958f13d9bf789eebafd533686e45b5429d67319376b522a91ed13d"
+    },
+    "display.txt": {
+      "path": "runtime/tmp/post41ux/finalux/display.txt",
+      "sha256": "f69e505d8bbf6008c1493680974c67e508dcb9575518e0fc634f7b3c9b6ba03c"
+    },
+    "ui-scale.txt": {
+      "path": "runtime/tmp/post41ux/finalux/ui-scale.txt",
+      "sha256": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+    },
+    "imgui.ini": {
+      "path": "runtime/tmp/post41ux/finalux/imgui.ini",
+      "sha256": "9940b1df4b44ad7a5073837ee6d0597c1f6279494f754b995bd601317cc3da66"
+    }
+  },
+  "comparison_conditions": "1920 × 1080 desktop client, 150% monitor DPI, 100% user scale. Owner Match Viewport, Work Lamp, same pose, presentation cap and VSync, quality, MSAA and Bloom. The test enabled Skybox and IBL temporarily, then discarded edits. OS file-cache temperature was uncontrolled. Cold means an empty derived cache. Restart retained the verified product. Resident reused the live generation.",
+  "measurement": "Physical left-button release to the first desktop sample with four or more changed scene pixels out of eight below the HUD. Lower bound is the preceding old sample start, upper bound is the first changed sample completion. Each resident record includes the two UI scopes around scene submission in the selection frame.",
+  "comparisons": {
+    "cold-night": {
+      "inspected": {
+        "asset": "Night Bridge",
+        "mouse_release_qpc_seconds": 936584.8130886,
+        "last_old_sample_begin_ms": 1117.99,
+        "first_changed_sample_end_ms": 1142.31,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/cold-night.json",
+          "sha256": "5664bcf1aa2e4048cdc60ca075bf2fa453c90bb13f75ca9479f66bcdd06b6ddf"
+        },
+        "initial_scene_rgb": [
+          2435375,
+          2435375,
+          2566961,
+          2435375,
+          2435375,
+          2435375,
+          2764341,
+          2435375
+        ],
+        "settled_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "environ_events_ms": {
+          "requested": 7.15,
+          "queued": 7.51,
+          "worker-start": 7.58,
+          "descriptor-read": 8.62,
+          "source-start": 8.94,
+          "source-ready": 127.09,
+          "Allocating sky": 140.01,
+          "Preparing targets": 141.04,
+          "Preparing conversion program": 141.35,
+          "Preparing filter program": 167.9,
+          "Preparing BRDF program": 180.59,
+          "Allocating BRDF LUT": 190.07,
+          "Allocating irradiance": 190.62,
+          "Allocating GGX": 190.86,
+          "Allocating preview": 191.24,
+          "Allocating source": 191.68,
+          "Uploading panorama": 206.05,
+          "Integrating BRDF": 456.17,
+          "Rendering panorama preview": 506.4,
+          "Converting sky": 556.29,
+          "Building sky mips": 673.35,
+          "Convolving irradiance": 823.32,
+          "Prefiltering GGX": 840.01,
+          "registered": 1085.94
+        }
+      },
+      "corrected": {
+        "asset": "Night Bridge",
+        "mouse_release_qpc_seconds": 938346.3696613,
+        "last_old_sample_begin_ms": 1092.95,
+        "first_changed_sample_end_ms": 1143.52,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/cold-night.json",
+          "sha256": "eda2dfcd7066dcac29d3567e4be8997bb4f1fbcb39f07a984b1452d6185b5225"
+        },
+        "initial_scene_rgb": [
+          2435375,
+          2435375,
+          2566961,
+          2435375,
+          2435375,
+          2435375,
+          2764341,
+          2435375
+        ],
+        "settled_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "environ_events_ms": {
+          "selected": 1.35,
+          "requested": 1.67,
+          "queued": 1.87,
+          "worker-start": 1.91,
+          "descriptor-read": 2.76,
+          "source-start": 3.08,
+          "source-ready": 120.76,
+          "Allocating sky": 126.24,
+          "Preparing targets": 127.18,
+          "Preparing conversion program": 127.42,
+          "Preparing filter program": 153.26,
+          "Preparing BRDF program": 165.26,
+          "Allocating BRDF LUT": 176.36,
+          "Allocating irradiance": 176.76,
+          "Allocating GGX": 176.97,
+          "Allocating preview": 177.37,
+          "Allocating source": 177.73,
+          "Uploading panorama": 178.07,
+          "Integrating BRDF": 458.8,
+          "Rendering panorama preview": 509.13,
+          "Converting sky": 559.33,
+          "Building sky mips": 676.12,
+          "Convolving irradiance": 825.25,
+          "Prefiltering GGX": 842.63,
+          "registered": 1088.57,
+          "bound": 1088.95
+        }
+      },
+      "matched_scene_samples": 8
+    },
+    "cold-studio": {
+      "inspected": {
+        "asset": "Studio Small 03",
+        "mouse_release_qpc_seconds": 936588.7910752,
+        "last_old_sample_begin_ms": 966.99,
+        "first_changed_sample_end_ms": 1014.34,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/cold-studio.json",
+          "sha256": "f3188d3813a2998f26882b09a66d20151cb00ed40aeaafd825694bed5d7af761"
+        },
+        "initial_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "settled_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "environ_events_ms": {
+          "requested": 13.26,
+          "queued": 13.65,
+          "worker-start": 13.66,
+          "descriptor-read": 14.78,
+          "source-start": 15.14,
+          "source-ready": 133.97,
+          "Allocating sky": 145.22,
+          "Preparing targets": 146.03,
+          "Preparing conversion program": 146.27,
+          "Preparing filter program": 146.44,
+          "Preparing BRDF program": 146.64,
+          "Allocating BRDF LUT": 146.83,
+          "Allocating irradiance": 147.03,
+          "Allocating GGX": 161.46,
+          "Allocating preview": 162.01,
+          "Allocating source": 162.38,
+          "Uploading panorama": 162.62,
+          "Integrating BRDF": 411.69,
+          "Rendering panorama preview": 412.17,
+          "Converting sky": 445.39,
+          "Building sky mips": 561.4,
+          "Convolving irradiance": 712.48,
+          "Prefiltering GGX": 713.9,
+          "registered": 945.62
+        }
+      },
+      "corrected": {
+        "asset": "Studio Small 03",
+        "mouse_release_qpc_seconds": 938353.3461318,
+        "last_old_sample_begin_ms": 993.63,
+        "first_changed_sample_end_ms": 1016.71,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/cold-studio.json",
+          "sha256": "65f0e98d5ffb43e65ccec51d61fbc53b2e6e13660ca9e91a47bed8429713e359"
+        },
+        "initial_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "settled_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "environ_events_ms": {
+          "selected": 1.2,
+          "requested": 1.53,
+          "queued": 1.75,
+          "worker-start": 1.78,
+          "descriptor-read": 2.6,
+          "source-start": 2.82,
+          "source-ready": 123.15,
+          "Allocating sky": 131.53,
+          "Preparing targets": 132.42,
+          "Preparing conversion program": 132.69,
+          "Preparing filter program": 132.9,
+          "Preparing BRDF program": 133.15,
+          "Allocating BRDF LUT": 133.36,
+          "Allocating irradiance": 147.95,
+          "Allocating GGX": 148.46,
+          "Allocating preview": 148.67,
+          "Allocating source": 148.93,
+          "Uploading panorama": 149.15,
+          "Integrating BRDF": 414.66,
+          "Rendering panorama preview": 415.07,
+          "Converting sky": 447.78,
+          "Building sky mips": 564.58,
+          "Convolving irradiance": 714.72,
+          "Prefiltering GGX": 716.01,
+          "registered": 948.75,
+          "bound": 949.08
+        }
+      },
+      "matched_scene_samples": 8
+    },
+    "resident-night": {
+      "inspected": {
+        "asset": "Night Bridge",
+        "mouse_release_qpc_seconds": 936592.7450968,
+        "last_old_sample_begin_ms": 61.01,
+        "first_changed_sample_end_ms": 110.93,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/resident-night.json",
+          "sha256": "7c339409918a619d197a004db544844730f5313f56d54d8ded79c59acf818c0f"
+        },
+        "initial_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "settled_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "environ_events_ms": {}
+      },
+      "corrected": {
+        "asset": "Night Bridge",
+        "mouse_release_qpc_seconds": 938357.0684405,
+        "last_old_sample_begin_ms": 0.63,
+        "first_changed_sample_end_ms": 27.61,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/resident-night.json",
+          "sha256": "4cdbdf2e40049d86c07b520a3d969e490c2ec193bfe6160f977b2604555485d7"
+        },
+        "initial_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "settled_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "environ_events_ms": {
+          "selected": 3.87,
+          "bound": 4.29
+        },
+        "selected_frame": "1914",
+        "selected_frame_passes": [
+          "editor-ui",
+          "editor-ui",
+          "present",
+          "opaque",
+          "masked",
+          "skybox",
+          "transparent",
+          "debug",
+          "resolve"
+        ],
+        "scheduler_frame_end_ms": 5.68
+      },
+      "matched_scene_samples": 8
+    },
+    "resident-studio": {
+      "inspected": {
+        "asset": "Studio Small 03",
+        "mouse_release_qpc_seconds": 936594.5146154,
+        "last_old_sample_begin_ms": 62.53,
+        "first_changed_sample_end_ms": 90.67,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/resident-studio.json",
+          "sha256": "a9b92f175c3ea2e48e216a43efc67f7b3f7cef557edacc58a0cb70269ddf2ab1"
+        },
+        "initial_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "settled_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "environ_events_ms": {}
+      },
+      "corrected": {
+        "asset": "Studio Small 03",
+        "mouse_release_qpc_seconds": 938358.690088,
+        "last_old_sample_begin_ms": 0.63,
+        "first_changed_sample_end_ms": 23.22,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/resident-studio.json",
+          "sha256": "29af35f9477f1cdca4448418dc0d5504c90790728e2847517c368437552b0372"
+        },
+        "initial_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "settled_scene_rgb": [
+          8094601,
+          8160393,
+          7173500,
+          8555408,
+          8029320,
+          8160651,
+          4409680,
+          8555407
+        ],
+        "environ_events_ms": {
+          "selected": 1.26,
+          "bound": 1.6
+        },
+        "selected_frame": "1998",
+        "selected_frame_passes": [
+          "editor-ui",
+          "editor-ui",
+          "present",
+          "opaque",
+          "masked",
+          "skybox",
+          "transparent",
+          "debug",
+          "resolve"
+        ],
+        "scheduler_frame_end_ms": 3.29
+      },
+      "matched_scene_samples": 8
+    },
+    "disk-night": {
+      "corrected": {
+        "asset": "Night Bridge",
+        "mouse_release_qpc_seconds": 938410.8760277,
+        "last_old_sample_begin_ms": 792.89,
+        "first_changed_sample_end_ms": 821.22,
+        "raw": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/disk-night.json",
+          "sha256": "ae6f1fe2036873687793ee12afa191635cf8623abc89cfbbe86754ff3792771c"
+        },
+        "initial_scene_rgb": [
+          2435375,
+          2435375,
+          2566961,
+          2435375,
+          2435375,
+          2435375,
+          2764341,
+          2435375
+        ],
+        "settled_scene_rgb": [
+          16770514,
+          16706517,
+          14014418,
+          16711422,
+          16772824,
+          16777209,
+          6908521,
+          16777208
+        ],
+        "environ_events_ms": {
+          "selected": 1.62,
+          "requested": 2.17,
+          "queued": 2.41,
+          "worker-start": 2.44,
+          "descriptor-read": 3.48,
+          "source-verified": 42.01,
+          "cache-verified": 132.37,
+          "Allocating sky": 136.82,
+          "Preparing targets": 137.76,
+          "Preparing conversion program": 137.99,
+          "Preparing BRDF program": 152.07,
+          "Allocating BRDF LUT": 168.72,
+          "Allocating irradiance": 169.23,
+          "Allocating GGX": 169.44,
+          "Allocating preview": 169.84,
+          "Integrating BRDF": 170.16,
+          "Allocating restore ring": 219.56,
+          "Restoring cache": 236.12,
+          "Finishing cache upload": 752.84,
+          "registered": 755.37,
+          "bound": 759.88
+        }
+      }
+    }
+  },
+  "environment_card_demand_to_publication_ms": {
+    "inspected_simulation_then_return_to_edit": {
+      "Night Bridge": 240830.66,
+      "Studio Small 03": 240880.14,
+      "Sunny Country Road": 240929.54,
+      "Venice Sunset": 240979.98
+    },
+    "corrected_simulation_ready": {
+      "Night Bridge": 46.41,
+      "Studio Small 03": 96.39,
+      "Sunny Country Road": 146.49,
+      "Venice Sunset": 196.31
+    }
+  },
+  "failure_and_retry": {
+    "reason": "Could not read the published preview image for Night Bridge.",
+    "failed_jobs": 1,
+    "successful_explicit_retry": 1,
+    "read_only_fixture": "Temporarily denied source readers on the published Night Bridge preview BMP. Released the handle without writing the file."
+  },
+  "cold_navigation": {
+    "ms_from_first_gesture_to_changed_camera": 90.2,
+    "ms_from_gesture_to_sky_registration": 840.57,
+    "raw": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/orbit.json",
+      "sha256": "089a1ce7aa3d47289a7cf93a9f1914152a10b37ef5a8dd144e3882ba61ee8450"
+    },
+    "asset": "Studio Small 03",
+    "captured_repeat": {
+      "asset": "Sunny Country Road",
+      "four_changed_points_after_ms": 622.77,
+      "ms_to_registration": 1890.5,
+      "raw": {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/camera-during-cold.json",
+        "sha256": "180a62f4f866b2799fb38e8a2961aee91ed23fa1b37160278443c66e33395778"
+      },
+      "limitation": "The full-window screenshot inside this gesture interrupted the pixel sampling for 467 ms. The second run sampled only a small textured scene region."
+    }
+  },
+  "production_source_sha256": {
+    "GEngine/include/GEngine/Project/SceneDocument.h": "a1dc91a520c3fd3d73a735b4f85f855a336da2e6ad300b8a569e9becab87e860",
+    "GEngine/include/GEngine/Renderer/FrameScheduler.h": "f7051025ccf7443bb5f020bd54b218bf1fdd25d60e0835f17a346dfe333aad9f",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "65109c14e0d6941720361b35e7114b12e58bbf32cebcdede782ab18e99497100",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp": "f4222ca2c777c5f08ba00d06b0e2eb1c3cd9a23d0700f6a7fe956be26a7d246b",
+    "GEngine/src/Renderer/EnvironmentProcessing.h": "258981db242a95f17bb5664422ceec81545e448a730322407d3b01dbff92a49a",
+    "GEngine/src/Renderer/FrameScheduler.cpp": "fc98ee59f4cf46b5f55c69a4da973a6ff78c8f56d05393df53ce944c8ecd85c7",
+    "GEngineEditor/src/AssetImport.inl": "c1014f4fceb77d812487cd773ddea4f76fb7a0adca6c4b7bbb0a5e68be2d4c0a",
+    "GEngineEditor/src/EnvironmentStudio.inl": "dec5cea7c39c352d38e7f03cbd64c5f4721b0a668046371f4301344da6444144",
+    "GEngineEditor/src/EnvironmentWorkspace.inl": "ceee3505ff5c861d4bb4deb96b5e149af68828d5ab37ce397492260c6f1e1f32",
+    "GEngineEditor/src/MaterialWorkspace.inl": "c1862783e84d035c181fbfed571deb6b32e1bfd45e951a51a97c26c9042ff1a1",
+    "GEngineEditor/src/ModelWorkspace.inl": "4ffd09e387aba68b715b268f1a9460c3bfdb9bbfc3730bf0e14e29e5e90a6ef7",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "0cc9f364be7f2d506c2d5f734e886afc4f71c34b1f6e3371405a7addf9545d75",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "9d8f72b3a699b478bae6db9b46ba4e461fbb0936e5501c4b9fe458df5ef30f12",
+    "GEngineEditor/src/ProjectEditorHost.h": "a1e7f5854da77edbb46aaae481e8f421bfd803d347bd0cc64ff1ea74aa237d0b",
+    "GEngineEditor/src/SceneViewport.inl": "801eddb30d182f0835c671d74d70fddfa862d177abd403cbd1d0d7ed61336fe4",
+    "GEngineEditor/src/SceneViewportWorkspace.inl": "cdbe8bf1251a66a71b4041c9bf19e13791f4b44e259cc733f8877a49c7aa8e08",
+    "GEngineEditor/src/StudioSettings.inl": "076e6602ace755c145c02f14c13141708059bc3919ee969435d6c4e335883c40",
+    "GEngineEditor/src/ThumbnailPreparation.h": "d6d3860479029db9410e5b598756c0164b75fa4220b5ad5e580801e683840d5e",
+    "GEngineEditor/src/ThumbnailService.cpp": "f509c16a6abb5b283095a8b346234324e74d62f73a4dfdd04d8d0ec7016bc9cd",
+    "GEngineEditor/src/ThumbnailService.h": "2fd1141e17728ce12bd28b69cd9e3b2fbcafd67154b923995018fa0379e355c1",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorDesign.h": "61fe9d00966adc1e0b44d8d4c07204509f1a80b5a36ed335380ebedcb1bdf7a7",
+    "GEngineEditorCore/include/GEngineEditorCore/EditorWidgets.h": "18582aec7c44d62c8012f87f9081419b35fdf8bc30cabb59987d4d22e59619b4",
+    "GEngineEditorCore/src/EditorDesign.cpp": "b05762f537607b3560bc2d20f65a91ec35eaebde90ea970ad6b0ec29168937ed",
+    "GEngineEditorCore/src/EditorPanels.cpp": "e84673dbb1ceded1521801a36e1870026612fb4d08ece39e863cd43602cb7874"
+  },
+  "changed_since_inspected_release": [
+    "GEngine/include/GEngine/Renderer/FrameScheduler.h",
+    "GEngine/src/Renderer/FrameScheduler.cpp",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/SceneViewportWorkspace.inl",
+    "GEngineEditor/src/ThumbnailService.cpp",
+    "GEngineEditor/src/ThumbnailService.h"
+  ],
+  "ordinary_release_captures": {
+    "thumbnails-before.jpg": {
+      "sha256": "6e81629b1547cce83d5c24ce12cc500111b37326f33c9bc47759dea5dc46bf38",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/at-four.png",
+          "sha256": "40e68e1e6814585e4edd0e182d098550187d7f9fa1246b3952949a9f002e6429"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb"
+    },
+    "thumbnails-ready.jpg": {
+      "sha256": "c752385092040db77b15b380fc780d708ab7ce3862bb5e8fcddc2e9bc3ec4ce4",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/resolved.png",
+          "sha256": "e1073588d6ddfd61a3eb978865127ad0ed4f58d8f7fddf7145000512345fa2de"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "mode-edit.jpg": {
+      "sha256": "4f46dc9a13e4152113ae00fb36cf794342d3f60e28444fd01ec6be2786fa38a4",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/edit.png",
+          "sha256": "c43e05232b566245e9c7f9e944be201556007c64cb3449c9360141623bb78201"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "mode-simulation.jpg": {
+      "sha256": "a060e6cfd0a2b8015952cab3655de449af737af82ae4d4be563aebf7a3a0544e",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/ready.png",
+          "sha256": "e0152364c43c78ffcd6bd3c1261df6526782b47ace339133e709cd74557694a6"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "mode-running.jpg": {
+      "sha256": "3ec52a355633915b4842ee9f856564a35caa834cd7443747e2269ee9c3774691",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/running.png",
+          "sha256": "1e21ad965b2f807b492a077aa45872ce9fcbb6cfcc40130770162aa59f9867c2"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "mode-two-views.jpg": {
+      "sha256": "a7f36e3990e1bf0847bf8ef53f29b92d17ae615dc2a2596b6dbbe5f2a1d58270",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/two-ready.png",
+          "sha256": "3478927e90dd6217f9f7c9512913fff3228a5eb18524590adeb8764816945ea7"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "mode-returned.jpg": {
+      "sha256": "1ee93747e999a615526b819eb90a71c42121bcb9f0ce89e5c39558a39a6fce35",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/returned.png",
+          "sha256": "d6c6a9eadbf0998b28f0d7a330a3c8d1dd9a53a3a3dd9d035278891f9dcb48c3"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "environment-picker.jpg": {
+      "sha256": "475fc162a4085e5b510bcbd2c6e1b4ac5c2e14c333b1d485940bc8ccb4766361",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/chooser.png",
+          "sha256": "1bbf271964a9c816ab00dd5e99f46e2cac2c7714134e7ac520b65beee4658374"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "environment-night.jpg": {
+      "sha256": "ebdac13cc40928f6081d6313b7806fdcea85689b3026d167408c157359d3010d",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/night.png",
+          "sha256": "ddd07995587ff7a2adcf9c4a5f8bd060c8f523b56d91d18bdcce4b9aaa8aff73"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "environment-studio.jpg": {
+      "sha256": "c6e78b16fa0d6c4030d4896355c895d2e89d9e4abe70b99dce66137282c3148f",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/studio.png",
+          "sha256": "05a12cdec0b1bcf5db17504b7fa706e54f5740fdf28288d4a9d0dcfb1f0c8210"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "environment-cold-navigation.jpg": {
+      "sha256": "9d694cb333facd60f9562dd0380ce1d3c4646a98ca37cf99a04496712c8e0c4a",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/selection-pending.png",
+          "sha256": "5b76bf15e2af43832ecc23c17e841d81d7b12a3aef00aa1a2390577297a4dfd7"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "failure.jpg": {
+      "sha256": "9b356c3053fb6533f100c4590a3d05e16dfb1270fa8ba11da9e4796d75704595",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/failure.png",
+          "sha256": "066ca636724d1a9378cf349a3e6784e59ed863b6de92ae388e2e3fc21ede9fa1"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "retry-menu.jpg": {
+      "sha256": "11b1a01e847ce1389be095af3583e7ecd7809713d1dc1f5962fbe1a2fb80969f",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/retry-menu.png",
+          "sha256": "1b3be10b8b2bddbc9a6a261e87d7aee9ecb81530d3f3a39ed0dc35d694e15d5c"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    },
+    "retry.jpg": {
+      "sha256": "f29c3c63d6de5215a27a399000de34ed566f9701283d7cf6380dd022e1136162",
+      "native": [
+        {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/recovered.png",
+          "sha256": "81ceda99d1895ebdf3c6779c2cc7162a56ecf804b788a95831eee414a8784818"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "release_sha256": "3662029aac4820ccd6f8d661834acf0297747eedc217a4e3fe04c3ed41f83e66"
+    }
+  },
+  "native_sessions": {
+    "before": {
+      "local_raw": {
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/cold-night.json",
+          "sha256": "5664bcf1aa2e4048cdc60ca075bf2fa453c90bb13f75ca9479f66bcdd06b6ddf"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/cold-studio.json",
+          "sha256": "f3188d3813a2998f26882b09a66d20151cb00ed40aeaafd825694bed5d7af761"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/environment-trace.csv",
+          "sha256": "dea2ca74d4966e5f524848d3dd44729743ea1cef49d1557ee416708eac12e09f"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/interaction.jsonl",
+          "sha256": "976b3f810f5f88d3e55d3dadc808dc3ba397c5a8ffd51d5d45d1afc6a9a1d8b7"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/passes-1.csv",
+          "sha256": "cb9ef36df11040778c00d54433411e97c09a9defda0b8e4896d7f9a82f627b7b"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/passes-1.csv.clock.csv",
+          "sha256": "81981de0fc3b509a170def73dd87878ba67207364478feb4c24d575be2304326"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/resident-night.json",
+          "sha256": "7c339409918a619d197a004db544844730f5313f56d54d8ded79c59acf818c0f"
+        },
+        "resident-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/resident-studio.json",
+          "sha256": "a9b92f175c3ea2e48e216a43efc67f7b3f7cef557edacc58a0cb70269ddf2ab1"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/before/session.json",
+          "sha256": "c553d2b6e78d74edb5c0557dd488c150111d5de7dfdcad66dfd6db3c85123096"
+        }
+      }
+    },
+    "stuck": {
+      "local_raw": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/environment-trace.csv",
+          "sha256": "718e4f79c7d754908cba9faed9bb9db707bd18116618ab50cc565e69bf3402b3"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/interaction.jsonl",
+          "sha256": "1349e96b23b172a3cbadef77f0494d65b353be0969f3635905c87a873b9c7fbc"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/passes-1.csv",
+          "sha256": "a9f5c012b7ce31c4549ae122f19851b9120e07c6728df57714dd97144cad65e7"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/passes-1.csv.clock.csv",
+          "sha256": "59d5d16a396024162ab86580ca6c14e889a2ec181fdfa29bdaed79257b60cafa"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/stuck/session.json",
+          "sha256": "17ad03acfa43b75ee808d73cae6ca2f91d8115340e1458e572d3dd8b5946b7f3"
+        }
+      }
+    },
+    "accept": {
+      "local_raw": {
+        "camera-during-cold.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/camera-during-cold.json",
+          "sha256": "180a62f4f866b2799fb38e8a2961aee91ed23fa1b37160278443c66e33395778"
+        },
+        "cold-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/cold-night.json",
+          "sha256": "eda2dfcd7066dcac29d3567e4be8997bb4f1fbcb39f07a984b1452d6185b5225"
+        },
+        "cold-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/cold-studio.json",
+          "sha256": "65f0e98d5ffb43e65ccec51d61fbc53b2e6e13660ca9e91a47bed8429713e359"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/environment-trace.csv",
+          "sha256": "5174ec898fa922d4c67cd3beeba961f12923c096a51757638c6dbf8c00144f07"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/interaction.jsonl",
+          "sha256": "ed28ea4aa5759e035c476bc3c04b7bca674a2dc15a70abcbe4849d21dce00f56"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/passes-1.csv",
+          "sha256": "7148e8b6bfd746212e75130dae64c38f2b9a9dbaab952aed6117c3966c911865"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/passes-1.csv.clock.csv",
+          "sha256": "f2d0c62a15b8a4d7e75140e70bf1497a9cafcc46e4950ca5550f7f2cf633aa7a"
+        },
+        "resident-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/resident-night.json",
+          "sha256": "4cdbdf2e40049d86c07b520a3d969e490c2ec193bfe6160f977b2604555485d7"
+        },
+        "resident-studio.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/resident-studio.json",
+          "sha256": "29af35f9477f1cdca4448418dc0d5504c90790728e2847517c368437552b0372"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/accept/session.json",
+          "sha256": "fa9088e626e261ea7599dccd1387e29fa5d5aa5753b8445a33230062ad99107a"
+        }
+      }
+    },
+    "acceptdisk": {
+      "local_raw": {
+        "disk-night.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/disk-night.json",
+          "sha256": "ae6f1fe2036873687793ee12afa191635cf8623abc89cfbbe86754ff3792771c"
+        },
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/environment-trace.csv",
+          "sha256": "39c83db327f31fce37752a4229d9747e866b2fb6e5fbf68c5534052f27759d2e"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/interaction.jsonl",
+          "sha256": "06716dcfba4824b9f9c04d5258084f75b334116f2c035321e759e5dfb5bfce93"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/passes-1.csv",
+          "sha256": "3647528cb3e1c6bccdc13a1450722423d6b1ec6fe0061b4bbe9c0066d0d2f727"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/passes-1.csv.clock.csv",
+          "sha256": "ff55c9e4bb7984e4f9bc2d048bfb816d7dbfaa4a6c9110d7c40b40d9352944f4"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/acceptdisk/session.json",
+          "sha256": "1771574bd1fcc3d67a90528da2de03a7d96e5de194a1a0b41bc9e26f2de3ef5e"
+        }
+      }
+    },
+    "fault": {
+      "local_raw": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/environment-trace.csv",
+          "sha256": "7f862dd3127ee60196ed8a141f5e253fb9246e07c4d4d710f98e984920086dcb"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/interaction.jsonl",
+          "sha256": "9157f2871663bf34c62693f3441e10137f3ce56b43dd67899a5055f262d04e52"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/passes-1.csv",
+          "sha256": "c0cdda9d9f3fc43e02a6a1dd3f6671e55928f23cde251bb68bdc77842165d4a3"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/passes-1.csv.clock.csv",
+          "sha256": "9dd8a400671d06b61c40bd57fcc7be9d9a7cf492ebe08a1f8fe59699390a8a66"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/fault/session.json",
+          "sha256": "a4e103cfd60cb236921ed91f28246dbd1c1047bb003d1c7aef002ff1e72cb85e"
+        }
+      }
+    },
+    "orbit": {
+      "local_raw": {
+        "environment-trace.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/environment-trace.csv",
+          "sha256": "0eed82237bc728ad2fb0c5eea5ea6dd0501b41186168ccbbf247fc4b57a649a1"
+        },
+        "exit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/exit.json",
+          "sha256": "bfdedf06596faa2042b0fedd9653ec1023d2e96ed56dc40b607985bc8438c1d5"
+        },
+        "interaction.jsonl": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/interaction.jsonl",
+          "sha256": "ae0c7a0dd4abd38af1480f2164ae2c22fa2f5357119f170840142f7e717dcea6"
+        },
+        "orbit.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/orbit.json",
+          "sha256": "089a1ce7aa3d47289a7cf93a9f1914152a10b37ef5a8dd144e3882ba61ee8450"
+        },
+        "passes-1.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/passes-1.csv",
+          "sha256": "a5aeebe58ca5fbb2d958cb0b616bb81ef7e209cbc0f89bc382ba7a401f15924c"
+        },
+        "passes-1.csv.clock.csv": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/passes-1.csv.clock.csv",
+          "sha256": "bd1e8bbe4e5e2e13a44188c0f8d003979bd30acdf95ae07c7bbede5816c9f7fe"
+        },
+        "session.json": {
+          "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/orbit/session.json",
+          "sha256": "b3e8ea52413393eb71abd046d3c4969631841aff117b2f71de7ef88d3f2efe8e"
+        }
+      }
+    }
+  },
+  "intermediate_observations": {
+    "rejected_baseline": "4b035ab462494f6d2a651093ee81ed5271f73a5edbe81c79f4a83b98c05d7ebb",
+    "cache_only": "b61c7fdfdca910a389030a356df4cd3467841e25d67bdba3947117703d9e9c29",
+    "same_frame_order": "b8ec4a3e87a4f43608aa8e0c38b442db1d8283e50f53e33e443c40e9d31bda06",
+    "interactive_pacing": "c29b7281be34b67807f693f4bf195cfa8edbb70d1086e1b4bdf2c8a2c09938af",
+    "earlier_build_logs": [
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-01.log",
+        "sha256": "32f50b1a518e734479da58846627d307019fb9e6edac8ad50c04bd6164c96f9f"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-02.log",
+        "sha256": "a8418ccd80ec16e26dd079bc9c3eff57074a2c9b429bc434c5e48eb7cd2e16fc"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-03.log",
+        "sha256": "807f3748f2c4775b3af494f897857fcb826c2dda982141ccef9f94ea7410f11c"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-04.log",
+        "sha256": "39f5e37d9d9b88905ae35a18033c007bdd0140f3436dd63da5a6d18b6579662a"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-05.log",
+        "sha256": "8b0075900108357168592243a53de1528fdab0cbfacb6d6736a254eb83185592"
+      },
+      {
+        "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/release-06.log",
+        "sha256": "59bbc429a8b6ffee7aceaf4e06e7d62361d4ebfd37013dabf4ffc02612a22d55"
+      }
+    ]
+  },
+  "limits": [
+    "One Windows machine at the saved VSync and presentation settings. OS file cache was uncontrolled. No broad qualification or general frame-throughput claim.",
+    "Observed resource binding and visible desktop response are distinct. The latter includes driver, compositor and pixel sampling.",
+    "Prior numerical gates, adverse cold-frame evidence, exceptions and Phase 43 carry-forward remain in the predecessor and earlier UX reviews."
+  ],
+  "capacity_admission_check": {
+    "local_evidence": {
+      "path": "logs/pre_editor/post-phase-41-editor-ux/final-corrections-01/capacity.json",
+      "sha256": "46cb5a7ce927ff8f299bd15b80be45a237e37a49a25503ecb00e44fa0e0e5d35"
+    },
+    "source": {
+      "path": "runtime/tmp/post41ux/finalux/capacity/probe.cpp",
+      "sha256": "0962da6ae467c3afb427d93a19c74e4f61c421c69c953ae5e8c01b60480247c8"
+    },
+    "observed": {
+      "result": "PASS",
+      "output": "PASS capacity refusal retained original job, retry admitted after slot release, closed queue returned terminal error",
+      "method_source_sha256": "1107a61db637e891e0304a5c96069379040ea2827ab139c338d5edad1e0a2339",
+      "production_owner_sha256": "f509c16a6abb5b283095a8b346234324e74d62f73a4dfdd04d8d0ec7016bc9cd",
+      "linked_release_library_sha256": "327d6a34305e0c383dd0cfa79689b8f06e7040a8d4cea925dc49b44b35f87549",
+      "probe_source_sha256": "0962da6ae467c3afb427d93a19c74e4f61c421c69c953ae5e8c01b60480247c8",
+      "role": "Supplemental deterministic CPU admission check. Desktop captures and loading measurements use the ordinary unmodified Release Editor."
+    }
+  },
+  "matched_predecessor_cache_sample": {
+    "previous_review_evidence": {
+      "path": "docs/pre_editor/post_phase_41_editor_ux/owner_followup/evidence.json",
+      "sha256": "dd41b6d0ce62a57e306094f791ff79f578f9804b01ad1862219e4bda0fa17c98"
+    },
+    "asset": "Night Bridge",
+    "first_changed_sample_end_ms": 819.39
+  }
+}

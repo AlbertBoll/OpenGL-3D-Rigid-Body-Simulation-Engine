@@ -16,6 +16,7 @@ void ProjectContent::State::OpenEnvironment(const Item& item)
             }
         }
     }
+    thumbs.PrioritizeEnvironment(item.ref);
     inspectedSky=item;
     previewNumber={};previewHistory.clear();previewCursor=0;
     environmentMode=EnvironmentPreview::Panorama;environmentEv=0;environmentMip=0;environmentFraming={};originalPanorama=false;
@@ -32,8 +33,11 @@ void ProjectContent::State::OpenEnvironment(const Item& item)
 void ProjectContent::State::LeaveEnvironment()
 {
     if(inspectedSky && environmentDraft){
-        thumbs.CancelEnvironmentBake(inspectedSky->ref);
-        thumbs.ReleaseSky(inspectedSky->ref,true);
+        if(!pendingSky || pendingSky->ref!=inspectedSky->ref)thumbs.CancelEnvironmentBake(inspectedSky->ref,true);
+        const auto* published=thumbs.SkyDetails(inspectedSky->ref);
+        // An unsaved preview bake may differ from the descriptor. Keep only compatible published products.
+        const auto saved=ReadEnvironment(doc.Project(),inspectedSky->ref.uri);
+        thumbs.ReleaseSky(inspectedSky->ref,!published || !saved || *published!=*saved);
     }
     inspectedSky.reset();
     skyViewFrame=-2;
@@ -67,7 +71,7 @@ void ProjectContent::State::DrawEnvironmentStrip(const EnvironmentRecord* record
         auto& draw=*ImGui::GetWindowDrawList();
         const bool hover=ImGui::IsItemHovered();
         const bool focus=ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
-        draw.AddRectFilled(a,b,selected?IM_COL32(49,77,105,255):hover?D::Control:D::Panel,E::Px(4));
+        draw.AddRectFilled(a,b,selected?D::Window:hover?D::palette.hover:D::Panel,E::Px(4));
         draw.AddRect(a,b,(selected || focus)?D::Accent:D::Line,E::Px(4));
         const float side=std::max(1.f,std::min(width-2*gap,height-2*gap-(wide?0.f:line)));
         const ImVec2 lo{wide?a.x+gap:a.x+(width-side)*.5f,a.y+gap},hi{lo.x+side,lo.y+side};
@@ -156,11 +160,11 @@ void ProjectContent::State::DrawEnvironmentWorkspace()
     const char* back=skyOrigin.page==EditorPage::Model?"Model Editor":skyOrigin.page==EditorPage::Material?"Material Editor":
         skyOrigin.page==EditorPage::Import?"Import Assets":"Scene Editor";
     if(D::Action(back,D::Icon::Back,D::ButtonKind::Compact)){LeaveEnvironment();ImGui::End();return;}
-    ImGui::SameLine();D::ContentTab("Environment Editor",true);
+    ImGui::SameLine();D::Label("Environment Editor",D::Type::PanelHeading);
     if(environmentDraft){
         auto& draft=*environmentDraft;
         ImGui::SameLine();ImGui::BeginDisabled(item.collection!=nullptr || doc.Project().installedView);
-        if(D::Button("Save",D::ButtonKind::Compact)){
+        if(D::Action("Save",D::Icon::Save,D::ButtonKind::Compact)){
             const auto* published=thumbs.SkyDetails(item.ref);
             if(published && published->Sizes()==draft.Sizes() && published->panorama==draft.panorama){
                 auto saved=WriteEnvironment(doc.Project(),item.ref.uri,draft);
@@ -170,7 +174,7 @@ void ProjectContent::State::DrawEnvironmentWorkspace()
             }
         }
         ImGui::SameLine();
-        if(D::Button("Reimport",D::ButtonKind::Compact)){environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,true);}
+        if(D::Action("Reimport",D::Icon::Reset,D::ButtonKind::Compact)){environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,true);}
         ImGui::SameLine();
         if(D::Button("Bake",D::ButtonKind::Primary)){environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,false);}
         ImGui::EndDisabled();ImGui::Separator();

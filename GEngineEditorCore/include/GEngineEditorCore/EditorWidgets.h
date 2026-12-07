@@ -48,6 +48,45 @@ namespace GEngine::EditorCore
     };
     void ReadOnly(const char* label, const char* value, const char* tip = nullptr);
 
+    inline bool Check(const char* label,bool& value,const char* tip=nullptr)
+    {
+        PropertyRow row(label,tip);
+        return ImGui::Checkbox("##value",&value);
+    }
+    inline bool ColorSwatch(const char* label,float* rgb)
+    {
+        PropertyRow row(label);
+        const ImVec4 color{rgb[0],rgb[1],rgb[2],1};
+        if(ImGui::ColorButton("##color",color,ImGuiColorEditFlags_NoAlpha,
+                              {ImGui::GetContentRegionAvail().x,ImGui::GetFrameHeight()}))ImGui::OpenPopup("picker");
+        bool changed=false;
+        if(ImGui::BeginPopup("picker")){
+            changed=ImGui::ColorPicker3("##rgb",rgb,ImGuiColorEditFlags_Float);
+            ImGui::EndPopup();
+        }
+        return changed;
+    }
+
+    // Workspace-local preview values update continuously. Authored properties
+    // use their document transaction to commit the completed gesture.
+    inline bool PreviewNumber(const char* label,float& value,float speed,float low,float high,float reset,const char* format)
+    {
+        PropertyRow row(label);
+        const float before=value;
+        const auto start=ImGui::GetID("drag start");
+        bool changed=Numeric::Scalar("##value",value,speed,Numeric::Closed(low,high),Numeric::Accept{},false,format);
+        auto* storage=ImGui::GetStateStorage();
+        if(ImGui::IsItemActivated())storage->SetFloat(start,before);
+        if(ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
+            value=storage->GetFloat(start,before);ImGui::ClearActiveID();changed=true;
+        }
+        if(ImGui::BeginPopupContextItem()){
+            if(ImGui::MenuItem("Reset to default",nullptr,false,value!=reset)){value=reset;changed=true;}
+            ImGui::EndPopup();
+        }
+        return changed;
+    }
+
     // Compound readbacks keep counts and strings in their original formats.
     template<class... T>
     std::string DecimalText(std::format_string<T...> format,T... values)

@@ -1,6 +1,7 @@
 #pragma once
 #include "Project/ProjectEnvironment.h"
 #include "Core/FrameBuffer.h"
+#include <functional>
 
 namespace GEngine
 {
@@ -54,7 +55,8 @@ namespace GEngine
             std::shared_ptr<Project::PreparedEnvironment>);
         ~EnvironmentProcessing();
         Project::Result<bool> Advance();
-        Project::Result<bool> AdvanceOpening();
+        Project::Result<bool> AdvanceBudgeted(bool stopAtRenderable=false,const std::function<void(const char*)>& observe={});
+        bool Renderable() const;
         float Progress() const;
         const char* Stage() const;
         std::shared_ptr<EnvironmentGeneration> Completed() const;

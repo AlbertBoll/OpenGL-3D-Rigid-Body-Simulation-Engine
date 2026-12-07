@@ -127,6 +127,10 @@ namespace GEngine::Project
             }else f.num("orthographicHeight",v.orthographicHeight);
             f.num("nearPlane",v.nearPlane);f.num("farPlane",v.farPlane);
             f.num("visibleLayers",v.visibleLayers);f.boolean("primary",v.primary);
+            if(f.src || v.toneMapping!=ToneMapping::PbrNeutral)
+                f.choice("toneMapping",v.toneMapping,{"PbrNeutral","RawClipping"});
+            if(f.src || v.exposureEV!=0.f)f.num("exposureEV",v.exposureEV);
+            if(!Component::ValidExposureEV(v.exposureEV))f.fail("Camera exposure must be between -8 and +8 EV");
         }
         void BodyFields(Fields& f,ProjectBody& body)
         {
@@ -261,6 +265,16 @@ namespace GEngine::Project
                 for(auto color:{view.backgroundColor,view.gradientTop,view.gradientBottom})
                     if(!Math::IsFinite(color)||glm::any(glm::lessThan(color,Vec3f(0)))||glm::any(glm::greaterThan(color,Vec3f(1))))w.fail("Invalid background color");
                 w.num("msaaSamples",view.samples);
+                if(w.src || view.exposureEV!=decltype(view.exposureEV){})
+                    w.vector("exposureEV",view.exposureEV,view.exposureEV.size());
+                if(!std::ranges::all_of(view.exposureEV,Component::ValidExposureEV))
+                    w.fail("Viewport exposure must be between -8 and +8 EV");
+                if(w.src || view.toneMapping!=decltype(view.toneMapping){})w.object("toneMapping",[&](Fields& group){
+                    constexpr std::array names{"view1","view2","view3","view4"};
+                    for(size_t i=0;i<names.size();++i)
+                        if(group.src || view.toneMapping[i]!=ToneMapping::PbrNeutral)
+                            group.choice(names[i],view.toneMapping[i],{"PbrNeutral","RawClipping"});
+                },false);
                 if(w.src || view.bloom!=decltype(view.bloom){})w.object("bloom",[&](Fields& group){
                     constexpr std::array names{"view1","view2","view3","view4"};
                     for(unsigned i=0;i<names.size();++i){

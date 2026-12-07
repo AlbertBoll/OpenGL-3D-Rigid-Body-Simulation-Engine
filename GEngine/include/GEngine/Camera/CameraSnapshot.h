@@ -45,6 +45,7 @@ namespace GEngine
     struct CameraSnapshotDesc
     {
         Component::CameraProjection projection = Component::CameraProjection::Perspective;
+        ToneMapping toneMapping = ToneMapping::PbrNeutral;
         double verticalFovRadians = 0.7853981633974483;
         double orthographicHeight = 10;
         double nearPlane = .1, farPlane = 1000;
@@ -53,6 +54,7 @@ namespace GEngine
         glm::dquat orientation{1, 0, 0, 0};
         CameraViewport viewport;
         std::uint32_t visibleLayers = ~std::uint32_t{0};
+        float exposureEV = 0.f;
     };
 
     struct CameraNdcPoint

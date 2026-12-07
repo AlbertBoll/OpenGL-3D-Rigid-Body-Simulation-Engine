@@ -1525,7 +1525,7 @@ namespace GEngine::Editor
         changed|=number(EnvironmentValue::Brightness,"Background intensity",settings.skyIntensity,.02f,0,8,1,"%.2f");
         if(changed)Check(s.doc.SetViewSettings(settings),message);
 
-        D::Subheading("Environment Asset");
+        D::WorldSubheading("Environment Asset");
         const float side=ImGui::GetFrameHeight()*1.9f;
         const auto corner=ImGui::GetCursorScreenPos();
         ImGui::Dummy({side,side});
@@ -1562,12 +1562,12 @@ namespace GEngine::Editor
         if(s.pendingSky)ImGui::TextDisabled("Preparing %s...",s.pendingSky->label.c_str());
         if(!s.skyError.empty())ImGui::TextWrapped("%s",s.skyError.c_str());
         settings=s.doc.ViewSettings();
-        D::Subheading("Image-Based Lighting");
+        D::WorldSubheading("Image-Based Lighting");
         changed=E::Check("Enable IBL",settings.iblEnabled,"Light surfaces and reflections with the environment.");
         ImGui::BeginDisabled(!settings.iblEnabled);
         changed|=number(EnvironmentValue::Ibl,"IBL intensity",settings.iblIntensity,.02f,0,8,1,"%.2f");
         ImGui::EndDisabled();
-        D::Subheading("Shared Environment Transform");
+        D::WorldSubheading("Shared Environment Transform");
         changed|=number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
         if(changed)Check(s.doc.SetViewSettings(settings),message);
         ImGui::EndDisabled();

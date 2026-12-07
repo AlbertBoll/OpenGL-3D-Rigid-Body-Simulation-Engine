@@ -63,9 +63,61 @@ namespace GEngine::Editor
             int index=static_cast<int>(value);
             if (ImGui::Combo("##value",&index,names)) value=static_cast<T>(index);
         }
+        constexpr std::array ToneNames{"Khronos PBR Neutral", "None (Raw Clipping)"};
+
+        bool DrawToneMapping(ToneMapping& mode,bool mixed=false)
+        {
+            E::PropertyRow row("Tone Mapping","Highlight rendering after exposure and Bloom.");
+            bool selected=false;
+            if(ImGui::BeginCombo("##tone",mixed?"Mixed":ToneNames[static_cast<size_t>(mode)])){
+                for(const auto option:{ToneMapping::RawClipping,ToneMapping::PbrNeutral}){
+                    if(ImGui::Selectable(ToneNames[static_cast<size_t>(option)],!mixed && mode==option)){
+                        selected=mixed || mode!=option;mode=option;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            return selected;
+        }
+
+        // Numeric's drag delta is measured in stops. Its precise entry edits the
+        // absolute gain percentage. Only a committed edit converts back to float EV.
+        struct ExposureGesture { bool changed,active,finished; };
+        ExposureGesture DrawExposure(float& ev,bool mixed=false)
+        {
+            E::PropertyRow row("Exposure","Authored brightness before tone mapping. 100% is neutral.");
+            constexpr auto id="##exposure";
+            const auto widget=ImGui::GetID(id);
+            const bool typing=E::Numeric::state.editing==widget;
+            const double percent=100.*std::exp2(double(ev));
+            double value=percent;
+            const auto bounds=typing?E::Numeric::Closed(100./256.,25600.):E::Numeric::Bounds<double>{};
+            const float startEV=ev;
+            bool changed=E::Numeric::Scalar(id,value,.025f,bounds,E::Numeric::Accept{},false,mixed?"Mixed":"%.7g%%",false);
+            if(changed){
+                const double stops=typing?std::log2(value/100.):double(ev)+(value-percent);
+                ev=static_cast<float>(std::clamp(stops,-8.,8.));
+            }
+            auto* storage=ImGui::GetStateStorage();
+            const auto start=ImGui::GetID("Exposure drag start");
+            if(ImGui::IsItemActivated())storage->SetFloat(start,startEV);
+            if(ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
+                ev=storage->GetFloat(start,startEV);ImGui::ClearActiveID();changed=true;
+            }
+            const bool active=ImGui::IsItemActive() || E::Numeric::state.editing==widget;
+            bool finished=!active && (changed || ImGui::IsItemDeactivatedAfterEdit());
+            if(!E::Numeric::Error(widget) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%.6g EV. Alt-drag for fine control. Ctrl-click to type a percentage. Right-click to reset.",double(ev));
+            if(ImGui::BeginPopupContextItem()){
+                if(ImGui::MenuItem("Reset to default",nullptr,false,mixed || ev!=0.f)){ev=0.f;changed=finished=true;}
+                ImGui::EndPopup();
+            }
+            return {changed,active,finished};
+        }
+
         int DrawDynamicRange(const RenderTarget& target)
         {
-            constexpr const char* rangeTip = "HDR preserves highlights. SDR (Simulated) clips them before preview brightness is applied.";
+            constexpr const char* rangeTip = "HDR retains scene highlights through tone mapping. Simulated SDR clips linear highlights at 1 before exposure. The selected tone mapping applies to both previews.";
             constexpr std::array names{"HDR", "SDR (Simulated)"};
             int choice = target.InspectionMode() == HdrInspection::SimulatedSdr ? 1 : 0;
             E::PropertyRow row("Dynamic Range",rangeTip);
@@ -79,7 +131,7 @@ namespace GEngine::Editor
         }
         void DrawPreviewBrightness(RenderTarget& target,int choice,float& dragStartEV,std::string& feedback)
         {
-            constexpr const char* brightnessTip = "Reduce brightness to reveal HDR highlights. Drag to adjust, Ctrl-click to type, or right-click to reset.";
+            constexpr const char* brightnessTip = "Temporary display gain for this viewport. The saved exposure is independent. Drag to adjust, Ctrl-click to type, or right-click to reset.";
             E::PropertyRow row("Preview Brightness",brightnessTip);
             const float previousEV = target.InspectionEV();
             float ev = previousEV;
@@ -106,11 +158,11 @@ namespace GEngine::Editor
                     feedback = result.error().message;
             }
         }
-        bool DrawBloomNumber(const char* id,float& draft,float authored,float speed,float low,float high,float reset)
+        bool DrawPostNumber(const char* id,float& draft,float authored,float speed,float low,float high,float reset,const char* format="%.3f")
         {
             const auto widget=ImGui::GetID(id);
             if(ImGui::GetActiveID()!=widget && E::Numeric::state.editing!=widget)draft=authored;
-            const bool changed=E::Numeric::Scalar(id,draft,speed,E::Numeric::Closed(low,high),E::Numeric::Accept{},false,"%.3f",false);
+            const bool changed=E::Numeric::Scalar(id,draft,speed,E::Numeric::Closed(low,high),E::Numeric::Accept{},false,format,false);
             const bool active=ImGui::IsItemActive() || E::Numeric::state.editing==widget;
             if((active || ImGui::IsItemDeactivated()) && ImGui::IsKeyPressed(ImGuiKey_Escape,false)){
                 draft=authored;
@@ -663,7 +715,20 @@ namespace GEngine::Editor
         std::array<std::unique_ptr<SceneViewport>,3> auxiliary;
         unsigned pendingClose{},openViews=1,activeView{},routeView{},nextAux{},renderedViews{},cachedViews{};
         int resolutionTarget=-1; // Follow the active view until World Settings targets a specific one.
-        float previewDragStartEV{}; // Escape restores the exposure at mouse-down.
+        float previewDragStartEV{};
+        float exposureDraft{};
+        int exposureDraftFrame=-1;
+        unsigned exposureDraftSlot{};
+        float DisplayExposure(unsigned slot) const
+        {
+            if(exposureDraftFrame==ImGui::GetFrameCount() && slot==exposureDraftSlot)return exposureDraft;
+            if(pilot && slot==activeView)return pilot->view.exposureEV;
+            return document->ViewSettings().exposureEV[slot];
+        }
+        ToneMapping DisplayToneMapping(unsigned slot) const
+        {
+            return pilot && slot==activeView?pilot->view.toneMapping:document->ViewSettings().toneMapping[slot];
+        }
         static FramebufferResult ConfigureViews(ProjectEditorHost&,unsigned,const SceneViewSettings* = nullptr);
         unsigned SettingsViewport() const { return resolutionTarget < 0 ? activeView : unsigned(resolutionTarget); }
         unsigned scenePreparations{},simulationUpdates{};
@@ -685,6 +750,8 @@ namespace GEngine::Editor
         E::EntitySelection selection;
         MarqueeGesture marquee;
         struct GroupInspector {
+            float exposureDraft{};
+            int exposureFrame=-1;
             std::vector<EntityRenderId> members;
             std::array<std::array<char,48>,9> text{};
             std::array<bool,9> mixed{};
@@ -1866,6 +1933,8 @@ namespace GEngine::Editor
             pane.view = *view;
         }
         CameraSnapshotDesc desc=piloting ? s.pilot->view : pane.initialLens;
+        desc.exposureEV=s.DisplayExposure(slot);
+        desc.toneMapping=s.DisplayToneMapping(slot);
         const auto& nav=piloting ? s.pilot->navigator : pane.camera;
         desc.position=nav.GetPosition();
         desc.orientation=glm::normalize(nav.GetOrientation()*(piloting ? s.pilot->orientationOffset:pane.navigationOffset));
@@ -3777,9 +3846,9 @@ namespace GEngine::Editor
                     requestQuality(next);
                 }
             };
-            if(D::Section("Environment",D::Icon::Environments,true)){
+            if(D::WorldSection("Environment",D::Icon::Environments,true)){
                 ImGui::BeginDisabled(!editing);
-                D::Subheading("Background");
+                D::WorldSubheading("Background");
                 auto settings=doc.ViewSettings();int mode=int(settings.background);
                 {E::PropertyRow row("Background type");
                 if(ImGui::Combo("##background",&mode,"None\0Solid Color\0Gradient\0Skybox\0")){
@@ -3799,11 +3868,11 @@ namespace GEngine::Editor
                 s.content.EnvironmentSettings(editing,s.message);
                 ImGui::EndDisabled();
             }
-            if (D::Section("Rendering",D::Icon::Materials,true)) {
+            if (D::WorldSection("Rendering",D::Icon::Materials,true)) {
                 if(s.openViews){
                     static constexpr std::array names{"Viewport 1","Viewport 2","Viewport 3","Viewport 4"};
                     static constexpr std::array activeNames{"Active (Viewport 1)","Active (Viewport 2)","Active (Viewport 3)","Active (Viewport 4)"};
-                    E::PropertyRow row("Target Viewport","Choose the viewport for resolution, HDR, Bloom and the Diagnostics probe.");
+                    E::PropertyRow row("Target Viewport","Choose the viewport for resolution, exposure, HDR comparison, Bloom and the Diagnostics probe.");
                     const auto* active=activeNames[s.activeView];
                     if(ImGui::BeginCombo("##ResolutionTarget",s.resolutionTarget<0?active:names[s.resolutionTarget])){
                         if(ImGui::Selectable(active,s.resolutionTarget<0))s.resolutionTarget=-1;
@@ -3812,7 +3881,7 @@ namespace GEngine::Editor
                         ImGui::EndCombo();
                     }
                 }
-                D::Subheading("Quality");
+                D::WorldSubheading("Quality");
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value() || s.sampleEdit.has_value());
                 {
                     E::PropertyRow row("Quality Profile","Scene rendering and shadow quality.");
@@ -3859,28 +3928,45 @@ namespace GEngine::Editor
                     }
                     if(target && *target && target->IsLinearHdr()){
                         ImGui::PushID(int(slot));
-                        const int range=DrawDynamicRange(*target);
-                        D::Subheading("Post Processing");
+                        D::WorldSubheading("Post Processing");
                         auto authored=doc.ViewSettings();
                         auto& bloom=authored.bloom[slot];
                         auto& draft=s.viewDraft.bloom[slot];
                         ImGui::BeginDisabled(!editing);
-                        bool changed=E::Check("Bloom",bloom.enabled,"Scatter scene light around bright surfaces. Saved for this scene viewport.");
+                        const bool cameraOwner=s.pilot && slot==s.activeView;
+                        const float savedEV=cameraOwner?s.pilot->view.exposureEV:authored.exposureEV[slot];
+                        ImGui::PushID(cameraOwner?"camera":"viewport");
+                        // Each gesture previews retained scene color and commits one undo item on release.
+                        if(s.exposureDraftSlot!=slot || s.exposureDraftFrame!=ImGui::GetFrameCount()-1)
+                            s.exposureDraft=savedEV;
+                        const auto gesture=DrawExposure(s.exposureDraft);
+                        bool changed=false;
+                        if(editing && gesture.active){
+                            s.exposureDraftSlot=slot;s.exposureDraftFrame=ImGui::GetFrameCount();
+                        }else if(editing && s.exposureDraft!=savedEV && gesture.finished){
+                            authored.exposureEV[slot]=s.exposureDraft;changed=true;
+                        }
+                        auto mode=s.DisplayToneMapping(slot);
+                        if(DrawToneMapping(mode) && editing){authored.toneMapping[slot]=mode;changed=true;}
+                        ImGui::PopID();
+                        changed|=E::Check("Bloom",bloom.enabled,"Scatter scene light around bright surfaces. Saved for this scene viewport.");
                         ImGui::BeginDisabled(!bloom.enabled);
                         {
                             E::PropertyRow row("Bloom Strength","Fraction of scene light scattered across neighboring pixels.");
-                            if(DrawBloomNumber("##strength",draft.strength,bloom.strength,.001f,0.f,.2f,BloomSettings{}.strength)){
+                            if(DrawPostNumber("##strength",draft.strength,bloom.strength,.001f,0.f,.2f,BloomSettings{}.strength)){
                                 bloom.strength=draft.strength;changed=true;
                             }
                         }
                         {
                             E::PropertyRow row("Bloom Radius","Spread of the filter at each pyramid level, in texels.");
-                            if(DrawBloomNumber("##radius",draft.radius,bloom.radius,.01f,.5f,1.5f,BloomSettings{}.radius)){
+                            if(DrawPostNumber("##radius",draft.radius,bloom.radius,.01f,.5f,1.5f,BloomSettings{}.radius)){
                                 bloom.radius=draft.radius;changed=true;
                             }
                         }
                         ImGui::EndDisabled();ImGui::EndDisabled();
                         if(changed)Accepted(doc.SetViewSettings(authored),s.message);
+                        D::WorldSubheading("Viewport Preview");
+                        const int range=DrawDynamicRange(*target);
                         DrawPreviewBrightness(*target,range,s.previewDragStartEV,s.message);
                         ImGui::PopID();
                     }
@@ -3899,7 +3985,7 @@ namespace GEngine::Editor
                 if(doc.EffectiveAnisotropy()!=filtering)
                     ImGui::TextWrapped("Texture filtering: %ux requested, %gx active",filtering,doc.EffectiveAnisotropy());
                 if(!s.sampleError.empty())ImGui::TextWrapped("%s",s.sampleError.c_str());
-                ImGui::Spacing();ImGui::TextUnformatted("Visibility");
+                D::WorldSubheading("Visibility");
                 ImGui::BeginDisabled(!editing);
                 if(NamedBits("Viewport layer filter",s.viewDraft.visibleLayers,doc.Project(),true,s.layerManager,0,"Scene-authored filter shared by scene viewports. Shows objects on any checked layer.")){
                     auto value=doc.ViewSettings();value.visibleLayers=s.viewDraft.visibleLayers;Accepted(doc.SetViewSettings(value),s.message);
@@ -3907,7 +3993,7 @@ namespace GEngine::Editor
                 ImGui::EndDisabled();
                 if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
             }
-            if (D::Section("Shadows",D::Icon::Lights,false)) {
+            if (D::WorldSection("Shadows",D::Icon::Lights,false)) {
                 ImGui::BeginDisabled(!editing || s.pendingView.has_value());
                 const auto& applied=doc.ViewSettings();
                 {E::PropertyRow row("Quality","Shared profile for directional and point shadows.");qualityCombo(false);}
@@ -3971,7 +4057,7 @@ namespace GEngine::Editor
                     ImGui::TreePop();
                 }
             }
-            if (D::Section("Physics World",D::Icon::Physics,false)) {
+            if (D::WorldSection("Physics World",D::Icon::Physics,false)) {
             E::ReadOnly("Physics backend",PhysicsBackendName(doc.Scene().GetPhysicsBackend()).data());
             const auto step=doc.Scene().GetPhysicsStep().count();
             E::ReadOnly("Fixed time step",std::format("{:.3f} ms ({:.0f} Hz)",step*1000.,1./step).c_str());
@@ -3997,7 +4083,7 @@ namespace GEngine::Editor
             if (D::Button("Apply world settings")) Accepted(doc.SetWorld(s.gravityDraft,s.sleepDraft),s.message);
             ImGui::EndDisabled();
             }
-            if(D::Section("Display",D::Icon::Display,false))DrawDisplay();
+            if(D::WorldSection("Display",D::Icon::Display,false))DrawDisplay();
         }
         if(submitWorld)ImGui::End();
 
@@ -4039,8 +4125,8 @@ namespace GEngine::Editor
                     const auto mode=view->InspectionMode();
                     const char* presentation=mode==HdrInspection::Off?"Production HDR":
                         mode==HdrInspection::SimulatedSdr?"SDR (Simulated)":"HDR preview";
-                    ImGui::Text("Presentation  %s   |   %.6g EV   |   %.6g x",presentation,view->InspectionEV(),
-                                std::exp2(view->InspectionEV()));
+                    ImGui::Text("%s   |   Khronos PBR Neutral",presentation);
+                    ImGui::Text("Exposure %.2f EV   |   Preview brightness %.2f%%",view->ExposureEV(),100.f*std::exp2(view->InspectionEV()));
                     ImGui::Text("Bloom  %zu RGBA16F levels   |   %.2f MiB",view->BloomLevels().size(),view->BloomStorageBytes()/1048576.);
                     if(ImGui::SmallButton("Probe viewport center")){
                         const int x=view->GetWidth()/2,y=view->GetHeight()/2;
@@ -4050,7 +4136,7 @@ namespace GEngine::Editor
                     }
                     if(!s.hdrProbes[slot].empty())ImGui::TextUnformatted(s.hdrProbes[slot].c_str());
                     const auto samples=m_Window->Timings().Collected();
-                    for(auto pass:{RenderPass::Resolve,RenderPass::BloomDownsample,RenderPass::BloomReconstruct,RenderPass::BloomCompose,RenderPass::Present}) {
+                    for(auto pass:{RenderPass::Resolve,RenderPass::BloomDownsample,RenderPass::BloomReconstruct,RenderPass::BloomCompose,RenderPass::ToneDisplay,RenderPass::Present}) {
                         auto sample=std::find_if(samples.rbegin(),samples.rend(),[&](const auto& row){return row.pass==pass && row.completed;});
                         if(sample==samples.rend())continue;
                         ImGui::Text("%s  CPU %.3f ms",pass==RenderPass::Resolve?"Resolve + display":PassLabel(pass).data(),sample->cpuNanoseconds*1.e-6);
@@ -4503,6 +4589,8 @@ namespace GEngine::Editor
                 if (E::Number("Vertical FOV (degrees)",degrees,.2f)) v.verticalFovRadians=glm::radians(degrees);
             } else E::Number("Orthographic height (m)",v.orthographicHeight,.05f);
             E::Number("Near clip (m)",v.nearPlane,.01f);E::Number("Far clip (m)",v.farPlane,.1f);
+            DrawExposure(v.exposureEV);
+            DrawToneMapping(v.toneMapping);
             NamedBits("Visible categories",v.visibleLayers,project,true,manager);
             ImGui::Checkbox("Primary camera",&v.primary);
         }
@@ -4780,6 +4868,7 @@ namespace GEngine::Editor
         const bool editing=s.mode==E::EditorMode::Edit && !s.pilot;
         if(cache.revision!=doc.Revision() || cache.members!=s.selection.sorted){
             cache.revision=doc.Revision();cache.members=s.selection.sorted;cache.common=~0u;cache.any=0;cache.mixed.fill(false);
+            cache.exposureFrame=-1;
             cache.fields.clear();cache.indices.clear();cache.uuids.clear();cache.sameMaterial=cache.sameModel=true;cache.readSlot=SIZE_MAX;
             std::array<float,9> first{};bool initialized=false;
             // Use the authored records once per selection/document change, including model roots.
@@ -5097,6 +5186,16 @@ namespace GEngine::Editor
             }
             number("Near clip (m)",[](auto& e)->auto&{return e.camera->nearPlane;});
             number("Far clip (m)",[](auto& e)->auto&{return e.camera->farPlane;});
+            const auto exposure=[](auto& e)->auto&{return e.camera->exposureEV;};
+            auto& gain=field("Exposure",exposure);
+            if(cache.exposureFrame!=ImGui::GetFrameCount()-1)cache.exposureDraft=static_cast<float>(gain.value);
+            const auto gesture=DrawExposure(cache.exposureDraft,gain.mixed && cache.exposureFrame!=ImGui::GetFrameCount()-1);
+            if(gesture.active)cache.exposureFrame=ImGui::GetFrameCount();
+            if(gesture.finished)set(exposure,cache.exposureDraft);
+            const auto tone=[](auto& e)->auto&{return e.camera->toneMapping;};
+            const auto& mapping=field("Tone Mapping",tone);
+            auto mode=static_cast<ToneMapping>(static_cast<int>(mapping.value));
+            if(DrawToneMapping(mode,mapping.mixed))set(tone,mode);
             bits("Camera visibility",[](auto& e)->auto&{return e.camera->visibleLayers;},true);
         }
         if(D::Button("Add / Remove Components",D::ButtonKind::Secondary,{-1,0}))ImGui::OpenPopup("Batch components");

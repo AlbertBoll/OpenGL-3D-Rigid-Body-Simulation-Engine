@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/RenderTarget.h"
+#include "ToneDisplayReference.h"
 #include "Renderer/FrameSubmission.h"
 #include "Renderer/RenderExtraction.h"
 #include "../../GEngine/src/Core/FramebufferBackend.h"
@@ -26,6 +27,45 @@ namespace Rbs
         const auto bytes=std::uint64_t(w)*h*(8*samples+4*samples+8+4);
         report<<"logical_bundle_bytes\t"<<allocated.live-before.live<<"\nlogical_limit\t"<<allocated.limit<<'\n';
         if(allocated.live-before.live!=bytes)return fail("HDR, depth/stencil, resolve or presentation charge");
+        const auto surface=RenderTargetSurface::Display;
+        const auto storage=target->Buffer(surface).StorageIdentity();
+        std::array<std::byte,w*h*4> rampPixels{};
+        const glm::vec3 ramp[]{glm::vec3(0),glm::vec3(.004f),glm::vec3(.08f),glm::vec3(.18f),glm::vec3(.8f),
+            {4.f,.5f,.125f},{16.f,2.f,.25f},{65504.f,32.f,1.f}};
+        for(auto value:ramp){
+            const glm::vec4 clear(value,1.f);
+            glClearNamedFramebufferfv(Native::Name(target->Buffer()),GL_COLOR,0,&clear.x);
+            if(!target->BindAndBlitToScreen())return fail("ramp resolve");
+            auto measured=target->Buffer(RenderTargetSurface::Resolved).ReadLinearPixel(0,0,0);
+            if(!measured)return fail("linear ramp readback");
+            const glm::dvec3 rgb((*measured)[0],(*measured)[1],(*measured)[2]);
+            for(float ev:{-8.f,-1.f,0.f,1.f,8.f})for(bool clip:{false,true})for(bool raw:{false,true}){
+                if(!target->SetAuthoredDisplay(ev,raw?ToneMapping::RawClipping:ToneMapping::PbrNeutral) || !target->SetHdrInspection(clip?HdrInspection::SimulatedSdr:HdrInspection::Radiance,0) ||
+                    !target->RefreshDisplay(target->Buffer(surface)) || !target->Buffer(surface).ReadColor(0,rampPixels))return fail("tone ramp display");
+                const auto expected=ToneReference::Display(rgb,ev,0.,clip,raw);
+                report<<(raw?"raw-ramp\t":"tone-ramp\t")<<rgb.r<<'\t'<<rgb.g<<'\t'<<rgb.b<<'\t'<<ev<<'\t'<<clip;
+                for(int c=0;c<3;++c){
+                    const auto actual=std::to_integer<int>(rampPixels[c]);report<<'\t'<<actual<<'/'<<expected[c];
+                    if(std::abs(actual-expected[c])>2)return fail("tone operator reference");
+                }
+                report<<'\n';
+            }
+        }
+        if(target->SetAuthoredDisplay(1.f,static_cast<ToneMapping>(255)) || target->DisplayToneMapping()!=ToneMapping::RawClipping ||
+            !target->SetAuthoredDisplay(8.f,ToneMapping::PbrNeutral))return fail("tone operator validation");
+        if(target->SetExposureEV(std::numeric_limits<float>::quiet_NaN()) || target->SetExposureEV(8.01f) ||
+            target->ExposureEV()!=8.f || target->Buffer(surface).StorageIdentity()!=storage)return fail("exposure validation or storage");
+        if(!target->PrepareOverlay(true))return fail("overlay setup");
+        const glm::vec4 ink(.25f,.5f,.75f,1.f);
+        glClearNamedFramebufferfv(Native::Name(target->OverlayBuffer()),GL_COLOR,0,&ink.x);
+        for(float ev:{-8.f,8.f}){
+            if(!target->SetExposureEV(ev) || !target->RefreshDisplay(target->Buffer(surface)) ||
+                !target->Buffer(surface).ReadColor(0,rampPixels))return fail("overlay readback");
+            for(int c=0;c<3;++c)if(std::abs(std::to_integer<int>(rampPixels[c])-std::lround(255*ink[c]))>1)
+                return fail("overlay affected by exposure");
+        }
+        if(!target->PrepareOverlay(false) || !target->SetExposureEV(0.f) || !target->SetHdrInspection(HdrInspection::Off,0))
+            return fail("restore after ramp");
         auto scene=CreateRefPtr<_Scene>();
         auto object=scene->CreateEntity("HDR emissive reference");
         auto lens=scene->CreateEntity("HDR probe camera");
@@ -67,7 +107,7 @@ namespace Rbs
             std::array<std::byte,w*h*4> display{};
             if(!target->Buffer(RenderTargetSurface::Display).ReadColor(0,display))return fail("compatibility output read");
             const int encoded=std::to_integer<int>(display[4*((h/2)*w+w/2)]);
-            const int reference=expected>=1?255:int(std::lround((1.055*std::pow(expected,1./2.4)-.055)*255));
+            const int reference=ToneReference::Display(glm::dvec3(expected),0.,0.,false).r;
             report<<"display\t"<<encoded<<'\t'<<reference<<'\n';
             if(std::abs(encoded-reference)>1)return fail("compatibility transfer");
             if(!transparent) {
@@ -83,8 +123,7 @@ namespace Rbs
                     GLint readFbo{};glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&readFbo);
                     glBindFramebuffer(GL_READ_FRAMEBUFFER,0);glReadPixels(w/2,h/2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,native.data());
                     glBindFramebuffer(GL_READ_FRAMEBUFFER,readFbo);
-                    const float c=std::min(1.f,(mode==HdrInspection::SimulatedSdr?std::min(expected,1.f):expected)*std::exp2(ev));
-                    const int wanted=std::lround(255.f*(c<=.0031308f?12.92f*c:1.055f*std::pow(c,1.f/2.4f)-.055f));
+                    const int wanted=ToneReference::Display(glm::dvec3(expected),0.,ev,mode==HdrInspection::SimulatedSdr).r;
                     report<<"comparison\t"<<expected<<'\t'<<ev<<'\t'<<(mode==HdrInspection::Radiance?"HDR":"simulated-SDR")
                           <<'\t'<<wanted<<'\t'<<int(ui[0])<<'\t'<<int(native[0])<<'\n';
                     for(unsigned i=0;i<3;++i)if(std::abs(int(ui[i])-wanted)>1 || std::abs(int(native[i])-int(ui[i]))>1)

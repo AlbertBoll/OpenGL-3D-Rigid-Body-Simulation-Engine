@@ -59,6 +59,10 @@ namespace GEngine
     std::expected<CameraSnapshot, CameraError>
     CameraSnapshot::Create(const CameraSnapshotDesc& desc) noexcept
     {
+        if (!ValidToneMapping(desc.toneMapping))
+            return Error(Code::InvalidProjection, "unsupported camera tone mapping");
+        if (!Component::ValidExposureEV(desc.exposureEV))
+            return Error(Code::InvalidProjection, "camera exposure outside [-8, 8] EV");
         const auto& viewport = desc.viewport;
         if (!Finite(viewport.logicalOrigin) || !Finite(viewport.logicalSize) ||
             viewport.logicalSize.x < 0 || viewport.logicalSize.y < 0 ||

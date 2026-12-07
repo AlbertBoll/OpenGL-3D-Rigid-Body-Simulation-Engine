@@ -199,6 +199,13 @@ namespace GEngine::EditorCore::Design
         ImGui::GetWindowDrawList()->AddLine({p.x,y},{p.x+ImGui::GetContentRegionAvail().x,y},Line);
         ImGui::NewLine();
     }
+    void WorldSubheading(const char* text)
+    {
+        // The preceding item already supplies the normal row gap.
+        const float extra=std::max(0.f,Px(WorldSubgroupGap)-ImGui::GetStyle().ItemSpacing.y);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY()+extra);
+        Subheading(text);
+    }
     void Glyph(ImDrawList& d,Icon icon,ImVec2 center,float size,ImU32 tint)
     {
         const float u=size/20.f,w=std::max(1.f,u*1.55f);
@@ -701,6 +708,14 @@ namespace GEngine::EditorCore::Design
             }
         }
         ImGui::PopID();return expanded;
+    }
+    bool WorldSection(const char* title,Icon icon,bool open)
+    {
+        const float padding=Px(WorldSectionPadding);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY()+padding);
+        const bool expanded=Section(title,icon,open);
+        ImGui::ItemSize(ImVec2{0,std::max(0.f,padding-ImGui::GetStyle().ItemSpacing.y)});
+        return expanded;
     }
     void Header(const char* title,const char* sub,Icon icon)
     {

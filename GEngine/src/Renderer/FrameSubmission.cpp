@@ -3900,6 +3900,11 @@ void main(){
             }
             stats.shadowPoolBytes=pool.Bytes();
         }
+        // The display consumes the same camera generation as the geometry just submitted.
+        const float exposure=snapshot?snapshot->Description().exposureEV:0.f;
+        const auto mode=snapshot?snapshot->Description().toneMapping:ToneMapping::PbrNeutral;
+        if(desc.color.ExposureEV()!=exposure || desc.color.DisplayToneMapping()!=mode)
+            if(auto applied=desc.color.SetAuthoredDisplay(exposure,mode);!applied)return Error("camera display settings",Code::InvalidCamera);
         transaction.success=true;
         if(submissionTiming) submissionTiming->Complete();
         return stats;

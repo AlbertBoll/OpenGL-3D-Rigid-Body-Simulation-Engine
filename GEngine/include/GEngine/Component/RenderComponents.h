@@ -13,6 +13,12 @@ namespace GEngine
     // Default construction is invalid. This is not a packed picking pixel.
     using EntityRenderId = Asset::AssetHandle<EntityRenderTag>;
 
+    enum class ToneMapping : std::uint8_t { PbrNeutral, RawClipping };
+    constexpr bool ValidToneMapping(ToneMapping value) noexcept
+    {
+        return value == ToneMapping::PbrNeutral || value == ToneMapping::RawClipping;
+    }
+
     namespace Component
     {
         // One mesh submesh/material pairing. Resources are resolved after publication,
@@ -36,7 +42,9 @@ namespace GEngine
         };
 
         enum class CameraProjection { Perspective, Orthographic };
-        // Projection intent only. Pose comes from the entity transform; viewport
+        constexpr bool ValidExposureEV(float value) noexcept { return value >= -8.f && value <= 8.f; }
+
+        // Authored lens and exposure. Pose comes from the entity transform; viewport
         // dimensions, matrices, camera selection and target ownership belong to consumers.
         struct RenderCameraComponent
         {
@@ -47,6 +55,8 @@ namespace GEngine
             float farPlane = 1000.f;
             std::uint32_t visibleLayers = ~std::uint32_t{0};
             bool primary = true;
+            ToneMapping toneMapping = ToneMapping::PbrNeutral;
+            float exposureEV = 0.f;
             bool operator==(const RenderCameraComponent&) const = default;
         };
 

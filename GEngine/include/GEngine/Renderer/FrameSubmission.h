@@ -37,7 +37,7 @@ namespace GEngine
         PickingReadback, // CPU wait/transfer timing, not a scheduled draw pass.
         SelectionDepth, SelectionMask, SelectionResolve, SelectionComposite, SelectionTotal,
         QualificationFrame, QualificationSubmission, SpotShadow, RectangleSelection,
-        BloomDownsample, BloomReconstruct, BloomCompose };
+        BloomDownsample, BloomReconstruct, BloomCompose, ToneDisplay };
     enum class PassTarget { None, DirectionalDepth, PointDepth, Picking, SceneColor, ResolvedColor, Window,
         SelectionMask, SelectionResolved, SpotDepth };
     enum class PassLoad { Load, Clear, Discard };

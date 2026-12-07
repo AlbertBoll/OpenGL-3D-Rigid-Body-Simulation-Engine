@@ -86,7 +86,7 @@ namespace GEngine::EditorCore
             return pass!=RenderPass::QualificationFrame && pass!=RenderPass::QualificationSubmission &&
                 pass!=RenderPass::SelectionTotal && pass!=RenderPass::Present && pass!=RenderPass::EditorUI &&
                 pass!=RenderPass::PickingReadback && pass!=RenderPass::BloomDownsample &&
-                pass!=RenderPass::BloomReconstruct && pass!=RenderPass::BloomCompose;
+                pass!=RenderPass::BloomReconstruct && pass!=RenderPass::BloomCompose && pass!=RenderPass::ToneDisplay;
         }
     }
     void PerformanceMetrics::Start() {if(!Capturing()){++epoch;mode=CaptureMode::Live;selection=0;}}

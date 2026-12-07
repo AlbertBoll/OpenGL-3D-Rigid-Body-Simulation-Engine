@@ -26,6 +26,7 @@ namespace GEngine
         case RenderPass::BloomDownsample:return "bloom-downsample";
         case RenderPass::BloomReconstruct:return "bloom-reconstruct";
         case RenderPass::BloomCompose:return "bloom-compose";
+        case RenderPass::ToneDisplay:return "tone-display";
         case RenderPass::EditorUI:return "editor-ui";
         case RenderPass::Present:return "present";
         case RenderPass::LegacyScene:return "legacy-scene";

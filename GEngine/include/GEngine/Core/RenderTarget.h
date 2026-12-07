@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/FrameBuffer.h"
 #include "Renderer/BloomSettings.h"
+#include "Component/RenderComponents.h"
 #include "Core/Platform.h"
 #include "Assets/Shaders/Shader.h"
 #include "Assets/ModelImportError.h"
@@ -230,6 +231,11 @@ namespace GEngine
         std::uint64_t BloomStorageBytes() const;
         std::uint64_t BloomReconstructions() const { return m_Reconstructions; }
         [[nodiscard]] FramebufferResult SetHdrInspection(HdrInspection mode, float exposureEV);
+        // Stages validated authored EV for the next composition. Cached views explicitly refresh once.
+        [[nodiscard]] FramebufferResult SetExposureEV(float ev);
+        [[nodiscard]] FramebufferResult SetAuthoredDisplay(float ev, ToneMapping mode);
+        ToneMapping DisplayToneMapping() const noexcept { return m_ToneMapping; }
+        float ExposureEV() const noexcept { return m_ExposureEV; }
         HdrInspection InspectionMode() const noexcept { return m_Inspection; }
         float InspectionEV() const noexcept { return m_InspectionEV; }
         [[nodiscard]] FramebufferResult PrepareOverlay(bool needed);
@@ -263,6 +269,9 @@ namespace GEngine
         std::shared_ptr<const Asset::Shader> m_DisplayProgram, m_InspectionProgram;
         HdrInspection m_Inspection = HdrInspection::Off;
         float m_InspectionEV = 0.f;
+        ToneMapping m_ToneMapping = ToneMapping::PbrNeutral;
+        float m_ExposureEV = 0.f;
+        float m_DisplayGain = 1.f;
         RenderTargetDesc m_Description;
         std::uint64_t m_Reallocations = 0;
         bool m_HasAllocated = false;

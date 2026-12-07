@@ -1034,6 +1034,8 @@ namespace GEngine::Editor
         auto access=resources.Publication().BeginFrame();
         auto bindings=resources.ForFrame(access);
         CameraSnapshotDesc lens;
+        lens.exposureEV=settings.exposureEV[0];
+        lens.toneMapping=settings.toneMapping[0];
         lens.viewport.logicalSize={width,height};lens.viewport.pixelSize={width,height};
         lens.orientation=glm::dquat(glm::dvec3(-.40,.45,0));
         lens.position=lens.orientation*glm::dvec3(0,0,10);

@@ -154,6 +154,8 @@ namespace GEngine::Project
         std::array<float,5> cascadeSplits{20,40,100,320,1000};
         std::uint32_t visibleLayers=~std::uint32_t{0};
         std::array<BloomSettings,4> bloom{};
+        std::array<float,4> exposureEV{}; // Independent free views. A piloted scene camera supplies its own EV.
+        std::array<ToneMapping,4> toneMapping{};
         bool operator==(const SceneViewSettings&) const = default;
     };
     struct ProjectSolverDefaults {
@@ -289,6 +291,7 @@ namespace GEngine::Project
         struct Runtime;
         std::function<Result<void>(unsigned)> applySamples_;
         std::function<Result<void>(const SceneViewSettings&)> applyTargets_;
+        void MarkPostRevision(std::uint64_t nextRevision);
         void ApplyViewRevision(const SceneViewSettings&,std::uint64_t nextRevision);
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
         Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false);

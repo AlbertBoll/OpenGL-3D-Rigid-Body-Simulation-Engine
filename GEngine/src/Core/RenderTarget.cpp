@@ -50,21 +50,30 @@ vec3 tent(sampler2D src, vec2 center, float radius) {
             const auto context=SDL_GL_GetCurrentContext();
             if (context==entry.owner) if (auto shader=entry.program.lock()) return shader;
             constexpr std::string_view body=R"(
-layout(local_size_x=8,local_size_y=8) in;
+layout(local_size_x=16,local_size_y=8) in;
 layout(binding=0,rgba16f) readonly uniform image2D scene;
 layout(binding=1,rgba8) writeonly uniform image2D displayImage;
 layout(binding=2,rgba8) readonly uniform image2D overlay;
 layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
-layout(location=0) uniform int overlaySamples;
+layout(location=0) uniform vec3 displaySettings; // Overlay samples, linear gain and raw-clipping switch.
 #ifdef GE_BLOOM
 layout(binding=0) uniform sampler2D reconstruction;
 layout(location=3) uniform float bloomStrength;
 layout(location=4) uniform float bloomRadius;
 #endif
 #ifdef GE_INSPECTION
-layout(location=1) uniform float diagnosticGain;
 layout(location=2) uniform bool simulateSdrClip;
 #endif
+// Khronos PBR Neutral, linear Rec.709 in and out (ToneMapping 180b1a7b).
+vec3 pbrNeutral(vec3 rgb) {
+    float black = min(rgb.r, min(rgb.g, rgb.b));
+    rgb -= black < 0.08 ? black - 6.25 * black * black : 0.04;
+    float peak = max(rgb.r, max(rgb.g, rgb.b));
+    if (peak < 0.76) return rgb;
+    float shoulder = 1.0 - 0.0576 / (peak - 0.52);
+    float saturation = 1.0 / (1.0 + 0.15 * (peak - shoulder));
+    return fma(rgb, vec3((shoulder * saturation) / peak), vec3(shoulder * (1.0 - saturation)));
+}
 void main() {
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
@@ -75,11 +84,12 @@ void main() {
 #endif
 #ifdef GE_INSPECTION
     if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
-    value.rgb*=diagnosticGain;
 #endif
-    vec3 c=clamp(value.rgb,0.0,1.0);
+    vec3 exposed=max(value.rgb,vec3(0.0))*displaySettings.y;
+    vec3 c=displaySettings.z==0.0 ? pbrNeutral(exposed) : min(exposed,vec3(1.0));
     vec3 encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
     vec4 ink=vec4(0);
+    int overlaySamples=int(displaySettings.x);
     if(overlaySamples==1) ink=imageLoad(overlay,p);
     else if(overlaySamples>1) {
         for(int i=0;i<overlaySamples;++i) ink+=imageLoad(overlayMS,p,i);
@@ -92,17 +102,17 @@ void main() {
                 if(inspection) source+="#define GE_INSPECTION\n";
                 if(bloom) {source+="#define GE_BLOOM\n";source+=TentFilter;}
                 source+=body;
-                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"linear HDR compatibility display"}};
+                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"Khronos PBR Neutral display"}};
                 auto program=Asset::CreateShaderProgram(stages);
                 if (!program) {
                     Asset::ReportShaderError(program.error());
-                    return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"HDR compatibility program creation failed"});
+                    return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"HDR display program creation failed"});
                 }
                 auto shader=std::make_shared<Asset::Shader>(std::move(*program));
                 entry={context,shader};
                 return shader;
             } catch (const std::bad_alloc&) {
-                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"HDR compatibility program owner allocation failed"});
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"HDR display program owner allocation failed"});
             }
         }
 
@@ -271,6 +281,9 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
             m_InspectionProgram=std::move(other.m_InspectionProgram);
             m_Inspection=std::exchange(other.m_Inspection,HdrInspection::Off);
             m_InspectionEV=std::exchange(other.m_InspectionEV,0.f);
+            m_ToneMapping=std::exchange(other.m_ToneMapping,ToneMapping::PbrNeutral);
+            m_ExposureEV=std::exchange(other.m_ExposureEV,0.f);
+            m_DisplayGain=std::exchange(other.m_DisplayGain,1.f);
             m_Description = std::exchange(other.m_Description, RenderTargetDesc{});
             m_Reallocations = std::exchange(other.m_Reallocations, 0);
             m_HasAllocated = std::exchange(other.m_HasAllocated, false);
@@ -537,6 +550,23 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
         }
         m_BloomDirty=false;++m_Reconstructions;
     }
+    FramebufferResult RenderTarget::SetExposureEV(float ev)
+    {
+        return SetAuthoredDisplay(ev,m_ToneMapping);
+    }
+    FramebufferResult RenderTarget::SetAuthoredDisplay(float ev,ToneMapping mode)
+    {
+        if(!ValidToneMapping(mode))
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription,"Unsupported tone mapping"});
+        if(!Component::ValidExposureEV(ev))
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription,"Exposure must be between -8 and +8 EV"});
+        m_ToneMapping=mode;
+        if(m_ExposureEV!=ev){
+            m_ExposureEV=ev;
+            m_DisplayGain=std::exp2(m_ExposureEV+m_InspectionEV);
+        }
+        return {};
+    }
     FramebufferResult RenderTarget::SetHdrInspection(HdrInspection mode,float exposureEV)
     {
         if(!m_Display || !IsLinearHdr() || !std::isfinite(exposureEV) || std::abs(exposureEV)>12.f ||
@@ -552,6 +582,7 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
         }
         m_Inspection=mode;
         m_InspectionEV=exposureEV;
+        m_DisplayGain=std::exp2(m_ExposureEV+m_InspectionEV);
         return m_ResolvedValid ? RefreshDisplay(m_Display) : FramebufferResult{};
     }
     void RenderTarget::ComposeDisplay(const FrameBuffer& destination) const
@@ -559,26 +590,27 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
         const auto& d=destination.Description();
         using Native=FramebufferDetail::Backend;
         const bool inspection=m_Inspection!=HdrInspection::Off;
+        // Resolve already encloses this dispatch. Isolate the no-Bloom draw only in
+        // a dedicated cost capture, keeping the ordinary observer matched to the predecessor.
+        static const bool measureDisplay=SDL_getenv("GENGINE_STUDY_TONE_DISPLAY")!=nullptr;
         std::optional<PassTiming::Scope> timing;
+        if(m_LevelCount || measureDisplay)timing.emplace(m_LevelCount?RenderPass::BloomCompose:RenderPass::ToneDisplay);
         std::optional<BloomTextureUnit> texture;
-        if(m_LevelCount){timing.emplace(RenderPass::BloomCompose);texture.emplace();}
+        if(m_LevelCount)texture.emplace();
         const auto& selected=m_LevelCount?m_BloomPrograms->compose:(inspection?m_InspectionProgram:m_DisplayProgram);
         const GLuint shader=Asset::ShaderBackendAccess::Program(*selected);
         GLint previous{}; glGetIntegerv(GL_CURRENT_PROGRAM,&previous);
         const unsigned samples=m_Overlay ? m_Overlay.Description().Samples : 0;
-        glUseProgram(shader); glUniform1i(0,static_cast<GLint>(samples));
+        glUseProgram(shader); glUniform3f(0,static_cast<float>(samples),m_DisplayGain,m_ToneMapping==ToneMapping::RawClipping?1.f:0.f);
         if(m_LevelCount){
             glBindTexture(GL_TEXTURE_2D,Native::Color(m_BloomLevels[0]));
             glUniform1f(3,m_Description.bloom.strength);glUniform1f(4,m_Description.bloom.radius);
         }
-        if(inspection || m_LevelCount) {
-            glUniform1f(1,std::exp2(m_InspectionEV));
-            glUniform1i(2,m_Inspection==HdrInspection::SimulatedSdr);
-        }
+        if(inspection || m_LevelCount)glUniform1i(2,m_Inspection==HdrInspection::SimulatedSdr);
         glBindImageTexture(0,Native::Color(Buffer(RenderTargetSurface::Resolved)),0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA16F);
         glBindImageTexture(1,Native::Color(destination),0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
         if(samples) glBindImageTexture(samples==1?2:3,Native::Color(m_Overlay),0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA8);
-        glDispatchCompute((d.Width+7)/8,(d.Height+7)/8,1);
+        glDispatchCompute((d.Width+15)/16,(d.Height+7)/8,1);
         glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_FRAMEBUFFER_BARRIER_BIT|GL_TEXTURE_UPDATE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
         glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA16F);
         glBindImageTexture(1,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);

@@ -1793,6 +1793,8 @@ namespace GEngine
             desc.nearPlane = projection.nearPlane;
             desc.farPlane = projection.farPlane;
             desc.visibleLayers = projection.visibleLayers;
+            desc.exposureEV = projection.exposureEV;
+            desc.toneMapping = projection.toneMapping;
             desc.viewport = viewport;
             auto snapshot = CameraSnapshot::Create(desc);
             if (!snapshot)

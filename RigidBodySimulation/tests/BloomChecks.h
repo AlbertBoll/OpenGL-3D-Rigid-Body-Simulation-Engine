@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/RenderTarget.h"
+#include "ToneDisplayReference.h"
 #include "Renderer/FrameSubmission.h"
 #include "Renderer/RenderExtraction.h"
 #include "../../GEngine/src/Core/FramebufferBackend.h"
@@ -58,6 +59,19 @@ namespace Rbs
                 }
                 out<<"constant\t"<<side<<'\t'<<t.BloomLevels().size()<<'\t'<<radiance<<'\t'<<error<<'\n';
                 if(error>(radiance?.01f:0.f))return fail("constant field or black level");
+                if(side==7 && radiance==4.f){
+                    const auto reuses=t.BloomReconstructions();
+                    const auto storage=display.StorageIdentity();
+                    for(const auto mode:{ToneMapping::RawClipping,ToneMapping::PbrNeutral}){
+                        if(!t.SetAuthoredDisplay(-2.f,mode) || !t.RefreshDisplay(display))return fail("cached tone selection");
+                        const auto codes=ToneReference::Display(glm::dvec3(expected),-2.,0.,false,mode==ToneMapping::RawClipping);
+                        const auto pixel=read(display).front();
+                        for(int c=0;c<3;++c)if(std::abs(std::lround(pixel[c]*255)-codes[c])>1)return fail("fused tone selection");
+                    }
+                    if(t.BloomReconstructions()!=reuses || display.StorageIdentity()!=storage || !t.SetExposureEV(0.f))
+                        return fail("tone edit rebuilt Bloom or display storage");
+                    out<<"retained-tone-switch\tPASS\n";
+                }
             }
         }
         // Area-weighted integral of the complete, guarded reconstruction. Sweep the
@@ -90,16 +104,18 @@ namespace Rbs
             }
         }
         // Recover the real fused output from the production display at overlapping gains.
-        // Select the brightest unsaturated encoding per pixel to bound 8-bit quantization.
+        // Select the brightest non-compressed RGB triple to bound inverse quantization error.
         const auto count=t.BloomReconstructions();
         if(!show({true,.2f,1.5f}) || t.BloomReconstructions()!=count)return fail("strength-only recomposition");
         std::vector<glm::dvec3> linear(size_t(t.GetWidth())*t.GetHeight(),glm::dvec3(0));
         std::vector<std::byte> bytes(linear.size()*4);
-        for(float ev:{-12.f,-8.f,-4.f,0.f,4.f,8.f,12.f}){
+        for(int stop=-12;stop<=12;stop+=2){
+            const float ev=float(stop);
             if(!t.SetHdrInspection(HdrInspection::Radiance,ev) || !display.ReadColor(0,bytes))return fail("fused output readback");
-            for(size_t i=0;i<linear.size();++i)for(int c=0;c<3;++c){
-                int code=std::to_integer<int>(bytes[i*4+c]);if(code>=250)continue;
-                double v=code/255.;linear[i][c]=(v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4))/std::exp2(ev);
+            for(size_t i=0;i<linear.size();++i){
+                glm::ivec3 code;
+                for(int c=0;c<3;++c)code[c]=std::to_integer<int>(bytes[i*4+c]);
+                if(std::max({code.r,code.g,code.b})<225)linear[i]=ToneReference::RecoverLowRange(code,std::exp2(ev));
             }
         }
         glm::dvec3 composed{};for(const auto v:linear)composed+=v;

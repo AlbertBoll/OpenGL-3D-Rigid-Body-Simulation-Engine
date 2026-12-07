@@ -159,9 +159,22 @@ namespace GEngine::Project
             }
             return {};
         }
+        bool CameraDisplayOnly(const EntityRecord& before,const EntityRecord& after)
+        {
+            if(!before.camera || !after.camera)return false;
+            auto lens=*after.camera;
+            lens.exposureEV=before.camera->exposureEV;lens.toneMapping=before.camera->toneMapping;
+            return lens==*before.camera;
+        }
+        auto CameraDisplayBatch(const auto& from,const auto& to)
+        {
+            return std::ranges::equal(from.entities,to.entities,[](const auto& a,const auto& b){
+                return a.index==b.index && CameraDisplayOnly(a.record,b.record);
+            });
+        }
         bool ValidCamera(const Component::RenderCameraComponent& c)
         {
-            CameraSnapshotDesc d;d.projection=c.projection;d.verticalFovRadians=c.verticalFovRadians;
+            CameraSnapshotDesc d;d.exposureEV=c.exposureEV;d.toneMapping=c.toneMapping;d.projection=c.projection;d.verticalFovRadians=c.verticalFovRadians;
             d.orthographicHeight=c.orthographicHeight;d.nearPlane=c.nearPlane;d.farPlane=c.farPlane;
             return bool(CameraSnapshot::Create(d));
         }
@@ -665,6 +678,7 @@ namespace GEngine::Project
         if(!published){if(newVariation)providers_->variations.erase(after.mesh->variation);return published;}
         if(meshHistory)command.after.renderer=Scene().RenderData().Get<Component::MeshRendererComponent>(*Resolve(id)).value();
         if(newVariation)providers_->variations.at(after.mesh->variation).mesh=command.after.renderer->mesh;
+        if(op==Edit::Camera && CameraDisplayOnly(*it,after))MarkPostRevision(nextRevision_);
         *it=std::move(after);revision_=nextRevision_++;history_->Remember(std::move(command));
         return {};
     }
@@ -737,6 +751,7 @@ namespace GEngine::Project
         }
         if(proposed.size()!=ids.size())return std::unexpected(Error{ErrorCode::Conflict,{},"The selected group changed."});
         if(auto ok=PublishComponents(proposed,kind);!ok)return ok;
+        if(kind==BatchComponent::Camera && CameraDisplayBatch(item.before,item.after))MarkPostRevision(nextRevision_);
         revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
 
@@ -1413,6 +1428,10 @@ namespace GEngine::Project
     Result<void> SceneDocument::SetViewSettings(const SceneViewSettings& value)
     {
         if(auto safe=EnsurePaused();!safe)return safe;
+        if(!std::ranges::all_of(value.toneMapping,ValidToneMapping))
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Unsupported viewport tone mapping."});
+        if(!std::ranges::all_of(value.exposureEV,Component::ValidExposureEV))
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Viewport exposure must be between -8 and +8 EV."});
         if(!std::ranges::all_of(value.bloom,&BloomSettings::Valid))
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid Bloom strength or radius."});
         if(!std::isfinite(value.skyDegrees) || std::abs(value.skyDegrees)>180 || !std::isfinite(value.skyIntensity) || value.skyIntensity<0 || value.skyIntensity>8)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid skybox display settings."});
@@ -1435,14 +1454,18 @@ namespace GEngine::Project
         if(auto applied=ApplyViewResources(value);!applied)return applied;
         ApplyViewRevision(value,nextRevision_);revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
+    void SceneDocument::MarkPostRevision(std::uint64_t nextRevision)
+    {
+        postSourceRevision_=SceneRenderRevision();
+        postRevision_=nextRevision;
+    }
     void SceneDocument::ApplyViewRevision(const SceneViewSettings& value,std::uint64_t nextRevision)
     {
         auto withoutPost=value;
         withoutPost.bloom=contents_.view.bloom;
-        if(withoutPost==contents_.view){
-            postSourceRevision_=SceneRenderRevision();
-            postRevision_=nextRevision;
-        }
+        withoutPost.exposureEV=contents_.view.exposureEV;
+        withoutPost.toneMapping=contents_.view.toneMapping;
+        if(withoutPost==contents_.view)MarkPostRevision(nextRevision);
         contents_.view=value;
     }
     Result<void> SceneDocument::Replay(bool redo, bool& changedAsset, std::string* changedTextureUri)
@@ -1527,6 +1550,8 @@ namespace GEngine::Project
         changedAsset = to.asset.has_value();
         if(changedTextureUri && to.asset && std::holds_alternative<TextureRecord>(to.asset->record))
             *changedTextureUri=to.asset->uri;
+        if((item.edit==Edit::Camera || item.batch==BatchComponent::Camera) && CameraDisplayBatch(from,to))
+            MarkPostRevision(to.revision);
         revision_=to.revision;if(dst.size()==History::Limit)dst.erase(dst.begin());
         dst.push_back(std::move(item));src.pop_back();return {};
     }

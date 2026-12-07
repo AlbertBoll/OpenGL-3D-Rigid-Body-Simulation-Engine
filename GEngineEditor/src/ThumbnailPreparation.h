@@ -59,7 +59,7 @@ namespace GEngine::Editor::ThumbnailPreparation
     }
     inline std::string SceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
     {
-        return std::format("scene-v3-linear-hdr-srgb/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
+        return std::format("scene-v4-pbr-neutral/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
             ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
     }
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
@@ -69,7 +69,9 @@ namespace GEngine::Editor::ThumbnailPreparation
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
-        entry.key=std::format("studio-v2/192x4/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,item.ref.id,uri);
+        const bool rendered=item.kind!=AssetKind::Texture && item.kind!=AssetKind::Environment;
+        entry.key=std::format("{}/192x4/{:x}/{}/{:x}/{:x}/{}",rendered?"studio-v3-pbr-neutral":"studio-v2",
+            ShaderRevision(),device,project.id,item.ref.id,uri);
         if(item.kind==AssetKind::Scene)entry.key=SceneKey(project,uri,device);
         auto restore=[&]{
             if(!signatures)return ThumbnailDisk::Load(directory,project,entry,stop);

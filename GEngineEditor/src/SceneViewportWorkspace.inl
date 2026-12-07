@@ -223,7 +223,7 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
         if(!layoutPrepared)PrepareViewResolution(slot);
         if(!v.logical.Width || !v.logical.Height || (!slot && !HasVisibleViewport()))continue;
         const bool active=slot==s.activeView;
-        const auto* target=ViewColor(slot);
+        auto* target=ViewColor(slot);
         if(!target || !*target)continue;
         const auto& nav=s.pilot && active?s.pilot->navigator:v.camera;
         const auto& lens=s.pilot && active?s.pilot->view:v.initialLens;
@@ -245,6 +245,12 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
             (s.updates==ViewUpdates::Adaptive && active && !picker) ||
             (animated && (s.updates==ViewUpdates::OnDemand || !servicedDynamic));
         if(!due){
+            const float exposure=s.DisplayExposure(slot);
+            const auto tone=s.DisplayToneMapping(slot);
+            if(target->ExposureEV()!=exposure || target->DisplayToneMapping()!=tone){
+                if(auto staged=target->SetAuthoredDisplay(exposure,tone);!staged){s.message=staged.error().message;continue;}
+                v.postDirty=true;
+            }
             if(v.postDirty){
                 if(auto refreshed=target->RefreshDisplay(target->Buffer(RenderTargetSurface::Display));!refreshed){s.message=refreshed.error().message;continue;}
                 v.postDirty=false;

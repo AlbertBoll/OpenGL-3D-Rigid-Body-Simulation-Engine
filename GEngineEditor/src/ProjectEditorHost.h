@@ -134,7 +134,7 @@ namespace GEngine::Editor
         void SaveViewWorkspace();
         void LoadViewWorkspace();
         void ViewportMenu();
-        void CameraToolbar(unsigned slot, bool compact);
+        void CameraToolbar(unsigned slot);
         RenderTarget* ViewColor(unsigned);
         MousePickFrameBuffer* ViewPicking(unsigned);
         void DrawSettingsWorkspace();
@@ -194,7 +194,7 @@ namespace GEngine::Editor
         int uiScalePercent{};
         struct DisplaySettings {
             int overlay=1;
-            bool vsync=true,profilerOpen=true;
+            bool vsync=true,profilerOpen=true,numpadCameraShortcuts=false;
             unsigned limit=60;
             bool lightIcons=true,cameraIcons=true,selectedBounds=true,allBounds=false,transform=true;
             int iconSize=32, colliderMode=0, pivotMode=0;

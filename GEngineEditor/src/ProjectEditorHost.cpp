@@ -1315,7 +1315,7 @@ namespace GEngine::Editor
                 grid.push_back({{-24,0,p},{24,0,p},i?neutral:Vec4f(.46f,.23f,.24f,1)});
             }
             camera.m_FocalPoint={0,0,0};camera.m_Pitch=.40f;camera.m_Yaw=-.45f;
-            camera.SetDistance(10.f);camera.m_Position=camera.m_FocalPoint-camera.GetForwardDirection()*10.f;
+            camera.SetDistance(defaultOrbitDistance);camera.m_Position=camera.m_FocalPoint-camera.GetForwardDirection()*defaultOrbitDistance;
             camera.UpdateView();
             const EntityRecord* primary=nullptr;
             for (const auto& entity:document->Entities()) if (entity.camera && entity.camera->primary) {
@@ -1328,6 +1328,7 @@ namespace GEngine::Editor
                 if (authored) {
                     initialLens=authored->Description();
                     navigationOffset=SetNavigationPose(camera,initialLens);
+                    pendingAuthoredFocus=initialLens.projection==Projection::Perspective;
                 } else message="The primary camera has no usable projection. Using the Editor's default view.";
             }
         }
@@ -1378,7 +1379,7 @@ namespace GEngine::Editor
         if(displayFile>>version>>vsync>>cap>>overlay>>open && version==1 && (vsync==0||vsync==1) &&
             (cap==0||cap==30||cap==60||cap==120||cap==144||cap==165||cap==240) &&
             overlay>=0 && overlay<=2 && (open==0||open==1)) {
-            display={overlay,bool(vsync),bool(open),cap};
+            display={.overlay=overlay,.vsync=bool(vsync),.profilerOpen=bool(open),.limit=cap};
             int iconSize{};
             bool lights{},cameras{},selected{},all{},transform{},physics{};
             if(displayFile>>lights>>cameras>>selected>>all>>transform>>physics>>iconSize && iconSize>=16 && iconSize<=64){
@@ -1404,8 +1405,11 @@ namespace GEngine::Editor
         if(displayFile>>hierarchy>>propertiesOpen>>world>>content>>diagnostics>>legacy){
             display.hierarchy=hierarchy;display.properties=propertiesOpen;display.world=world;
             display.content=content;display.diagnostics=diagnostics;display.legacyTheme=legacy;
-            if(displayFile>>display.bottomCollapsed)
+            if(displayFile>>display.bottomCollapsed){
                 for(auto& tab:display.bottomTabSelection)if(!(displayFile>>tab))break;
+                bool numpad{};
+                if(displayFile>>numpad)display.numpadCameraShortcuts=numpad;
+            }
         }
         D::SetLegacyTheme(display.legacyTheme);
         uiScalePercent=D::DefaultScalePercent;
@@ -1449,7 +1453,7 @@ namespace GEngine::Editor
                        !ui.ActiveId && !ui.IO.WantTextInput && !ui.DragDropActive && !ui.MovingWindow && !ui.NavWindowingTarget &&
                        ui.OpenPopupStack.empty() && ui.NavLayer==ImGuiNavLayer_Main && !pendingFocusChange &&
                        ui.NavWindow==ImGui::FindWindowByName(s.PanelName(slot))){
-                        s.preferencesDirty|=pane.ApplyCameraCommand(binding->command);
+                        s.preferencesDirty|=pane.ApplyCameraCommand(binding->command,*s.document);
                         delivery.Handle();
                         return;
                     }
@@ -1475,11 +1479,14 @@ namespace GEngine::Editor
             if(eligible && event.kind==Manager::InputKind::Wheel){
                 int x{},y{};SDL_GetMouseState(&x,&y);
                 const auto origin=ImGui::GetMainViewport()->Pos;
-                const auto oldDistance=nav.GetDistance();
                 if(captured || (x+origin.x>=pane.bounds[0].x && y+origin.y>=pane.bounds[0].y &&
-                    x+origin.x<pane.bounds[1].x && y+origin.y<pane.bounds[1].y)){nav.OnMouseScroll(event.wheelY);
-                    if(!s.pilot && pane.initialLens.projection==Projection::Orthographic && oldDistance>0)
-                        pane.initialLens.orthographicHeight=std::clamp(pane.initialLens.orthographicHeight*nav.GetDistance()/oldDistance,.001,1.e7);
+                    x+origin.x<pane.bounds[1].x && y+origin.y<pane.bounds[1].y)){
+                    if(!s.pilot && pane.initialLens.projection==Projection::Orthographic &&
+                       !input.GetViewState().m_Mouse.isButtonHeld(GENGINE_BUTTON_RIGHT)){
+                        // Zoom the lens about the image center without dollying through the subject.
+                        auto& height=pane.initialLens.orthographicHeight;
+                        height=std::clamp(height*std::exp2(-event.wheelY/6.0),.001,1.e7);
+                    }else nav.OnMouseScroll(event.wheelY);
                 }
             }
             if (event.kind!=Manager::InputKind::Motion && event.kind!=Manager::InputKind::Wheel)
@@ -3488,6 +3495,8 @@ namespace GEngine::Editor
                     if(v.projection==Component::CameraProjection::Orthographic)
                         s.Pane(s.activeView).initialLens.orthographicHeight=std::max(1.,2.24*s.extent.radius/std::min(1.,aspect));
                     v.position=glm::dvec3(s.extent.frameCenter)-v.orientation*glm::dvec3(0,0,-distance);
+                    s.Pane(s.activeView).camera.SetDistance(float(distance));
+                    s.Pane(s.activeView).pendingAuthoredFocus=false;
                     s.Pane(s.activeView).navigationOffset=SetNavigationPose(s.Pane(s.activeView).camera,v);
                 }
             }
@@ -3708,7 +3717,7 @@ namespace GEngine::Editor
             };
             auto snap=[&]{DrawPlacementSettings();};
             auto options=[&]{
-                if(!directCamera)CameraToolbar(slot,true);
+                if(!directCamera)toolPopup("Camera views",D::Icon::Camera,false,[&]{CameraToolbar(slot);});
                 if(!directMax)maximize(true);
                 if(!showSpace && D::BeginMenu("Coordinates and pivot")){coordinates();ImGui::EndMenu();}
                 E::Check("Construction grid",s.showGrid);
@@ -3735,7 +3744,7 @@ namespace GEngine::Editor
                 if(directCamera){
                     if(overlayAction(camera,D::Icon::Camera,false,!labelCamera))ImGui::OpenPopup("Camera views");
                     E::Tooltip("Camera view and navigation shortcuts");
-                    if(D::BeginToolPopup("Camera views")){CameraToolbar(slot,false);D::EndToolPopup();}
+                    if(D::BeginToolPopup("Camera views")){CameraToolbar(slot);D::EndToolPopup();}
                     ImGui::SameLine();
                 }
                 ImGui::BeginDisabled(!editing);
@@ -4539,7 +4548,7 @@ namespace GEngine::Editor
            <<display.hierarchy<<' '<<display.properties<<' '<<display.world<<' '<<display.content<<' '
            <<display.diagnostics<<' '<<display.legacyTheme<<' '<<display.bottomCollapsed;
         for(auto tab:display.bottomTabSelection)out<<' '<<tab;
-        out<<'\n';out.close();
+        out<<' '<<display.numpadCameraShortcuts<<'\n';out.close();
         std::error_code error;
         if(out)fs::rename(temp,preferences/"display.txt",error);
         if(!out || error){fs::remove(temp,error);if(session)session->message="Could not save the display preference.";}

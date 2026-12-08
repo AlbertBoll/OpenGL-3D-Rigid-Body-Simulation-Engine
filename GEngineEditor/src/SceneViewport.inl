@@ -8,6 +8,7 @@ namespace
     enum class ViewUpdates { Adaptive, OnDemand, AllLive };
     constexpr std::array updateNames{"Adaptive","On Demand","All Live"};
     using Projection=Component::CameraProjection;
+    constexpr float defaultOrbitDistance=10.f;
     enum class CameraAction { ToggleProjection, RestorePrevious };
     using CameraCommand = std::variant<ViewDirection, Projection, CameraAction>;
     enum CameraModifiers : unsigned { CameraShift=1, CameraCtrl=2, CameraAlt=4 };
@@ -16,23 +17,24 @@ namespace
         SDL_Scancode keypad;
         unsigned modifiers;
         SDL_Scancode numberRow;
-        const char* label;
+        const char* numpadLabel;
+        const char* standardLabel;
         unsigned numberRowExtraModifiers{};
     };
     constexpr CameraBinding cameraBindings[]{
-        {ViewDirection::Front,      SDL_SCANCODE_KP_1,0,           SDL_SCANCODE_1,"Num 1  /  Ctrl+Alt+1"},
-        {ViewDirection::FrontRight, SDL_SCANCODE_KP_6,0,           SDL_SCANCODE_3,"Num 6  /  Ctrl+Alt+Shift+3",CameraShift},
-        {ViewDirection::Right,      SDL_SCANCODE_KP_3,0,           SDL_SCANCODE_3,"Num 3  /  Ctrl+Alt+3"},
-        {ViewDirection::BackRight,  SDL_SCANCODE_KP_6,CameraCtrl,  SDL_SCANCODE_9,"Ctrl+Num 6  /  Ctrl+Alt+Shift+9",CameraShift},
-        {ViewDirection::Back,       SDL_SCANCODE_KP_1,CameraCtrl,  SDL_SCANCODE_2,"Ctrl+Num 1  /  Ctrl+Alt+2"},
-        {ViewDirection::BackLeft,   SDL_SCANCODE_KP_4,CameraCtrl,  SDL_SCANCODE_7,"Ctrl+Num 4  /  Ctrl+Alt+Shift+7",CameraShift},
-        {ViewDirection::Left,       SDL_SCANCODE_KP_3,CameraCtrl,  SDL_SCANCODE_4,"Ctrl+Num 3  /  Ctrl+Alt+4"},
-        {ViewDirection::FrontLeft,  SDL_SCANCODE_KP_4,0,           SDL_SCANCODE_1,"Num 4  /  Ctrl+Alt+Shift+1",CameraShift},
-        {ViewDirection::Top,        SDL_SCANCODE_KP_7,0,           SDL_SCANCODE_7,"Num 7  /  Ctrl+Alt+7"},
-        {ViewDirection::Bottom,     SDL_SCANCODE_KP_7,CameraCtrl,  SDL_SCANCODE_8,"Ctrl+Num 7  /  Ctrl+Alt+8"},
-        {ViewDirection::Elevated,   SDL_SCANCODE_KP_9,0,           SDL_SCANCODE_9,"Num 9  /  Ctrl+Alt+9"},
-        {CameraAction::ToggleProjection,SDL_SCANCODE_KP_5,0,       SDL_SCANCODE_5,"Num 5  /  Ctrl+Alt+5"},
-        {CameraAction::RestorePrevious, SDL_SCANCODE_KP_0,0,       SDL_SCANCODE_0,"Num 0  /  Ctrl+Alt+0"}
+        {ViewDirection::Front,      SDL_SCANCODE_KP_1,0,           SDL_SCANCODE_1,"Num 1","Ctrl+Alt+1"},
+        {ViewDirection::FrontRight, SDL_SCANCODE_KP_6,0,           SDL_SCANCODE_3,"Num 6","Ctrl+Alt+Shift+3",CameraShift},
+        {ViewDirection::Right,      SDL_SCANCODE_KP_3,0,           SDL_SCANCODE_3,"Num 3","Ctrl+Alt+3"},
+        {ViewDirection::BackRight,  SDL_SCANCODE_KP_6,CameraCtrl,  SDL_SCANCODE_9,"Ctrl+Num 6","Ctrl+Alt+Shift+9",CameraShift},
+        {ViewDirection::Back,       SDL_SCANCODE_KP_1,CameraCtrl,  SDL_SCANCODE_2,"Ctrl+Num 1","Ctrl+Alt+2"},
+        {ViewDirection::BackLeft,   SDL_SCANCODE_KP_4,CameraCtrl,  SDL_SCANCODE_7,"Ctrl+Num 4","Ctrl+Alt+Shift+7",CameraShift},
+        {ViewDirection::Left,       SDL_SCANCODE_KP_3,CameraCtrl,  SDL_SCANCODE_4,"Ctrl+Num 3","Ctrl+Alt+4"},
+        {ViewDirection::FrontLeft,  SDL_SCANCODE_KP_4,0,           SDL_SCANCODE_1,"Num 4","Ctrl+Alt+Shift+1",CameraShift},
+        {ViewDirection::Top,        SDL_SCANCODE_KP_7,0,           SDL_SCANCODE_7,"Num 7","Ctrl+Alt+7"},
+        {ViewDirection::Bottom,     SDL_SCANCODE_KP_7,CameraCtrl,  SDL_SCANCODE_8,"Ctrl+Num 7","Ctrl+Alt+8"},
+        {ViewDirection::Elevated,   SDL_SCANCODE_KP_9,0,           SDL_SCANCODE_9,"Num 9","Ctrl+Alt+9"},
+        {CameraAction::ToggleProjection,SDL_SCANCODE_KP_5,0,       SDL_SCANCODE_5,"Num 5","Ctrl+Alt+5"},
+        {CameraAction::RestorePrevious, SDL_SCANCODE_KP_0,0,       SDL_SCANCODE_0,"Num 0","Ctrl+Alt+0"}
     };
 
     const CameraBinding* CameraShortcut(const Manager::InputEvent& event) {
@@ -102,6 +104,7 @@ namespace
     struct SceneViewport {
         Camera::_EditorCamera camera{45.f,1280.f,720.f,.1f,1000.f};
         CameraSnapshotDesc initialLens{};
+        bool pendingAuthoredFocus{};
         Quat navigationOffset{1,0,0,0};
         ViewDirection direction=ViewDirection::Free;
         std::optional<CameraBookmark> freeView;
@@ -210,25 +213,45 @@ namespace
             p.position=p.pivot+orientation*Vec3f(0,0,p.distance);
             SetPose(p);direction=next;
         }
-        void SetProjection(Projection next) {
+        void SetProjection(Projection next,SceneDocument& document) {
             if(initialLens.projection==next)return;
             const double span=2.*std::tan(initialLens.verticalFovRadians*.5);
-            if(next==Projection::Orthographic)initialLens.orthographicHeight=std::max(.001,span*camera.GetDistance());
+            if(next==Projection::Orthographic){
+                // An authored camera supplies a pose but no orbit target. Resolve its
+                // synthetic pivot at first use, preserving user-framed and saved poses.
+                if(std::exchange(pendingAuthoredFocus,false) && direction==ViewDirection::Free &&
+                   glm::distance(Vec3f(initialLens.position),camera.GetPosition())<.0001f &&
+                   std::abs(camera.GetDistance()-defaultOrbitDistance)<.0001f &&
+                   std::abs(glm::dot(camera.GetOrientation()*navigationOffset,Quat(initialLens.orientation)))>.999999f){
+                    E::PlacementScene geometry;
+                    geometry.Collect(document,{});
+                    const auto forward=camera.GetForwardDirection();
+                    const float nearPlane=float(initialLens.nearPlane);
+                    const auto start=camera.GetPosition()+forward*nearPlane;
+                    // A distant background should not pull an existing view farther out.
+                    const float limit=std::min(camera.GetDistance(),float(initialLens.farPlane))-nearPlane;
+                    if(limit>0)if(auto hit=geometry.Ray(start,forward,limit,0)){
+                        camera.SetDistance(nearPlane+hit->distance);
+                        camera.m_FocalPoint=camera.GetPosition()+forward*camera.GetDistance();
+                    }
+                }
+                initialLens.orthographicHeight=std::max(.001,span*camera.GetDistance());
+            }
             else {
                 auto p=Bookmark();p.distance=float(std::clamp(initialLens.orthographicHeight/span,.01,1.e6));
                 p.position=p.pivot-camera.GetForwardDirection()*p.distance;SetPose(p);
             }
             initialLens.projection=next;imageValid=pickValid=false;
         }
-        bool ApplyCameraCommand(CameraCommand command) {
+        bool ApplyCameraCommand(CameraCommand command,SceneDocument& document) {
             if(const auto* look=std::get_if<ViewDirection>(&command)){
                 if(*look==direction)return false;
                 SetDirection(*look);
             }else if(const auto* lens=std::get_if<Projection>(&command)){
                 if(*lens==initialLens.projection)return false;
-                SetProjection(*lens);
+                SetProjection(*lens,document);
             }else if(std::get<CameraAction>(command)==CameraAction::ToggleProjection){
-                SetProjection(initialLens.projection==Projection::Orthographic?Projection::Perspective:Projection::Orthographic);
+                SetProjection(initialLens.projection==Projection::Orthographic?Projection::Perspective:Projection::Orthographic,document);
             }else{
                 if(!freeView)return false;
                 SetPose(*freeView);
@@ -277,7 +300,9 @@ namespace
         draw.AddText(ImGui::GetFont(),fs,{center.x-ImGui::CalcTextSize(name).x*.5f*fs/ImGui::GetFontSize(),center.y+radius+hit},D::Ink,name);
         if(over>=0){
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            if(ImGui::IsMouseClicked(0))preferencesDirty|=pane.ApplyCameraCommand(directions[over]);
+            if(ImGui::IsMouseClicked(0) && pane.direction!=directions[over]){
+                pane.SetDirection(directions[over]);preferencesDirty=true;
+            }
         }
         if(enabled){
             const auto offset=ImGui::GetMainViewport()->Pos;

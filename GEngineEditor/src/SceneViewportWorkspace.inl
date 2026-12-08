@@ -345,7 +345,7 @@ void ProjectEditorHost::ApplyViewLayout(int layout)
             other->SetPose(s.Bookmark());other->direction=ViewDirection::Free;
             other->initialLens=s.initialLens;
             static constexpr std::array preset{ViewDirection::Top,ViewDirection::Front,ViewDirection::Right};
-            other->SetDirection(preset[slot-1]);other->SetProjection(Projection::Orthographic);
+            other->SetDirection(preset[slot-1]);other->SetProjection(Projection::Orthographic,*s.document);
             s.openViews|=1u<<slot;
         }
         s.rebuildDocks=layout!=0;
@@ -377,61 +377,71 @@ void ProjectEditorHost::ViewportMenu()
     ImGui::EndDisabled();D::MenuSeparator();
 }
 
-void ProjectEditorHost::CameraToolbar(unsigned slot, bool compact)
+void ProjectEditorHost::CameraToolbar(unsigned slot)
 {
-    auto& s=*session;auto& v=s.Pane(slot);
+    auto& s=*session;
+    auto& v=s.Pane(slot);
     const bool piloting=s.pilot.has_value();
     const bool pilotOwner=piloting && slot==s.activeView;
-    const auto pilotControl=[&] {
-        const auto* entity=!piloting && s.mode==E::EditorMode::Edit && s.selected ? s.document->Find(s.selected) : nullptr;
-        const bool enabled=pilotOwner || (entity && entity->camera && !entity->body);
-        const char* label=pilotOwner?"Stop Piloting###PilotCamera":"Pilot Camera###PilotCamera";
-        ImGui::BeginDisabled(!enabled);
-        const bool pressed=D::MenuItem(label);
-        ImGui::EndDisabled();
-        E::Tooltip(pilotOwner?"Keep the camera pose. Escape discards changes.":"Navigate the selected scene camera.");
-        if(pressed){
-            if(pilotOwner)FinishPilot(true);
-            else{s.activeView=slot;BeginPilot();}
+    const auto projection=pilotOwner?s.pilot->view.projection:v.initialLens.projection;
+
+    auto row=[&](const char* label,CameraCommand command,CameraCommand shortcut,bool checked,bool enabled=true){
+        const auto binding=std::ranges::find(cameraBindings,shortcut,&CameraBinding::command);
+        const char* primary=nullptr;
+        const char* alternate=nullptr;
+        if(binding!=std::end(cameraBindings)){
+            primary=binding->standardLabel;
+            alternate=binding->numpadLabel;
+            if(display.numpadCameraShortcuts)std::swap(primary,alternate);
         }
+        if(D::MenuItem(label,primary,checked,enabled))
+            s.preferencesDirty|=v.ApplyCameraCommand(command,*s.document);
+        if(alternate)E::Tooltip(alternate);
     };
     ImGui::BeginDisabled(s.Captured() || (piloting && !pilotOwner));
-    if(compact)D::Subheading("Camera");
-    if(compact)ImGui::SetNextItemWidth(-1.f);
-    if(!compact || ImGui::BeginCombo("##CameraView",directionNames[int(v.direction)],ImGuiComboFlags_HeightLargest)){
-        ImGui::BeginDisabled(piloting);
-        if(D::MenuItem("Free View",nullptr,v.direction==ViewDirection::Free))
-            s.preferencesDirty|=v.ApplyCameraCommand(ViewDirection::Free);
-        for(const auto& binding:cameraBindings){
-            const auto* direction=std::get_if<ViewDirection>(&binding.command);
-            const bool toggle=!direction && std::get<CameraAction>(binding.command)==CameraAction::ToggleProjection;
-            if(toggle)D::MenuSeparator();
-            const char* label=direction?directionNames[int(*direction)]:toggle?"Toggle Projection":"Restore Previous View";
-            if(D::MenuItem(label,binding.label,direction && *direction==v.direction,direction || toggle || v.freeView.has_value()))
-                s.preferencesDirty|=v.ApplyCameraCommand(binding.command);
-        }
-        ImGui::EndDisabled();
-        if(!compact || pilotOwner){
-            D::MenuSeparator();
-            if(!compact)pilotControl();
-            if(pilotOwner && D::MenuItem("Cancel Camera Changes","Esc"))FinishPilot(false);
-        }
-        if(compact)ImGui::EndCombo();
-    }
-    if(compact)E::Tooltip("Camera view and navigation shortcuts");
-    if(!compact){ImGui::EndDisabled();return;}
-    ImGui::SetNextItemWidth(-1);
     ImGui::BeginDisabled(piloting);
-    if(ImGui::BeginCombo("##Projection",v.initialLens.projection==Projection::Orthographic?"Orthographic":"Perspective")){
-        for(const auto p:{Projection::Perspective,Projection::Orthographic})
-            if(ImGui::Selectable(p==Projection::Perspective?"Perspective":"Orthographic",p==v.initialLens.projection))
-                s.preferencesDirty|=v.ApplyCameraCommand(p);
-        ImGui::EndCombo();
+    D::Subheading("Projection");
+    for(const auto p:{Projection::Perspective,Projection::Orthographic}){
+        const bool current=projection==p;
+        row(p==Projection::Perspective?"Perspective":"Orthographic",p,
+            current?CameraCommand(p):CameraCommand(CameraAction::ToggleProjection),current);
     }
-    E::Tooltip("Projection");
+
+    D::WorldSubheading("View Direction");
+    auto direction=[&](ViewDirection d){row(directionNames[int(d)],d,d,!pilotOwner && v.direction==d);};
+    for(auto d:{ViewDirection::Free,ViewDirection::Front,ViewDirection::Back,ViewDirection::Left,
+                ViewDirection::Right,ViewDirection::Top,ViewDirection::Bottom})direction(d);
+    if(D::BeginMenu("Diagonal views")){
+        for(auto d:{ViewDirection::FrontLeft,ViewDirection::FrontRight,ViewDirection::BackLeft,
+                    ViewDirection::BackRight,ViewDirection::Elevated})direction(d);
+        ImGui::EndMenu();
+    }
     ImGui::EndDisabled();
-    pilotControl();
+
+    D::WorldSubheading("Camera Actions");
+    row("Restore Previous View",CameraAction::RestorePrevious,CameraAction::RestorePrevious,false,
+        !piloting && v.freeView.has_value());
+    const auto* entity=!piloting && s.mode==E::EditorMode::Edit && s.selected?s.document->Find(s.selected):nullptr;
+    if(D::MenuItem(pilotOwner?"Stop Piloting###PilotCamera":"Pilot Camera###PilotCamera",nullptr,false,
+                   pilotOwner || (entity && entity->camera && !entity->body))){
+        if(pilotOwner)FinishPilot(true);
+        else{s.activeView=slot;BeginPilot();}
+    }
+    E::Tooltip(pilotOwner?"Keep the camera pose. Escape discards changes.":"Navigate the selected scene camera.");
+    if(pilotOwner && D::MenuItem("Cancel Camera Changes","Esc"))FinishPilot(false);
     ImGui::EndDisabled();
+
+    D::MenuSeparator();
+    if(D::BeginMenu("Shortcut display")){
+        for(bool numpad:{false,true}){
+            const bool current=numpad==display.numpadCameraShortcuts;
+            if(D::MenuItem(numpad?"Numpad":"Standard Keyboard",nullptr,current) && !current){
+                display.numpadCameraShortcuts=numpad;
+                SaveDisplay();
+            }
+        }
+        ImGui::EndMenu();
+    }
 }
 
 void ProjectEditorHost::SaveViewWorkspace()
@@ -488,7 +498,7 @@ void ProjectEditorHost::LoadViewWorkspace()
         if(record.resolution!=v.resolution){v.requestedResolution=record.resolution;v.restoringResolution=true;}
         v.draftWidth=record.resolution.width;v.draftHeight=record.resolution.height;
         if(same){v.SetPose(record.pose);v.direction=ViewDirection(record.dir);if(record.free)v.freeView=record.previous;}
-        else {v.SetDirection(ViewDirection(record.dir));v.SetProjection(record.pose.projection);}
+        else {v.SetDirection(ViewDirection(record.dir));v.SetProjection(record.pose.projection,*s.document);}
     }
     s.layout=layout;s.openViews=mask;s.activeView=s.routeView=active;s.updates=ViewUpdates(mode);
 }

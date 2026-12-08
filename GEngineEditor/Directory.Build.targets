@@ -1,0 +1,22 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- An Owner promotion creates the marker. Unpublished installations use the normal build. -->
+  <PropertyGroup>
+    <_PublishedEditorDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'bin', 'Release', 'GEngineEditor'))</_PublishedEditorDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and Exists('$(_PublishedEditorDir).published-release')">
+    <_ProtectPublishedEditor>true</_ProtectPublishedEditor>
+    <!-- The ordinary post-build script stages into bin/Release even with a private OutDir. -->
+    <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
+  </PropertyGroup>
+  <Target Name="ProtectPublishedEditor" BeforeTargets="PrepareForBuild;Link;CoreClean;Clean"
+          Condition="'$(_ProtectPublishedEditor)' == 'true'">
+    <PropertyGroup>
+      <_EditorBuildDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))</_EditorBuildDir>
+      <_EditorBuildPath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(TargetPath)'))</_EditorBuildPath>
+      <_EditorIntermediateDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntDir)'))</_EditorIntermediateDir>
+      <_OrdinaryIntermediateDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', 'bin-int', 'Release', 'GEngineEditor'))</_OrdinaryIntermediateDir>
+    </PropertyGroup>
+    <Error Condition="'$(_EditorBuildDir)' == '$(_PublishedEditorDir)' or '$(_EditorBuildPath)' == '$(_PublishedEditorDir)GEngineEditor.exe' or '$(_EditorIntermediateDir)' == '$(_OrdinaryIntermediateDir)'"
+           Text="This directory holds the published Editor. Set private OutDir and IntDir paths and stage the runtime and shaders beside the private executable." />
+  </Target>
+</Project>

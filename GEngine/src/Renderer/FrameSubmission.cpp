@@ -2458,6 +2458,12 @@ void main(){ color=lineColor; }
         packedFrame.view=matrixWords(camera.view);packedFrame.projection=matrixWords(camera.projection);
         packedFrame.skyView=matrixWords(glm::mat4(glm::mat3(camera.view)));
         packedFrame.viewPosition=lane(camera.worldPosition);packedFrame.lightDirection=lane(lightDirection);packedFrame.lightPosition=lane(position);
+        // Five cascade splits occupy slots 0–4. Slot 6 carries the homogeneous
+        // eye for PBR in the same frame upload: a point or a parallel direction.
+        if(camera.projection[3][3]==1.f)
+            packedFrame.splits[6]={camera.view[0][2],camera.view[1][2],camera.view[2][2],0.f};
+        else
+            packedFrame.splits[6]={camera.worldPosition.x,camera.worldPosition.y,camera.worldPosition.z,1.f};
         packedFrame.directionalColor=lane(directional?directional->color*directional->intensity:glm::vec3(0));
         packedFrame.pointColor=lane(point?point->color*point->intensity:glm::vec3(0));
         packedFrame.splits[5][1]=float(desc.smoothPunctualFalloff);

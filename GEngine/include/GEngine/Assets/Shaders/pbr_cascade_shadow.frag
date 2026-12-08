@@ -831,7 +831,14 @@ void main()
     float ao        = texture(aoMap, uvs).r;
     vec3 N = getNormalFromMap(uvs);
 #endif
-    DirectSurface surface = directSurface(N, unitOr(viewPos - fs_in.FragPos, N), albedo, metallic, roughness);
+#ifdef GENGINE_VIEW_LIGHTS
+    // w=1 gives the vector to the eye. w=0 gives the parallel camera back axis.
+    vec4 eye = geSplits[6];
+    vec3 V = unitOr(eye.xyz - fs_in.FragPos * eye.w, N);
+#else
+    vec3 V = unitOr(viewPos - fs_in.FragPos, N);
+#endif
+    DirectSurface surface = directSurface(N, V, albedo, metallic, roughness);
     preparePrimaryShadows(surface.N);
     vec3 color = 0.05 * albedo * ao;
 #ifdef GENGINE_VIEW_LIGHTS

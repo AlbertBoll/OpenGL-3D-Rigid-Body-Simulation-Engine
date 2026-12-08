@@ -11,9 +11,15 @@ uniform mat4 u_projection;
 
 void main()
 {
-	uv = position;
-	vec4 pos = u_projection * u_view * u_model * vec4(position, 1.0f);;
-	gl_Position = pos.xyww;
+    if (u_projection[3][3] == 1.0) {
+        // Every orthographic background ray samples the same direction at infinity.
+        uv = inverse(mat3(u_view * u_model)) * vec3(0, 0, -1);
+        gl_Position = vec4(position.xy, -position.z, -position.z);
+    } else {
+        uv = position;
+        vec4 pos = u_projection * u_view * u_model * vec4(position, 1.0);
+        gl_Position = pos.xyww;
+    }
 	
 
 }

@@ -63,22 +63,33 @@ void ProjectEditorHost::DrawResolutionCombo(unsigned slot)
     ImGui::EndCombo();ImGui::PopID();
 }
 
-FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additionalBytes)
+FramebufferResult ProjectEditorHost::CheckViewAllocation(std::uint64_t additionalBytes,std::uint64_t* driverShortfall)
 {
     constexpr std::uint64_t viewportBudget=3ull*1024*1024*1024;
     std::uint64_t resident=0;
     for(unsigned i=0;i<4;++i){
         if(i && (!session || !session->auxiliary[i-1]))continue;
-        if(auto* target=ViewColor(i))
+        if(auto* target=ViewColor(i)){
             resident+=ViewTargetBytes(*target,target->GetWidth(),target->GetHeight(),target->GetSamples())+target->BloomStorageBytes();
+            if(session && session->Pane(i).completedDisplay!=target->Buffer(RenderTargetSurface::Display).StorageIdentity())
+                resident+=session->Pane(i).completedBytes;
+        }
         if(session)resident+=session->Pane(i).selectionBytes;
     }
     if(resident+additionalBytes>viewportBudget)return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,
         "Viewport memory budget exceeded. Choose a smaller size or close a view."});
+    const auto charged=GpuMemoryCharge::Usage();
+    // Keep room for the full-quality scene even if every retired shadow is needed on
+    // the next draw and another reader keeps the outgoing viewport attachments alive.
+    if(driverShortfall && charged.limit && additionalBytes>charged.limit-charged.live){
+        return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Insufficient GPU memory for the replacement viewport."});
+    }
     if(GLAD_GL_NVX_gpu_memory_info){
         GLint available=-1;glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&available);
-        if(available>=0 && additionalBytes>std::uint64_t(available)*1024)
+        if(available>=0 && additionalBytes>std::uint64_t(available)*1024){
+            if(driverShortfall)*driverShortfall=additionalBytes-std::uint64_t(available)*1024;
             return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Insufficient GPU memory. Choose a smaller size."});
+        }
     }
     return {};
 }
@@ -132,23 +143,33 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     auto* color=ViewColor(slot);
     const auto choice=view.requestedResolution.value_or(view.resolution);
     const auto desired=choice.Target(view.pixels);
+    view.RequestExtent(desired);
+    const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE");
+    const auto began=trace?Clock::now():Clock::time_point{};
+    const auto traceResize=[&]{
+        if(!trace || !color)return;
+        GLint freeKiB=-1;
+        if(GLAD_GL_NVX_gpu_memory_info)glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&freeKiB);
+        std::ofstream row(PathFromUtf8(trace),std::ios::app);
+        row<<"resize,"<<s.maximized<<','<<view.pixels.Width<<','<<view.pixels.Height<<','<<desired.Width<<','<<desired.Height
+           <<','<<color->GetWidth()<<','<<color->GetHeight()<<','<<color->GetSamples()<<','
+           <<std::chrono::duration<double,std::milli>(Clock::now()-began).count()<<','<<GpuMemoryCharge::Usage().live
+           <<','<<freeKiB<<','<<view.resolutionError<<'\n';
+        const auto* pick=ViewPicking(slot);
+        row<<"storage,"<<slot<<','<<color->Buffer().StorageIdentity().registry<<','<<color->Buffer(RenderTargetSurface::Resolved).StorageIdentity().registry
+           <<','<<color->Buffer(RenderTargetSurface::Display).StorageIdentity().registry<<','<<(pick?pick->Buffer().StorageIdentity().registry:0)<<'\n';
+    };
     const bool newSize=!color || color->GetWidth()!=int(desired.Width) || color->GetHeight()!=int(desired.Height);
-    // The layout supplies the latest physical size once per frame. During a splitter
-    // drag admit at most one replacement per interval, then catch up on release.
-    constexpr double dragResizeInterval=1./30.;
-    if(newSize && !view.requestedResolution && color && *color && choice.FollowsPanel() &&
-        ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::GetTime()-view.lastResizeTime<dragResizeInterval){
-        // Only storage is rate-limited. Render this layout's frustum using the
-        // existing attachments and keep their true dimensions for raster and input.
-        view.FitImage(view.pixels);
-        if(!slot)SetEditorViewportPixels(view.logical,{unsigned(color->GetWidth()),unsigned(color->GetHeight())});
-        return;
-    }
+    // The latest measured physical extent wins. A frame prepares this slot once;
+    // compatible storage, including fixed-resolution views, remains in place.
     view.sizePending=false;view.resolutionSamples=samples;
     const auto reject=[&](std::string_view reason){
+        if(s.awaitingOpeningView)s.openingViewError=reason;
         view.resolutionError=reason;
         if(color && *color){
             const EditorViewportPixelSize retained{unsigned(color->GetWidth()),unsigned(color->GetHeight())};
+            // A refused request leaves the old target available for live draws and picking.
+            view.RequestExtent(retained);
             view.FitImage(retained);
             if(!slot)SetEditorViewportPixels(view.logical,retained);
         }
@@ -156,6 +177,7 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
         if((!color || !*color) && view.requestedResolution && choice!=view.resolution)view.sizePending=true;
         view.restoringResolution=false;
         view.requestedResolution.reset();
+        traceResize();
     };
     if(newSize || color->GetSamples()!=samples){
         if(desired.Width>8192 || desired.Height>8192){reject("Resolution exceeds the 8192-pixel target limit.");return;}
@@ -163,7 +185,13 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
         const auto allocation=ViewTargetBytes(color?*color:*m_RenderTarget,desired.Width,desired.Height,samples)+
             (newSize && bloom.Active()?BloomTargetBytes(desired.Width,desired.Height):0ull)-
             (newSize?0ull:8ull*desired.Width*desired.Height);
-        if(auto admitted=CheckViewAllocation(allocation);!admitted){reject(admitted.error().message);return;}
+        std::uint64_t shortfall{};
+        auto admitted=CheckViewAllocation(allocation,&shortfall);
+        while(!admitted && shortfall && s.submission.ReclaimViewportShadowBytes(view.view,shortfall)){
+            shortfall=0;
+            admitted=CheckViewAllocation(allocation,&shortfall);
+        }
+        if(!admitted){reject(admitted.error().message);return;}
         auto spec=m_RenderTarget->Description();
         spec.bloom=bloom;
         spec.SizeSource=slot?TargetSizeSource::Fixed:TargetSizeSource::EditorViewport;
@@ -187,8 +215,8 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
             else view.picking.emplace(std::move(*nextPick));
         }
         view.imageValid=view.pickValid=false;++view.targetSets;
-        if(newSize)view.lastResizeTime=ImGui::GetTime();
     }
+    view.resolutionError.clear();
     if(view.requestedResolution){
         s.preferencesDirty|=view.resolution!=choice;
         view.resolution=choice;view.requestedResolution.reset();view.restoringResolution=false;view.resolutionError.clear();
@@ -197,6 +225,26 @@ void ProjectEditorHost::PrepareViewResolution(unsigned slot)
     // at its physical aspect so this rounding never introduces a moving inset.
     view.FitImage(choice.FollowsPanel()?view.pixels:desired);
     if(!slot)SetEditorViewportPixels(view.logical,desired);
+    traceResize();
+}
+
+void ProjectEditorHost::TraceViewportDraws()
+{
+    auto& s=*session;
+    for(unsigned slot=0;slot<4;++slot)if(s.openViews&(1u<<slot)){
+        auto& pane=s.Pane(slot);
+        if(!pane.completedDisplay || pane.completedDisplay==pane.tracedDisplay)continue;
+        pane.tracedDisplay=pane.completedDisplay;
+        if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+            std::ofstream row(PathFromUtf8(path),std::ios::app);
+            row<<"draw-size,"<<s.document->Project().startupScene<<','<<slot<<','<<s.maximized<<','<<pane.completedPixels.Width<<','<<pane.completedPixels.Height
+               <<','<<ViewColor(slot)->GetSamples()<<','<<s.shadowPayload;
+            for(const auto& owner:s.shadowReadback)row<<','<<owner.resolution<<'x'<<owner.projections;
+            row<<'\n';
+            row.close();
+            TraceOpening("viewport-drawn");
+        }
+    }
 }
 
 void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
@@ -221,6 +269,7 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
         auto& v=s.Pane(slot);
         if(!v.visible || (s.maximized>=0 && s.maximized!=int(slot)))continue;
         if(!layoutPrepared)PrepareViewResolution(slot);
+        if(!s.openingViewError.empty())return;
         if(!v.logical.Width || !v.logical.Height || (!slot && !HasVisibleViewport()))continue;
         const bool active=slot==s.activeView;
         auto* target=ViewColor(slot);

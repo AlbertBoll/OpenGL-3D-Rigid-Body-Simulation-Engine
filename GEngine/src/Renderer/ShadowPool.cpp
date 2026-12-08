@@ -155,6 +155,26 @@ namespace GEngine::RenderDetail
         for(auto& entry:cache_)if(entry.image && entry.kind==Kind::Directional && entry.view==view)entry={};
         for(auto& fit:fits)if(fit.view==view)fit={};
     }
+    std::uint64_t ShadowPool::ReclaimForViewport(EntityRenderId view,std::uint64_t requested) noexcept
+    {
+        const auto shadowBytes=[] {return GpuMemoryCharge::Usage().byKind[static_cast<size_t>(GpuMemoryKind::Shadow)];};
+        const auto original=shadowBytes();
+        // A new frustum will need fresh directional coverage. Prefer its depth, then
+        // small spot pages, before discarding any expensive six-face point depth.
+        const auto release=[&](auto eligible){
+            for(auto& entry:cache_){
+                if(entry.light.registry!=view.registry || entry.image.use_count()!=1 || !eligible(entry))continue;
+                entry={};
+                // Spot layers can share a page. Count only actual, finally released bytes.
+                if(original-shadowBytes()>=requested)return true;
+            }
+            return false;
+        };
+        if(!release([&](const Cache& entry){return entry.kind==Kind::Directional && entry.view==view;}) &&
+           !release([](const Cache& entry){return entry.kind==Kind::Spot;}))
+            release([](const Cache&){return true;});
+        return original-shadowBytes();
+    }
     void ShadowPool::RetireScene(std::uint64_t registry) noexcept
     {
         if(!registry)return;

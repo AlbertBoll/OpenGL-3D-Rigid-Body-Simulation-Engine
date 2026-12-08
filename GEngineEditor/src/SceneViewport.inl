@@ -111,6 +111,29 @@ namespace
         EditorViewportLogicalSize logical{};
         EditorViewportPixelSize pixels{};
         EditorViewportPixelSize framingPixels{};
+        EditorViewportPixelSize requestedPixels{},completedPixels{};
+        std::uint64_t extentGeneration{},completedGeneration{},completedBytes{};
+        FramebufferStorageHandle completedDisplay{},tracedDisplay{};
+        Asset::AttachmentView completedColor;
+
+        void RequestExtent(EditorViewportPixelSize requested){
+            if(requested!=requestedPixels){requestedPixels=requested;++extentGeneration;}
+        }
+        FramebufferResult RecordResolvedImage(const RenderTarget& target,FramebufferStorageHandle drawn,std::uint64_t generation){
+            const auto& display=target.Buffer(RenderTargetSurface::Display);
+            const EditorViewportPixelSize size{unsigned(target.GetWidth()),unsigned(target.GetHeight())};
+            if(generation!=extentGeneration || drawn!=display.StorageIdentity() || size!=requestedPixels)return {};
+            if(drawn!=completedDisplay){
+                auto image=display.AcquireColor();
+                if(!image)return std::unexpected(image.error());
+                completedColor=std::move(*image);
+                completedDisplay=drawn;
+                completedPixels=size;
+                completedBytes=std::uint64_t(size.Width)*size.Height*FramebufferTexelBytes(display.Description().Colors[0]);
+            }
+            completedGeneration=generation;
+            return {};
+        }
         ViewResolution resolution;
         std::optional<ViewResolution> requestedResolution;
         int draftWidth=1920,draftHeight=1080;
@@ -122,7 +145,6 @@ namespace
         std::optional<RenderTarget> color;
         std::optional<MousePickFrameBuffer> picking;
         bool navigationPending{},visible{},focused{},hovered{},imageValid{},pickValid{},overlayHovered{},postDirty{};
-        double lastResizeTime=-1.;
         ImGuiID dockNode{};
         ImGuiID resizeOwner{};
         std::uint64_t renders{},reuses{},targetSets{};
@@ -139,8 +161,7 @@ namespace
             bool operator==(const Stamp&)const=default;
         } stamp;
         // One rectangle drives the image, its camera snapshot, and all pointer operations.
-        void FitImage(EditorViewportPixelSize framing){
-            framingPixels=framing;
+        Vec2f FittedSize(EditorViewportPixelSize framing) const {
             Vec2f size=panelSize;
             if(pixels.Width && pixels.Height && framing.Width && framing.Height){
                 const auto across=std::uint64_t(framing.Width)*pixels.Height;
@@ -148,6 +169,11 @@ namespace
                 if(across>down)size.y*=float(double(down)/double(across));
                 if(down>across)size.x*=float(double(across)/double(down));
             }
+            return size;
+        }
+        void FitImage(EditorViewportPixelSize framing){
+            framingPixels=framing;
+            const auto size=FittedSize(framing);
             const auto origin=panelOrigin+(panelSize-size)*.5f;
             if(logical.Width!=size.x || logical.Height!=size.y || bounds[0]!=origin){
                 if(size.x>0 && size.y>0 && (logical.Width!=size.x || logical.Height!=size.y))

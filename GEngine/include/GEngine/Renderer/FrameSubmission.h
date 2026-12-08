@@ -281,6 +281,7 @@ namespace GEngine
         void InvalidatePassContents() noexcept;
         // Release only value caches for retired secondary directional targets.
         void RetireCameraCaches() noexcept;
+        std::uint64_t ReclaimViewportShadowBytes(EntityRenderId view,std::uint64_t requested) noexcept;
         void RetireSceneShadowDepths(std::uint64_t registry) noexcept;
         void RetireEditorView(EntityRenderId) noexcept;
         static std::size_t NewSpotPageBytes(const Component::RenderLightComponent&) noexcept;

@@ -715,6 +715,12 @@ namespace GEngine::Editor
         FrameSubmission submission;
         std::array<std::unique_ptr<SceneViewport>,3> auxiliary;
         unsigned pendingClose{},openViews=1,activeView{},routeView{},nextAux{},renderedViews{},cachedViews{};
+        std::optional<OpenRequest> previousScene;
+        std::string openingViewError;
+        bool awaitingOpeningView{}, openingLayoutMeasured{}, openingViewPresented{};
+        int measuredMaximized=-1;
+        NativeFramebufferPixelSize measuredWindow{};
+        bool drawMeasuredLayout{};
         int resolutionTarget=-1; // Follow the active view until World Settings targets a specific one.
         float previewDragStartEV{};
         float exposureDraft{};
@@ -743,9 +749,9 @@ namespace GEngine::Editor
         std::uint64_t transformPreviewRevision{};
         bool hasTransformPreview{};
         SceneViewport& Pane(unsigned slot){return slot?*auxiliary[slot-1]:static_cast<SceneViewport&>(*this);}
+        const char* DockedPanelName(unsigned slot)const {return layout || openViews!=1?viewTitles[slot]:"Viewport";}
         const char* PanelName(unsigned slot)const {
-            if(maximized==int(slot))return "Scene View###MaximizedSceneView";
-            return layout || openViews!=1?viewTitles[slot]:"Viewport";
+            return maximized==int(slot)?"Scene View###MaximizedSceneView":DockedPanelName(slot);
         }
         bool Captured()const {return dragging || marquee.owner || rightPending || GetInputManager()->PointerCapture()==Manager::InputLayer::View;}
         E::EntitySelection selection;
@@ -824,6 +830,8 @@ namespace GEngine::Editor
         LayerManager layerManager;
         std::vector<std::pair<size_t,std::uint64_t>> overlayEntities;
         ImVec2 dockExtent{};
+        struct DockReference{ImGuiID node;ImVec2 host,size,applied;};
+        std::vector<DockReference> dockReferences;
         ImGuiID sceneDock{},bottomTabBeforeWorkspace{},workspaceReturnPanel{},lastScenePanel{};
         bool viewportActive{},focusOpenedScene{};
         std::optional<ImGuizmo::OPERATION> deferredDropTool;
@@ -1333,7 +1341,28 @@ namespace GEngine::Editor
     {
         if (direct) Request({std::move(*direct), {}});
     }
-    ProjectEditorHost::~ProjectEditorHost() {if(session)SaveViewWorkspace();}
+    ProjectEditorHost::~ProjectEditorHost()
+    {
+        if(resizeWindowId)SDL_DelEventWatch(ObserveNativeResize,this);
+        if(session)SaveViewWorkspace();
+    }
+
+    int SDLCALL ProjectEditorHost::ObserveNativeResize(void* data,SDL_Event* event)
+    {
+        if(event->type!=SDL_WINDOWEVENT || event->window.event!=SDL_WINDOWEVENT_SIZE_CHANGED)return 0;
+        auto& host=*static_cast<ProjectEditorHost*>(data);
+        if(std::this_thread::get_id()!=host.resizeThread || event->window.windowID!=host.resizeWindowId)return 0;
+        // The Windows sizing loop runs inside SDL_PollEvent. Only its owner thread
+        // may service the framebuffer here. Ordinary resizes use the normal frame loop.
+        GUITHREADINFO gui{sizeof(gui)};
+        if(!GetGUIThreadInfo(GetCurrentThreadId(),&gui) || !(gui.flags&GUI_INMOVESIZE))return 0;
+        if(host.renderingViewportFrame || !host.session || host.progress || host.confirmClose || host.showingBrowser ||
+           host.SettingsActive() || host.session->content.AssetWorkspaceActive() || host.IsRenderingSuspended())return 0;
+        host.GetWindow()->RefreshDimensions();
+        const auto size=host.GetWindow()->GetFramebufferPixelSize();
+        if(size.Width && size.Height && size!=host.session->measuredWindow && host.GetWindow()->IsCurrent())host.Render();
+        return 0;
+    }
 
     ApplicationInitializationResult ProjectEditorHost::Initialize(const std::initializer_list<WindowProperties>& properties)
     {
@@ -1467,6 +1496,9 @@ namespace GEngine::Editor
         });
         if(!drop)return std::unexpected(PlatformError{PlatformErrorCode::UserInterface,"Editor", "Could not subscribe to external file drops."});
         fileDrops=std::move(*drop);
+        resizeWindowId=GetWindow()->GetWindowID();
+        resizeThread=std::this_thread::get_id();
+        SDL_AddEventWatch(ObserveNativeResize,this);
         return {};
     }
 
@@ -1483,6 +1515,7 @@ namespace GEngine::Editor
 
     void ProjectEditorHost::Request(OpenRequest request)
     {
+        firstFrameRecoveryMessage.clear();
         cancelOpening=false;
         opening = std::move(request);
         if (session && (session->content.HasUnsavedAssets() || session->document->Dirty() || session->document->WorkingPosesDiffer())) {
@@ -1518,6 +1551,7 @@ namespace GEngine::Editor
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glViewport(0,0,pixels.Width,pixels.Height);
         const auto delta=std::chrono::duration<double>(now-lastLoadingFrame).count();
         E::BeginFrame();
+        if(loadingStep<5 && restoreDiagnostic.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape,false))cancelOpening=true;
         const int percent=progress->Present(false,true,delta);
         E::DrawLoadingPresentation(operationLabel.c_str(),detail,"items",completed,total,false,percent,
             progress->Displayed(),std::chrono::duration<double>(now-operationStart).count());
@@ -1858,10 +1892,16 @@ namespace GEngine::Editor
                 return {};
             });
             next.focusOpenedScene=!opening->sceneUri.empty();
-            if(session)SaveViewWorkspace();
+            if(session){
+                SaveViewWorkspace();
+                const auto& project=session->document->Project();
+                next.previousScene=OpenRequest{project.file,{},project.startupScene};
+            }
             switchResidency.reset();
             openingPreviousSamples.reset();
             session=std::move(pendingSession);
+            session->awaitingOpeningView=true;
+            session->RefreshSceneEnvironment();
             LoadViewWorkspace();
             browser.Remember(pendingDescriptor->file);
             showingBrowser = false;
@@ -1871,6 +1911,36 @@ namespace GEngine::Editor
             return;
         }
         default:
+            if(!session->openingViewError.empty()){
+                // Publication already released the outgoing GPU owners. Reopen its saved
+                // document and workspace through the normal loader if the first draw is refused.
+                auto previous=std::move(session->previousScene);
+                const auto failure="Could not present "+session->sceneName+". "+session->openingViewError;
+                TraceOpening("first-viewport-refused");
+                traceFirstFrame=false;
+                SetTimingActive(false);
+                session.reset();
+                progress.reset();opening.reset();pendingDescriptor.reset();loadingStep=0;
+                if(auto released=ReleaseProjectView();!released){
+                    browser.diagnostic=failure+" "+released.error().message;
+                    return;
+                }
+                browser.diagnostic=failure;
+                if(previous){
+                    Request(std::move(*previous));
+                    firstFrameRecoveryMessage=failure;
+                }
+                return;
+            }
+            if(!session->openingViewPresented){
+                --loadingStep;
+                return;
+            }
+            // The scheduler has now swapped the incoming image with input still captured by loading.
+            session->previousScene.reset();
+            if(!firstFrameRecoveryMessage.empty())session->message=std::exchange(firstFrameRecoveryMessage,{});
+            session->awaitingOpeningView=false;
+            if(std::exchange(traceFirstFrame,false))TraceOpening("scene-presented");
             progress.reset(); opening.reset(); pendingDescriptor.reset();
             TraceOpening("input-enabled");
         }
@@ -1898,12 +1968,23 @@ namespace GEngine::Editor
 
     void ProjectEditorHost::Render()
     {
+        renderingViewportFrame=true;
+        struct EndFrame {
+            ProjectEditorHost& host;
+            ~EndFrame(){host.submittedViewportImages={};host.renderingViewportFrame=false;}
+        } endFrame{*this};
         const bool workspace=session && !SettingsActive() && !showingBrowser && !progress && session->content.AssetWorkspaceActive();
         const bool picker=session && session->mode==E::EditorMode::Edit && session->content.SceneEnvironmentPickerOpen();
         const bool multi=session && (session->openViews!=1 || session->updates==ViewUpdates::OnDemand || picker);
-        const bool canDraw=session && !SettingsActive() && !workspace && !showingBrowser && !progress;
-        if(canDraw && !multi && session->visible && session->sizePending)PrepareViewResolution(0);
-        const bool sceneVisible=canDraw && !multi && HasVisibleViewport() && session->visible && session->logical.Width>0 && session->logical.Height>0;
+        const bool canDraw=session && !SettingsActive() && !workspace && !showingBrowser && (!progress || session->awaitingOpeningView);
+        // The toggle was issued while authoring the preceding frame. Read the new dock
+        // rectangle before drawing another expensive scene at the outgoing size.
+        const auto windowPixels=m_Window->GetFramebufferPixelSize();
+        const bool drawNewLayout=canDraw && !multi && !progress && (session->sizePending || session->resizeOwner ||
+            session->measuredMaximized!=session->maximized || session->measuredWindow!=windowPixels);
+        if(canDraw)session->measuredWindow=windowPixels;
+        if(canDraw && !multi && !drawNewLayout && session->visible && session->sizePending)PrepareViewResolution(0);
+        const bool sceneVisible=canDraw && !multi && !drawNewLayout && session->openingViewError.empty() && HasVisibleViewport() && session->visible && session->logical.Width>0 && session->logical.Height>0;
         RenderContext context{*m_Window,*GetWindowManager(),sceneVisible ? m_RenderTarget.get() : nullptr,sceneVisible};
         context.editorUI = {this,[](void* user) -> ScheduleResult {
             static_cast<ProjectEditorHost*>(user)->ImGuiRender();
@@ -1913,10 +1994,10 @@ namespace GEngine::Editor
             if (!result) FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Renderer",
                 std::to_string(int(result.error().stage)),"project frame",{},DescribeScheduleError(result.error())});
         };
-        if(canDraw && multi){
+        if(canDraw && (multi || drawNewLayout)){
             UpdateSceneOutline();
             context.uploads=session->content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
-                session->Captured() || session->mode!=E::EditorMode::Edit);
+                session->awaitingOpeningView || session->Captured() || session->mode!=E::EditorMode::Edit);
             context.authorUIBeforeViews=picker && GetWindowManager()->GetWindows().size()==1;
             if(context.authorUIBeforeViews){
                 // ImGui records texture names. Admit storage before authoring the
@@ -1930,9 +2011,12 @@ namespace GEngine::Editor
                         s.RefreshSceneEnvironment();
                     host.RenderSceneViews(true);return {};
                 }};
-            }else context.sceneViews={this,[](void* user)->ScheduleResult{static_cast<ProjectEditorHost*>(user)->RenderSceneViews();return {};}};
+            }else if(!drawNewLayout)context.sceneViews={this,[](void* user)->ScheduleResult{static_cast<ProjectEditorHost*>(user)->RenderSceneViews();return {};}};
             session->multiMetrics.reset();
+            session->drawMeasuredLayout=drawNewLayout;
             check(FrameScheduler::Render(context));
+            session->drawMeasuredLayout=false;
+            TraceViewportDraws();
             if(session->multiMetrics)session->performance.Submit(*session->multiMetrics,m_Window->Timings());
             // A stationary open picker with a clean scene need not fill the
             // display queue with identical frames ahead of the user's selection.
@@ -1955,7 +2039,7 @@ namespace GEngine::Editor
             return;
         }
         auto& s = *session;
-        const bool deferThumbnails=s.mode!=E::EditorMode::Edit || s.dragging || s.marquee.owner ||
+        const bool deferThumbnails=s.awaitingOpeningView || s.mode!=E::EditorMode::Edit || s.dragging || s.marquee.owner ||
             GetInputManager()->PointerCapture()==Manager::InputLayer::View ||
             (s.viewportHovered && ImGui::GetIO().MouseWheel!=0.f);
         context.uploads=s.content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
@@ -1963,6 +2047,7 @@ namespace GEngine::Editor
         UpdateSceneOutline();
         s.renderedViews=1;s.cachedViews=0;
         RenderSceneViewport(0,context,true);
+        TraceViewportDraws();
     }
 
     void ProjectEditorHost::UpdateSceneOutline()
@@ -2056,10 +2141,10 @@ namespace GEngine::Editor
         // Navigation owns the pointer until release. The first interactive frame
         // checks the current camera against the last rendered picking image.
         targets.auxiliaryView=slot?pane.view:EntityRenderId{};
-        targets.pickingEnabled=slot!=s.activeView || GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
+        targets.pickingEnabled=s.awaitingOpeningView || slot!=s.activeView || GetInputManager()->PointerCapture()!=Manager::InputLayer::View;
         // The splitter owns the pointer. One selected root gets its visible outline
         // from the selection mask. Multiple roots can still use picking for their boundaries.
-        if(pane.resizeOwner && s.outlineOwners.empty())targets.pickingEnabled=false;
+        if(!s.awaitingOpeningView && pane.resizeOwner && s.outlineOwners.empty())targets.pickingEnabled=false;
         FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,pane.picks,{&camera,1}};
         if(targets.pickingEnabled)input.pickingReadback={&pane,[](void* p)->ScheduleResult {
             static_cast<SceneViewport*>(p)->pickValid=true;return {};
@@ -2110,8 +2195,23 @@ namespace GEngine::Editor
             s.content.ReadThumbnailStats(f.thumbs,f.thumbGenerations,f.adoptions);
         }
         input.targets.measureSubmission=detailed && m_Window->Timings().Enabled();
+        const auto generation=pane.extentGeneration;
+        const auto drawnStorage=color->Buffer(RenderTargetSurface::Display).StorageIdentity();
+        const auto publish=[&]{
+            if(auto saved=pane.RecordResolvedImage(*color,drawnStorage,generation);!saved){
+                s.message=saved.error().message;
+                if(s.awaitingOpeningView)s.openingViewError=s.message;
+            }
+        };
         const auto result=[&]()->std::expected<ScheduledFrameStats,ScheduleError>{
-            if(frameOwner)return FrameScheduler::Render(context,&input);
+            if(frameOwner){
+                // The normal scheduler resolves the scene before it asks ImGui for the image.
+                // Its error-only UI fallback must never mark an unsuccessful draw as complete.
+                auto author=[&]()->ScheduleResult{publish();ImGuiRender();return {};};
+                auto frame=context;
+                frame.editorUI={&author,[](void* data)->ScheduleResult{return (*static_cast<decltype(author)*>(data))();}};
+                return FrameScheduler::Render(frame,&input);
+            }
             ScheduledFrameStats stats;
             if(auto draw=FrameScheduler::DrawView(context,&input,stats,batch);!draw)return std::unexpected(draw.error());
             return stats;
@@ -2121,6 +2221,7 @@ namespace GEngine::Editor
                ((std::get_if<SubmissionCode>(&submission->cause) && std::get<SubmissionCode>(submission->cause)==SubmissionCode::InvalidShadowSettings) ||
                 std::holds_alternative<FramebufferError>(submission->cause))){
                 s.lightCapacityMessage="Viewport retained. "+DescribeSubmissionError(*submission);
+                if(s.awaitingOpeningView)s.openingViewError=s.lightCapacityMessage;
                 RenderContext ui{*m_Window,*GetWindowManager(),nullptr,false};ui.editorUI=context.editorUI;
                 if(frameOwner)check(FrameScheduler::Render(ui));return;
             }
@@ -2132,6 +2233,7 @@ namespace GEngine::Editor
                     std::format("{} lights affect this view (limit {}). First excess entity {} generation {}, scene {}. Disable a light or change the view.",
                         cause->element,MaxFrameLights,extraction->entity.index,extraction->entity.generation,extraction->entity.registry):
                     "The view exceeds the tile storage budget. Reduce the viewport size or number of local lights.";
+                if(s.awaitingOpeningView)s.openingViewError=s.lightCapacityMessage;
                 RenderContext ui{*m_Window,*GetWindowManager(),nullptr,false};ui.editorUI=context.editorUI;
                 if(frameOwner)check(FrameScheduler::Render(ui));return;
             }
@@ -2139,7 +2241,10 @@ namespace GEngine::Editor
         check(result);
         if(result){
             if(batch && result->extraction.preparationMicroseconds>0)++s.scenePreparations;
-            pane.imageValid=true;pane.pickValid=targets.pickingEnabled;++pane.renders;
+            if(s.awaitingOpeningView && !pane.renders)TraceOpening("first-viewport-drawn");
+            if(!frameOwner)publish();
+            pane.imageValid=pane.completedColor && pane.completedDisplay==drawnStorage && pane.completedGeneration==pane.extentGeneration;
+            ++pane.renders;
             if(frameOwner && !progress && !opening && std::exchange(traceFirstFrame,false))TraceOpening("scene-presented");
             pane.draws=result->submission.submittedDrawCalls;pane.triangles=result->submission.submittedTriangles;
             pane.selectionBytes=result->submission.selectionScratchBytes;pane.dirtyShadows=0;
@@ -2803,7 +2908,7 @@ namespace GEngine::Editor
         auto& s = *session;
         auto& doc = *s.document;
         const auto selectionAtEntry=s.selected;
-        const bool editing = s.mode == E::EditorMode::Edit && !s.pilot;
+        const bool editing = !progress && s.mode == E::EditorMode::Edit && !s.pilot;
         if(s.fitJob){
             auto& job=*s.fitJob;
             job.cancelled|=!editing || s.selected!=job.subject || doc.Revision()!=job.revision;
@@ -3155,6 +3260,7 @@ namespace GEngine::Editor
             else if(!doc.Dirty() && !s.content.HasUnsavedAssets())ImGui::TextDisabled("All changes saved");
         }
         ImGui::End();
+        s.measuredMaximized=s.maximized;
         const bool selectInitialContentTab = !layoutPrepared || resetLayout;
         E::PrepareLayout(layoutPrepared,resetLayout,layoutVersion,true);
         // The previous workspace may have had no scene toolbar. Use the space reserved by this frame's bars.
@@ -3169,14 +3275,27 @@ namespace GEngine::Editor
         const auto extent=ImGui::GetContentRegionAvail();
         if(auto* root=ImGui::DockBuilderGetNode(dock);root && extent.x>0 && extent.y>0){
             const auto prior=selectInitialContentTab && !s.dockExtent.x?root->Size:s.dockExtent;
-            if(prior.x>0 && prior.y>0 && (std::abs(extent.x-prior.x)>1 || std::abs(extent.y-prior.y)>1)){
-                // The central node absorbs size changes in ImGui. Scale user-set side extents with their host.
-                const ImVec2 ratio{extent.x/prior.x,extent.y/prior.y};
+            if(selectInitialContentTab)s.dockReferences.clear();
+            if(prior.x>0 && prior.y>0 && (extent.x!=prior.x || extent.y!=prior.y)){
+                // Keep the user's original split sizes as the resize basis. Scaling
+                // rounded intermediate values cumulatively moves the divider on restore.
+                std::erase_if(s.dockReferences,[](const auto& ref){return !ImGui::DockBuilderGetNode(ref.node);});
                 auto resize=[&](auto&& self,ImGuiDockNode* node)->void{
                     if(!node->IsSplitNode())return;
                     for(auto* child:node->ChildNodes){
-                        if(child->SizeRef.x>0)child->SizeRef.x*=ratio.x;
-                        if(child->SizeRef.y>0)child->SizeRef.y*=ratio.y;
+                        auto ref=std::ranges::find(s.dockReferences,child->ID,&Session::DockReference::node);
+                        if(ref==s.dockReferences.end()){
+                            s.dockReferences.push_back({child->ID,prior,child->SizeRef,child->SizeRef});
+                            ref=std::prev(s.dockReferences.end());
+                        }
+                        for(int axis=0;axis<2;++axis){
+                            if(child->SizeRef[axis]!=ref->applied[axis]){
+                                ref->host[axis]=prior[axis];ref->size[axis]=child->SizeRef[axis];
+                            }
+                            if(ref->size[axis]>0)
+                                child->SizeRef[axis]=float(double(ref->size[axis])*extent[axis]/ref->host[axis]);
+                        }
+                        ref->applied=child->SizeRef;
                         self(self,child);
                     }
                 };
@@ -3386,6 +3505,10 @@ namespace GEngine::Editor
         bool keep=true;
         auto flags=ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoFocusOnAppearing;
         if(s.maximized==int(slot)){
+            // Keep the dock tab active behind the maximized view. Recreating a
+            // missing tab on restore otherwise exposes the bare dock for one frame.
+            ImGui::Begin(s.DockedPanelName(slot),nullptr,flags|ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoBringToFrontOnFocus);
+            ImGui::End();
             ImGui::SetNextWindowPos(sceneWork.Min);ImGui::SetNextWindowSize(sceneWork.GetSize());
             flags|=ImGuiWindowFlags_NoDocking|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove;
         }
@@ -3418,15 +3541,23 @@ namespace GEngine::Editor
                         if(cursor==ImGuiMouseCursor_ResizeEW || cursor==ImGuiMouseCursor_ResizeNS)
                             pane.resizeOwner=context.ActiveId;
                     }
+                    const auto choice=pane.requestedResolution.value_or(pane.resolution);
+                    const auto desired=choice.Target(*pixels);
+                    pane.RequestExtent(desired);
                     pane.panelOrigin=pos;pane.panelSize=size;pane.pixels=*pixels;pane.sizePending=true;
-                    // Scene submission precedes UI. Present its completed framing until
-                    // the next scene pass consumes this layout, even if storage is reused.
-                    if(!pane.resolution.FollowsPanel() || !hasArea || !pane.snapshot){
-                        const EditorViewportPixelSize storage=target?EditorViewportPixelSize{unsigned(target->GetWidth()),unsigned(target->GetHeight())}:EditorViewportPixelSize{};
-                        pane.FitImage(storage);
-                        if(!slot)SetEditorViewportPixels(pane.logical,storage);
-                    }
+                    pane.FitImage(choice.FollowsPanel()?*pixels:desired);
+                    // BaseApp owns the last admitted storage dimensions. Publishing unadmitted
+                    // geometry here would cause a second, unbudgeted resize at its frame boundary.
+                    if(!slot && target)SetEditorViewportPixels(pane.logical,
+                        {unsigned(target->GetWidth()),unsigned(target->GetHeight())});
                 }
+            }
+        }
+        if(hasArea && s.drawMeasuredLayout && target && pick){
+            PrepareViewResolution(slot);
+            if(pane.logical.Width>0 && pane.logical.Height>0){
+                RenderContext resized{*m_Window,*GetWindowManager(),target,true};
+                RenderSceneViewport(slot,resized,false);
             }
         }
         pane.focused=hasArea && ImGui::IsWindowFocused();
@@ -3435,21 +3566,43 @@ namespace GEngine::Editor
             context.DragDropActive || context.IO.KeyAlt || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2) ||
             doc.Revision()!=s.marquee.revision))s.marquee.Cancel();
         if (hasArea && pane.logical.Width>0 && pane.logical.Height>0 && target && *target && pick) {
-            const ImVec2 origin{pane.bounds[0].x,pane.bounds[0].y},available{pane.logical.Width,pane.logical.Height};
+            const bool current=pane.completedColor && pane.completedGeneration==pane.extentGeneration &&
+                pane.completedDisplay==target->Buffer(RenderTargetSurface::Display).StorageIdentity();
+            const bool retained=!pane.sizePending && !pane.resolutionError.empty();
+            const bool pendingImage=pane.completedColor && !current;
+            const auto imageSize=pendingImage?pane.FittedSize(pane.completedPixels):Vec2f{pane.logical.Width,pane.logical.Height};
+            const auto imageOrigin=pendingImage?pane.panelOrigin+(pane.panelSize-imageSize)*.5f:pane.bounds[0];
+            const ImVec2 origin{imageOrigin.x,imageOrigin.y},available{imageSize.x,imageSize.y};
             // A moving splitter can cover a portion of the last completed image.
             // Clip its input and overlays along with its pixels, including the toolbar edge.
             const bool clipToPanel=pane.sizePending && pane.resolution.FollowsPanel();
             if(clipToPanel)ImGui::PushClipRect({pane.panelOrigin.x,pane.panelOrigin.y},
                 {pane.panelOrigin.x+panelSize.x,pane.panelOrigin.y+panelSize.y},true);
-            if(pane.panelOrigin!=pane.bounds[0]){
+            if(pane.panelOrigin!=imageOrigin){
                 ImGui::GetWindowDrawList()->AddRectFilled({pane.panelOrigin.x,pane.panelOrigin.y},
                     {pane.panelOrigin.x+panelSize.x,pane.panelOrigin.y+panelSize.y},IM_COL32(18,21,26,255));
                 ImGui::SetCursorScreenPos(origin);
             }
-            if (auto drawn=::GEngine::UI::FramebufferImage(*target,available.x,available.y); !drawn) s.message=drawn.error().message;
+            // ImGui consumes its texture IDs after authoring. A later view pass
+            // can complete a replacement in that interval, so pin the emitted image.
+            if(!current)pane.pickValid=false;
+            if(pane.completedColor){
+                submittedViewportImages[slot]=pane.completedColor;
+                if(auto drawn=::GEngine::UI::FramebufferImage(submittedViewportImages[slot],available.x,available.y);!drawn){
+                    s.message=drawn.error().message;
+                    if(s.awaitingOpeningView)s.openingViewError=s.message;
+                }
+            }else{
+                pane.pickValid=false;
+                ImGui::Dummy(available);
+            }
+            if(retained){
+                const auto warning=std::format("{}  Active image: {} x {}",pane.resolutionError,target->GetWidth(),target->GetHeight());
+                ImGui::GetWindowDrawList()->AddText({origin.x+E::Px(10),origin.y+available.y-E::Px(32)},IM_COL32(255,207,124,255),warning.c_str());
+            }
             const auto& number=s.gesture.number;
             const bool ownsField=number.editing && number.fieldId && ImGui::GetActiveID()==number.fieldId;
-            pane.hovered=ImGui::IsItemHovered(ownsField || s.marquee.owner ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None);
+            pane.hovered=current && ImGui::IsItemHovered(ownsField || s.marquee.owner ? ImGuiHoveredFlags_AllowWhenBlockedByActiveItem : ImGuiHoveredFlags_None);
             const auto imageItem=context.LastItemData;
             const auto imageCursor=ImGui::GetCursorScreenPos();
             const ImRect imageRect{origin,{origin.x+available.x,origin.y+available.y}};
@@ -3723,9 +3876,9 @@ namespace GEngine::Editor
                 draw->AddText({mid.x-t.x*.5f,mid.y},D::Ink,title);
                 draw->AddText({mid.x-h.x*.5f,mid.y+E::Px(19)},D::Muted,hint);
             }
-            const auto billboard=s.pilot||!pane.snapshot?0:DrawSceneGuides(slot,origin,available);
+            const auto billboard=!current||s.pilot||!pane.snapshot?0:DrawSceneGuides(slot,origin,available);
             E::DrawPerformanceOverlay(s.performance,static_cast<E::OverlayMode>(display.overlay),hudOrigin,hudArea,pane.snapshot && hudArea.x>=E::Px(100) && hudArea.y>=E::Px(90));
-            const bool gizmoOwnsPointer=editing && pane.snapshot && slot==s.activeView && (!pane.overlayHovered || s.dragging || s.gesture.number.editing) && !popupInputOwned && display.transform && DrawGizmo(slot,origin,available);
+            const bool gizmoOwnsPointer=current && editing && pane.snapshot && slot==s.activeView && (!pane.overlayHovered || s.dragging || s.gesture.number.editing) && !popupInputOwned && display.transform && DrawGizmo(slot,origin,available);
             if(slot==s.activeView){
             const bool owned=GetInputManager()->PointerCapture()==Manager::InputLayer::View || s.dragging;
             if (pane.hovered && !owned && !s.marquee.owner && !popup && !s.content.Dirty() && !s.pilot && !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() && !gizmoOwnsPointer &&
@@ -4523,13 +4676,32 @@ namespace GEngine::Editor
         const bool popupInputOwned=popupInput->watching && (dismiss || ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2));
         if ((progress || showingBrowser || confirmClose) && session) session->HideGizmo();
         if (progress) {
-            const bool published = loadingStep >= 5;
-            if(!published && restoreDiagnostic.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape,false))cancelOpening=true;
+            if(session && session->awaitingOpeningView){
+                // Measure real dock tabs and camera bounds behind the full-window loading surface.
+                // Record the first complete image with the same colors it will have in the active Editor.
+                const bool measured=session->openingLayoutMeasured;
+                ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha,1.f);
+                ImGui::BeginDisabled();
+                DrawProject(true);
+                ImGui::EndDisabled();
+                ImGui::PopStyleVar();
+                session->openingLayoutMeasured=layoutPrepared;
+                bool ready=measured && session->openingViewError.empty();
+                for(unsigned i=0;i<4;++i)if(session->openViews&(1u<<i)){
+                    const auto& pane=session->Pane(i);
+                    if(pane.visible && (!pane.imageValid || !pane.pickValid || !pane.snapshot || pane.sizePending ||
+                        !pane.completedColor || pane.completedGeneration!=pane.extentGeneration))ready=false;
+                }
+                session->openingViewPresented=ready;
+            }
+            const bool published=session && session->awaitingOpeningView && session->openingViewPresented;
+            if(loadingStep<5 && restoreDiagnostic.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape,false))cancelOpening=true;
             const int percent = progress->Present(published,loadingStep>0,GetFrameTime().renderDelta.count());
-            E::DrawLoadingPresentation(operationLabel.c_str(),
+            if(!published)E::DrawLoadingPresentation(operationLabel.c_str(),
+                session && session->awaitingOpeningView && !session->lightCapacityMessage.empty() ? session->lightCapacityMessage.c_str() :
                 switchResidency && !restoreDiagnostic.empty() ? "Restoring full-resolution textures" :
                 loadingStep<=1 ? "Reading project" : loadingStep==2 ? "Preparing renderer" : loadingStep==3 ? "Loading authored scene" :
-                published ? "Project ready" : "Publishing scene",
+                session && session->awaitingOpeningView ? "Drawing first viewport" : "Publishing scene",
                 "stages",loadingStep,5,published,percent,progress->Displayed(),std::chrono::duration<double>(Clock::now()-operationStart).count());
             lastLoadingFrame=Clock::now();
             if(!restoreError.empty()){

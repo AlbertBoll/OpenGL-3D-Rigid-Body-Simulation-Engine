@@ -4,6 +4,7 @@
 #include "Project/ProjectDescriptor.h"
 #include "GEngineEditorCore/EditorLoading.h"
 #include "GEngineEditorCore/EditorViewport.h"
+#include <sdl2/SDL_events.h>
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -123,8 +124,9 @@ namespace GEngine::Editor
         void RenderSceneViewport(unsigned,RenderContext&,bool,SceneViewBatch* = nullptr);
         void RenderSceneViews(bool layoutPrepared=false);
         void PrepareViewResolution(unsigned slot);
+        void TraceViewportDraws();
         void DrawResolutionCombo(unsigned slot);
-        FramebufferResult CheckViewAllocation(std::uint64_t additionalBytes);
+        FramebufferResult CheckViewAllocation(std::uint64_t additionalBytes,std::uint64_t* driverShortfall=nullptr);
         FramebufferResult SetPrimaryViewSamples(unsigned samples);
         void UpdateSceneOutline();
         void ApplyViewLayout(int);
@@ -161,6 +163,11 @@ namespace GEngine::Editor
         bool traceFeedback{},traceFirstFrame{};
         void Save();
         void CloseProject();
+        static int SDLCALL ObserveNativeResize(void*,SDL_Event*);
+        Uint32 resizeWindowId{};
+        std::thread::id resizeThread{};
+        bool renderingViewportFrame{};
+        std::array<Asset::AttachmentView,4> submittedViewportImages;
         struct PopupInput;
         std::unique_ptr<PopupInput> popupInput;
         std::unique_ptr<Session> session;
@@ -170,6 +177,7 @@ namespace GEngine::Editor
         std::unique_ptr<SceneOpeningResidency> switchResidency;
         std::optional<unsigned> openingPreviousSamples;
         std::string restoreDiagnostic,restoreError;
+        std::string firstFrameRecoveryMessage;
         bool cancelOpening{};
         Subscription viewInput, fileDrops;
         ProjectBrowser browser;

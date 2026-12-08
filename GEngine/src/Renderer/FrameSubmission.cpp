@@ -1818,6 +1818,12 @@ void main(){ color=lineColor; }
         if(m_Storage->residentLights && m_Storage->residentLights->view==id)m_Storage->residentLights.reset();
         m_Storage->pool.RetireView(id);
     }
+    std::uint64_t FrameSubmission::ReclaimViewportShadowBytes(EntityRenderId view,std::uint64_t requested) noexcept
+    {
+        if(!m_Storage || !view || !requested)return 0;
+        GLContextThread::RequireOwner(m_Storage->owner,"resize viewport shadow storage");
+        return m_Storage->pool.ReclaimForViewport(view,requested);
+    }
     void FrameSubmission::RetireSceneShadowDepths(std::uint64_t registry) noexcept
     {
         if(!m_Storage || !registry)return;

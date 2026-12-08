@@ -1,0 +1,117 @@
+{
+  "checkpoint": "Phase 42 baseline remediation / Stage 2 Viewport Presentation and Resize",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "ownerAccepted": "Final manual inspection passed, including the viewport resize flickering correction.",
+  "reviewedReleaseSha256": "cc7717d08143a0276dbf7bdddefb8dc9ecc1a30bade8da1ec214e4b538ba1560",
+  "reviewedReleaseBytes": 8522752,
+  "predecessor": {
+    "commit": "a4a6ca252a4a770e4ea690d757b7a3866f5830dd",
+    "tree": "9620f7377e59ef5d9d49381e935baba59accdc59",
+    "annotatedTag": "refs/tags/pre-editor-phase-42-remediation-stage-1-approved",
+    "tagObject": "f83083ebae703c9e931f833351449cb6f2959bbc"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-2-approved",
+  "productionFileCount": 10,
+  "productionWorkingSha256": {
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "d411d8752fe088f591f3e18af491f5a42d49d80bb0335d63ae77b6169daaf0e0",
+    "GEngine/include/GEngine/UI/FramebufferImage.h": "4661358bae2a657b8c04c4106f82c35501c23f6ee10bd19a7a007561aeb27b34",
+    "GEngine/include/GEngine/UI/UICore.cpp": "6070d765d514eb60579f73dc8be797c1f890bcbc52232d75e33c64ed46943fdb",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "cbf6b609e6c8f3e8a5851636e305c117efe572c44928ca36a70026a78379cbf9",
+    "GEngine/src/Renderer/ShadowPool.cpp": "a57a0ebb7db949094cf9aec8e3aea38f79b926090e78a8e5365618f468fdd3d7",
+    "GEngine/src/Renderer/ShadowPool.h": "438915dff58143bef02fe708e1dbef019d142da36a2f97724649a4023264cbb2",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "9a9257e45ede8454040c142cab38c6dd8526b179e136838842854b3fc690c209",
+    "GEngineEditor/src/ProjectEditorHost.h": "d27ded215a7595d752ce017c503f995fceaf3fc886507484f0518569d5c57124",
+    "GEngineEditor/src/SceneViewport.inl": "85283ebb431c656dbabdf944d4bde98bc14e4dc9235481e0c9e0403c282bf6e0",
+    "GEngineEditor/src/SceneViewportWorkspace.inl": "15bbd770ebff69f8f5ccd870444816420698456df1422321301861893b6b2308"
+  },
+  "originalStage2Files": [
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h",
+    "GEngine/src/Renderer/FrameSubmission.cpp",
+    "GEngine/src/Renderer/ShadowPool.cpp",
+    "GEngine/src/Renderer/ShadowPool.h",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/SceneViewport.inl",
+    "GEngineEditor/src/SceneViewportWorkspace.inl"
+  ],
+  "finalFlickerCorrectionFiles": [
+    "GEngine/include/GEngine/UI/FramebufferImage.h",
+    "GEngine/include/GEngine/UI/UICore.cpp",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/SceneViewport.inl",
+    "GEngineEditor/src/SceneViewportWorkspace.inl"
+  ],
+  "repairs": [
+    "Keep scene opening guarded through the incoming visible frame and matching picking data.",
+    "Replace targets within budget at exact physical extents and reuse compatible storage.",
+    "Retain the completed image through UI submission, publish the current resolved generation and keep rendering during native border drags."
+  ],
+  "stage1ReversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-1/independent-reverts.zip",
+    "sha256": "1ce345a8fc6919fc6d0f85eea78a03f9b75f9dcece2da07b434714e5cbde2b0b",
+    "files": {
+      "exclusive-textures.patch": "bc2cba552d3cd0478c92fed034ed16e97bdd92b2a3dc4ffe9f01f108b18d6e4b",
+      "incoming-target.patch": "04647bd1972bbcc1826a55d9297c645b34b3a33f412cf3d48b80df3269d17107",
+      "preview-image-reuse.patch": "cae5aea2f0be82d8c24d420f1bea9d212e75021fbde2050be3f363de75df60a7",
+      "shadow-retirement.patch": "c7adc256f3416131bae8a6ec2dc85c84dbd04a7f6e4fca0aa9eea13eef69dae8"
+    }
+  },
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-2/independent-reverts.zip",
+    "sha256": "a46885f4eddea75e747461010198a316a3eedee0ea55e9895ac8d3337a9e90f9",
+    "files": {
+      "remove-presentation.patch": "ee3513a5f35fd47274f9579c883d311a4a7a8875279ed6255c62831a8b295c48",
+      "remove-resize.patch": "46a21d4164e9f52da8e2a57597f3de8c094f785e8982a000b7a1d6f199d38ba5",
+      "remove-flicker-correction.patch": "ef50d7cd01ba2886301d9c37c7bcd9440f1f9f0adc48b99f05e47b8fb090d224"
+    },
+    "usage": "Remove the final flicker correction first. At the preceding Stage 2 candidate, either original repair can be removed independently."
+  },
+  "evidenceDisposition": "Existing ordinary Release validation reused following exact source, binary and evidence identity checks and final Owner acceptance.",
+  "evidenceSha256": {
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/owner-inspection/identities.json": "34f25e914b758eec6692ecd94e030ecf81f911c26d4d315978febaf533e2fc99",
+    "logs/pre_editor/phase-42/stage-2-viewport-01/owner-inspection/identities.json": "27c2e0b68ebd5b46db3e4f39492a7630be88b2c20fb8d1ad42fdc03c1b3b0812",
+    "logs/pre_editor/phase-42/stage-2-viewport-01/independent-reverts-delivery/checks.json": "1fbeb3d778c71b5305d6908d804c2b6cfbfa234938e33e4fb000b72296583dc8",
+    "docs/pre_editor/PHASE_42_STAGE_2_OWNER_INSPECTION.md": "de96db64488ba2f9c81c681afaccb9900e0c574fd595f1d825cdd6e9fb903f55",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/engine-03.log": "f80c13177f0b3b95e9b7b8506e776cbb219ba1f948378b2ef202eb7567ebf17d",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/editor-03.log": "f85e6d1f7f376539598dda5a290a11ffd502b0c0fd52d1232dcf51d7c6391fd3",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/owner-inspection/reversal.json": "1ba956dece9e0c301688cf3dbcced2ba6e76ab5f55d3a8e6c0b9b0433fa06626",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/owner-inspection/resize-observations.json": "00cb28332be47b1d1881739a21d095844b9ecc3cfec7003dcf4cb3d218065b3c",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/match-delivery/result.json": "66519f7d40aa400f6dbaca26adf1d095257a5bf4b63bfbdc9ebe2c206041d09d",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/fixed-delivery/result.json": "a198c3c22ba776a2561d086d047150ea84d4858990666ff2dfcb803167269376",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/scene-roundtrip/result.json": "0bd6354665b3aa808a0357a844dc780f93a3972429ed92f336aee47acd3323df",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/retained-interaction/result.json": "f51b7bd81968f785e67ad302d7167f34e3dae9615eb148c89ef4a8e07d263a71",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/match-delivery/opening.csv": "0ac1ea9e53f4e657c4188387b116edbce6bc282b96b269faac3699dbacd84a8b",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/fixed-delivery/opening.csv": "27d4afb87efc4425d2365d60fafe18fd219be39cd882144bd032b985d02eeda8",
+    "logs/pre_editor/phase-42/stage-2-resize-flicker-01/scene-roundtrip/opening.csv": "03ab12347e3ab7b479196062ede141672a627152b59880de95cf2990afdcc015"
+  },
+  "observations": {
+    "capture": {
+      "entry": {
+        "composedFrames": 4445,
+        "flatFrames": 252,
+        "missedUpdates": 43
+      },
+      "delivery": {
+        "composedFrames": 4201,
+        "flatFrames": 0,
+        "missedUpdates": 92
+      }
+    },
+    "toggleMediansMs": {
+      "archivedReference": 653.1437000376172,
+      "previousStage2": 612.9089500172995,
+      "corrected": 490.59999999999997
+    },
+    "sceneSwitchBudgetBytes": 8589934592,
+    "peakSceneSwitchChargesBytes": 8589734014,
+    "minimumHeadroomBytes": 200578
+  },
+  "unresolvedExceptions": [
+    "Median Sponza Match Viewport maximize/restore response was 491 ms to the first correct draw. Resize latency remains an optimization concern.",
+    "Peak scene-switch engine charges of 8,589,734,014 bytes against 8,589,934,592 bytes left 200,578 bytes. Scene-switch memory headroom remains an optimization concern."
+  ],
+  "phase43": "REJECTED_UNPUBLISHED"
+}

@@ -1,0 +1,247 @@
+{
+  "checkpoint": "Phase 42 baseline remediation / Stage 3B Multi-selection Performance",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "stage3bRelativePerformance": "PASS",
+  "predecessor": {
+    "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+    "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+    "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+    "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+    "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-3b-approved",
+  "reviewedReleaseSha256": "4f3aab5f249df08a16ee335274f921e3dc70a070177b3879f37f9f55b830c89b",
+  "reviewedReleaseBytes": 8521728,
+  "ordinaryEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "productionWorkingSha256": {
+    "GEngine/src/Renderer/FrameSubmission.cpp": "13b932853846ce01c2df5655691b31094cc5a4f140488d416c2b1f18a78cada4"
+  },
+  "boundedRelativePerformancePolicy": {
+    "maximumAverageFpsDeclinePercent": 5,
+    "maximumP95Increase": "max(5% of baseline P95, 0.2 ms)",
+    "maximumP99Increase": "max(5% of baseline P99, 0.5 ms)",
+    "fixedCumulativeBaseline": {
+      "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+      "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+      "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+      "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+      "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+    }
+  },
+  "absoluteQualificationTargets": {
+    "minimumAverageFps": 60,
+    "maximumP95Ms": 16.67,
+    "maximumP99Ms": 20
+  },
+  "stage3Performance": "FAILED_ACCEPTED_UNQUALIFIED",
+  "unresolvedExceptions": [
+    "The three sampled Sponza states still miss at least one absolute target. D0 and PERF65-04 remain open. The combined Stage 3 trial retains its failed qualification.",
+    "The Bistro Content Browser preview refused a 16 MiB texture allocation on both the published Stage 2 and the reset-only build.",
+    "The scene-switch and cancellation visit left 745,030 bytes of the 8 GiB engine budget. The historical Stage 2 heavy switch left 200,578 bytes. Scene-switch memory pressure remains unresolved.",
+    "Median Sponza Match Viewport maximize/restore response was 491 ms to the first correct draw. Resize latency remains an optimization concern.",
+    "Peak scene-switch engine charges of 8,589,734,014 bytes against 8,589,934,592 bytes left 200,578 bytes. Scene-switch memory headroom remains an optimization concern."
+  ],
+  "historicalFindings": [
+    "depth",
+    "batch",
+    "spot",
+    "combined",
+    "point",
+    "selection",
+    "residency",
+    "reset"
+  ],
+  "archivedStage3FindingsSha256": "b941fb3fe40ce80fd1bef910ea4751baf07645e75817cb4b126504e6981d1e80",
+  "phase43": "REJECTED_UNPUBLISHED",
+  "sponzaDay1080p4x": {
+    "selectionCount": 27,
+    "selectionGpuMedianMs": [
+      11.4345,
+      4.0038
+    ],
+    "viewportBytesSaved": 66355200,
+    "viewportMiBSaved": 63.28
+  },
+  "matchedSubmissionIntervals": {
+    "sponza-empty": {
+      "baseline": {
+        "fps": 62.229203592114814,
+        "p95": 17.5353,
+        "p99": 18.7297,
+        "intervals": 2000,
+        "firstSequence": 15093,
+        "lastSequence": 17093,
+        "loss": 0
+      },
+      "candidate": {
+        "fps": 61.950168442972625,
+        "p95": 17.3718,
+        "p99": 18.1373,
+        "intervals": 2000,
+        "firstSequence": 15276,
+        "lastSequence": 17276,
+        "loss": 0
+      },
+      "relativePass": true,
+      "absolutePass": false
+    },
+    "sponza-single": {
+      "baseline": {
+        "fps": 50.59040584572139,
+        "p95": 20.9474,
+        "p99": 21.5775,
+        "intervals": 2000,
+        "firstSequence": 17793,
+        "lastSequence": 19793,
+        "loss": 0
+      },
+      "candidate": {
+        "fps": 49.917157236264906,
+        "p95": 21.0763,
+        "p99": 21.7011,
+        "intervals": 2000,
+        "firstSequence": 17938,
+        "lastSequence": 19938,
+        "loss": 0
+      },
+      "relativePass": true,
+      "absolutePass": false
+    },
+    "sponza-group": {
+      "baseline": {
+        "fps": 22.670140855173322,
+        "p95": 86.8789,
+        "p99": 88.9737,
+        "intervals": 2000,
+        "firstSequence": 20390,
+        "lastSequence": 22390,
+        "loss": 0
+      },
+      "candidate": {
+        "fps": 30.69835200548059,
+        "p95": 33.9043,
+        "p99": 34.87,
+        "intervals": 2000,
+        "firstSequence": 20526,
+        "lastSequence": 22526,
+        "loss": 0
+      },
+      "relativePass": true,
+      "absolutePass": false
+    },
+    "bistro-filtered-277": {
+      "baseline": {
+        "fps": 75.55636143970668,
+        "p95": 14.4014,
+        "p99": 15.0571,
+        "intervals": 2000,
+        "firstSequence": 14000,
+        "lastSequence": 16000,
+        "loss": 0
+      },
+      "candidate": {
+        "fps": 75.98730091108698,
+        "p95": 14.6058,
+        "p99": 15.4715,
+        "intervals": 2000,
+        "firstSequence": 14591,
+        "lastSequence": 16591,
+        "loss": 0
+      },
+      "relativePass": true,
+      "absolutePass": true
+    },
+    "bistro-all": {
+      "baseline": {
+        "fps": 67.67008477400321,
+        "p95": 16.2169,
+        "p99": 22.2839,
+        "intervals": 2000,
+        "firstSequence": 17738,
+        "lastSequence": 19738,
+        "loss": 0
+      },
+      "candidate": {
+        "fps": 68.33990593517663,
+        "p95": 15.9418,
+        "p99": 16.5743,
+        "intervals": 2000,
+        "firstSequence": 18351,
+        "lastSequence": 20351,
+        "loss": 0
+      },
+      "relativePass": true,
+      "absolutePass": true
+    }
+  },
+  "selectionStencilAndResolvedOverlay": "Byte-identical at 144, 277 and 1,332 selected entities.",
+  "inheritedReversalArchives": [
+    {
+      "path": "pre-editor-checkpoints/phase-42-remediation-stage-1/independent-reverts.zip",
+      "sha256": "1ce345a8fc6919fc6d0f85eea78a03f9b75f9dcece2da07b434714e5cbde2b0b",
+      "files": {
+        "exclusive-textures.patch": "bc2cba552d3cd0478c92fed034ed16e97bdd92b2a3dc4ffe9f01f108b18d6e4b",
+        "incoming-target.patch": "04647bd1972bbcc1826a55d9297c645b34b3a33f412cf3d48b80df3269d17107",
+        "preview-image-reuse.patch": "cae5aea2f0be82d8c24d420f1bea9d212e75021fbde2050be3f363de75df60a7",
+        "shadow-retirement.patch": "c7adc256f3416131bae8a6ec2dc85c84dbd04a7f6e4fca0aa9eea13eef69dae8"
+      }
+    },
+    {
+      "path": "pre-editor-checkpoints/phase-42-remediation-stage-2/independent-reverts.zip",
+      "sha256": "a46885f4eddea75e747461010198a316a3eedee0ea55e9895ac8d3337a9e90f9",
+      "files": {
+        "remove-presentation.patch": "ee3513a5f35fd47274f9579c883d311a4a7a8875279ed6255c62831a8b295c48",
+        "remove-resize.patch": "46a21d4164e9f52da8e2a57597f3de8c094f785e8982a000b7a1d6f199d38ba5",
+        "remove-flicker-correction.patch": "ef50d7cd01ba2886301d9c37c7bcd9440f1f9f0adc48b99f05e47b8fb090d224"
+      },
+      "usage": "Remove the final flicker correction first. At the preceding Stage 2 candidate, either original repair can be removed independently."
+    },
+    {
+      "path": "pre-editor-checkpoints/phase-42-remediation-stage-3a/independent-reverts.zip",
+      "sha256": "d05664670e147da797fb0dc8efabcf3e45d1ae8ba51f82b4fc830b930ef9549e",
+      "files": {
+        "retire-replaced-registry.patch": "8793792a3935a3d63511c91f953e85772908a6b7ea5325eddcac33660d407195"
+      },
+      "usage": "Apply the enclosed patch in reverse to restore the Stage 2 source."
+    }
+  ],
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3b/independent-reverts.zip",
+    "sha256": "c30abb3f383a0d9ff50c4ae8583fc7a71a34df8ebea9bfbd84e06ebff09ed9d9",
+    "files": {
+      "selection-only.patch": "44f1482e238d0ab5204dbafbba777d3d0816a58fa827f9e2b114d464b7237d64"
+    },
+    "usage": "Apply the enclosed patch in reverse to restore the published Stage 3A renderer."
+  },
+  "evidenceSha256": {
+    "logs/pre_editor/phase-42/stage-3b-selection-01/release.json": "70318baf3a4d6dd9f36a4ce0c9a0450e7f3bb2325fb85630677d4b2f71e2453d",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/scope.json": "1fef6784e43d3e6228e230ff87963c6700a747da2c1f55bb8de86cc4806436b6",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/whole-frame.json": "c7bb1cd933b1c795a1a1b4c621d511bc46454faff5e26044a36f9a7108c74583",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/native.json": "3c440a210576b1dcd2163f9ed4532e38df7017f742dd9320e73e041dde707d10",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/stencil.json": "f05ef62e719f1394bd72045531a7e4bfceff117e479a262324f6474522556d66",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/sponza-pixels.json": "213cc2e3216df904d357516f5f6e31cb9114f5550e07f8f7f250c93af7c355cf",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/bistro-pixels.json": "a3d402cf9d40126aa98c8f228aa2eac78e917eee307ad5cac5438365910400c6",
+    "docs/pre_editor/PHASE_42_STAGE_3B_OWNER_INSPECTION.md": "57bc717b1471ea56dd920476f73628460bc55c114c70418322e3de908102ad42",
+    "logs/pre_editor/phase-42/reset-working-pose-01/publication-01/publication-receipt.json": "fc562942a3a10a9ef985e73c1274e41e7b84e94d33256c81afd3af5d9f3874c8",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/stage3a-sponza-frames/session.json": "94fd134bf8d671b3115bcf9057b21ed28fa2ac9c8f920d634af955fade2b6343",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/stage3a-bistro-frames/session.json": "19df69623711fa89d29dc827c508f526e1c09d84cf047c4642cf9910285df3e6",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/stage3b-sponza-frames/session.json": "da090668831e6e8dac802f4a3a2993a418c276e9969b71d7036d0595a6206590",
+    "logs/pre_editor/phase-42/stage-3b-selection-01/stage3b-bistro-frames/session.json": "78ec3c65cbac0fe22f0d16893db4f4f9ec776c613670a7aa3ae5d2e731fc01b3"
+  }
+}

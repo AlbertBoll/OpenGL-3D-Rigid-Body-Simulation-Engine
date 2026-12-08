@@ -277,7 +277,7 @@ for(int i=0;i<3;++i) { gl_Layer=gl_InvocationID;
 )";
             std::string fragment="#version 450 core\n";
             fragment+=(picking || spot || vertexLayers)?"in vec2 vertexUV;\n#define fragmentUV vertexUV\nflat in int gePickingPixel;\n":"in vec2 fragmentUV;\n";
-            if(picking) fragment+=selection?"layout(location=0) out vec2 selectedCoverage;\n":"layout(location=0) out int pixel;\n";
+            if(picking) fragment+=selection?"layout(location=0) out float selectedCoverage;\n":"layout(location=0) out int pixel;\n";
             fragment+=(picking || spot || vertexLayers)?"in vec3 vertexLocalPosition, vertexLocalNormal;\n#define fragmentLocalPosition vertexLocalPosition\n#define fragmentLocalNormal vertexLocalNormal\n":
                 "in vec3 fragmentLocalPosition, fragmentLocalNormal;\n";
             if(point) fragment+="in vec4 FragPos; uniform vec3 lightPos; uniform float far_plane; uniform bool geOwnedDepth; uniform vec4 geDepthOriginRange;\n";
@@ -298,9 +298,9 @@ void main() {
                 // Resolve must retain actual covered-sample depth, not pixel-center depth.
                 if(sampleSelection) fragment+="if(gl_SampleID<0) discard;\n";
                 if (multiSelection) {
-                    RenderBackend::ReplaceAll(fragment,"out vec2 selectedCoverage;","out vec4 selectedCoverage;\nuniform bool hoverCoverage;");
-                    fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=hoverCoverage?vec4(0,0,1,1.0-gl_FragCoord.z):vec4(1,1.0-gl_FragCoord.z,0,0);";
-                } else fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=vec2(1.0,1.0-gl_FragCoord.z);";
+                    RenderBackend::ReplaceAll(fragment,"out float selectedCoverage;","out vec2 selectedCoverage;\nuniform bool hoverCoverage;");
+                    fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=hoverCoverage?vec2(-1.0,1.0-gl_FragCoord.z):vec2(1.0-gl_FragCoord.z,-1.0);";
+                } else fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard; selectedCoverage=1.0-gl_FragCoord.z;";
             }
             else if(picking) {
                 if(ownerIds)fragment+="if(frameOpacity*frameBaseAlpha<=0.0) discard;";
@@ -896,7 +896,7 @@ void main() {
                 glDeleteTextures(5,textures); glDeleteFramebuffers(2,fbos);
                 if(vao) glDeleteVertexArrays(1,&vao);
             }
-            std::size_t Bytes() const noexcept { return std::size_t(width)*height*((sharedVisibility?4:(multi?20:12))*samples+(multi?16:8)) + std::size_t((width+7)/8)*((height+7)/8); }
+            std::size_t Bytes() const noexcept { return std::size_t(width)*height*((sharedVisibility?4:(multi?12:8))*samples+(multi?16:8)) + std::size_t((width+7)/8)*((height+7)/8); }
             std::expected<void,SubmissionError> Ensure(unsigned w,unsigned h,unsigned s,GLenum format,bool shared,bool multiple)
             {
                 if(w<=width && h<=height && s==samples && format==depthFormat && shared==sharedVisibility && multiple==multi) return {};
@@ -914,10 +914,10 @@ void main() {
                 if((!shared && !next.mask) || !next.depth || !next.resolved || !next.occupiedTiles || !next.maskFbo || !next.resolvedFbo || !next.vao)
                     return Error("selection scratch names",Code::Allocation);
                 if(s>1) {
-                    if(!shared) glTextureStorage2DMultisample(next.mask,s,multiple?GL_RGBA32F:GL_RG32F,w,h,GL_TRUE);
+                    if(!shared) glTextureStorage2DMultisample(next.mask,s,multiple?GL_RG32F:GL_R32F,w,h,GL_TRUE);
                     glTextureStorage2DMultisample(next.depth,s,format,w,h,GL_TRUE);
                 } else {
-                    if(!shared) glTextureStorage2D(next.mask,1,multiple?GL_RGBA32F:GL_RG32F,w,h);
+                    if(!shared) glTextureStorage2D(next.mask,1,multiple?GL_RG32F:GL_R32F,w,h);
                     glTextureStorage2D(next.depth,1,format,w,h);
                 }
                 glTextureStorage2D(next.resolved,1,multiple?GL_RGBA32F:GL_RG32F,w,h);
@@ -983,12 +983,12 @@ void main() {
     if((kind&2u)!=0u) {count.y+=1.0;nearest.y=max(nearest.y,reversedDepth);}
 )";
             } else {
-                fragment+="vec4 c="+std::string(multi?"texelFetch(selectedSamples,p,":"vec4(texelFetch(selectedSamples,p,")+sample+(multi?");\n":").rg,0.0,0.0);\n");
+                fragment+="vec2 c="+std::string(multi?"texelFetch(selectedSamples,p,":"vec2(texelFetch(selectedSamples,p,")+sample+(multi?").rg;\n":").r,-1.0);\n");
                 fragment+="float scene=1.0-texelFetch(selectedDepth,p,"+std::string(sample)+").r;\n";
                 // The fallback mask holds the nearest projected surface of each class. Compare
                 // at the same sample, allowing one normalized depth24 quantization step.
-                fragment+=R"(    if(c.r>0.0 && c.g+5.960465e-8>=scene) {count.x+=1.0;nearest.x=max(nearest.x,c.g);}
-    if(c.b>0.0 && c.a+5.960465e-8>=scene) {count.y+=1.0;nearest.y=max(nearest.y,c.a);}
+                fragment+=R"(    if(c.r>=0.0 && c.r+5.960465e-8>=scene) {count.x+=1.0;nearest.x=max(nearest.x,c.r);}
+    if(c.g>=0.0 && c.g+5.960465e-8>=scene) {count.y+=1.0;nearest.y=max(nearest.y,c.g);}
 )";
             }
             fragment+=R"(
@@ -1123,7 +1123,7 @@ float layerDepth(ivec2 p) {
 #ifdef SHARED_VISIBILITY
   return texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
 #else
-  return 1.0-texelFetch(selectedSamples,p,SAMPLE_INDEX).g;
+  return 1.0-texelFetch(selectedSamples,p,SAMPLE_INDEX).r;
 #endif
 }
 bool nearerSelectedLayer(ivec2 p,ivec2 delta,float scene) {
@@ -1145,8 +1145,8 @@ void main() {
 #ifdef SHARED_VISIBILITY
     bool selectedHere=(texelFetch(selectedStencil,p,SAMPLE_INDEX).r&1u)!=0u;
 #else
-    vec2 surface=texelFetch(selectedSamples,p,SAMPLE_INDEX).rg;
-    bool selectedHere=surface.r>0.0 && surface.g+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
+    float surface=texelFetch(selectedSamples,p,SAMPLE_INDEX).r;
+    bool selectedHere=surface>=0.0 && surface+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r;
 #endif
     if(selectedHere){
       vec2 e=texelFetch(ownerEdges,p,0).rg;
@@ -1167,10 +1167,12 @@ void main() {
   behindSelectedProjection=(footprint&4u)!=0u;
   if((footprint&8u)!=0u)candidates&=~2u;
 #elif !defined(SHARED_VISIBILITY)
-  vec4 footprint=texelFetch(selectedSamples,p,SAMPLE_INDEX);
-  behindSelectedProjection=footprint.r>0.0;
-  if(footprint.b>0.0)candidates&=~2u;
-  if(behindSelectedProjection && footprint.g+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r)discard;
+  vec2 footprint=texelFetch(selectedSamples,p,SAMPLE_INDEX).rg;
+  behindSelectedProjection=footprint.r>=0.0;
+#ifdef MULTIPLE_CLASSES
+  if(footprint.g>=0.0)candidates&=~2u;
+#endif
+  if(behindSelectedProjection && footprint.r+5.960465e-8>=1.0-texelFetch(sceneDepth,p,SAMPLE_INDEX).r)discard;
 #endif
 #ifdef MULTIPLE_CLASSES
   if(behindSelectedProjection && selectionLayers==0)candidates&=~1u;
@@ -3711,7 +3713,8 @@ void main(){
                 // coordinates and sample locations consume the exact frame pose.
                 state.Viewport(-GLint(region.x),-GLint(region.y),target.Width,target.Height);
                 state.Scissor(0,0,region.width,region.height);
-                constexpr GLfloat clear[]{0,0,0,0};glClearNamedFramebufferfv(scratch.maskFbo,GL_COLOR,0,clear);
+                // Reversed sample depths lie in [0,1]. A negative lane is uncovered.
+                constexpr GLfloat clear[]{-1.f,-1.f,0,0};glClearNamedFramebufferfv(scratch.maskFbo,GL_COLOR,0,clear);
                 // MAX preserves the selected/hover unions and nearest reversed
                 // depth through overlaps, without another texture or depth write.
                 Toggle(GL_BLEND,true);state.BlendEquation(GL_MAX,GL_MAX);

@@ -112,6 +112,7 @@ namespace GEngine::Editor
         bool ScheduleAuthoring(std::function<void()> work,size_t reservation,bool inventory=false);
         bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
         bool OpeningPrefetchAvailable();
+        bool TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<Project::SceneDocument>& donor);
         void FinishOpeningJobs();
         void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer,bool scrollingCards,bool environmentPreparing);
         void Invalidate(const Project::SceneAssetRef&);

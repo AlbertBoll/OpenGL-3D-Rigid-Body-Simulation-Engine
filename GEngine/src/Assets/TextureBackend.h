@@ -16,6 +16,16 @@ namespace GEngine::Asset::AssetDetail
     };
     struct TextureBackend
     {
+        struct StoredImage {
+            TextureDesc desc;
+            bool blocks{};
+            int Levels() const;
+            size_t RowBytes(int level) const;
+            size_t Bytes() const;
+        };
+        static std::optional<StoredImage> DescribeStoredImage(const TextureView&);
+        static std::expected<void,TextureError> ReadStoredRows(const TextureView&,const StoredImage&,
+            int level,int row,int count,std::span<std::byte>);
         static std::expected<TextureResource,TextureError> BeginStoredLevels(const TextureDesc&,bool nativeBlocks=false);
         static std::expected<void,TextureError> AppendStoredRows(TextureResource&,int level,int row,int count,std::span<const std::byte>);
         static AttachmentView Borrow(std::function<GLuint()> currentName, GLenum target);

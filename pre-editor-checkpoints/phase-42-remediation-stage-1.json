@@ -1,0 +1,96 @@
+{
+  "checkpoint": "Phase 42 baseline remediation / Stage 1 Scene Loading and GPU Resource Lifecycle",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "ownerAccepted": "Exact reviewed ordinary Release Editor, 15 production files and four independent repairs. Current loading behavior accepted for this checkpoint.",
+  "predecessor": {
+    "commit": "1bd1769e122e424b20945d0a409f4fad10b0f3ba",
+    "tree": "51d0e7226b622c273a5f07cc2b89a807d26649e4",
+    "annotatedTag": "refs/tags/pre-editor-phase-42-approved",
+    "tagObject": "8b69281b589e54205fab7b6979e091365121d593"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-1-approved",
+  "reviewedReleaseSha256": "0472babc14a5769a00080d01fe3181803c6cb77220f7875a1bcd2c2fd0c6fea0",
+  "releaseBuild": {
+    "target": "GEngineEditor Release|x64",
+    "errors": 0,
+    "warnings": 0,
+    "logSHA256": "3a2c179f4ae04c8cc6fe9c16a4f65388e851d4e391a898f5d1c3b7887d0e0474"
+  },
+  "productionWorkingSha256": {
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "f0946b42407bbd3de275c7478579e2dc9329b98ea5ea0439c982e14f2fd9d22b",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": "f61969c480c32a13b9b295da54ad24f2d380e5dd082459838151eed674523f82",
+    "GEngine/src/Assets/Texture.cpp": "4525cdbf2c2fa39d340d384d6285a94fcac03940197fbe000f9e8179853bb9e7",
+    "GEngine/src/Assets/TextureBackend.h": "719434a203eaeecb7504c6d5fb9b00279a06696c36d6c33d6a4c5755f0b63dc3",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "e5ba9f946e25af25ba3f8b1de4f5edda25d3b9c90a11ef118d3d8d94811c27bb",
+    "GEngine/src/Renderer/SceneRenderResources.cpp": "3b6b12be4d16b0f4d9a300869b8056b2e4e88430742d1d556bc6f9fc5fb5ae58",
+    "GEngine/src/Renderer/ShadowPool.cpp": "95f2c691f3e0b3bdc429a94838458f7bbbfaeb76bab055d03e2b3f323585cbb8",
+    "GEngine/src/Renderer/ShadowPool.h": "00040ad3ce1d02bb9ec309c1aad9fde44eae7b563d59ff9ecdb09244a365fefd",
+    "GEngineEditor/src/AssetImport.inl": "8945fec7ed9fec7aeb2e7bb8237401b8108d06d3e66f19420cebcfe72c3e444e",
+    "GEngineEditor/src/ProjectEditorHost.cpp": "87d9215d20af0fa12cdf5eb4d0b4f86e520f9dedea921768f6320831b2170695",
+    "GEngineEditor/src/ProjectEditorHost.h": "671621d9537b07d25875bb9bd814344bff8c97223d31c89a68dedb31e9fc9d28",
+    "GEngineEditor/src/SceneOpening.inl": "ac0307c574584013050cf4a598f47e84f3ad849019394b747e4575acb7c33188",
+    "GEngineEditor/src/SceneOpeningResidency.h": "3de6783a53979c3721faf72d7e8bc5b1f8b7ad61e03b052553e4f1cbeff1877e",
+    "GEngineEditor/src/ThumbnailService.cpp": "182a26f64cb2a79694d0b9f064516cb21c3c802a896b065f75a287c9f09a6f83",
+    "GEngineEditor/src/ThumbnailService.h": "2df6f1efa20d2391057a612c59940977054483e47d7b73ec8b9be7505650b5bc"
+  },
+  "repairs": [
+    "Reserve the incoming full-size viewport before texture uploads",
+    "Retire outgoing shadow storage while honoring held readers",
+    "Evict exclusively owned texture mips under pressure and restore their exact bytes",
+    "Reuse verified Content Browser preview images"
+  ],
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-1/independent-reverts.zip",
+    "sha256": "1ce345a8fc6919fc6d0f85eea78a03f9b75f9dcece2da07b434714e5cbde2b0b",
+    "files": {
+      "exclusive-textures.patch": "bc2cba552d3cd0478c92fed034ed16e97bdd92b2a3dc4ffe9f01f108b18d6e4b",
+      "incoming-target.patch": "04647bd1972bbcc1826a55d9297c645b34b3a33f412cf3d48b80df3269d17107",
+      "preview-image-reuse.patch": "cae5aea2f0be82d8c24d420f1bea9d212e75021fbde2050be3f363de75df60a7",
+      "shadow-retirement.patch": "c7adc256f3416131bae8a6ec2dc85c84dbd04a7f6e4fca0aa9eea13eef69dae8"
+    }
+  },
+  "evidenceDisposition": "Existing successful validation reused after content verification and final Owner manual inspection.",
+  "evidenceSha256": {
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/entry.json": "1b6068fd66f9df12159240321f8b2e490654b1f268f1888bd23ec4e302c53bcf",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/verification.json": "8aee9bc3cb8a54b38cb4a905b9045000aac7a1302a5149bd08d21455ff9e8767",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/owner-inspection/identities.json": "4eb896c1c6b56a02e8c0b1c726f68be7284b56c2b1ee61af8274dd34bfbbd688",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/image-reuse-build.log": "3a2c179f4ae04c8cc6fe9c16a4f65388e851d4e391a898f5d1c3b7887d0e0474",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/independent-reverts/compile-check.json": "50b90748b4952c623b7d844e5feedd734542e3035c3a63ec500a1c32b8c32cd5",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/final-owner-workflow/result.json": "51225e2188e88d611c032dd3f735f07a44f54f3cb7550be809cdb50374b0b633",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/final-owner-workflow/opening.csv": "26bddd2cfcb749d57b8e19c50c650914bd0b4b0544f2e256715d81aed24a2a13",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/final-native-rollback/native-rollback.tsv": "1fed0699b9148fb3a489d9353b48f3fd023ba696aa836d1bba6ddaecbe44d5da",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/final-held-viewport/held-reader.tsv": "7c88550b78ed99421747cc96716be164200b800bc8f1f4e8a618c1838b182282",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/reuse-cold/result.json": "32015a0fde7b625e950e0a04007836294dca2ae1431fd68983cc8bc4045e17a0",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/reuse-seeded/result.json": "95f721bd6372aa7ff746994e52d2b2fd61d2108d0f566f39b0e8631f6753e8ce",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/shadow-readers.log": "fad07cca200c8291c743b87cf89772bd1b42aa22b6d7f27b812bd42a5d759771",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/owner-inspection/cleanup.json": "0909f4fb1764e37b034533847d09556f00975f3a200db969f2c946c132c07971"
+  },
+  "observations": {
+    "coldClickSeconds": [
+      45.27,
+      44.41
+    ],
+    "seededClickSeconds": [
+      37.34,
+      35.84
+    ],
+    "seededUploadBytes": [
+      5368709040,
+      4921316620
+    ],
+    "liveBistroAndReturnSeconds": [
+      45.58,
+      48.61
+    ],
+    "warmRevisitSeconds": 6.15,
+    "warmUploadedBytes": 0
+  },
+  "unresolvedExceptions": [
+    "Limited loading-speed improvement. One matched pair per cache condition. Heavy scene switches still take 45\u201349 seconds.",
+    "Peak engine charges of 8,589,703,662 bytes against 8,589,934,592 bytes leave 230,930 bytes (0.2202 MiB) headroom."
+  ],
+  "separatePresentationObservation": "Input preceded the first valid live Sponza frame by 2.75 s.",
+  "phase43": "REJECTED_UNPUBLISHED"
+}

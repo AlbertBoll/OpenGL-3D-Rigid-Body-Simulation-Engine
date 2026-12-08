@@ -100,6 +100,7 @@ namespace GEngine::RenderDetail
         void Invalidate() noexcept;
         std::uint64_t Bytes() const noexcept;
         std::expected<void,SubmissionError> CheckBudget(std::uint64_t budget,std::uint64_t externalBytes);
+        void RetireScene(std::uint64_t registry) noexcept;
         void RetireViews() noexcept;
         void RetireView(EntityRenderId) noexcept;
     private:

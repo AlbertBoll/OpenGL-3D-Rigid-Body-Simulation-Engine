@@ -155,6 +155,13 @@ namespace GEngine::RenderDetail
         for(auto& entry:cache_)if(entry.image && entry.kind==Kind::Directional && entry.view==view)entry={};
         for(auto& fit:fits)if(fit.view==view)fit={};
     }
+    void ShadowPool::RetireScene(std::uint64_t registry) noexcept
+    {
+        if(!registry)return;
+        // Held generations keep their layer leases and physical memory charges.
+        for(auto& entry:cache_)if(entry.image && entry.light.registry==registry)entry={};
+        for(auto& fit:fits)if(fit.light.registry==registry)fit={};
+    }
     void ShadowPool::RetireViews() noexcept
     {
         for(auto& entry:cache_)if(entry.image && entry.kind==Kind::Directional && entry.image.use_count()==1)entry={};

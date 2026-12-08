@@ -212,6 +212,9 @@ void ProjectContent::PollImports(bool editing)
     }
 }
 Asset::AsyncUploadQueue* ProjectContent::PendingUploads() const {return state->thumbs.Queue();}
+bool ProjectContent::TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<SceneDocument>& donor){
+    return state->thumbs.TakeScenePreviewForOpen(uri,donor);
+}
 Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
 {
     auto& s=*state;auto pending=s.doc.PendingSkies();

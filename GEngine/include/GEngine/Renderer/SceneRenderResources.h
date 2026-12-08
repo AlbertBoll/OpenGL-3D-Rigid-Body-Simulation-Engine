@@ -256,6 +256,8 @@ namespace GEngine
             const Asset::TextureDesc&, std::span<const std::byte> pixels);
         std::expected<void, SceneResourceError> RetireProjectImage(Asset::TextureHandle);
         std::expected<Asset::TextureView,SceneResourceError> ProjectImageView(Asset::TextureHandle);
+        // Exchange only a private version with no other document owner, reader or GPU fence.
+        std::expected<bool,SceneResourceError> ExchangePrivateImage(Asset::TextureHandle,std::uint64_t revision,Asset::TextureResource&);
         std::expected<void, SceneResourceError> RetainProjectImage(const SceneRenderResources&, Asset::TextureHandle);
         std::expected<void, SceneResourceError> PrepareProjectImageBorder(Asset::TextureHandle);
         // Explicit advanced entry: opaque, unlit, non-shadow-casting material using

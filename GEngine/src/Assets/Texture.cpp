@@ -203,6 +203,63 @@ namespace GEngine::Asset
         return pending;
     }
 
+    int AssetDetail::TextureBackend::StoredImage::Levels() const
+    {
+        return std::bit_width(unsigned(std::max(desc.width,desc.height)));
+    }
+    size_t AssetDetail::TextureBackend::StoredImage::RowBytes(int level) const
+    {
+        const size_t w=std::max(1,desc.width>>level);
+        return blocks?(w+3)/4*16:w*(desc.format==TextureFormat::PackedMaterialBG8?2:4);
+    }
+    size_t AssetDetail::TextureBackend::StoredImage::Bytes() const
+    {
+        size_t total{};
+        for(int level=0;level<Levels();++level){
+            const size_t h=std::max(1,desc.height>>level);
+            total+=RowBytes(level)*(blocks?(h+3)/4:h);
+        }
+        return total;
+    }
+    std::optional<AssetDetail::TextureBackend::StoredImage> AssetDetail::TextureBackend::DescribeStoredImage(const TextureView& view)
+    {
+        if(!view.m_Image || !*view.m_Image)return {};
+        const auto& image=*view.m_Image;
+        const auto& d=image.Description();
+        if(d.kind!=TextureKind::Image2D || d.usage!=TextureUsage::Sampled || d.mips!=TextureMipIntent::Generate ||
+           (d.format!=TextureFormat::RGBA8 && d.format!=TextureFormat::PackedMaterialBG8))return {};
+        const bool blocks=image.m_Storage->blockFormat!=0;
+        if(!glGetTextureSubImage || (blocks && !glGetCompressedTextureSubImage))return {};
+        return StoredImage{d,blocks};
+    }
+    std::expected<void,TextureError> AssetDetail::TextureBackend::ReadStoredRows(const TextureView& view,
+        const StoredImage& layout,int level,int row,int count,std::span<std::byte> destination)
+    {
+        GLContextThread::RequireCurrent("Scene switch image readback");
+        const auto actual=DescribeStoredImage(view);
+        if(!actual || actual->desc!=layout.desc || actual->blocks!=layout.blocks ||
+           view.m_Image->m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 || level>=layout.Levels())
+            return std::unexpected(TextureError{TextureErrorCode::InvalidView,{},"Scene switch image version changed."});
+        const int h=std::max(1,layout.desc.height>>level),w=std::max(1,layout.desc.width>>level);
+        if(row<0 || count<=0 || count>h || row>h-count || destination.size()>INT_MAX ||
+           (layout.blocks && ((row%4)!=0 || (count%4!=0 && row+count!=h))) ||
+           destination.size()!=layout.RowBytes(level)*(layout.blocks?(count+3)/4:count))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid scene switch image rows."});
+        constexpr std::array<GLenum,8> keys{GL_PACK_ALIGNMENT,GL_PACK_ROW_LENGTH,GL_PACK_IMAGE_HEIGHT,GL_PACK_SKIP_PIXELS,
+            GL_PACK_SKIP_ROWS,GL_PACK_SKIP_IMAGES,GL_PACK_SWAP_BYTES,GL_PACK_LSB_FIRST};
+        GLint buffer{};std::array<GLint,8> previous{};
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&buffer);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+        for(size_t i=0;i<keys.size();++i){glGetIntegerv(keys[i],&previous[i]);glPixelStorei(keys[i],i?0:1);}
+        const auto name=view.m_Image->m_Storage->name;
+        if(layout.blocks)glGetCompressedTextureSubImage(name,level,0,row,0,w,count,1,GLsizei(destination.size()),destination.data());
+        else glGetTextureSubImage(name,level,0,row,0,w,count,1,layout.desc.format==TextureFormat::PackedMaterialBG8?GL_RG:GL_RGBA,
+            GL_UNSIGNED_BYTE,GLsizei(destination.size()),destination.data());
+        for(size_t i=0;i<keys.size();++i)glPixelStorei(keys[i],previous[i]);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
+        if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Scene switch image readback failed."});
+        return {};
+    }
     std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc,bool nativeBlocks)
     {
         GLContextThread::RequireCurrent("Stored texture mip allocation");

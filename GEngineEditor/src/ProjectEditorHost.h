@@ -35,6 +35,7 @@ namespace GEngine::Editor
         bool Dirty() const;
         void PollImports(bool editing);
         Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active);
+        bool TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<Project::SceneDocument>& donor);
         Asset::AsyncUploadQueue* PendingUploads() const;
         void ExternalDrop(const char* utf8,int x,int y);
         bool HasUnsavedAssets() const;
@@ -101,6 +102,7 @@ namespace GEngine::Editor
         bool creating{true};
     };
 
+    class SceneOpeningResidency;
     struct SceneOpening;
     class ProjectEditorHost final : public BaseApp
     {
@@ -163,7 +165,11 @@ namespace GEngine::Editor
         std::unique_ptr<PopupInput> popupInput;
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
+        std::unique_ptr<Project::SceneDocument> previewDonor;
         std::unique_ptr<SceneOpening> preparing;
+        std::unique_ptr<SceneOpeningResidency> switchResidency;
+        std::optional<unsigned> openingPreviousSamples;
+        std::string restoreDiagnostic,restoreError;
         bool cancelOpening{};
         Subscription viewInput, fileDrops;
         ProjectBrowser browser;

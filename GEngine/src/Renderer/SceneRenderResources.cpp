@@ -418,6 +418,27 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if(!image)return std::unexpected(SceneResourceError{"inspect project image",image.error()});
         return Asset::TextureView(std::move(*image));
     }
+    std::expected<bool,SceneResourceError> SceneRenderResources::ExchangePrivateImage(Asset::TextureHandle handle,
+        std::uint64_t revision,Asset::TextureResource& replacement)
+    {
+        if(!m_Publication.CanPublish())return false;
+        const auto token=std::ranges::find_if(m_ProjectImages,[&](const auto& entry){return *entry==handle;});
+        if(token==m_ProjectImages.end() || token->use_count()!=1)return false;
+        {
+            auto frame=m_Publication.BeginFrame();
+            auto current=m_ProjectImageRegistry.Acquire(frame,handle);
+            if(!current || current->Revision()!=revision)return false;
+        }
+        auto publication=m_Publication.BeginPublication();
+        auto changed=m_ProjectImageRegistry.Update<Asset::RegistryError>(publication,handle,
+            [&](Asset::TextureResource& current)->std::expected<void,Asset::RegistryError>{
+                std::swap(current,replacement);
+                return {};
+            });
+        if(!changed && changed.error()==Asset::RegistryError::Busy)return false;
+        if(!changed)return std::unexpected(SceneResourceError{"scene switch image exchange",changed.error()});
+        return true;
+    }
     std::expected<void, SceneResourceError> SceneRenderResources::RetainProjectImage(const SceneRenderResources& source,Asset::TextureHandle handle)
     {
         if(!m_Publication.CanPublish() || &m_ProjectImageRegistry!=&source.m_ProjectImageRegistry || &m_Publication!=&source.m_Publication)

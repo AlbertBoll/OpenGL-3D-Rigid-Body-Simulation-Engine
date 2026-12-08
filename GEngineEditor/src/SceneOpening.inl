@@ -22,7 +22,7 @@ struct SceneOpening
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
-    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; };
+    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; SceneDocument* donor{}; };
     std::optional<Asset::TextureResource> storedTexture;
     unsigned storedLevel{};
     int storedRow{};
@@ -30,10 +30,15 @@ struct SceneOpening
     std::future<Result<Image>> imageRead;
     std::future<Result<Image>> prefetched;
     SceneAssetRef prefetchRef;
+    SceneDocument* previewDonor{};
     SceneDocument* previous{};
     size_t imageBudget{},queuedBytes{};
     std::optional<Image> image;
     std::optional<Asset::StagedRgbaUpload> upload;
+    std::function<void()> reclaimOutgoingShadows;
+    std::function<bool(Asset::TextureHandle)> unavailable;
+    std::function<Result<bool>()> parkOutgoing;
+    bool reclaimedStorage{};
     std::optional<FrameSubmission> submission;
     bool coverageReady{}, selectionMultisample{};
     unsigned selectionVariants{};
@@ -105,6 +110,21 @@ struct SceneOpening
         // An indivisible mesh may use a whole slice, as in single-mesh admission.
         if(uploadCalls>=MaxUploads || (uploadCalls && bytes>remainingBytes) || Clock::now()>=deadline)return false;
         remainingBytes-=std::min(bytes,remainingBytes);++uploadCalls;return true;
+    }
+    Result<bool> AdmitStorage(size_t bytes)
+    {
+        if(!reclaimOutgoingShadows && !parkOutgoing)return true;
+        const auto fits=[&]{const auto m=GpuMemoryCharge::Usage();return !m.limit || (m.live<=m.limit && bytes<=m.limit-m.live);};
+        if(fits())return true;
+        reclaimedStorage=true;
+        if(reclaimOutgoingShadows){
+            auto reclaim=std::exchange(reclaimOutgoingShadows,{});
+            reclaim();
+        }
+        if(fits() || !parkOutgoing)return true;
+        auto released=parkOutgoing();
+        if(!released)return std::unexpected(released.error());
+        return false; // Continue on the next update, including when another full image is needed.
     }
     Result<void> ListMaterials(const ProjectModelInstance& instance,const ModelCache::Published& source)
     {
@@ -212,13 +232,16 @@ struct SceneOpening
     auto ImageTask(const SceneAssetRef& ref,bool ahead)
     {
         std::optional<MaterialCache::Image> old;
-        if(previous){
-            const auto& textures=previous->MaterialAssets().textures;
-            if(auto it=textures.find(ref.uri);it!=textures.end() && it->second.record.id==ref.id && it->second.digest)old=it->second;
+        SceneDocument* donor=nullptr;
+        for(auto* source:{previous,previewDonor}){
+            if(!source)continue;
+            const auto& textures=source->MaterialAssets().textures;
+            if(auto it=textures.find(ref.uri);it!=textures.end() && it->second.record.id==ref.id && it->second.digest &&
+               (!unavailable || !unavailable(it->second.handle))){old=it->second;donor=source;break;}
         }
         auto* prepared=!ahead && model?&model->record:nullptr;
         auto* cache=ahead?nullptr:&doc->MaterialAssets();
-        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache]()->Result<Image>{
+        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache,donor]()->Result<Image>{
             const auto start=traceLoading?Clock::now():Clock::time_point{};
             const auto& project=doc->Project();
             auto t=ReadTexture(project,ref.uri);
@@ -232,7 +255,7 @@ struct SceneOpening
             if(!decoded)return std::unexpected(decoded.error());
             if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
                 derived,decoded->Pixels().size());
-            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{}};
+            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{},donor};
         });
     }
 
@@ -286,7 +309,9 @@ struct SceneOpening
         PrefetchNext(ref);
         auto handle=pixels.existing;
         if(pixels.previousDocument){
-            auto retained=doc->Resources().RetainProjectImage(previous->Resources(),handle);
+            // An earlier prefetch may have verified this version before it was parked.
+            if(unavailable && unavailable(handle)){image.reset();return false;}
+            auto retained=doc->Resources().RetainProjectImage(image->donor->Resources(),handle);
             if(!retained)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},DescribeSceneResourceError(retained.error())});
             ++residentImages;
         }
@@ -305,10 +330,16 @@ struct SceneOpening
             Asset::TextureDesc d;
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
             d.format=pixels.format;
+            if(image->derived.nativeBlocks){d.width=image->derived.width;d.height=image->derived.height;}
+            if((reclaimOutgoingShadows || parkOutgoing) && !upload && !storedTexture){
+                const auto channels=d.format==Asset::TextureFormat::PackedMaterialBG8?2u:4u;
+                const auto bytes=image->derived.nativeBlocks?image->derived.mips.size():
+                    data.size()+(d.mips==Asset::TextureMipIntent::Generate?DerivedTexture::MipBytes(d.width,d.height,channels):0);
+                auto ready=AdmitStorage(bytes);if(!ready || !*ready)return ready;
+            }
             std::expected<Asset::TextureHandle,SceneResourceError> published;
             if(!image->derived.mips.empty()){
                 auto& saved=image->derived;
-                if(saved.nativeBlocks){d.width=saved.width;d.height=saved.height;}
                 if(!storedTexture){
                     if(!AdmitUpload(0))return false;
                     auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d,saved.nativeBlocks);
@@ -443,7 +474,10 @@ struct SceneOpening
                     auto& cpu=model->record.model;
                     if(mesh<cpu.meshes.size()){
                         auto& part=cpu.meshes[mesh];
-                        if(!AdmitUpload(part.geometry->Vertices().size_bytes()+part.geometry->Indices().size_bytes()))return false;
+                        const size_t bytes=part.geometry->Vertices().size_bytes()+part.geometry->Indices().size_bytes();
+                        // An eligible small mesh can open a 4 MiB vertex + 2 MiB index arena page.
+                        auto ready=AdmitStorage(std::max(bytes,size_t{6}<<20));if(!ready || !*ready)return ready;
+                        if(!AdmitUpload(bytes))return false;
                         ++mesh;
                         auto made=doc->Resources().PublishProjectMesh(std::move(*part.geometry));part.geometry.reset();
                         if(!made)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(made.error())});

@@ -1,5 +1,6 @@
 #include <future>
 #include "Core/Utf8Path.h"
+#include "SceneOpeningResidency.h"
 #include "ProjectEditorHost.h"
 #include <deque>
 #include "../../GEngine/src/Assets/TextureBackend.h"
@@ -1625,24 +1626,59 @@ namespace GEngine::Editor
             },true);
         }
         const auto fail = [&](std::string diagnostic) {
-            TraceOpening("refused-or-cancelled");
             traceFirstFrame=false;
-            browser.diagnostic = std::move(diagnostic);
             preparing.reset();
+            previewDonor.reset();
             pendingSession.reset();
+            if(switchResidency && switchResidency->ParkedBytes()){
+                switchResidency->BeginRestore();
+                restoreDiagnostic=std::move(diagnostic);
+                operationLabel="Restoring previous scene";
+                TraceOpening("restore-started");
+                return;
+            }
+            switchResidency.reset();
             if (session) {
-                session->message = browser.diagnostic;
                 const auto& previous=session->document->ViewSettings();
                 if(previous.shadows!=GetShadowQuality().requested)(void)RequestShadowQuality(previous.shadows);
-                if(m_RenderTarget && previous.samples!=m_RenderTarget->GetSamples() && session->sampleError.empty())
-                    (void)SetPrimaryViewSamples(previous.samples);
+                if(openingPreviousSamples){
+                    if(auto restored=SetPrimaryViewSamples(*openingPreviousSamples);!restored){
+                        restoreDiagnostic=std::move(diagnostic);
+                        restoreError=restored.error().message;
+                        operationLabel="Restoring previous viewport";
+                        return;
+                    }
+                    TraceOpening("previous-samples-restored");
+                }
+                session->message=diagnostic;
             }
             else (void)ReleaseProjectView();
+            openingPreviousSamples.reset();
+            TraceOpening("refused-or-cancelled");
+            browser.diagnostic=std::move(diagnostic);
             progress.reset(); pendingDescriptor.reset(); opening.reset(); loadingStep = 0;
         };
+        if(!restoreDiagnostic.empty()){
+            if(!restoreError.empty())return;
+            if(switchResidency){
+                auto restored=switchResidency->Restore();
+                if(!restored){restoreError=restored.error().detail;return;}
+                if(!*restored)return;
+                TraceOpening("previous-images-restored");
+            }
+            fail(std::exchange(restoreDiagnostic,{}));
+            return;
+        }
         if(std::exchange(cancelOpening,false)){fail("Opening cancelled.");return;}
         switch (loadingStep++) {
-        case 0: return; // Present the start of the operation on the ordinary UI frame.
+        case 0:
+            // A cold card owns a second unpublished scene, even when the card depicts the scene being opened.
+            if(session && !session->content.TakeScenePreviewForOpen(
+                session->document->Project().file==opening->location?std::string_view(opening->sceneUri):std::string_view{},previewDonor)){
+                --loadingStep;return;
+            }
+            if(session)TraceOpening("preview-released");
+            return;
         case 1: {
             Result<Descriptor> descriptor = std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,{},{}});
             if (opening->newProjectName.empty()) descriptor = OpenProject(opening->location);
@@ -1678,6 +1714,21 @@ namespace GEngine::Editor
                 if(!next){fail(Describe(next.error()));return;}
                 TraceOpening("deserialized");
                 preparing=std::make_unique<SceneOpening>(std::move(*next),preferences/"Thumbnails-v1",nullptr,session?session->document.get():nullptr);
+                preparing->previewDonor=previewDonor.get();
+                if(session)preparing->reclaimOutgoingShadows=[this]{
+                    TraceOpening("outgoing-shadow-cache-before");
+                    session->submission.RetireSceneShadowDepths(session->view.registry);
+                    TraceOpening("outgoing-shadow-cache-retired");
+                };
+                if(session){
+                    preparing->unavailable=[this](Asset::TextureHandle handle){return switchResidency && switchResidency->Unavailable(handle);};
+                    preparing->parkOutgoing=[this]()->Result<bool>{
+                        if(!switchResidency)switchResidency=std::make_unique<SceneOpeningResidency>(*session->document,preferences);
+                        auto freed=switchResidency->MakeRoom(*preparing->doc);
+                        if(freed && *freed)TraceOpening("outgoing-image-parked");
+                        return freed;
+                    };
+                }
                 const auto& view=preparing->doc->ViewSettings();
                 if(!m_RenderTarget){
                     // The scene dock owns the extent. Its first real layout supplies the pixels.
@@ -1690,11 +1741,14 @@ namespace GEngine::Editor
                 }
                 auto samples=m_RenderTarget->GetSamples();
                 if(samples!=view.samples){
-                    auto probe=m_RenderTarget->Description();probe.Storage.Width=probe.Storage.Height=1;
-                    probe.Storage.Samples=view.samples;
-                    auto admitted=RenderTarget::Create(probe);
-                    if(!admitted){fail(std::format("Cannot open the requested {}x RGBA16F view: {}",view.samples,admitted.error().message));return;}
+                    // Reserve the real attachments while the outgoing display is still resident,
+                    // before any incoming texture uploads compete for the same budget.
+                    if(auto admitted=SetPrimaryViewSamples(view.samples);!admitted){
+                        fail(std::format("Cannot prepare {}x MSAA for the incoming viewport: {}",view.samples,admitted.error().message));return;
+                    }
+                    openingPreviousSamples=samples;
                     samples=view.samples;
+                    TraceOpening("incoming-samples-prepared");
                 }
                 preparing->selectionMultisample=samples>1;
             }
@@ -1712,6 +1766,25 @@ namespace GEngine::Editor
             if(!preparing->installedLibrary || preparing->selectionVariants<2){
                 progress->Credit(preparing->entity,preparing->doc->Entities().size()+1);--loadingStep;return;
             }
+            // The incoming pool is still empty. Reserve its real first Spot page while the previous
+            // document can make room. The first viewport reuses this exact owner and page.
+            if(session)for(const auto& entity:preparing->doc->Entities()){
+                if(!entity.light || !entity.lightEnabled || entity.light->intensity<=0 || !entity.light->castShadows ||
+                   entity.light->kind!=Component::RenderLightKind::Spot)continue;
+                auto space=preparing->AdmitStorage(FrameSubmission::NewSpotPageBytes(*entity.light));
+                if(!space){fail(space.error().detail);return;}
+                if(!*space){--loadingStep;return;}
+                if(!preparing->reclaimedStorage)break;
+                // A tier change replaces the legacy targets at the next frame boundary. Its
+                // actual external charge is known in stage 4, where the same owner is reserved.
+                if(preparing->doc->ViewSettings().shadows!=GetShadowQuality().requested)break;
+                auto owner=preparing->doc->Resolve(entity.id);
+                if(!owner){fail("The Spot Light could not be resolved.");return;}
+                auto reserved=preparing->submission->ReserveProjectSpot(*owner,*entity.light,
+                    preparing->doc->ViewSettings().shadows.byteBudget,GetShadowQuality().memory.allocatedDepthBytes);
+                if(!reserved){fail(DescribeSubmissionError(reserved.error()));return;}
+                break;
+            }
             auto view = preparing->doc->Scene().CreateEditorViewIdentity();
             TraceOpening("scene-resources");
             if (!view) { fail("Could not create the Editor camera identity."); return; }
@@ -1721,6 +1794,7 @@ namespace GEngine::Editor
             pendingSession=std::make_unique<Session>(std::move(next),std::move(*preparing->submission),*view,
                 std::move(preparing->worker),std::move(library));
             preparing.reset();
+            previewDonor.reset();
             TraceOpening("session-prepared");
             const auto& shadows=pendingSession->document->ViewSettings().shadows;
             if (shadows!=GetShadowQuality().requested)
@@ -1785,6 +1859,8 @@ namespace GEngine::Editor
             });
             next.focusOpenedScene=!opening->sceneUri.empty();
             if(session)SaveViewWorkspace();
+            switchResidency.reset();
+            openingPreviousSamples.reset();
             session=std::move(pendingSession);
             LoadViewWorkspace();
             browser.Remember(pendingDescriptor->file);
@@ -1869,6 +1945,7 @@ namespace GEngine::Editor
         }
         if (!sceneVisible) {
             if(session && !progress && SettingsActive())context.uploads=session->content.PendingUploads();
+            if(progress && !loadingStep && session)context.uploads=session->content.PendingUploads();
             if(progress && preparing)context.uploads=preparing->worker.Queue();
             if(progress && pendingSession)context.uploads=pendingSession->content.PendingUploads();
             if(workspace && !(SDL_GetWindowFlags(SDL_GetWindowFromID(GetWindow()->GetWindowID())) & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)))context.uploads=session->content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer);
@@ -4447,13 +4524,22 @@ namespace GEngine::Editor
         if ((progress || showingBrowser || confirmClose) && session) session->HideGizmo();
         if (progress) {
             const bool published = loadingStep >= 5;
-            if(!published && ImGui::IsKeyPressed(ImGuiKey_Escape,false))cancelOpening=true;
+            if(!published && restoreDiagnostic.empty() && ImGui::IsKeyPressed(ImGuiKey_Escape,false))cancelOpening=true;
             const int percent = progress->Present(published,loadingStep>0,GetFrameTime().renderDelta.count());
             E::DrawLoadingPresentation(operationLabel.c_str(),
+                switchResidency && !restoreDiagnostic.empty() ? "Restoring full-resolution textures" :
                 loadingStep<=1 ? "Reading project" : loadingStep==2 ? "Preparing renderer" : loadingStep==3 ? "Loading authored scene" :
                 published ? "Project ready" : "Publishing scene",
                 "stages",loadingStep,5,published,percent,progress->Displayed(),std::chrono::duration<double>(Clock::now()-operationStart).count());
             lastLoadingFrame=Clock::now();
+            if(!restoreError.empty()){
+                ImGui::OpenPopup("Scene restoration");
+                if(ImGui::BeginPopupModal("Scene restoration",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
+                    ImGui::TextWrapped("%s",restoreError.c_str());
+                    if(D::Button("Retry restoration")){restoreError.clear();ImGui::CloseCurrentPopup();}
+                    ImGui::EndPopup();
+                }
+            }
         } else if(SettingsActive()){
             if(session && session->sceneDock)ImGui::DockSpace(session->sceneDock,{},ImGuiDockNodeFlags_KeepAliveOnly);
             DrawSettingsWorkspace();

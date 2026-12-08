@@ -1818,6 +1818,13 @@ void main(){ color=lineColor; }
         if(m_Storage->residentLights && m_Storage->residentLights->view==id)m_Storage->residentLights.reset();
         m_Storage->pool.RetireView(id);
     }
+    void FrameSubmission::RetireSceneShadowDepths(std::uint64_t registry) noexcept
+    {
+        if(!m_Storage || !registry)return;
+        GLContextThread::RequireOwner(m_Storage->owner,"retire scene shadow depths");
+        m_Storage->pool.RetireScene(registry);
+    }
+
     void FrameSubmission::InvalidatePassContents() noexcept
     {
         if(m_Storage) {
@@ -1835,6 +1842,11 @@ void main(){ color=lineColor; }
         return m_Storage && m_Storage->spotTarget ? m_Storage->spotTarget.Description().Width : 0u;
     }
 
+    std::size_t FrameSubmission::NewSpotPageBytes(const Component::RenderLightComponent& lamp) noexcept
+    {
+        const auto edge=std::size_t(ShadowResolution(lamp.shadow.quality,static_cast<unsigned>(lamp.spotShadow.resolution)));
+        return edge*edge*SpotShadowPageLayers*sizeof(float);
+    }
     std::expected<void, SubmissionError> FrameSubmission::ReserveProjectSpot(EntityRenderId light,
         const Component::RenderLightComponent& lamp,std::uint64_t budget,std::uint64_t externalBytes)
     {

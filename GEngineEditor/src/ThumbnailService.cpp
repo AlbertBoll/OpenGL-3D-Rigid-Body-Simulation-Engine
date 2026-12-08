@@ -533,6 +533,24 @@ namespace GEngine::Editor
             state->authorTicket||state->inventoryTicket?state->queue:nullptr;
     }
     ThumbnailService::~ThumbnailService()=default;
+    bool ThumbnailService::TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<SceneDocument>& donor)
+    {
+        auto& s=*state;
+        if(s.active && s.active->item.kind==AssetKind::Scene){
+            s.obsolete=true;
+            if(auto& opening=s.scenePreview.opening){
+                opening->cancelled.store(true,std::memory_order_release);
+                auto& worker=*opening->worker.state;
+                if(!worker.Poll(worker.authorTicket))return false;
+            }
+            if(s.ticket){(void)s.queue->Cancel(*s.ticket);if(!s.Poll(s.ticket))return false;}
+            if(s.active->item.ref.uri==uri && s.scenePreview.opening)
+                donor=std::move(s.scenePreview.opening->doc);
+            s.Discard();
+        }
+        s.scenePreview=State::ScenePreview();
+        return true;
+    }
     std::optional<Asset::SamplerDesc> ThumbnailService::Sampler(const SceneAssetRef& ref) const
     {
         auto i=state->cards.find(ref.uri);

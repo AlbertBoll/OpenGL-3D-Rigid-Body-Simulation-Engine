@@ -2090,6 +2090,9 @@ namespace GEngine::Editor
             auto view = scene.CreateEditorViewIdentity();
             if (!view) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Scene",{},"Create Editor view",{},"Scene identity unavailable"}); return; }
             if(pane.view){
+                // BuildScene replaced the registry. Retire its shadow cache entries.
+                // Retained readers still own their original generation and depth charge.
+                if(pane.view.registry!=view->registry)s.submission.RetireSceneShadowDepths(pane.view.registry);
                 if(slot)s.submission.RetireEditorView(pane.view);else s.submission.InvalidatePassContents();
             }
             pane.view = *view;

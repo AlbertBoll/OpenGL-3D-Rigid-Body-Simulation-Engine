@@ -1,0 +1,115 @@
+{
+  "checkpoint": "Phase 42 baseline remediation / Stage 3A Reset Resource Lifetime",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "ownerAccepted": "Final manual inspection passed on the identified Release Editor. Approval covers the isolated Reset Working Pose registry retirement only.",
+  "predecessor": {
+    "commit": "95d6d48ce8ff22fa52da939aa6a8676fe6c573f6",
+    "tree": "d9f003a30472bd9ca5663c6d1717db77d2d932f8",
+    "tag": "pre-editor-phase-42-remediation-stage-2-approved",
+    "annotatedTagObject": "a07d2e25249c355c8de54ffbfb02e25e677aedd3"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-3a-approved",
+  "reviewedReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7",
+  "reviewedReleaseBytes": 8522752,
+  "productionWorkingSha256": {
+    "GEngineEditor/src/ProjectEditorHost.cpp": "8aff587e1503b4ed76f6d14e9ae4e45b17840db45e4721618ec24df9d6ce2263"
+  },
+  "ordinaryEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "inheritedReversalArchives": [
+    {
+      "path": "pre-editor-checkpoints/phase-42-remediation-stage-1/independent-reverts.zip",
+      "sha256": "1ce345a8fc6919fc6d0f85eea78a03f9b75f9dcece2da07b434714e5cbde2b0b",
+      "files": {
+        "exclusive-textures.patch": "bc2cba552d3cd0478c92fed034ed16e97bdd92b2a3dc4ffe9f01f108b18d6e4b",
+        "incoming-target.patch": "04647bd1972bbcc1826a55d9297c645b34b3a33f412cf3d48b80df3269d17107",
+        "preview-image-reuse.patch": "cae5aea2f0be82d8c24d420f1bea9d212e75021fbde2050be3f363de75df60a7",
+        "shadow-retirement.patch": "c7adc256f3416131bae8a6ec2dc85c84dbd04a7f6e4fca0aa9eea13eef69dae8"
+      }
+    },
+    {
+      "path": "pre-editor-checkpoints/phase-42-remediation-stage-2/independent-reverts.zip",
+      "sha256": "a46885f4eddea75e747461010198a316a3eedee0ea55e9895ac8d3337a9e90f9",
+      "files": {
+        "remove-presentation.patch": "ee3513a5f35fd47274f9579c883d311a4a7a8875279ed6255c62831a8b295c48",
+        "remove-resize.patch": "46a21d4164e9f52da8e2a57597f3de8c094f785e8982a000b7a1d6f199d38ba5",
+        "remove-flicker-correction.patch": "ef50d7cd01ba2886301d9c37c7bcd9440f1f9f0adc48b99f05e47b8fb090d224"
+      },
+      "usage": "Remove the final flicker correction first. At the preceding Stage 2 candidate, either original repair can be removed independently."
+    }
+  ],
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3a/independent-reverts.zip",
+    "sha256": "d05664670e147da797fb0dc8efabcf3e45d1ae8ba51f82b4fc830b930ef9549e",
+    "files": {
+      "retire-replaced-registry.patch": "8793792a3935a3d63511c91f953e85772908a6b7ea5325eddcac33660d407195"
+    },
+    "usage": "Apply the enclosed patch in reverse to restore the Stage 2 source."
+  },
+  "resourceCharges": {
+    "stage2Peak": 8494493616,
+    "repairPeak": 7386820528,
+    "savedBytes": 1107673088,
+    "sourceRegistries": [
+      "19",
+      "49"
+    ],
+    "sixHighOwnersForEveryObservedTransition": true
+  },
+  "reductionMiB": 1056.36,
+  "resetResult": "Start, Stop and Reset restored the authored pose with zero shadow refusals. All six High owners remained resident through registry replacement. Held readers retained their original generation. Zero charged bytes at exit.",
+  "unresolvedExceptions": [
+    "The Bistro Content Browser preview refused a 16 MiB texture allocation on both the published Stage 2 and the reset-only build.",
+    "The scene-switch and cancellation visit left 745,030 bytes of the 8 GiB engine budget. The historical Stage 2 heavy switch left 200,578 bytes. Scene-switch memory pressure remains unresolved."
+  ],
+  "inheritedStage2Exceptions": [
+    "Median Sponza Match Viewport maximize/restore response was 491 ms to the first correct draw. Resize latency remains an optimization concern.",
+    "Peak scene-switch engine charges of 8,589,734,014 bytes against 8,589,934,592 bytes left 200,578 bytes. Scene-switch memory headroom remains an optimization concern."
+  ],
+  "stage3Performance": "FAILED_ACCEPTED_UNQUALIFIED",
+  "archivedTrials": [
+    "depth",
+    "batch",
+    "spot",
+    "combined",
+    "point",
+    "selection",
+    "residency",
+    "reset"
+  ],
+  "phase43": "REJECTED_UNPUBLISHED",
+  "evidenceSha256": {
+    "logs/pre_editor/phase-42/reset-working-pose-01/release.json": "3fa7726f43c3a9ab160387ffca8d6e4bf291cd06e07a92114ff800cc903cbcb1",
+    "logs/pre_editor/phase-42/reset-working-pose-01/scope-verification.json": "daeefaf5e6d8618b1bd8456b582994f383d0391f44bc1672736230e2efacd0aa",
+    "logs/pre_editor/phase-42/reset-working-pose-01/delivery-verification.json": "6321373b2461bd3c3744a4414c45d3cc2bdba16c4d50c2e46eff95e7a3378692",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-lg/result.json": "46549e03a1956dbf395c175ac98a10b9fcd0e09e05ded831d861179e2f2ea154",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-lg/viewport-comparison.json": "40c56f1d6dbe3c9e781c7e6176b80cbe4dc401a81e84f0bb2dbbffa732e68f60",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-lg/gpu-memory.csv": "b89b3501b11dd28a40e76cb08bbb0e867e3b1a952d733ece253fd3c42d002ac5",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-lg/cancel.json": "6536fc77efe19a23733e539cd5656c0e0cf772cbdb5327781f96e44206502f39",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-card-control/gpu-memory.csv": "aa0bfc6c71354064d2df676fd0d6311765c8140c17689e6d22569ec2ee51c1fe",
+    "logs/pre_editor/phase-42/reset-working-pose-01/visit-card-control/opening.csv": "bd3bf9daf89011a3957c5270c949ddd8cb57e56814a0046d91e6d9ca2915625d",
+    "logs/pre_editor/phase-42/stage-3-gpu-01/trial-dispositions.json": "b941fb3fe40ce80fd1bef910ea4751baf07645e75817cb4b126504e6981d1e80",
+    "logs/pre_editor/phase-42/stage-3-gpu-01/shadow-residency.json": "f91899a9a9052cf2896b525713d0ef1a3527e2f0198bc4e046226862d999955b",
+    "logs/pre_editor/phase-42/stage-3-gpu-01/paired-results.json": "6a890f81c5fbfafb32f9c7b2f0e5ce0277ee9f7770a2aecd0e6b2b60669d8fc3",
+    "logs/pre_editor/phase-42/stage-3-gpu-01/frozen/sponza-32-stage2-1-original-passes/gpu-memory.csv": "c6b578c45cadf804f28cc29cd95f88bcd68b20d825cb3a8bd9c1030d339efefe",
+    "logs/pre_editor/phase-42/stage-3-gpu-01/frozen/sponza-32-reset-1-original-passes/gpu-memory.csv": "0ddfb5dfe4e71d1fc528c8ba99abe3725aed51d02c684b6a1760124be542a6e3",
+    "logs/pre_editor/phase-42/stage-1-scene-loading-01/shadow-readers.log": "fad07cca200c8291c743b87cf89772bd1b42aa22b6d7f27b812bd42a5d759771",
+    "docs/pre_editor/PHASE_42_RESET_WORKING_POSE_OWNER_INSPECTION.md": "961cc3f1bd070edfa87b12eef76141163611d861e07d228b0bd712f5489492ec",
+    "docs/pre_editor/PHASE_42_STAGE_3_OWNER_INSPECTION.md": "d897d13a864568075d66baf4abfe90e4dce83fde22d397db4c37599f43457b5a"
+  }
+}

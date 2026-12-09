@@ -3343,6 +3343,15 @@ void main() {
                 glUniform4f(Location(shader,"geLocalMaximum"),probe->maximum.x,probe->maximum.y,probe->maximum.z,
                             float(probe->environment->MipCount()-1));
                 glUniform3i(Location(shader,"geLocalModes"),probe->specular,probe->diffuse,probe->boxProjection);
+                const auto& secondary=probe->secondaryDiffuse;
+                glUniform1f(Location(shader,"geSecondaryBlend"),secondary?secondary->blendDistance:0.f);
+                if(secondary){
+                    glUniform3fv(Location(shader,"geSecondaryMinimum"),1,&secondary->minimum.x);
+                    glUniform3fv(Location(shader,"geSecondaryMaximum"),1,&secondary->maximum.x);
+                    glUniform4f(Location(shader,"geSecondaryOrigin"),secondary->origin.x,secondary->origin.y,
+                                secondary->origin.z,probe->captureGain);
+                    glUniform3fv(Location(shader,"geSecondarySH[0]"),9,secondary->coefficients.data());
+                }
             }
             Toggle(GL_CULL_FACE,pipeline.Description().cull!=CullMode::None);
             State::Get().CullFace(GL_BACK); State::Get().DepthFunc(RenderBackend::DepthFunction(pipeline.Depth().compare));

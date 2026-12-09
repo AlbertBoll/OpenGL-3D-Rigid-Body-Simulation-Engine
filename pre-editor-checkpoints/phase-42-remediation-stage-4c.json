@@ -1,0 +1,256 @@
+{
+  "checkpoint": "Phase 42 baseline remediation Stage 4C",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-4c-approved",
+  "branch": "refs/heads/pre-editor/refactor",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerDecision": "APPROVE Stage 4C with the three specific Bistro performance exceptions documented in PHASE_42_STAGE_4C_PUBLICATION_REVIEW.md.",
+  "stage4bExceptions": {
+    "disposition": "OWNER_ACCEPTED_DOCUMENTED_PARKED_EXCEPTIONS",
+    "absolutePassed": 8,
+    "immediateReferencePassed": 8,
+    "fixedReferenceExceptions": [
+      [
+        "stationary",
+        "off-D",
+        "stage3a"
+      ],
+      [
+        "stationary",
+        "on-B",
+        "stage3a"
+      ]
+    ],
+    "matchedParkedExceptions": [
+      "B vs A P95/P99",
+      "visit-mean P99"
+    ],
+    "originalQualificationPassed": false,
+    "correctedResultsSha256": "75db28c7ced616a601f0b429fd6ccec134906c97edac85b376d7209be6e1b9cb",
+    "observerLifecycle": {
+      "executable": "8cbbee1edfea211e46ffed5553be54c35216a455386e425c38ed417c66c5e8c9",
+      "scene": "519091f85f408ef14884ac4106f2a9347401bcf46050d18106f38a3b39e5ea9f",
+      "adapter": "61467",
+      "samples": 8,
+      "editorExit": 0,
+      "observerExit": 0,
+      "forced": false,
+      "historicalStatus": "0xC000010A STATUS_PROCESS_IS_TERMINATING",
+      "historicalObserverExit": 1,
+      "historicalCoverage": {
+        "observerExit": 1,
+        "cleanObserverExit": false,
+        "secondsSampledBeyondMotion": 1.2960178852081299,
+        "samples": 185
+      },
+      "conclusion": "PASS for focused lifecycle. Historical B observer exit remains failed after complete measurement windows."
+    }
+  },
+  "ownerReport": "docs/pre_editor/PHASE_42_STAGE_4C_PUBLICATION_REVIEW.md",
+  "reportSha256": "0277389290ec550d1f0d3484c34d32f7ee95eaa799948e290140efa043c62783",
+  "predecessor": {
+    "commit": "a2387b7260f14677e27761e6c67971c1a4d0da07",
+    "tree": "e9ddf6def0bd3f70ca31b17035a81dbc9121d85a",
+    "tag": "pre-editor-phase-42-remediation-stage-4b-approved",
+    "tagObject": "8a64a55fcbb22fcb30826117709932af82731b4b",
+    "manifest": "pre-editor-checkpoints/phase-42-remediation-stage-4b.json",
+    "manifestSha256": "5e4dbf4fbc885f5aa5d51e702e85b9d76b785bea7b41fce34f76d72f918cd941"
+  },
+  "fixedCumulativeBaseline": {
+    "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+    "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+    "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+    "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+    "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+  },
+  "relativeLimits": {
+    "maximumAverageFpsDeclinePercent": 5,
+    "maximumP95Increase": "max(5% of baseline P95, 0.2 ms)",
+    "maximumP99Increase": "max(5% of baseline P99, 0.5 ms)",
+    "fixedCumulativeBaseline": {
+      "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+      "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+      "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+      "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+      "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+    }
+  },
+  "absoluteQualificationTargets": {
+    "minimumAverageFps": 60,
+    "maximumP95Ms": 16.67,
+    "maximumP99Ms": 20
+  },
+  "inheritedAcceptance": {
+    "relativePass": {
+      "stage3a": 10,
+      "stage3d": 10
+    },
+    "states": 11,
+    "parkedBistroInterior": "INCONCLUSIVE against both references. Initial P95/P99 10.7804/15.9282 ms failed. Focused repeat 8.6943/9.0221 ms passed.",
+    "absolute": {
+      "PASS": 8,
+      "OPEN": [
+        "day/simulation-motion",
+        "ex/simulation-motion",
+        "day/group"
+      ]
+    },
+    "extendedDwell": "Moving Bistro Exterior P99 27.3801 ms and Sponza Night P99 15.919 ms retained.",
+    "intermediateRefusal": "Imported geometry admission refused a Bistro switch. The prior Sponza scene recovered.",
+    "historicalStage3DException": {
+      "state": "in/stationary",
+      "reference": "Stage 3A",
+      "disposition": "INCONCLUSIVE",
+      "ownerAccepted": true,
+      "initialP99Ms": [
+        9.2403,
+        9.7724
+      ],
+      "allowedIncreaseMs": 0.5,
+      "overAllowanceMs": 0.0321,
+      "reverseOrder": "PASS",
+      "reverseP99Ms": [
+        9.5754,
+        9.8543
+      ]
+    },
+    "dirtyShadowGpuBudgets": "OPEN (P95 3.5 ms, P99 5.0 ms)",
+    "D0": "OPEN",
+    "PERF65_04": "OPEN"
+  },
+  "buildProtection": {
+    "path": "GEngineEditor/Directory.Build.targets",
+    "sha256": "0b1658fb3f2f68cb8645391f1953349422d727be59bbe97bfed5bd0ed1dffe93",
+    "marker": "bin/Release/GEngineEditor/.published-release",
+    "behavior": "Marked Release installations reject MSBuild build/clean targeting the published Editor or its old intermediate directory. Use private OutDir and IntDir, and stage private runtime and assets. The published executable, DLLs and shader files are read-only."
+  },
+  "reviewedReleaseSha256": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+  "reviewedReleaseBytes": 8559616,
+  "installedEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "shaders": {
+    "aa_post.frag": "2bb0759c5924167338f4d11d495559aa247545365ee866d0b032cd445eee29a2",
+    "aa_post.vert": "e06d49beec837d4065e9f928643a8b96b7019fabe3580e12a55067072895d3d3",
+    "animated.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "animated.vert": "a4e67f7371e9d2ba8255626d18c3e80c4036a28b522613c349413f753d49fe2b",
+    "basic.frag": "e3c16d825d02ec1dd96fd34b87c1509c5329720f3a4a44372fe524d9e71ca9c7",
+    "basic.vert": "42d4f567ba504d72d9c0fc03bdc759c7b1342452785c111d6dca1ad467cef469",
+    "environment_brdf.frag": "a7ab879ccac4212846ebf219928e5a25f438a77a02f4b3db2706a8e5ca12c27b",
+    "environment_cube.frag": "7009ea39682e41b248ba248b2107f8386fa181f1819340d7a4bef6c16e5adff9",
+    "environment_prefilter.frag": "333a9f7a06023f03a072541faea3cf0df589f9f3b160ff0da82c4d1e55bbd410",
+    "light.frag": "a88c1311acc761ca480033adbe23db9d1ec5c7ca218d164881d938d2a6a62a0c",
+    "light.vert": "71894f5da68a2c7cbf06de5b2e776d890234ffae18b9bf4cb0b5961fa503d1ae",
+    "light_.frag": "8a69f9e08d595b82a8d387f7ae3fda2fe1be1de25a497e56de0bbe62aa6a828e",
+    "light_.vert": "e731003d7176b2ce34688ef4a11d4cf408ef718de6bc05b119e4e2ee7fdfeeab",
+    "mouse_pick.frag": "587b048f59ef2909f5c008ceb888dad702a554d85b19818da36ceacab071cd22",
+    "mouse_pick.vert": "c349fab270eefff9caba005e91bc290ef86fe33b2a604eda1f22561ad7501f15",
+    "normal.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "normal.vert": "bd9c62a912f2260af31bf0ad9da1450210911265d25a9393f8fa3d83275d6438",
+    "particle.frag": "514e6c207833f645148f4bb01420a221b76cfce14fa8bc408cb2acad0a8eb857",
+    "particle.vert": "7d6e09073723eff69596700e1c7b0fae197f3025969e80cb50449f0fdb3d4f1d",
+    "pbr_cascade_shadow.frag": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+    "pbr_cascade_shadow.vert": "91e74dae2dada3975f4ff0e885322b2feb5f1dc9aef75a744edecd0308c57e2a",
+    "point_light_sphere_visual.frag": "12e05a673727b6f04a35062da676e7ce9c7e676a723762c6ca2f4715951cbb80",
+    "point_light_sphere_visual.vert": "b0047b5fd23fb4cdc26f58d30b6d0244e685b61019d78b4e9a39f5822334f78b",
+    "point_shadows_depth.frag": "47a8c5a2a30aaeea11b7c16238bcf32eae06de701b5f9b2494e051a18506d5f4",
+    "point_shadows_depth.gs": "0cc605676d845975e58e50091af07e2e55ff4d42db9fe6eae6e6453b68e2684e",
+    "point_shadows_depth.vert": "38941994e804b387626fd8abde23e9d33496bc1bb009163fa3b090ad461fee1e",
+    "shadow_mapping_depth.frag": "be5957b1e868114419977073b671aad7656a9b7b9ab013ef730619cf9be85600",
+    "shadow_mapping_depth.gs": "9ddd17aecaf45576e6a5053e9e16b7bc80bc37246961aaac95027419b855a6d7",
+    "shadow_mapping_depth.vert": "c7bae766ae4f0a82f27f4b9c5e64b41483eceb86b7bdd82bcca02501f1004184",
+    "skybox.frag": "31d9780059e496cafc9a17fd2a1239928d8cbcb89c0c475745d381325263a637",
+    "skybox.vert": "43e0bd31b433e21e264182395fc4c256759689d98c639a8e3f3621512778a1c1",
+    "skybox_environment.frag": "a8cf37fe6a0b7d6945c3e71cbfd6fdc3598086518c776b941862c7fd33d4117f",
+    "skybox_environment.vert": "0ad576444d8fc9ae21d8a7e4caf3802a0e73d0464c7ae15e4691c86d9a4c953d",
+    "sprite.frag": "440ae010c033774533ec097275f1a83031c674cae634644e5acb72f4f3d0abcf",
+    "sprite.vert": "f594d45cd2203c20b503b1e5cc92a0d6c5fa7c1e91863cbebbdffbcfa6f2f419",
+    "terrain.frag": "2b7db0830f5905c29647dcfaa3f537cdc46650c26c89c2fee0a74f7b86cc0d71",
+    "terrain.vert": "2e1750aafaab4a537662ed75a71a9f92796d9b06b2a3bfe3ae333a1fe98e29a1",
+    "texture.frag": "8bc7986a86d4e095e0e09b2463907dab884df2f321d7199d8684a9a8d132dee5",
+    "texture.vert": "9466fa7d2f07f8d88ef2c839906d0df74614b60d3eb06093544c4e9e33fce376"
+  },
+  "receiverShaderSha256": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+  "productionWorkingSha256": {
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+    "GEngine/include/GEngine/Project/SceneDocument.h": "b31763f483f665501328651797a09e08503d311d6338791a7224977e8712a64e",
+    "GEngine/include/GEngine/Renderer/DiffuseIrradianceSample.h": "9f0ffa8a482dd83ac5ca1d7e2e08d7951d1196dac5fe622284777423f6641525",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "27cf27cea60be1be158eebb6c03f82101605d1f5435747c0c833e1a69bae7e3e",
+    "GEngine/src/Project/SceneDocument.cpp": "7cc4ffecfd3b8cba0a7c57ab48e0aca5a194fbacb55defe5031e43ea63f65a01",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "083b013373836d99920699d639eddbceb1b2426249e197ce2e972df89db037b9",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "e41d34e851380b6dd61254fc84f9c915200da3211d2cfde0b97104e57f57023b",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "04050a6280008b199ee3d77bc71f40b122682b8527f323d1ab5814debc2f1c05"
+  },
+  "qualification": {
+    "ownerManual": "PASS",
+    "exceptions": [
+      [
+        "bistro-4b-B",
+        "camera-motion"
+      ],
+      [
+        "bistro-4b-C",
+        "camera-motion"
+      ],
+      [
+        "bistro-4b-C",
+        "stationary"
+      ]
+    ],
+    "metrics": [
+      "P95",
+      "P99"
+    ],
+    "absolutePassed": 4,
+    "qualificationSHA256": "8ef534b9826b8a82dc39247b3551005a7a3d88f872ac3a9cf57c1c2c7a73a0ff",
+    "observerCloseSHA256": "84c48d93a2d9bfda73adfa83ce3ac62797de5f17dc9751f7126a46dc16bc16e7"
+  },
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-4c/spatial-diffuse.zip",
+    "sha256": "99a34cb05efd1f9125af7850816dc708fd2a668a73c769b252db7928a72c05fa",
+    "files": {
+      "view-results.json": "ec5aa60bc36789ed01270aa225333beeabb7af281bcbdbcd6bada75c161ca662",
+      "coverage-results.json": "c04b2b5e1da8cffb8410c009d67b45f14385b9a5efa90b0c39d700e3eeb754b4",
+      "package.json": "b361ebd2dd5e7fc453aa5f8f961cb3d1fd22bcf4386add5552a4a2abe6f1fa08",
+      "radiance/representation.json": "ffcbc10dbb2e0237c7703197a6f3bd707e39463ad4ea545929ffb875ccecf8fe",
+      "integrity.json": "0b951f5036bb5dc131989969f94e8b5bbd58f2e1e09e64001a427276a67ea25e",
+      "integrated-01/results.json": "d5060664de4ea495fe793251b9862f9f2874bdce5ebd16181ffcb0d830de2d55",
+      "integrated-01/build.json": "6d57d81d9f5763d59cb91fa5f3bd01854e04ade2d76af6482ee76936dd23a4de",
+      "integrated-01/handoff.json": "a229df2b928934e2c50561fd6bca23cf1d4c6baaf5036929f117a96c61d7e07c",
+      "qualification-01/qualification.json": "8ef534b9826b8a82dc39247b3551005a7a3d88f872ac3a9cf57c1c2c7a73a0ff",
+      "qualification-01/visit.py": "0fad127d1582f751ed60855735aef79032db29f5e770ea4bde5a015175fc06c2",
+      "qualification-01/assess.py": "f058d546c375b3d02244d8d6342b661c512889c7322d3d908d545e4db459ee0d",
+      "qualification-01/bistro-4c-close/session.json": "84c48d93a2d9bfda73adfa83ce3ac62797de5f17dc9751f7126a46dc16bc16e7",
+      "qualification-01/bistro-4c-close/wddm.csv": "84fdfe562d24e2e53698a77f215ba672a7f4d428f2fe14a561dce5341bb322b6",
+      "sponza-geometry/geometry.npz": "b5955b8cdb0034dbd3559797b4681d2c88bf5303627805bf1a5397b8f6d73094",
+      "PHASE_42_STAGE_4C_PUBLICATION_REVIEW.md": "0277389290ec550d1f0d3484c34d32f7ee95eaa799948e290140efa043c62783",
+      "spatial-diffuse.patch": "51e835b80578c846650da4dc161c469d28ddbaff5e33fadb62c873f117c4aac6",
+      "showcases/Bistro/Bistro Interior Stage 4C.geproject": "05e9925701ce630f84611f6152eeb428053875ba139eb19dc69ba91d37c5e57e",
+      "showcases/Bistro/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07",
+      "showcases/Bistro/Assets/Environments/Bistro Dining Room/Bistro Dining Room.geenvironment": "3db50698a92758f3ee79af707fe99e20a2cff48bdbcdccd63f628443b6b77d5c",
+      "showcases/Bistro/Assets/Environments/Bistro Dining Room/Source/Dining room radiance.hdr": "e20f9081a76e2bedb12f2ebaafd001e39e57e81168f397427280ba2a70c1344e",
+      "showcases/Sponza/Sponza Day Stage 4C.geproject": "70b768b707f60baf0c69026b247a48423ac166c81fe44bfbe76a45d23d9b400d",
+      "showcases/Sponza/Assets/Scenes/Sponza Day - Spatial Diffuse.gescene": "d885d8f7af7926efdffb88a3dabc800b6af8309c863569b79b2b0990f76359b1",
+      "showcases/Sponza/Assets/Environments/Sponza Paving/Sponza Paving.geenvironment": "faeb032cfaf7b8b2b9d9104ae2b3bb63047d4b29cba495344fd0985df37ee8d9",
+      "showcases/Sponza/Assets/Environments/Sponza Paving/Source/Sponza paving.hdr": "62d913d5fd62373b9817ed5502b332c11b6ba6676bd99947f6ac85706e4d7247"
+    }
+  },
+  "releaseRollback": {
+    "sha256": "20196c905dadd8d156b9d18cdbdb21ad469d6f9b9dd77367ebd1b4580ec7a298",
+    "path": "logs/pre_editor/phase-42/stage-4c/publication-01/stage-4b-rollback.zip",
+    "executable": "8cbbee1edfea211e46ffed5553be54c35216a455386e425c38ed417c66c5e8c9"
+  },
+  "scope": "Sponza and Bistro spatial diffuse irradiance. The frozen stress projects lack local probes. Their Stage 3E dispositions remain in force.",
+  "limitations": "Static leakage, unmeasured overlap, coverage, fallback rounding, and physical scanout retain their reported limitations. Phase 43 requalification remains open."
+}

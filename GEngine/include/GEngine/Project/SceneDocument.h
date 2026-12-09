@@ -5,6 +5,7 @@
 #include "Scene/_Scene.h"
 #include "Renderer/ShadowQuality.h"
 #include "Renderer/BloomSettings.h"
+#include "Renderer/DiffuseIrradianceSample.h"
 #include <memory>
 #include <map>
 #include <array>
@@ -137,6 +138,13 @@ namespace GEngine::Project
         std::optional<SceneMover> mover;
     };
     enum class BackgroundType { None, Solid, Gradient, Skybox };
+    struct SecondaryDiffuseCapture
+    {
+        DiffuseIrradianceSample lighting;
+        std::string parentCaptureRevision;
+        bool enabled = true;
+        bool operator==(const SecondaryDiffuseCapture&) const = default;
+    };
     struct LocalLightingProbe
     {
         SceneAssetRef environment;
@@ -145,6 +153,7 @@ namespace GEngine::Project
         float blendDistance=.5f;
         float captureGain=1.f;
         bool enabled=true,specular=true,diffuse=false,boxProjection=true;
+        std::optional<SecondaryDiffuseCapture> secondaryDiffuse;
         bool Active() const noexcept { return enabled && (specular || diffuse); }
         bool operator==(const LocalLightingProbe&) const=default;
         bool Valid() const noexcept;

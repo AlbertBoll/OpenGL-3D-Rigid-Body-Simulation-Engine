@@ -206,6 +206,28 @@ uniform vec4 geLocalOrigin; // World capture origin and independent radiance sca
 uniform vec4 geLocalMinimum; // Minimum world corner and blend distance.
 uniform vec4 geLocalMaximum; // Maximum world corner and last roughness mip.
 uniform ivec3 geLocalModes; // Local specular, local diffuse, box projection.
+uniform float geSecondaryBlend; // Zero when the second diffuse sample is unavailable.
+uniform vec3 geSecondaryMinimum, geSecondaryMaximum;
+uniform vec4 geSecondaryOrigin; // World origin and uncompressed capture gain.
+uniform vec3 geSecondarySH[9];
+
+float sampleFacing(vec3 origin)
+{
+    // Reject the reverse side of a thin wall. Use its geometric normal so
+    // normal-map details cannot punch holes into a diffuse sample's coverage.
+    return smoothstep(0.0, 0.08, dot(unitOr(fs_in.Normal, vec3(0,1,0)), origin - fs_in.FragPos));
+}
+
+vec3 secondaryIrradiance(vec3 n)
+{
+    // Cosine-band factors already belong to the stored E/pi coefficients.
+    vec3 e = 0.28209479 * geSecondarySH[0]
+           + 0.48860251 * (n.y * geSecondarySH[1] + n.z * geSecondarySH[2] + n.x * geSecondarySH[3])
+           + 1.09254843 * (n.x*n.y * geSecondarySH[4] + n.y*n.z * geSecondarySH[5] + n.x*n.z * geSecondarySH[7])
+           + 0.31539157 * (3.0*n.z*n.z - 1.0) * geSecondarySH[6]
+           + 0.54627422 * (n.x*n.x - n.y*n.y) * geSecondarySH[8];
+    return max(e, vec3(0)) * geSecondaryOrigin.w;
+}
 
 vec3 probeReflectionDirection(vec3 position, vec3 ray)
 {
@@ -239,18 +261,27 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
 #ifdef GENGINE_LOCAL_PROBE
     vec3 edge = min(fs_in.FragPos - geLocalMinimum.xyz, geLocalMaximum.xyz - fs_in.FragPos);
     float weight = smoothstep(0.0, geLocalMinimum.w, min(edge.x, min(edge.y, edge.z)));
-    if (weight > 0.0) {
+    float secondaryWeight = 0.0;
+    if (geSecondaryBlend > 0.0) {
+        vec3 secondaryEdge = min(fs_in.FragPos - geSecondaryMinimum, geSecondaryMaximum - fs_in.FragPos);
+        secondaryWeight = smoothstep(0.0, geSecondaryBlend, min(secondaryEdge.x, min(secondaryEdge.y, secondaryEdge.z)));
+        secondaryWeight *= sampleFacing(geSecondaryOrigin.xyz);
+    }
+    if (weight > 0.0 || secondaryWeight > 0.0) {
         vec3 reflectedLight = specular * radiance;
         vec3 ambientLight = diffuse * radiance;
-        if (geLocalModes.x != 0) {
+        if (geLocalModes.x != 0 && weight > 0.0) {
             vec3 direction = probeReflectionDirection(fs_in.FragPos, reflect(-V, N));
             vec3 room = textureLod(geLocalPrefiltered, direction, r * geLocalMaximum.w).rgb;
             reflectedLight = mix(reflectedLight, room * geLocalOrigin.w, weight);
         }
-        if (geLocalModes.y != 0) {
+        if (geLocalModes.y != 0 && weight > 0.0) {
             vec3 room = textureLod(geLocalIrradiance, N, 0.0).rgb;
-            ambientLight = mix(ambientLight, room * geLocalOrigin.w, weight);
+            float diffuseCoverage = geSecondaryBlend > 0.0 ? weight * sampleFacing(geLocalOrigin.xyz) : weight;
+            ambientLight = mix(ambientLight, room * geLocalOrigin.w, diffuseCoverage);
         }
+        if (secondaryWeight > 0.0)
+            ambientLight = mix(ambientLight, secondaryIrradiance(N), secondaryWeight);
         return (diffuseWeight * ambientLight + specularWeight * reflectedLight) * ao;
     }
 #endif

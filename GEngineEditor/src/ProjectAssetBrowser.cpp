@@ -1600,6 +1600,8 @@ namespace GEngine::Editor
                     if(ImGui::Selectable(item.label.c_str(),item.ref==probe.environment)){
                         auto record=ReadEnvironment(doc.Project(),item.ref.uri);
                         if(record && record->id==item.ref.id && record->IsHdr()){
+                            if(probe.environment!=item.ref || probe.captureRevision!=record->panorama.revision)
+                                probe.secondaryDiffuse.reset();
                             probe.environment=item.ref;
                             probe.captureRevision=record->panorama.revision;
                         }
@@ -1618,6 +1620,15 @@ namespace GEngine::Editor
         E::Check("Local specular reflections",probe.specular);
         E::Check("Local diffuse irradiance",probe.diffuse);
         E::Check("Box-projected reflections",probe.boxProjection);
+        if(probe.secondaryDiffuse && ImGui::TreeNode("Secondary diffuse sample")){
+            auto& sample=probe.secondaryDiffuse->lighting;
+            E::Check("Use baked irradiance",probe.secondaryDiffuse->enabled);
+            E::XYZ("Sample minimum",&sample.minimum.x,0);
+            E::XYZ("Sample maximum",&sample.maximum.x,0);
+            E::Number("Sample edge blend",sample.blendDistance,.02f,"Distance in metres for the baked sample to fade into the surrounding lighting.");
+            ImGui::TextWrapped("World-space SH9 captured at (%.2f, %.2f, %.2f) m.",sample.origin.x,sample.origin.y,sample.origin.z);
+            ImGui::TreePop();
+        }
         const bool valid=probe.Valid();
         if(!valid)ImGui::TextWrapped("%s",!probe.environment.id?"Choose an HDR room capture.":
             "Place the capture inside the box. Use a gain from 0 to 8 and a positive blend within the shortest half-extent.");

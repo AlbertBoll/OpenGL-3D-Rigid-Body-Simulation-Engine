@@ -24,6 +24,7 @@
 #include "Core/FrameBuffer.h"
 #include "Renderer/RenderFrame.h"
 #include "Renderer/SceneRenderResources.h"
+#include "Renderer/DiffuseIrradianceSample.h"
 #include "Scene/RenderEcs.h"
 #include "Renderer/RenderVisibility.h"
 #include <algorithm>
@@ -38,6 +39,7 @@ namespace GEngine
         glm::vec3 origin{},minimum{},maximum{};
         float blendDistance{},captureGain{1.f};
         bool specular{},diffuse{},boxProjection{};
+        std::optional<DiffuseIrradianceSample> secondaryDiffuse;
     };
     enum class FrameStage { BeginFrame, UpdateFrameResources, FreezeFrameInputs, BuildRenderFrame, Pass };
     enum class RenderPass { DirectionalShadow, PointShadow, Picking, Opaque, Masked, Skybox,

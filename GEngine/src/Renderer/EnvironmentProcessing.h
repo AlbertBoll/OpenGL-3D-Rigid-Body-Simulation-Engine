@@ -35,6 +35,7 @@ namespace GEngine
         Project::Result<std::shared_ptr<EnvironmentGeneration>> RetainFor(SceneRenderResources&) const;
         Asset::TextureHandle Sky() const;
         float RadianceScale() const;
+        std::string_view SourceRevision() const;
         std::size_t Bytes() const;
         unsigned MipCount() const;
         Project::EnvironmentSizes Sizes() const;
@@ -42,6 +43,7 @@ namespace GEngine
         // The caller retains this immutable generation through submission. Linear cube
         // samples use RadianceScale(); the shared integration LUT uses its native scale.
         Project::Result<void> BindLighting(unsigned irradianceUnit,unsigned specularUnit,unsigned brdfUnit) const;
+        Project::Result<void> BindProbe(unsigned irradianceUnit,unsigned specularUnit) const;
         Project::Result<void> Preview(const FrameBuffer&,EnvironmentPreview,unsigned mip,float exposure,
             EnvironmentFraming framing={},const EnvironmentOriginalPanorama* original=nullptr) const;
     private:

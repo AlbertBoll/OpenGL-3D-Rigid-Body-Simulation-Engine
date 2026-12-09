@@ -174,7 +174,7 @@ flat out uvec2 geSceneSurfaceData;
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribeSceneProgram(SceneMaterialKind kind,
                            std::span<const MaterialParameterDecl> parameters,
-                           std::optional<MaterialKind> authoredKind = std::nullopt)
+                           std::optional<MaterialKind> authoredKind = std::nullopt, bool localProbe = false)
         {
             const bool typed = authoredKind.has_value();
             if (typed && (kind == SceneMaterialKind::Unlit || kind == SceneMaterialKind::Helper))
@@ -227,6 +227,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     "#define GENGINE_SHARED_OPAQUE_MATERIAL 1\nlayout(early_fragment_tests) in;\n");
             else if (kind == SceneMaterialKind::Lit)
                 ApplyLitCoverage(source);
+            if(localProbe)
+                source.insert(source.find('\n')+1,"#define GENGINE_LOCAL_PROBE 1\n");
             std::string sky;
             const char* vertex = kind == SceneMaterialKind::Helper ? HelperVertex : LitVertex;
             if (kind == SceneMaterialKind::Sky)
@@ -1427,6 +1429,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 auto published = CacheProgram(*description, {}, nullptr, surfaceSlot);
                 if (!published) return std::unexpected(published.error());
                 program = *published;
+                if(desc.kind==MaterialKind::Standard)m_OpaqueLitExtended=extended;
+                if(kind==SceneMaterialKind::Lit)m_LocalProbeReady=false;
             }
             SceneMaterialDesc pipelineDesc;
             pipelineDesc.kind = kind;
@@ -1616,6 +1620,39 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (!result) return std::unexpected(SceneResourceError{"material Clone publication", result.error()});
         ++m_MaterialWork.clones; ++m_MaterialWork.publications;
         return *result;
+    }
+
+    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareLocalProbeReceivers()
+    {
+        if(m_LocalProbeReady)return true;
+        if(!m_LocalProbeReceivers){
+            GLint fragments{},combined{};
+            glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&fragments);
+            glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&combined);
+            if(fragments<21 || combined<24)
+                return std::unexpected(SceneResourceError{"local lighting texture units",SceneResourceCode::UnsupportedShape});
+            m_LocalProbeReceivers=std::make_unique<std::array<LocalProbeReceiver,3>>();
+        }
+        const std::array programs{m_OpaqueLitProgram,m_BuiltinPrograms[0],m_BuiltinPrograms[3]};
+        for(size_t i=0;i<programs.size();++i){
+            if(!programs[i])continue;
+            auto& receiver=(*m_LocalProbeReceivers)[i];
+            const bool opaque=i==0;
+            const bool needsProfile=opaque && receiver.materialProgram==programs[i] && receiver.shader.IsLinked() &&
+                !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
+            if(receiver.materialProgram==programs[i] && !needsProfile)continue;
+            const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
+            const auto parameters=Schema(defaults,opaque?m_OpaqueLitExtended:i==2);
+            auto desc=DescribeSceneProgram(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true);
+            if(!desc)return std::unexpected(desc.error());
+            auto compiled=CompileProgram(*desc,{needsProfile?1u:0u},nullptr);
+            if(!compiled)return std::unexpected(compiled.error());
+            if(needsProfile)Asset::ShaderBackendAccess::SetProfileReceiver(receiver.shader,std::move(compiled->shader));
+            else receiver={programs[i],std::move(compiled->shader)};
+            return false;
+        }
+        m_LocalProbeReady=true;
+        return true;
     }
 
     std::expected<SceneRenderResources::CompiledProgram, SceneResourceError>

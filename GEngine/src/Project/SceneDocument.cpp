@@ -13,6 +13,17 @@
 namespace GEngine::Project
 {
     namespace fs = std::filesystem;
+    bool LocalLightingProbe::Valid() const noexcept
+    {
+        if(!environment.id || !environment.uri.starts_with("project://Assets/") || !environment.uri.ends_with(".geenvironment") ||
+           !std::isfinite(captureGain) || captureGain<0.f || captureGain>8.f ||
+           !Math::IsFinite(origin) || !Math::IsFinite(minimum) || !Math::IsFinite(maximum) ||
+           !std::isfinite(blendDistance) || blendDistance<=0)return false;
+        for(int axis=0;axis<3;++axis)
+            if(!(minimum[axis]<maximum[axis]) || origin[axis]<minimum[axis] || origin[axis]>maximum[axis] ||
+               blendDistance>(double(maximum[axis])-minimum[axis])*.5)return false;
+        return true;
+    }
     namespace
     {
         using Wire::Fields;
@@ -259,6 +270,19 @@ namespace GEngine::Project
                 if(w.src || !view.skyVisible)w.boolean("skyVisible",view.skyVisible);
                 if(w.src || view.iblEnabled)w.boolean("iblEnabled",view.iblEnabled);
                 if(w.src || view.iblIntensity!=1.f)w.num("iblIntensity",view.iblIntensity);
+                w.optional("localLightingProbe",view.localProbe,[&](Fields& n,LocalLightingProbe& p){
+                    n.object("environment",[&](Fields& asset){AssetFields(asset,p.environment);});
+                    // Archived room panoramas were divided by the authored sky gain at capture.
+                    // Preserve their saved appearance on first read. New probes own their gain.
+                    if(n.src && !yyjson_obj_get(n.src,"captureGain"))p.captureGain=view.iblIntensity;
+                    n.num("captureGain",p.captureGain);
+                    n.str("captureRevision",p.captureRevision);
+                    n.vector("origin",p.origin,3,true);n.vector("minimum",p.minimum,3,true);n.vector("maximum",p.maximum,3,true);
+                    n.num("blendDistance",p.blendDistance);n.boolean("enabled",p.enabled);
+                    n.boolean("localSpecular",p.specular);
+                    n.boolean("localDiffuse",p.diffuse);n.boolean("boxProjection",p.boxProjection);
+                    if(!p.Valid())n.fail("Invalid local probe bounds, origin, edge blend, capture gain or environment reference.");
+                });
                 if(view.iblIntensity<0 || view.iblIntensity>8)w.fail("IBL intensity must be between 0 and 8.");
                 if(std::abs(view.skyDegrees)>180 || view.skyIntensity<0 || view.skyIntensity>8)w.fail("Invalid skybox rotation or intensity");
                 w.vector("backgroundColor",view.backgroundColor,3);w.vector("gradientTop",view.gradientTop,3);w.vector("gradientBottom",view.gradientBottom,3);

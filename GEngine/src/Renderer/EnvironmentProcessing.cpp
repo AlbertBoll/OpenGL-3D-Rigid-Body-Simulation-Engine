@@ -262,6 +262,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         std::shared_ptr<Kernels> kernels;
         std::shared_ptr<IntegrationLut> lut;
         Project::EnvironmentSizes sizes{};
+        std::string sourceRevision;
         bool restored{};
         Texture diffuse,specular,sourcePreview;
         Asset::TextureHandle sky;
@@ -280,6 +281,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     }catch(const std::bad_alloc&){return Failure("Insufficient memory to retain the environment generation.");}
     Asset::TextureHandle EnvironmentGeneration::Sky() const{return storage->sky;}
     float EnvironmentGeneration::RadianceScale() const{return storage->scale;}
+    std::string_view EnvironmentGeneration::SourceRevision() const{return storage->sourceRevision;}
     unsigned EnvironmentGeneration::MipCount() const{return storage->mips;}
     Project::EnvironmentSizes EnvironmentGeneration::Sizes() const{return storage->sizes;}
     bool EnvironmentGeneration::Restored() const{return storage->restored;}
@@ -293,6 +295,16 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         glBindTextureUnit(irradiance,maps.diffuse.name);
         glBindTextureUnit(specular,maps.specular.name);
         glBindTextureUnit(brdf,maps.lut->image.name);
+        return {};
+    }
+    Project::Result<void> EnvironmentGeneration::BindProbe(unsigned irradiance,unsigned specular) const{
+        GLContextThread::RequireCurrent("Bind local lighting maps");
+        const auto& maps=*storage;
+        if(!maps.kernels || maps.kernels->context!=SDL_GL_GetCurrentContext() || irradiance==specular ||
+           std::max(irradiance,specular)>=static_cast<unsigned>(maps.kernels->textureUnits))
+            return Failure("Local lighting requires two distinct texture units in the capture's graphics context.",Project::ErrorCode::InvalidDocument);
+        glBindTextureUnit(irradiance,maps.diffuse.name);
+        glBindTextureUnit(specular,maps.specular.name);
         return {};
     }
     std::size_t EnvironmentGeneration::Bytes() const{
@@ -359,6 +371,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
            !std::has_single_bit(r.panoramaWidth) || r.panoramaWidth<512 || r.panoramaWidth>4096 || !r.height || r.height>2048 || r.width!=2*r.height)
             return Failure("Unsupported environment product or source size.",Project::ErrorCode::InvalidDocument);
         g.sizes=r.Sizes();g.sizes.panorama=PreviewWidth(r);g.restored=work->cached();
+        g.sourceRevision=r.panorama.revision;
         g.mips=std::bit_width(r.specularEdge);
         // A power-of-two scale preserves the half-float mantissa, including suns above 65504.
         const auto high=work->source->radiance->maximum;

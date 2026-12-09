@@ -192,7 +192,10 @@ void ProjectContent::PollImports(bool editing)
         if(s.thumbs.ScheduleAuthoring([scan]{(*scan)();},64*1024)){s.recoveryRead=scan->get_future();s.recoveryReadOnce=true;}
     }
     if(!s.jobs.empty()){s.PollFolder();s.PollJobs();}
-    if(!s.pendingSky)return;
+    if(!s.pendingSky){
+        if(s.requestedProbe.id || s.doc.ViewSettings().localProbe)s.PrepareProbe();
+        return;
+    }
     if(!editing){s.CancelSky();return;}
     if(s.pendingSkyRevision!=s.doc.Revision()){
         const auto* sky=s.SceneSky();
@@ -218,13 +221,40 @@ bool ProjectContent::TakeScenePreviewForOpen(std::string_view uri,std::unique_pt
 Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
 {
     auto& s=*state;auto pending=s.doc.PendingSkies();
-    if(pending.empty()){s.Refresh();return true;}
+    if(pending.empty()){
+        if(s.doc.ViewSettings().localProbe && !s.PrepareProbe(active?&active->state->thumbs:nullptr))return false;
+        s.Refresh();return true;
+    }
     const auto [id,ref]=pending.front();
     auto ready=s.thumbs.PrepareOpeningSky(ref,active?&active->state->thumbs:nullptr);if(!ready || !*ready)return ready;
     if(auto bound=s.doc.BindProjectSky(s.doc.Scene(),id,ref);!bound)return std::unexpected(bound.error());
     s.doc.FinishSky(id);
-    if(!s.doc.PendingSkies().empty())return false;
+    if(!s.doc.PendingSkies().empty() || s.doc.ViewSettings().localProbe)return false;
     s.Refresh();return true;
+}
+bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
+{
+    const auto& settings=doc.ViewSettings();
+    const auto& p=settings.localProbe;
+    if(!p || !p->Active() || !settings.iblEnabled){
+        if(requestedProbe.id)thumbs.SupersedeSceneSky(requestedProbe);
+        requestedProbe={};probeError.clear();return true;
+    }
+    if(requestedProbe!=p->environment){
+        if(requestedProbe.id)thumbs.SupersedeSceneSky(requestedProbe);
+        requestedProbe=p->environment;probeError.clear();
+    }
+    if(!probeError.empty())return true;
+    if(!doc.EnvironmentProducts(requestedProbe)){
+        auto ready=thumbs.PrepareOpeningSky(requestedProbe,previous);
+        if(!ready){probeError=ready.error().detail;return true;}
+        if(!*ready)return false;
+        if(!doc.EnvironmentProducts(requestedProbe)){probeError="The capture needs a linear HDR panorama.";return true;}
+    }
+    if(!doc.LocalProbeProducts(*p))return true;
+    auto linked=doc.Resources().PrepareLocalProbeReceivers();
+    if(!linked){probeError=DescribeSceneResourceError(linked.error());return true;}
+    return *linked;
 }
 void ProjectContent::State::PollJobs()
 {

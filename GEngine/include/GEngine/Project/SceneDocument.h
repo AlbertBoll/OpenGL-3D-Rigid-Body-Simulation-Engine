@@ -21,7 +21,7 @@ namespace GEngine
 
 namespace GEngine::Asset {class TextureResource;}
 
-namespace GEngine { struct EnvironmentGeneration; }
+namespace GEngine { struct EnvironmentGeneration; struct FrameSubmissionDesc; }
 namespace GEngine::Project
 {
     struct MaterialRecord;
@@ -137,6 +137,18 @@ namespace GEngine::Project
         std::optional<SceneMover> mover;
     };
     enum class BackgroundType { None, Solid, Gradient, Skybox };
+    struct LocalLightingProbe
+    {
+        SceneAssetRef environment;
+        std::string captureRevision;
+        Vec3f origin{},minimum{-3.f,-1.5f,-3.f},maximum{3.f,1.5f,3.f};
+        float blendDistance=.5f;
+        float captureGain=1.f;
+        bool enabled=true,specular=true,diffuse=false,boxProjection=true;
+        bool Active() const noexcept { return enabled && (specular || diffuse); }
+        bool operator==(const LocalLightingProbe&) const=default;
+        bool Valid() const noexcept;
+    };
     struct SceneViewSettings
     {
         static constexpr std::array<unsigned,5> SampleLevels{1,2,4,8,16};
@@ -149,6 +161,7 @@ namespace GEngine::Project
         float skyDegrees{},skyIntensity=1.f;
         bool skyVisible=true, iblEnabled=false;
         float iblIntensity=1.f;
+        std::optional<LocalLightingProbe> localProbe;
         Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
         ShadowQualityDesc shadows{};
         std::array<float,5> cascadeSplits{20,40,100,320,1000};
@@ -205,6 +218,8 @@ namespace GEngine::Project
         bool UsesProjectSky(float* radianceScale=nullptr,
             std::shared_ptr<const EnvironmentGeneration>* lighting=nullptr) const;
         std::uint64_t SkyGeneration() const{return skyGeneration_;}
+        void ApplyLocalProbe(FrameSubmissionDesc&) const;
+        std::shared_ptr<const EnvironmentGeneration> LocalProbeProducts(const LocalLightingProbe&) const;
         void ForgetSky(const SceneAssetRef&);
         std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;
         void FinishSky(std::uint64_t);

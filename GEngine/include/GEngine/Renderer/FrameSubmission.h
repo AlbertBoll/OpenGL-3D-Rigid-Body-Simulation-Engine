@@ -31,6 +31,14 @@
 namespace GEngine
 {
     struct EnvironmentGeneration;
+    struct LocalProbeLighting
+    {
+        std::shared_ptr<const EnvironmentGeneration> environment;
+        std::span<const LocalProbeReceiver> receivers;
+        glm::vec3 origin{},minimum{},maximum{};
+        float blendDistance{},captureGain{1.f};
+        bool specular{},diffuse{},boxProjection{};
+    };
     enum class FrameStage { BeginFrame, UpdateFrameResources, FreezeFrameInputs, BuildRenderFrame, Pass };
     enum class RenderPass { DirectionalShadow, PointShadow, Picking, Opaque, Masked, Skybox,
         Transparent, Debug, Resolve, EditorUI, Present, LegacyScene,
@@ -177,6 +185,7 @@ namespace GEngine
         EntityRenderId auxiliaryView{}; // Optional transient owner of independent picking and outline history.
         std::shared_ptr<const EnvironmentGeneration> environmentLighting;
         float iblIntensity{1.f};
+        std::optional<LocalProbeLighting> localProbe;
         const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {

@@ -1,0 +1,1001 @@
+{
+  "stage3e": "096c09ab26885f885942c7b91050c91109ae8c64",
+  "field": [
+    356,
+    124.6875,
+    1486,
+    760.3125
+  ],
+  "roiCoordinates": "768x432 x0,y0,x1,y1 exclusive",
+  "clean": [
+    5,
+    48,
+    673,
+    428
+  ],
+  "rgbUnits": "8-bit sRGB code, after shared PBR Neutral",
+  "linearUnits": "Rec.709 luminance of scene-linear EXR RGB",
+  "scenes": {
+    "sponza": {
+      "captures": {
+        "combined": {
+          "image": "editor/sponza-editor.png",
+          "sha256": "6bde0d2176db7d380b411c73c51bf2ad5cd78ac0a41dd7158c6575232b8e3247",
+          "scene": "b5f4fc5292cf2bee8184b4e8e088cfbded61039696117f3b2cfeb57f833c4b2c",
+          "descriptor": "5f0d141adffd0a82ba4d7063db6f14547f44a6d9fe26e49a7dacf33808158945",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        },
+        "direct": {
+          "image": "lighting/sponza-direct-editor.png",
+          "sha256": "377f5b79d5e66f3533c90245f194fbd31eb1a5ffc8b0cceb7e2b79897d002f5d",
+          "scene": "570df55b7c2bcec8cfae232a118bf7d1c4d2cbd7a0c2ee73e7baeaf08d425580",
+          "descriptor": "d1a805ec08ea708f9fb7dbf3844643caaaee21770e5bcce46b6a3ca9ac9854aa",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        },
+        "environment": {
+          "image": "environment-desktop/sponza-environment-editor.png",
+          "sha256": "2092f034394ca52a3ea1297dbd605ac0db5645d43157d29daf71de8ab3f1a770",
+          "scene": "22a643e2996d371912510bc48ec14931ff04572e36db98a1f8c4defaa0735cc9",
+          "descriptor": "cd3f12da3d9995f22f6ca1f331a89c0341f24e40f451a3b55a1b5060d806de8e",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        }
+      },
+      "geometry": {
+        "instances": 115,
+        "triangles": 3747018,
+        "boundPrimitives": 405,
+        "uniqueModels": 108,
+        "materials": 28,
+        "contributingLights": 24
+      },
+      "capturesCycles": {
+        "zero": {
+          "maxBounces": 0,
+          "samples": 64,
+          "denoised": false,
+          "sha256": "5a6f68b7593979ebfc98c57ecfc7175e34ddc39099fe663d6ea530259d13f2da"
+        },
+        "full": {
+          "maxBounces": 6,
+          "samples": 96,
+          "denoised": true,
+          "sha256": "8c4ff3854acab836ba4548ca24e93baff092e20ce2376b1128e0a505cd76df13"
+        }
+      },
+      "primary": {
+        "id": "676ef3d38ddc9d53",
+        "parent": null,
+        "name": "PhysCamera001",
+        "transform": {
+          "position": [
+            -8.80743,
+            1.59221947,
+            -0.85825783
+          ],
+          "rotationXYZW": [
+            0.0622985959,
+            -0.766231537,
+            0.07516095,
+            0.635105431
+          ],
+          "scale": [
+            1.0,
+            0.99999994,
+            0.99999994
+          ]
+        },
+        "camera": {
+          "primary": true,
+          "projection": "Perspective",
+          "verticalFovDegrees": 58.5119763983259,
+          "nearPlane": 0.1,
+          "farPlane": 1000,
+          "visibleLayers": 4294967295
+        }
+      },
+      "environment": "project://Assets/Environments/Sunny Country Road/Source/sunny_country_road_4k.hdr",
+      "view": {
+        "visibleLayers": 4294967295,
+        "cascadeSplits": [
+          20.0,
+          40.0,
+          100.0,
+          320.0,
+          1000.0
+        ],
+        "shadowQuality": "High",
+        "customShadowResolution": 4096,
+        "shadowByteBudget": 3221225472,
+        "shadowFallback": "None",
+        "backgroundType": "Skybox",
+        "gradientTop": [
+          0.32,
+          0.53,
+          0.79
+        ],
+        "gradientBottom": [
+          0.5,
+          0.55,
+          0.57
+        ],
+        "msaaSamples": 4,
+        "skyVisible": true,
+        "iblEnabled": true,
+        "iblIntensity": 0.36,
+        "skyIntensity": 0.6,
+        "skyRotationDegrees": 32
+      },
+      "registration": [
+        {
+          "rect": [
+            30,
+            148,
+            161,
+            213
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.764
+        },
+        {
+          "rect": [
+            268,
+            184,
+            397,
+            259
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.93
+        },
+        {
+          "rect": [
+            317,
+            321,
+            433,
+            353
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.849
+        }
+      ],
+      "regions": {
+        "rear gallery": {
+          "rect": [
+            288,
+            145,
+            320,
+            183
+          ],
+          "editorRGB": {
+            "combined": [
+              24.84,
+              22.61,
+              14.76
+            ],
+            "direct": [
+              22.94,
+              16.25,
+              3.36
+            ],
+            "environment": [
+              3.53,
+              9.99,
+              12.06
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              23.54,
+              16.81,
+              3.74
+            ],
+            "environment": [
+              0.01,
+              0.02,
+              0.03
+            ],
+            "full": [
+              36.31,
+              26.58,
+              8.83
+            ],
+            "zero": [
+              23.55,
+              16.83,
+              3.75
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.0294,
+            "noisy": 0.02952,
+            "zero": 0.01767,
+            "environment": 3e-05,
+            "direct": 0.01764,
+            "diffuse": 0.00982,
+            "glossy": 0.0022
+          }
+        },
+        "left column": {
+          "rect": [
+            63,
+            231,
+            100,
+            303
+          ],
+          "editorRGB": {
+            "combined": [
+              34.3,
+              26.17,
+              11.36
+            ],
+            "direct": [
+              29.68,
+              19.85,
+              3.73
+            ],
+            "environment": [
+              6.03,
+              6.43,
+              3.92
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              28.68,
+              19.19,
+              3.7
+            ],
+            "environment": [
+              0.0,
+              0.0,
+              0.01
+            ],
+            "full": [
+              38.61,
+              26.97,
+              8.14
+            ],
+            "zero": [
+              28.67,
+              19.19,
+              3.71
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.02933,
+            "noisy": 0.0293,
+            "zero": 0.01844,
+            "environment": 1e-05,
+            "direct": 0.01842,
+            "diffuse": 0.00827,
+            "glossy": 0.00272
+          }
+        },
+        "right vault": {
+          "rect": [
+            508,
+            171,
+            539,
+            202
+          ],
+          "editorRGB": {
+            "combined": [
+              86.39,
+              79.92,
+              64.12
+            ],
+            "direct": [
+              75.46,
+              66.96,
+              49.86
+            ],
+            "environment": [
+              18.7,
+              21.24,
+              10.67
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              77.05,
+              68.6,
+              51.51
+            ],
+            "environment": [
+              0.0,
+              0.01,
+              0.03
+            ],
+            "full": [
+              95.15,
+              86.48,
+              69.71
+            ],
+            "zero": [
+              77.04,
+              68.6,
+              51.52
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.13869,
+            "noisy": 0.13887,
+            "zero": 0.10234,
+            "environment": 2e-05,
+            "direct": 0.10232,
+            "diffuse": 0.03131,
+            "glossy": 0.00452
+          }
+        },
+        "sunlit paving": {
+          "rect": [
+            334,
+            332,
+            391,
+            345
+          ],
+          "editorRGB": {
+            "combined": [
+              104.51,
+              101.43,
+              97.5
+            ],
+            "direct": [
+              83.2,
+              77.43,
+              67.97
+            ],
+            "environment": [
+              42.55,
+              45.76,
+              51.75
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              85.26,
+              79.08,
+              68.78
+            ],
+            "environment": [
+              0.0,
+              0.97,
+              2.66
+            ],
+            "full": [
+              91.99,
+              85.47,
+              74.92
+            ],
+            "zero": [
+              85.62,
+              79.63,
+              69.73
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.13592,
+            "noisy": 0.13607,
+            "zero": 0.12321,
+            "environment": 0.00113,
+            "direct": 0.12208,
+            "diffuse": 0.00668,
+            "glossy": 0.00591
+          }
+        },
+        "shaded paving": {
+          "rect": [
+            345,
+            352,
+            394,
+            367
+          ],
+          "editorRGB": {
+            "combined": [
+              55.86,
+              58.48,
+              64.62
+            ],
+            "direct": [
+              11.89,
+              13.63,
+              19.57
+            ],
+            "environment": [
+              41.12,
+              44.24,
+              50.35
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              11.53,
+              13.14,
+              18.41
+            ],
+            "environment": [
+              0.0,
+              1.71,
+              4.47
+            ],
+            "full": [
+              24.73,
+              23.03,
+              24.15
+            ],
+            "zero": [
+              12.55,
+              15.31,
+              21.81
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.03734,
+            "noisy": 0.03742,
+            "zero": 0.02566,
+            "environment": 0.00192,
+            "direct": 0.02375,
+            "diffuse": 0.00595,
+            "glossy": 0.00589
+          }
+        }
+      },
+      "inputFiles": 391
+    },
+    "bistro": {
+      "captures": {
+        "combined": {
+          "image": "editor/bistro-editor.png",
+          "sha256": "59581c2197f3c6b2834cfae41c0ad1ac1df89e43c21f70ac147729359859b283",
+          "scene": "756c36d63ddf11e348147af8a6a51a876837e8b46336b3a491643e706306a97a",
+          "descriptor": "41fb0bbca8d8667e7fc83bb56c1e5056380465e1d7b8d542fa901945e81d054c",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        },
+        "direct": {
+          "image": "lighting-continuation/bistro-direct-editor.png",
+          "sha256": "a02a1ff9277909bfa1a7dde9c70d45af211a4929948dc930dac935c8c85a36f3",
+          "scene": "524f6e12cd53120af500b0a7eb068c7debfdd09d929d16c11e0aae1f258e6ddf",
+          "descriptor": "08b76ea269c47be57a17cdaa41629e33ad0a5fe5fd63b53d9dc8eabfa753fa28",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        },
+        "environment": {
+          "image": "environment-desktop/bistro-environment-editor.png",
+          "sha256": "bb89fcac7c65cbf970ffc53110ee5911b10d0b2fd2512a08b711f9ec24aeceea",
+          "scene": "f292d0fe797e37c69919d0c9dfdfaa0362d12a80b888f5396921bff767effef3",
+          "descriptor": "5a5ecb763b8013b4739fb442bc944e8d9a50de5b5a328d67d236eef041be4d37",
+          "executable": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83"
+        }
+      },
+      "geometry": {
+        "instances": 1186,
+        "triangles": 1046609,
+        "boundPrimitives": 2062,
+        "uniqueModels": 1181,
+        "materials": 60,
+        "contributingLights": 6
+      },
+      "capturesCycles": {
+        "zero": {
+          "maxBounces": 0,
+          "samples": 64,
+          "denoised": false,
+          "sha256": "5441dd70bc57145bb2a0dd39ce34a5b1697b0a8fb5f6098dbfd4048a5b6047ef"
+        },
+        "full": {
+          "maxBounces": 6,
+          "samples": 96,
+          "denoised": true,
+          "sha256": "1206adaf47504a6c4943b8e8f99c094244fb4baa2a212f97595ef5e282e57c1d"
+        }
+      },
+      "primary": {
+        "id": "ea2d8bfbb659ad5a",
+        "parent": null,
+        "name": "Review camera",
+        "transform": {
+          "position": [
+            0.05216280937188295,
+            1.4443286132812525,
+            -1.4298440551757758
+          ],
+          "rotationXYZW": [
+            -0.013931942797587934,
+            -0.665114544782917,
+            -0.012412908576899272,
+            0.7465081801217983
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "camera": {
+          "primary": true,
+          "projection": "Perspective",
+          "verticalFovDegrees": 43.197681749524556,
+          "nearPlane": 0.08,
+          "farPlane": 1000,
+          "visibleLayers": 4294967295
+        }
+      },
+      "environment": "project://Assets/Environments/Studio Small 03/Source/studio_small_03_4k.hdr",
+      "view": {
+        "visibleLayers": 4294967295,
+        "cascadeSplits": [
+          20.0,
+          40.0,
+          100.0,
+          320.0,
+          1000.0
+        ],
+        "shadowQuality": "High",
+        "customShadowResolution": 4096,
+        "shadowByteBudget": 3221225472,
+        "shadowFallback": "None",
+        "backgroundType": "Gradient",
+        "gradientTop": [
+          0.25,
+          0.36,
+          0.52
+        ],
+        "gradientBottom": [
+          0.22,
+          0.2,
+          0.19
+        ],
+        "msaaSamples": 4,
+        "skyVisible": false,
+        "iblEnabled": true,
+        "iblIntensity": 0.16,
+        "skyIntensity": 0.5,
+        "skyRotationDegrees": -28
+      },
+      "registration": [
+        {
+          "rect": [
+            66,
+            59,
+            101,
+            106
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.937
+        },
+        {
+          "rect": [
+            282,
+            339,
+            355,
+            379
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.981
+        },
+        {
+          "rect": [
+            61,
+            254,
+            188,
+            306
+          ],
+          "offsetToCycles": [
+            0,
+            0
+          ],
+          "correlation": 0.786
+        }
+      ],
+      "regions": {
+        "near floor": {
+          "rect": [
+            130,
+            390,
+            253,
+            424
+          ],
+          "editorRGB": {
+            "combined": [
+              112.9,
+              112.91,
+              110.87
+            ],
+            "direct": [
+              66.07,
+              54.53,
+              24.85
+            ],
+            "environment": [
+              80.35,
+              88.14,
+              96.95
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              74.68,
+              62.62,
+              31.9
+            ],
+            "environment": [
+              0.0,
+              0.38,
+              0.8
+            ],
+            "full": [
+              84.22,
+              70.03,
+              38.54
+            ],
+            "zero": [
+              74.9,
+              62.95,
+              32.72
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.10079,
+            "noisy": 0.10109,
+            "zero": 0.08559,
+            "environment": 0.00091,
+            "direct": 0.08468,
+            "diffuse": 0.00926,
+            "glossy": 0.00625
+          }
+        },
+        "far left floor": {
+          "rect": [
+            70,
+            337,
+            168,
+            385
+          ],
+          "editorRGB": {
+            "combined": [
+              118.25,
+              117.97,
+              115.03
+            ],
+            "direct": [
+              71.93,
+              60.12,
+              29.36
+            ],
+            "environment": [
+              82.44,
+              90.61,
+              99.75
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              80.89,
+              68.53,
+              36.85
+            ],
+            "environment": [
+              0.0,
+              0.21,
+              0.46
+            ],
+            "full": [
+              91.71,
+              76.83,
+              44.25
+            ],
+            "zero": [
+              81.01,
+              68.73,
+              37.3
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.11577,
+            "noisy": 0.11571,
+            "zero": 0.09729,
+            "environment": 0.00051,
+            "direct": 0.09678,
+            "diffuse": 0.01066,
+            "glossy": 0.00774
+          }
+        },
+        "bar bowl": {
+          "rect": [
+            275,
+            151,
+            303,
+            169
+          ],
+          "editorRGB": {
+            "combined": [
+              61.42,
+              62.66,
+              58.28
+            ],
+            "direct": [
+              34.91,
+              27.87,
+              8.55
+            ],
+            "environment": [
+              39.07,
+              46.79,
+              52.39
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              40.85,
+              32.93,
+              10.72
+            ],
+            "environment": [
+              6.08,
+              7.68,
+              8.4
+            ],
+            "full": [
+              121.23,
+              106.45,
+              73.87
+            ],
+            "zero": [
+              44.38,
+              37.69,
+              18.38
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.22151,
+            "noisy": 0.22846,
+            "zero": 0.05372,
+            "environment": 0.0133,
+            "direct": 0.04042,
+            "diffuse": 0.00305,
+            "glossy": 0.16648
+          }
+        },
+        "ice bucket": {
+          "rect": [
+            109,
+            186,
+            136,
+            218
+          ],
+          "editorRGB": {
+            "combined": [
+              91.66,
+              89.29,
+              79.43
+            ],
+            "direct": [
+              60.22,
+              49.93,
+              22.95
+            ],
+            "environment": [
+              54.33,
+              61.36,
+              66.69
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              67.52,
+              56.42,
+              26.72
+            ],
+            "environment": [
+              2.59,
+              3.44,
+              3.88
+            ],
+            "full": [
+              108.7,
+              91.43,
+              57.06
+            ],
+            "zero": [
+              68.89,
+              58.25,
+              29.84
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.16132,
+            "noisy": 0.16476,
+            "zero": 0.0886,
+            "environment": 0.00517,
+            "direct": 0.08342,
+            "diffuse": 0.01352,
+            "glossy": 0.0644
+          }
+        },
+        "left plaster": {
+          "rect": [
+            46,
+            134,
+            91,
+            178
+          ],
+          "editorRGB": {
+            "combined": [
+              118.11,
+              62.46,
+              40.43
+            ],
+            "direct": [
+              100.35,
+              46.68,
+              9.35
+            ],
+            "environment": [
+              58.25,
+              26.51,
+              23.84
+            ]
+          },
+          "cyclesRGB": {
+            "direct": [
+              102.22,
+              49.95,
+              12.2
+            ],
+            "environment": [
+              14.42,
+              2.43,
+              0.54
+            ],
+            "full": [
+              117.47,
+              57.19,
+              19.33
+            ],
+            "zero": [
+              104.52,
+              51.4,
+              15.39
+            ]
+          },
+          "cyclesLinearY": {
+            "full": 0.09431,
+            "noisy": 0.09445,
+            "zero": 0.07783,
+            "environment": 0.00529,
+            "direct": 0.07255,
+            "diffuse": 0.01239,
+            "glossy": 0.00421
+          }
+        }
+      },
+      "inputFiles": 2647
+    }
+  },
+  "archivedBistro": {
+    "baselineSHA256": "6b11d3ccbec0cee9e84e1f7f117fcd8d755d4e65dd40debd98c11107ffe35989",
+    "probeSHA256": "d134680651160dcb202dc766f0712006fa935bb0910a0487580f506301b9e5e4",
+    "publishedVsArchivedGlobal": {
+      "meanAbsoluteCodeError": 0.0,
+      "maximumCodeDifference": 0,
+      "differentPixels": 0
+    },
+    "regions": {
+      "clean field": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 21.718,
+          "maximumCodeDifference": 219,
+          "differentPixels": 253839
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 18.555,
+          "maximumCodeDifference": 219,
+          "differentPixels": 253839
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 3.678,
+          "maximumCodeDifference": 71,
+          "differentPixels": 42520
+        }
+      },
+      "near floor": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 47.964,
+          "maximumCodeDifference": 85,
+          "differentPixels": 4182
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 9.541,
+          "maximumCodeDifference": 58,
+          "differentPixels": 4182
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 43.392,
+          "maximumCodeDifference": 71,
+          "differentPixels": 4182
+        }
+      },
+      "far left floor": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 46.152,
+          "maximumCodeDifference": 83,
+          "differentPixels": 4704
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 44.56,
+          "maximumCodeDifference": 83,
+          "differentPixels": 4704
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 1.595,
+          "maximumCodeDifference": 26,
+          "differentPixels": 1155
+        }
+      },
+      "bar bowl": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 50.082,
+          "maximumCodeDifference": 219,
+          "differentPixels": 504
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 50.082,
+          "maximumCodeDifference": 219,
+          "differentPixels": 504
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 0.0,
+          "maximumCodeDifference": 0,
+          "differentPixels": 0
+        }
+      },
+      "ice bucket": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 35.808,
+          "maximumCodeDifference": 193,
+          "differentPixels": 864
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 35.808,
+          "maximumCodeDifference": 193,
+          "differentPixels": 864
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 0.0,
+          "maximumCodeDifference": 0,
+          "differentPixels": 0
+        }
+      },
+      "left plaster": {
+        "publishedVsCycles": {
+          "meanAbsoluteCodeError": 9.397,
+          "maximumCodeDifference": 46,
+          "differentPixels": 1980
+        },
+        "probeVsCycles": {
+          "meanAbsoluteCodeError": 9.397,
+          "maximumCodeDifference": 46,
+          "differentPixels": 1980
+        },
+        "publishedVsProbe": {
+          "meanAbsoluteCodeError": 0.0,
+          "maximumCodeDifference": 0,
+          "differentPixels": 0
+        }
+      }
+    }
+  }
+}

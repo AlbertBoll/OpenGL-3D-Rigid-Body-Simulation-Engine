@@ -2148,6 +2148,7 @@ namespace GEngine::Editor
         targets.skyDegrees=sky.x;targets.skyIntensity=sky.y*s.authoredSkyScale;targets.projectSkySrgb=s.authoredProjectSky;
         if(settings.iblEnabled)targets.environmentLighting=s.authoredLighting.lock();
         targets.iblIntensity=sky.z;
+        if(settings.localProbe)s.document->ApplyLocalProbe(targets);
         targets.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(settings.background==BackgroundType::Solid || settings.background==BackgroundType::Gradient)targets.backgroundColor=&authoredClear;
         else if(!piloting && s.mode==E::EditorMode::Edit)targets.backgroundColor=&workspaceBackground;

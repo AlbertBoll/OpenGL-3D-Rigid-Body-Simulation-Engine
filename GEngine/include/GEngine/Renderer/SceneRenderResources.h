@@ -70,6 +70,11 @@ namespace GEngine
         float opacity = 1.f;
         bool typedMaterial = false;
     };
+    struct LocalProbeReceiver
+    {
+        Asset::ShaderProgramHandle materialProgram;
+        Asset::ShaderProgram shader;
+    };
     struct SceneMaterialDesc
     {
         SceneMaterialKind kind = SceneMaterialKind::Lit;
@@ -267,6 +272,13 @@ namespace GEngine
         std::expected<std::span<const Asset::ShaderReflection>, SceneResourceError>
             ShaderInterface(const MaterialShaderDescription&, Asset::ShaderVariantKey = {}) const;
         SceneShaderWork ShaderWork() const noexcept { return m_ShaderWork; }
+        // Prepare at most one linked variant in this call. Only authored probe scenes request it.
+        std::expected<bool, SceneResourceError> PrepareLocalProbeReceivers();
+        std::span<const LocalProbeReceiver> LocalProbeReceivers() const noexcept
+        {
+            return m_LocalProbeReady ? std::span<const LocalProbeReceiver>(*m_LocalProbeReceivers)
+                                         : std::span<const LocalProbeReceiver>{};
+        }
         // Reload the complete current custom-program group, including clones.
         // Preparation and cancellation are context-thread operations. Publication
         // validates the captured group and retains every old exact frame version.
@@ -376,6 +388,8 @@ namespace GEngine
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
+        bool m_OpaqueLitExtended{},m_LocalProbeReady{};
+        std::unique_ptr<std::array<LocalProbeReceiver,3>> m_LocalProbeReceivers;
         std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};
         MaterialAuthoringWork m_MaterialWork;
         enum class SourceKind { Template, Legacy, Independent, Imported };

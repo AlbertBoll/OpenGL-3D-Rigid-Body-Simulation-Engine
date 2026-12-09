@@ -322,7 +322,7 @@ namespace GEngine::Editor
             std::optional<RenderTarget> color;
             PointShadowFrameBuffer point;
             CascadeShadowFrameBuffer sun;
-            bool rendererReady{},sceneReady{};
+            bool rendererReady{},sceneReady{},probeReady{},probeFallback{};
             double lastUse{};
             std::string failure;
         } scenePreview;
@@ -1025,6 +1025,17 @@ namespace GEngine::Editor
         }
         auto& loader=*opening.worker.state;
         if(!loader.Poll(loader.authorTicket))return false;
+        const auto& local=saved.ViewSettings().localProbe;
+        if(local && local->Active() && saved.ViewSettings().iblEnabled && !preview.probeReady){
+            auto ready=loader.LoadSky(local->environment,{},true,this);
+            if(ready && !*ready)return false;
+            if(ready && saved.LocalProbeProducts(*local)){
+                auto linked=saved.Resources().PrepareLocalProbeReceivers();
+                if(linked && !*linked)return false;
+                preview.probeFallback=!linked;
+            }else preview.probeFallback=true;
+            preview.probeReady=true;
+        }
         if(!preview.rendererReady){
             if(!preview.submission){
                 auto created=FrameSubmission::BeginCreate();
@@ -1101,6 +1112,7 @@ namespace GEngine::Editor
         draw.pickingEnabled=false;draw.texelScaledPointShadows=true;draw.smoothPunctualFalloff=true;
         float skyScale=1.f;draw.projectSkySrgb=saved.UsesProjectSky(&skyScale,settings.iblEnabled?&draw.environmentLighting:nullptr);
         draw.iblIntensity=settings.iblIntensity;
+        if(settings.localProbe)saved.ApplyLocalProbe(draw);
         draw.skyDegrees=settings.skyDegrees;draw.skyIntensity=settings.skyIntensity*skyScale;
         draw.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(draw.hideSkybox)draw.backgroundColor=&clear;
@@ -1137,8 +1149,13 @@ namespace GEngine::Editor
                 for(const auto* face:{"posx.png","negx.png","posy.png","negy.png","posz.png","negz.png"})
                     entry.pendingFiles.insert(std::string("runtime://Images/")+sky+face);
         }
+        if(local && local->Active() && settings.iblEnabled){
+            entry.ids.insert(local->environment.id);entry.pendingFiles.insert(local->environment.uri);
+            if(auto record=opening.worker.SkyDetails(local->environment);record && record->IsHdr())
+                entry.pendingFiles.insert(record->panorama.uri);
+        }
         card.dependencies=entry.ids;entry.w=width;entry.h=height;
-        if(entry.Fits(entry.files.size()+entry.pendingFiles.size(),entry.ids.size()))
+        if(!preview.probeFallback && entry.Fits(entry.files.size()+entry.pendingFiles.size(),entry.ids.size()))
             transfer->Arm(std::move(entry),job.item.ref.uri,card.revision);
         return true;
     }

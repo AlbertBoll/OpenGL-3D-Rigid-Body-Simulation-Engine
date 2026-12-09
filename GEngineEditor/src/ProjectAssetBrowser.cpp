@@ -322,6 +322,11 @@ namespace GEngine::Editor
         std::optional<InstalledVisual> previousVisual;
         std::optional<SceneAssetRef> previousAsset;
         std::string skyError;
+        std::optional<LocalLightingProbe> probeDraft,probeSource;
+        SceneAssetRef requestedProbe;
+        std::string probeError;
+        bool PrepareProbe(const ThumbnailService* previous=nullptr);
+        void DrawProbe(bool editing,std::string& message);
         ImRect envDropArea;
         std::array<ImRect,6> faceAreas{};
         std::array<fs::path,6> installedFaceFiles{};
@@ -1570,7 +1575,74 @@ namespace GEngine::Editor
         D::WorldSubheading("Shared Environment Transform");
         changed|=number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
         if(changed)Check(s.doc.SetViewSettings(settings),message);
+        s.DrawProbe(editing,message);
         ImGui::EndDisabled();
+    }
+    void ProjectContent::State::DrawProbe(bool editing,std::string& message)
+    {
+        D::WorldSubheading("Local Lighting Probe");
+        const auto& saved=doc.ViewSettings().localProbe;
+        if(probeSource!=saved || !editing){probeSource=saved;probeDraft=saved;}
+        if(!probeDraft){
+            if(D::Button("Add local probe"))probeDraft.emplace();
+            return;
+        }
+        auto& probe=*probeDraft;
+        E::Check("Enable probe",probe.enabled);
+        {
+            E::PropertyRow row("Room capture","Choose a project HDR panorama captured at the probe origin.");
+            const auto* current=CurrentSky(probe.environment,-1);
+            const char* label=current?current->label.c_str():"Choose HDR environment";
+            if(ImGui::BeginCombo("##probe capture",label)){
+                for(const auto& item:items){
+                    if(item.kind!=Kind::Environment || !item.ref.id || item.collection)continue;
+                    ImGui::PushID(item.ref.uri.c_str());
+                    if(ImGui::Selectable(item.label.c_str(),item.ref==probe.environment)){
+                        auto record=ReadEnvironment(doc.Project(),item.ref.uri);
+                        if(record && record->id==item.ref.id && record->IsHdr()){
+                            probe.environment=item.ref;
+                            probe.captureRevision=record->panorama.revision;
+                        }
+                        else message="Choose a project Radiance HDR environment for this probe.";
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+        }
+        E::XYZ("Capture origin",&probe.origin.x,0);
+        E::XYZ("Box minimum",&probe.minimum.x,0);
+        E::XYZ("Box maximum",&probe.maximum.x,0);
+        E::Number("Edge blend distance",probe.blendDistance,.02f,"World-space distance over which the capture blends with global lighting.");
+        E::Number("Capture gain",probe.captureGain,.01f,"Linear radiance multiplier for this capture. Use 1 for unscaled scene radiance. Global IBL intensity controls the sky.");
+        E::Check("Local specular reflections",probe.specular);
+        E::Check("Local diffuse irradiance",probe.diffuse);
+        E::Check("Box-projected reflections",probe.boxProjection);
+        const bool valid=probe.Valid();
+        if(!valid)ImGui::TextWrapped("%s",!probe.environment.id?"Choose an HDR room capture.":
+            "Place the capture inside the box. Use a gain from 0 to 8 and a positive blend within the shortest half-extent.");
+        ImGui::BeginDisabled(!valid || saved==probeDraft);
+        if(D::Button("Apply probe")){
+            auto next=doc.ViewSettings();next.localProbe=probe;
+            if(Check(doc.SetViewSettings(next),message))probeSource=next.localProbe;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if(D::Button("Revert"))probeDraft=saved;
+        if(saved && D::Button("Remove probe")){
+            auto next=doc.ViewSettings();next.localProbe.reset();
+            if(Check(doc.SetViewSettings(next),message)){probeSource.reset();probeDraft.reset();}
+        }
+        if(saved && saved->Active() && doc.ViewSettings().iblEnabled && !probeError.empty()){
+            ImGui::TextWrapped("Using global lighting. %s",probeError.c_str());
+            if(D::Button("Retry capture")){thumbs.SupersedeSceneSky(saved->environment);probeError.clear();}
+        }else if(saved && saved->Active()){
+            const bool stale=doc.EnvironmentProducts(saved->environment) && !doc.LocalProbeProducts(*saved);
+            const bool ready=doc.LocalProbeProducts(*saved) && !doc.Resources().LocalProbeReceivers().empty();
+            ImGui::TextDisabled("%s",!doc.ViewSettings().iblEnabled?"Enable IBL to use this capture.":
+                stale?"Using global lighting. Reselect the new capture and apply.":
+                !ready?"Preparing capture and surface shaders":"Capture ready");
+        }
     }
     glm::vec3 ProjectContent::SkySampling() const
     {

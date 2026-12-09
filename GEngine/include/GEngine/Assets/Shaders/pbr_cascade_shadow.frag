@@ -199,6 +199,26 @@ DirectSurface directSurface(vec3 N, vec3 V, vec3 albedo, float metallic, float r
 layout(binding = 19) uniform samplerCube geIrradiance;
 layout(binding = 20) uniform samplerCube gePrefiltered;
 layout(binding = 21) uniform sampler2D geBrdfLut;
+#ifdef GENGINE_LOCAL_PROBE
+layout(binding = 22) uniform samplerCube geLocalIrradiance;
+layout(binding = 23) uniform samplerCube geLocalPrefiltered;
+uniform vec4 geLocalOrigin; // World capture origin and independent radiance scale.
+uniform vec4 geLocalMinimum; // Minimum world corner and blend distance.
+uniform vec4 geLocalMaximum; // Maximum world corner and last roughness mip.
+uniform ivec3 geLocalModes; // Local specular, local diffuse, box projection.
+
+vec3 probeReflectionDirection(vec3 position, vec3 ray)
+{
+    if (geLocalModes.z == 0) return ray;
+    vec3 corner = mix(geLocalMinimum.xyz, geLocalMaximum.xyz, greaterThan(ray, vec3(0)));
+    bvec3 parallel = equal(ray, vec3(0));
+    vec3 distances = (corner - position) / mix(ray, vec3(1), parallel);
+    distances = mix(distances, vec3(1e30), parallel);
+    float exitDistance = min(distances.x, min(distances.y, distances.z));
+    vec3 fromCapture = position - geLocalOrigin.xyz + ray * exitDistance;
+    return dot(fromCapture, fromCapture) > 1e-10 ? fromCapture : ray;
+}
+#endif
 
 vec3 environmentDirection(vec3 v, vec2 yaw)
 {
@@ -216,6 +236,24 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
     vec3 diffuse = textureLod(geIrradiance, environmentDirection(N, yaw), 0.0).rgb;
     vec3 reflected = environmentDirection(reflect(-V,N), yaw);
     vec3 specular = textureLod(gePrefiltered, reflected, r * lastMip).rgb;
+#ifdef GENGINE_LOCAL_PROBE
+    vec3 edge = min(fs_in.FragPos - geLocalMinimum.xyz, geLocalMaximum.xyz - fs_in.FragPos);
+    float weight = smoothstep(0.0, geLocalMinimum.w, min(edge.x, min(edge.y, edge.z)));
+    if (weight > 0.0) {
+        vec3 reflectedLight = specular * radiance;
+        vec3 ambientLight = diffuse * radiance;
+        if (geLocalModes.x != 0) {
+            vec3 direction = probeReflectionDirection(fs_in.FragPos, reflect(-V, N));
+            vec3 room = textureLod(geLocalPrefiltered, direction, r * geLocalMaximum.w).rgb;
+            reflectedLight = mix(reflectedLight, room * geLocalOrigin.w, weight);
+        }
+        if (geLocalModes.y != 0) {
+            vec3 room = textureLod(geLocalIrradiance, N, 0.0).rgb;
+            ambientLight = mix(ambientLight, room * geLocalOrigin.w, weight);
+        }
+        return (diffuseWeight * ambientLight + specularWeight * reflectedLight) * ao;
+    }
+#endif
     return (diffuseWeight * diffuse + specularWeight * specular) * (ao * radiance);
 }
 #endif

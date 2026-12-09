@@ -1,6 +1,7 @@
 #include "gepch.h"
 #include "Core/Utf8Path.h"
 #include "Project/SceneDocument.h"
+#include "Renderer/FrameSubmission.h"
 #include "../Renderer/EnvironmentProcessing.h"
 #include "Core/InitializationProgress.h"
 #include "Core/RuntimeAssets.h"
@@ -108,7 +109,8 @@ namespace GEngine::Project
         std::vector<Item> done,undone;
         History(){done.reserve(Limit);undone.reserve(Limit);}
         bool NeedsSky(const SceneAssetRef& ref) const{
-            auto side=[&](const Side& s){return std::ranges::any_of(s.entities,[&](const auto& e){return e.record.environment==ref;});};
+            auto side=[&](const Side& s){return (s.view && s.view->localProbe && s.view->localProbe->environment==ref) ||
+                std::ranges::any_of(s.entities,[&](const auto& e){return e.record.environment==ref;});};
             auto item=[&](const Item& i){return side(i.before) || side(i.after);};
             return std::ranges::any_of(done,item) || std::ranges::any_of(undone,item);
         }
@@ -331,6 +333,23 @@ namespace GEngine::Project
         auto i=providers_->skies.find(ref.uri);
         return i!=providers_->skies.end() && i->second->ref==ref?i->second:nullptr;
     }
+    std::shared_ptr<const EnvironmentGeneration> SceneDocument::LocalProbeProducts(const LocalLightingProbe& probe) const
+    {
+        auto generation=EnvironmentProducts(probe.environment);
+        if(generation && !probe.captureRevision.empty() && generation->SourceRevision()!=probe.captureRevision)return {};
+        return generation;
+    }
+    void SceneDocument::ApplyLocalProbe(FrameSubmissionDesc& target) const
+    {
+        target.localProbe.reset();
+        const auto& probe=contents_.view.localProbe;
+        if(!target.environmentLighting || !probe || !probe->Active())return;
+        auto receivers=Resources().LocalProbeReceivers();
+        if(receivers.empty())return;
+        if(auto generation=LocalProbeProducts(*probe))
+            target.localProbe.emplace(LocalProbeLighting{std::move(generation),receivers,probe->origin,probe->minimum,
+                probe->maximum,probe->blendDistance,probe->captureGain,probe->specular,probe->diffuse,probe->boxProjection});
+    }
     bool SceneDocument::UsesProjectSky(float* scale,std::shared_ptr<const EnvironmentGeneration>* lighting) const
     {
         if(scale)*scale=1.f;
@@ -349,6 +368,7 @@ namespace GEngine::Project
     {
         auto i=providers_->skies.find(ref.uri);
         if(i!=providers_->skies.end() && i->second->ref==ref && i->second.use_count()==1 && !history_->NeedsSky(ref) &&
+            (!contents_.view.localProbe || contents_.view.localProbe->environment!=ref) &&
             std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==ref;}))providers_->skies.erase(i);
     }
     std::shared_ptr<const EnvironmentGeneration> SceneDocument::EnvironmentProducts(const SceneAssetRef& ref) const
@@ -381,7 +401,9 @@ namespace GEngine::Project
         const bool replacing=existing!=cache.end();
         for(auto it=cache.begin();(total>128u*1024*1024 || (!replacing && cache.size()>=16)) && it!=cache.end();){
             auto victim=it++;const auto& old=*victim->second;
-            if(victim!=existing && victim->second.use_count()==1 && !history_->NeedsSky(old.ref) && std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==old.ref;})){
+            if(victim!=existing && victim->second.use_count()==1 && !history_->NeedsSky(old.ref) &&
+                (!contents_.view.localProbe || contents_.view.localProbe->environment!=old.ref) &&
+                std::ranges::none_of(contents_.entities,[&](const auto& e){return e.environment==old.ref;})){
                 total-=old.bytes;cache.erase(victim);
             }
         }
@@ -422,7 +444,8 @@ namespace GEngine::Project
         }
         // Only a generation used by this scene changes its rendered presentation.
         // Unassigned previews live in the same bounded cache without expiring the viewport.
-        if(std::ranges::any_of(contents_.entities,[&](const auto& entity){return entity.environment==ref;}))++skyGeneration_;
+        if((contents_.view.localProbe && contents_.view.localProbe->environment==ref) ||
+           std::ranges::any_of(contents_.entities,[&](const auto& entity){return entity.environment==ref;}))++skyGeneration_;
         return {};
     }
     Result<void> SceneDocument::BindProjectSky(_Scene& scene,std::uint64_t id,const SceneAssetRef& ref)
@@ -1430,6 +1453,9 @@ namespace GEngine::Project
         if(auto safe=EnsurePaused();!safe)return safe;
         if(!std::ranges::all_of(value.toneMapping,ValidToneMapping))
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Unsupported viewport tone mapping."});
+        if(value.localProbe && !value.localProbe->Valid())
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,
+                "Place the capture inside the influence box. Blend distance must be positive and fit within half its shortest side."});
         if(!std::ranges::all_of(value.exposureEV,Component::ValidExposureEV))
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Viewport exposure must be between -8 and +8 EV."});
         if(!std::ranges::all_of(value.bloom,&BloomSettings::Valid))

@@ -3262,30 +3262,34 @@ void main() {
         // exact bindings on every return, including a refused or nested thumbnail submission.
         struct EnvironmentBindings {
             GLint active{};
-            std::array<GLint,3> textures{},samplers{};
-            EnvironmentBindings(){
+            unsigned count;
+            std::array<GLint,5> textures{},samplers{};
+            explicit EnvironmentBindings(bool local):count(local?5u:3u){
                 glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
-                for(unsigned i=0;i<3;++i){
+                for(unsigned i=0;i<count;++i){
                     const auto unit=19+i;
-                    glGetIntegeri_v(i<2?GL_TEXTURE_BINDING_CUBE_MAP:GL_TEXTURE_BINDING_2D,unit,&textures[i]);
+                    glGetIntegeri_v(i==2?GL_TEXTURE_BINDING_2D:GL_TEXTURE_BINDING_CUBE_MAP,unit,&textures[i]);
                     glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&samplers[i]);
                     glBindSampler(unit,0);
                 }
             }
             ~EnvironmentBindings(){
-                for(unsigned i=0;i<3;++i){
+                for(unsigned i=0;i<count;++i){
                     glActiveTexture(GL_TEXTURE0+19+i);
-                    glBindTexture(i<2?GL_TEXTURE_CUBE_MAP:GL_TEXTURE_2D,textures[i]);
+                    glBindTexture(i==2?GL_TEXTURE_2D:GL_TEXTURE_CUBE_MAP,textures[i]);
                     glBindSampler(19+i,samplers[i]);
                 }
                 glActiveTexture(active);
             }
         };
         std::optional<EnvironmentBindings> environmentBindings;
+        const LocalProbeLighting* probe=nullptr;
         if(desc.environmentLighting){
-            environmentBindings.emplace();
+            if(desc.localProbe && desc.localProbe->environment && !desc.localProbe->receivers.empty())probe=&*desc.localProbe;
+            environmentBindings.emplace(probe!=nullptr);
             if(!desc.environmentLighting->BindLighting(19,20,21))
                 return Error("bind published indirect lighting generation",Code::Context);
+            if(probe && !probe->environment->BindProbe(22,23))probe=nullptr;
         }
         using ShaderAccess = Asset::ShaderBackendAccess;
         const auto contactFilter = static_cast<float>(Component::LightShadowFilter::ContactHardening);
@@ -3294,6 +3298,15 @@ void main() {
         const PreparedMaterialBinding* previousSurface = nullptr;
         const Shader* previousReceiver = nullptr;
         const Storage::IndirectBatch* activeBatch=nullptr;
+        // Draws and batch admission must use the same program generation and its submission history.
+        const auto completeReceiver=[&](const PreparedDraw& draw) -> const Shader& {
+            const auto& program=draw.resources->Material().Program();
+            if(probe && draw.role->kind==SceneMaterialKind::Lit){
+                const auto found=std::ranges::find(probe->receivers,program.Identity(),&LocalProbeReceiver::materialProgram);
+                if(found!=probe->receivers.end())return found->shader;
+            }
+            return *program;
+        };
         const auto colorDraw=[&](InstanceGroup group,RenderPass pass)->std::expected<void,SubmissionError> {
             const auto& prepared=draws[group.index]; const auto kind=prepared.role->kind;
             const bool sky=kind==SceneMaterialKind::Sky, helper=kind==SceneMaterialKind::Helper || kind==SceneMaterialKind::PointLight;
@@ -3301,7 +3314,7 @@ void main() {
             if((pass==RenderPass::Skybox)!=sky || (pass==RenderPass::Debug)!=helper) return {};
             if(kind==SceneMaterialKind::PointLight && (!point || point->entity!=prepared.draw->entity)) return {};
             const auto& material=prepared.resources->Material();
-            const auto& complete=*material.Program();
+            const auto& complete=completeReceiver(prepared);
             const auto* profile = projectShadows && pass == RenderPass::Opaque ? ShaderAccess::ProfileReceiver(complete) : nullptr;
             const Shader* selected = profile && profileView ? profile : &complete;
             const Shader* prepare = nullptr;
@@ -3312,8 +3325,7 @@ void main() {
                     selected = &complete;
                     if (!ShaderAccess::Submitted(*profile) &&
                         std::ranges::none_of(opaqueGroups, [&](const InstanceGroup& other) {
-                            return other.index != group.index && ShaderAccess::Program(
-                                *draws[other.index].resources->Material().Program()) == ShaderAccess::Program(complete);
+                            return other.index != group.index && &completeReceiver(draws[other.index]) == &complete;
                         }))
                         prepare = profile;
                 } else if (!profileView && !ShaderAccess::Submitted(*profile)) {
@@ -3324,6 +3336,14 @@ void main() {
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
             if(kind==SceneMaterialKind::Lit && previousReceiver!=&shader) SetUniform(shader,"geLinearHdr",hdr);
+            if(&complete!=&*material.Program() && previousReceiver!=&shader){
+                glUniform4f(Location(shader,"geLocalOrigin"),probe->origin.x,probe->origin.y,probe->origin.z,
+                            probe->captureGain*probe->environment->RadianceScale());
+                glUniform4f(Location(shader,"geLocalMinimum"),probe->minimum.x,probe->minimum.y,probe->minimum.z,probe->blendDistance);
+                glUniform4f(Location(shader,"geLocalMaximum"),probe->maximum.x,probe->maximum.y,probe->maximum.z,
+                            float(probe->environment->MipCount()-1));
+                glUniform3i(Location(shader,"geLocalModes"),probe->specular,probe->diffuse,probe->boxProjection);
+            }
             Toggle(GL_CULL_FACE,pipeline.Description().cull!=CullMode::None);
             State::Get().CullFace(GL_BACK); State::Get().DepthFunc(RenderBackend::DepthFunction(pipeline.Depth().compare));
             State::Get().DepthMask(!sky && pipeline.Depth().write); Toggle(GL_BLEND,blend.enabled);
@@ -3632,7 +3652,7 @@ void main(){
                         const auto range=GeometryArena::Resolve(*first.resources->Mesh().Get());
                         if(!range.vao){++i;continue;}
                         const auto& material=first.resources->Material();
-                        const auto& program=*material.Program();
+                        const auto& program=completeReceiver(first);
                         const auto* profile=projectShadows&&pass==RenderPass::Opaque?ShaderAccess::ProfileReceiver(program):nullptr;
                         if((profile&&(!ShaderAccess::Submitted(*profile)||!ShaderAccess::Submitted(program))) ||
                            Location(profile&&profileView?*profile:program,"u_EntityID")>=0){++i;continue;}

@@ -1509,6 +1509,12 @@ namespace GEngine::Editor
         return {};
     }
 
+    static bool NeedsOpeningSpotPage(const EntityRecord& entity)
+    {
+        return entity.light && entity.lightEnabled && entity.light->intensity>0 && entity.light->castShadows &&
+               entity.light->kind==Component::RenderLightKind::Spot;
+    }
+
     void ProjectEditorHost::TraceOpening(const char* stage) const
     {
         if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
@@ -1792,6 +1798,11 @@ namespace GEngine::Editor
                     TraceOpening("incoming-samples-prepared");
                 }
                 preparing->selectionMultisample=samples>1;
+                if(session){
+                    const auto& entities=preparing->doc->Entities();
+                    const auto spot=std::ranges::find_if(entities,NeedsOpeningSpotPage);
+                    preparing->PlanSwitchUploads(spot==entities.end()?0:FrameSubmission::NewSpotPageBytes(*spot->light));
+                }
             }
             if(!preparing->installedLibrary){
                 auto done=preparing->Advance();if(!done){fail(Describe(done.error()));return;}
@@ -1809,9 +1820,9 @@ namespace GEngine::Editor
             }
             // The incoming pool is still empty. Reserve its real first Spot page while the previous
             // document can make room. The first viewport reuses this exact owner and page.
+            preparing->uploadCeiling=UINT64_MAX;
             if(session)for(const auto& entity:preparing->doc->Entities()){
-                if(!entity.light || !entity.lightEnabled || entity.light->intensity<=0 || !entity.light->castShadows ||
-                   entity.light->kind!=Component::RenderLightKind::Spot)continue;
+                if(!NeedsOpeningSpotPage(entity))continue;
                 auto space=preparing->AdmitStorage(FrameSubmission::NewSpotPageBytes(*entity.light));
                 if(!space){fail(space.error().detail);return;}
                 if(!*space){--loadingStep;return;}
@@ -1880,8 +1891,7 @@ namespace GEngine::Editor
                 return {};
             };
             for(const auto& e:next.document->Entities()){
-                if(e.light && e.lightEnabled && e.light->intensity>0 && e.light->castShadows &&
-                   e.light->kind==Component::RenderLightKind::Spot){
+                if(NeedsOpeningSpotPage(e)){
                     const auto owner=next.document->Resolve(e.id);
                     if(!owner){fail("The Spot Light could not be resolved.");return;}
                     if(auto ready=prepareSpot(*owner,*e.light);!ready){fail(ready.error().detail);return;}

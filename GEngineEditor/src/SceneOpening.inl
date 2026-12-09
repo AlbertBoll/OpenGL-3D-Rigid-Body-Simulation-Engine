@@ -38,6 +38,7 @@ struct SceneOpening
     std::function<void()> reclaimOutgoingShadows;
     std::function<bool(Asset::TextureHandle)> unavailable;
     std::function<Result<bool>()> parkOutgoing;
+    std::uint64_t uploadCeiling=UINT64_MAX;
     bool reclaimedStorage{};
     std::optional<FrameSubmission> submission;
     bool coverageReady{}, selectionMultisample{};
@@ -111,19 +112,47 @@ struct SceneOpening
         if(uploadCalls>=MaxUploads || (uploadCalls && bytes>remainingBytes) || Clock::now()>=deadline)return false;
         remainingBytes-=std::min(bytes,remainingBytes);++uploadCalls;return true;
     }
+    void PlanSwitchUploads(size_t firstShadowPage)
+    {
+        const auto usage=GpuMemoryCharge::Usage();
+        if(!usage.limit)return;
+        // The outgoing document and its resolved view are still owned here. Sample
+        // driver headroom once, after reserving incoming MSAA, off the drawing path.
+        GLint freeKiB=-1;
+        if(GLAD_GL_NVX_gpu_memory_info)glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&freeKiB);
+        const auto headroom=usage.limit-usage.live;
+        const auto available=freeKiB<0?headroom:std::min(headroom,std::uint64_t(freeKiB)*1024);
+        const auto ceiling=usage.live+available;
+        uploadCeiling=ceiling-std::min<std::uint64_t>(firstShadowPage,ceiling);
+        if(traceLoading)if(const char* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+            std::ofstream trace(PathFromUtf8(path),std::ios::app);
+            trace<<"switch-budget,"<<usage.live<<','<<usage.limit<<','<<freeKiB<<','<<firstShadowPage<<','<<uploadCeiling<<'\n';
+        }
+    }
     Result<bool> AdmitStorage(size_t bytes)
     {
         if(!reclaimOutgoingShadows && !parkOutgoing)return true;
-        const auto fits=[&]{const auto m=GpuMemoryCharge::Usage();return !m.limit || (m.live<=m.limit && bytes<=m.limit-m.live);};
-        if(fits())return true;
+        const auto fits=[&](std::uint64_t ceiling){
+            const auto m=GpuMemoryCharge::Usage();
+            const auto limit=std::min(m.limit,ceiling);
+            return !m.limit || (m.live<=limit && bytes<=limit-m.live);
+        };
+        if(fits(uploadCeiling))return true;
         reclaimedStorage=true;
         if(reclaimOutgoingShadows){
             auto reclaim=std::exchange(reclaimOutgoingShadows,{});
             reclaim();
         }
-        if(fits() || !parkOutgoing)return true;
+        if(fits(uploadCeiling) || !parkOutgoing)return true;
         auto released=parkOutgoing();
-        if(!released)return std::unexpected(released.error());
+        if(!released){
+            // A reader, the backing limit or unavailable scratch space can prevent
+            // voluntary retirement. The real allocation still has its own admission.
+            if(released.error().code!=Project::ErrorCode::Limit || !fits(UINT64_MAX))
+                return std::unexpected(released.error());
+            uploadCeiling=UINT64_MAX;
+            return true;
+        }
         return false; // Continue on the next update, including when another full image is needed.
     }
     Result<void> ListMaterials(const ProjectModelInstance& instance,const ModelCache::Published& source)

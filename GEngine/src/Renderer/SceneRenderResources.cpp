@@ -3,6 +3,7 @@
 #include "Scene/_Entity.h"
 #include "Core/GEngine.h"
 #include "Core/RuntimeAssets.h"
+#include "Core/Utf8Path.h"
 #include "Managers/ShapeManager.h"
 #include "Managers/AssetsManager.h"
 #include "Managers/ShaderManager.h"
@@ -613,16 +614,38 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     }
 
     std::expected<void, SceneResourceError>
-    SceneRenderResources::CheckSourceBudget(const MeshAsset& mesh, SourceKind kind) const
+    SceneRenderResources::CheckSourceBudget(const MeshAsset& mesh, SourceKind kind)
     {
         const auto vertices = mesh.Vertices().size(), indices = mesh.Indices().size();
         if (kind == SourceKind::Imported) {
             // Charge retained geometry, ranges and table growth. reserve() can hold
             // up to twice the peak record count. Registries retain their own guards.
             const auto metadata = sizeof(MeshAsset) + 2 * sizeof(SourceRecord) + mesh.Submeshes().size_bytes();
-            const auto available = m_ImportedBudget - m_ImportedBytes;
-            if (metadata > available || vertices > available - metadata || indices > available - metadata - vertices)
-                return std::unexpected(SceneResourceError{"project geometry memory budget", GeometryAuthoringCode::SourceCapacity});
+            const auto fits = [&] {
+                const auto available = m_ImportedBudget - std::min(m_ImportedBudget, m_ImportedBytes);
+                return metadata <= available && vertices <= available - metadata && indices <= available - metadata - vertices;
+            };
+            if (fits()) return {};
+            // Import workspaces and outgoing scene stores can retire after the first mesh.
+            // At prospective refusal, resample the same host and driver limits before allocating.
+            const auto previous = m_ImportedBudget;
+            MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
+            if (GlobalMemoryStatusEx(&memory))
+                m_ImportedBudget = std::size_t(std::min(memory.ullTotalPhys / 32, memory.ullAvailPhys / 8));
+            else if (!m_ImportedBudget && !m_ImportedBytes)
+                m_ImportedBudget = m_GeometryLimits.independentPayloadBytes;
+            if (GLAD_GL_NVX_gpu_memory_info) {
+                GLint kib = 0;
+                glGetIntegerv(GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &kib);
+                if (kib > 0) m_ImportedBudget = std::min(m_ImportedBudget, std::size_t(kib) * 1024 / 8);
+            }
+            if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
+                std::ofstream trace(PathFromUtf8(path),std::ios::app);
+                trace<<"imported-budget,"<<previous<<','<<m_ImportedBytes<<','<<metadata+vertices+indices<<','<<m_ImportedBudget<<'\n';
+            }
+            if (!fits())
+                return std::unexpected(SceneResourceError{std::format("project geometry memory budget ({} retained + {} requested, {} limit)",
+                    m_ImportedBytes,metadata+vertices+indices,m_ImportedBudget),GeometryAuthoringCode::SourceCapacity});
             return {};
         }
         if (vertices > MaximumPayloadBytes || indices > MaximumPayloadBytes - vertices ||
@@ -701,18 +724,6 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"project mesh upload", SceneResourceCode::PublicationBusy});
-        if (!m_ImportedBudget) {
-            // Sample once on first use. Leave headroom for the live scene, its
-            // replacement, textures, render targets and transient import work.
-            MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
-            m_ImportedBudget = GlobalMemoryStatusEx(&memory)
-                ? std::size_t(std::min(memory.ullTotalPhys / 32, memory.ullAvailPhys / 8)) : m_GeometryLimits.independentPayloadBytes;
-            if (GLAD_GL_NVX_gpu_memory_info) {
-                GLint kib = 0;
-                glGetIntegerv(GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX, &kib);
-                if (kib > 0) m_ImportedBudget = std::min(m_ImportedBudget, std::size_t(kib) * 1024 / 8);
-            }
-        }
         return PublishAuthored(std::move(mesh), SourceKind::Imported);
     }
 

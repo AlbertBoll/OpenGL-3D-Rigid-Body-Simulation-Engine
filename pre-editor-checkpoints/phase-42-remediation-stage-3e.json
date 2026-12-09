@@ -1,0 +1,228 @@
+{
+  "checkpoint": "Phase 42 baseline remediation Stage 3E and Stage 3 closure",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "stage3": "CLOSED_WITH_DOCUMENTED_EXCEPTIONS",
+  "stage4a": "NOT_STARTED",
+  "ownerManualInspection": "PASS_WITH_DOCUMENTED_EXCEPTIONS",
+  "evidenceBasis": "docs/pre_editor/PHASE_42_STAGE_3E_OWNER_INSPECTION.md",
+  "ownerReviewSha256": "e9aa2aa115be71e68d16db48fb7ab9a71902e3db08090077995b13359592d287",
+  "predecessor": {
+    "commit": "0dd3226dcde2e255f3ecd82dc994b9e9d232337c",
+    "tree": "b4373a72dc4db2a178db07c7d26cb4c510347c12",
+    "annotatedTag": "pre-editor-phase-42-remediation-stage-3d-approved",
+    "tagObject": "a213ade784e341a25321f2b8f3c126ff55d4d3ac",
+    "manifestSha256": "eec5152bf5f9e1102b6864239b5c2f400dc6c9935bb42b9cc429c72e5836c461"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-3e-approved",
+  "fixedCumulativeBaseline": {
+    "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+    "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+    "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+    "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+    "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+  },
+  "relativeLimits": {
+    "maximumAverageFpsDeclinePercent": 5,
+    "maximumP95Increase": "max(5% of baseline P95, 0.2 ms)",
+    "maximumP99Increase": "max(5% of baseline P99, 0.5 ms)",
+    "fixedCumulativeBaseline": {
+      "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+      "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+      "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+      "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+      "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+    }
+  },
+  "absoluteQualificationTargets": {
+    "minimumAverageFps": 60,
+    "maximumP95Ms": 16.67,
+    "maximumP99Ms": 20
+  },
+  "buildProtection": {
+    "path": "GEngineEditor/Directory.Build.targets",
+    "sha256": "0b1658fb3f2f68cb8645391f1953349422d727be59bbe97bfed5bd0ed1dffe93",
+    "marker": "bin/Release/GEngineEditor/.published-release",
+    "behavior": "Marked Release installations reject MSBuild build/clean targeting the published Editor or its old intermediate directory. Use private OutDir and IntDir, and stage private runtime and assets. The published executable, DLLs and shader files are read-only."
+  },
+  "reviewedReleaseSha256": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83",
+  "reviewedReleaseBytes": 8528896,
+  "installedEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "productionWorkingSha256": {
+    "GEngineEditor/src/ProjectEditorHost.cpp": "5fe74a35a3349afa0f8786b16e5bb828b1fb7568f9e8801c95df12c72beeaa37",
+    "GEngineEditor/src/SceneOpening.inl": "6c9a19617f7aa6f16825536d4453ccf972b2866efd926e619426ff985e70eb5d",
+    "GEngineEditor/src/SceneOpeningResidency.h": "762a9910e0328311007883a7e3d3a6f978833f50964ca92d9d71f29fbb2dd63b",
+    "GEngine/src/Renderer/SceneRenderResources.cpp": "ca46f5c574643aacbc2b28317c32836f29c8b9089f77520926eba9c67e7aca1f",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": "9b19ed0b1b543ceffe619789bacc00b61a7adabe56d481c81008c667410ed361"
+  },
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "shaders": {
+    "aa_post.frag": "2bb0759c5924167338f4d11d495559aa247545365ee866d0b032cd445eee29a2",
+    "aa_post.vert": "e06d49beec837d4065e9f928643a8b96b7019fabe3580e12a55067072895d3d3",
+    "animated.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "animated.vert": "a4e67f7371e9d2ba8255626d18c3e80c4036a28b522613c349413f753d49fe2b",
+    "basic.frag": "e3c16d825d02ec1dd96fd34b87c1509c5329720f3a4a44372fe524d9e71ca9c7",
+    "basic.vert": "42d4f567ba504d72d9c0fc03bdc759c7b1342452785c111d6dca1ad467cef469",
+    "environment_brdf.frag": "a7ab879ccac4212846ebf219928e5a25f438a77a02f4b3db2706a8e5ca12c27b",
+    "environment_cube.frag": "7009ea39682e41b248ba248b2107f8386fa181f1819340d7a4bef6c16e5adff9",
+    "environment_prefilter.frag": "333a9f7a06023f03a072541faea3cf0df589f9f3b160ff0da82c4d1e55bbd410",
+    "light.frag": "a88c1311acc761ca480033adbe23db9d1ec5c7ca218d164881d938d2a6a62a0c",
+    "light.vert": "71894f5da68a2c7cbf06de5b2e776d890234ffae18b9bf4cb0b5961fa503d1ae",
+    "light_.frag": "8a69f9e08d595b82a8d387f7ae3fda2fe1be1de25a497e56de0bbe62aa6a828e",
+    "light_.vert": "e731003d7176b2ce34688ef4a11d4cf408ef718de6bc05b119e4e2ee7fdfeeab",
+    "mouse_pick.frag": "587b048f59ef2909f5c008ceb888dad702a554d85b19818da36ceacab071cd22",
+    "mouse_pick.vert": "c349fab270eefff9caba005e91bc290ef86fe33b2a604eda1f22561ad7501f15",
+    "normal.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "normal.vert": "bd9c62a912f2260af31bf0ad9da1450210911265d25a9393f8fa3d83275d6438",
+    "particle.frag": "514e6c207833f645148f4bb01420a221b76cfce14fa8bc408cb2acad0a8eb857",
+    "particle.vert": "7d6e09073723eff69596700e1c7b0fae197f3025969e80cb50449f0fdb3d4f1d",
+    "pbr_cascade_shadow.frag": "c52753111d66564a1b45cffeb7e73c856f6ded15ead15b233ce2a2bb4034660e",
+    "pbr_cascade_shadow.vert": "91e74dae2dada3975f4ff0e885322b2feb5f1dc9aef75a744edecd0308c57e2a",
+    "point_light_sphere_visual.frag": "12e05a673727b6f04a35062da676e7ce9c7e676a723762c6ca2f4715951cbb80",
+    "point_light_sphere_visual.vert": "b0047b5fd23fb4cdc26f58d30b6d0244e685b61019d78b4e9a39f5822334f78b",
+    "point_shadows_depth.frag": "47a8c5a2a30aaeea11b7c16238bcf32eae06de701b5f9b2494e051a18506d5f4",
+    "point_shadows_depth.gs": "0cc605676d845975e58e50091af07e2e55ff4d42db9fe6eae6e6453b68e2684e",
+    "point_shadows_depth.vert": "38941994e804b387626fd8abde23e9d33496bc1bb009163fa3b090ad461fee1e",
+    "shadow_mapping_depth.frag": "be5957b1e868114419977073b671aad7656a9b7b9ab013ef730619cf9be85600",
+    "shadow_mapping_depth.gs": "9ddd17aecaf45576e6a5053e9e16b7bc80bc37246961aaac95027419b855a6d7",
+    "shadow_mapping_depth.vert": "c7bae766ae4f0a82f27f4b9c5e64b41483eceb86b7bdd82bcca02501f1004184",
+    "skybox.frag": "31d9780059e496cafc9a17fd2a1239928d8cbcb89c0c475745d381325263a637",
+    "skybox.vert": "43e0bd31b433e21e264182395fc4c256759689d98c639a8e3f3621512778a1c1",
+    "skybox_environment.frag": "a8cf37fe6a0b7d6945c3e71cbfd6fdc3598086518c776b941862c7fd33d4117f",
+    "skybox_environment.vert": "0ad576444d8fc9ae21d8a7e4caf3802a0e73d0464c7ae15e4691c86d9a4c953d",
+    "sprite.frag": "440ae010c033774533ec097275f1a83031c674cae634644e5acb72f4f3d0abcf",
+    "sprite.vert": "f594d45cd2203c20b503b1e5cc92a0d6c5fa7c1e91863cbebbdffbcfa6f2f419",
+    "terrain.frag": "2b7db0830f5905c29647dcfaa3f537cdc46650c26c89c2fee0a74f7b86cc0d71",
+    "terrain.vert": "2e1750aafaab4a537662ed75a71a9f92796d9b06b2a3bfe3ae333a1fe98e29a1",
+    "texture.frag": "8bc7986a86d4e095e0e09b2463907dab884df2f321d7199d8684a9a8d132dee5",
+    "texture.vert": "9466fa7d2f07f8d88ef2c839906d0df74614b60d3eb06093544c4e9e33fce376"
+  },
+  "receiverShaderSha256": "c52753111d66564a1b45cffeb7e73c856f6ded15ead15b233ce2a2bb4034660e",
+  "acceptance": {
+    "relativePass": {
+      "stage3a": 10,
+      "stage3d": 10
+    },
+    "states": 11,
+    "parkedBistroInterior": "INCONCLUSIVE against both references. Initial P95/P99 10.7804/15.9282 ms failed. Focused repeat 8.6943/9.0221 ms passed.",
+    "absolute": {
+      "PASS": 8,
+      "OPEN": [
+        "day/simulation-motion",
+        "ex/simulation-motion",
+        "day/group"
+      ]
+    },
+    "extendedDwell": "Moving Bistro Exterior P99 27.3801 ms and Sponza Night P99 15.919 ms retained.",
+    "intermediateRefusal": "Imported geometry admission refused a Bistro switch. The prior Sponza scene recovered.",
+    "historicalStage3DException": {
+      "state": "in/stationary",
+      "reference": "Stage 3A",
+      "disposition": "INCONCLUSIVE",
+      "ownerAccepted": true,
+      "initialP99Ms": [
+        9.2403,
+        9.7724
+      ],
+      "allowedIncreaseMs": 0.5,
+      "overAllowanceMs": 0.0321,
+      "reverseOrder": "PASS",
+      "reverseP99Ms": [
+        9.5754,
+        9.8543
+      ]
+    },
+    "dirtyShadowGpuBudgets": "OPEN (P95 3.5 ms, P99 5.0 ms)",
+    "D0": "OPEN",
+    "PERF65_04": "OPEN"
+  },
+  "residency": {
+    "enginePeakBytes": [
+      8588084580,
+      7774320086
+    ],
+    "boardPeakMiB": [
+      7807,
+      7864
+    ],
+    "wddmLocalPeakMiB": [
+      8164.16,
+      8164.72
+    ],
+    "coldSponzaToBistroSeconds": [
+      50.0,
+      51.65
+    ],
+    "warmBistroToSponzaSeconds": [
+      46.65,
+      57.42
+    ],
+    "limitations": "Engine charges measure ownership. Sampled whole-board and process segment counters cannot resolve individual pages or brief peaks. Whole-run physical peak reduction was not demonstrated. Upload DMA time and physical scanout were not isolated.",
+    "materials": "Accepted full-quality path. BC7/BC5 remain opt-in subject to separate visual acceptance."
+  },
+  "rejectedSpot": {
+    "disposition": "REJECTED from publication",
+    "patchSha256": "9cea8995653b56abb7928e696cb7fd1163a8d7ad00360c75ba9010b97b87d5bd",
+    "experimentalShaderSha256": "3bb02267488dff113a7904e2ac7f0609cd4c3d046a5bd61872e5a1099d352357",
+    "evidence": "logs/pre_editor/stage-3d/focused.json"
+  },
+  "stage3dRollback": {
+    "path": "logs/pre_editor/stage-3e/publication-01/stage-3d-rollback.zip",
+    "sha256": "c830a367b26e7cffa3d54f4149ea330540d3c9582b19bed3c6955c92925d102c",
+    "executable": "030ce7eb1dbb2db1ffa427734803b78cef937b8371c59283f1cb213f8c06d4ee",
+    "markerSha256": "42b903d6006590ef2bb775cc2fa7b80dceae9c28c6480288a2eab1b35e485e62"
+  },
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3e/review-and-reversals.zip",
+    "sha256": "8c9097ca46652afee7672a1fbc312a2b50a6d60cae595c441cb90eaf6ba03429",
+    "files": {
+      "package.json": "ca6f07b5fa3c9ea14ba318319f0037c3de88313b1ff28b36631d34c1df3567ba",
+      "loaded-modules.json": "adfeb7e05c540e7e8ee53ed34dea96e027f434de4e6a512d37df529f4b849fc3",
+      "integrity.json": "6e9f3a1fae2e19598753d7bf285be8bd07342c43b259f24ff8ea7b5d702b3c85",
+      "release-03.log": "4fc022606c4301756115c32cfb82eeafe3bcc44d2131c5a81c795b752a3c78fd",
+      "debug.json": "6ad1f19e1fc65d17784ec82fe897b7e3bd2e1a8496be54e5a21428a949ae8053",
+      "admission-check.log": "493f4a452175d529c9cd9c7107424da72a380adfc55f3c88bc920a80c265615c",
+      "geometry-guard.log": "75afa404002818ce2351ed6b8fcd19d70ca9e2feb3018f6294845077a3068c7f",
+      "asset-audit.json": "410a16f38c14a7c728c989dbe5452767058931810f299546373a27d32ad4ebd9",
+      "memory-results.json": "294c1ea0b86fd2f631a0d68c03b1d9f6beffc52f54d37d3c9a2daabe90f5e78b",
+      "frames-results.json": "3e10221c1a8099598a5fd882bd7846aae5289c7de02ab2a5ff01c294b12f1dc2",
+      "contemporary-results.json": "eab52c37cc404837d10f12c8b3af3a7f205f1376c1665518fed5221d301e0275",
+      "extended-dwell-results.json": "5377078a5dd6048fd07455b5bf1d42bffad46e31c09e654c04addd3da214578b",
+      "disk-final.json": "aa6097cf739fe2f1c3d98a09f3d0d58300dc0557125137aa85c4b9790d36664e",
+      "handoff.json": "fee17f4d7a62af60c44e6707740350ecb521792a9c0ea4702cd44bbce32da439",
+      "geometry.patch": "09ca78f2f5eec070bf96458acd3cea01823d1997916b855b11cd22dc6020007f",
+      "transition.patch": "308a0e76b69c3ac79e427fe902a1449f4be3c3fdf5ba36ba2cde05c921ac4746",
+      "final-transitions/result.json": "c41e1e247e20ea2665891a5b523ad813c10025ca21aeda72234d6cbfee73a3b8",
+      "final-transitions/2-outcome.png": "972ae13de92bd8d326a1383df85037a1491bccb565fcb1eb87f5fa17f4b08c9a",
+      "PHASE_42_STAGE_3E_OWNER_INSPECTION.md": "e9aa2aa115be71e68d16db48fb7ab9a71902e3db08090077995b13359592d287"
+    }
+  },
+  "evidenceSha256": {
+    "logs/pre_editor/stage-3e/package.json": "ca6f07b5fa3c9ea14ba318319f0037c3de88313b1ff28b36631d34c1df3567ba",
+    "logs/pre_editor/stage-3e/loaded-modules.json": "adfeb7e05c540e7e8ee53ed34dea96e027f434de4e6a512d37df529f4b849fc3",
+    "logs/pre_editor/stage-3e/integrity.json": "6e9f3a1fae2e19598753d7bf285be8bd07342c43b259f24ff8ea7b5d702b3c85",
+    "logs/pre_editor/stage-3e/release-03.log": "4fc022606c4301756115c32cfb82eeafe3bcc44d2131c5a81c795b752a3c78fd",
+    "logs/pre_editor/stage-3e/debug.json": "6ad1f19e1fc65d17784ec82fe897b7e3bd2e1a8496be54e5a21428a949ae8053",
+    "logs/pre_editor/stage-3e/admission-check.log": "493f4a452175d529c9cd9c7107424da72a380adfc55f3c88bc920a80c265615c",
+    "logs/pre_editor/stage-3e/geometry-guard.log": "75afa404002818ce2351ed6b8fcd19d70ca9e2feb3018f6294845077a3068c7f",
+    "logs/pre_editor/stage-3e/asset-audit.json": "410a16f38c14a7c728c989dbe5452767058931810f299546373a27d32ad4ebd9",
+    "logs/pre_editor/stage-3e/memory-results.json": "294c1ea0b86fd2f631a0d68c03b1d9f6beffc52f54d37d3c9a2daabe90f5e78b",
+    "logs/pre_editor/stage-3e/frames-results.json": "3e10221c1a8099598a5fd882bd7846aae5289c7de02ab2a5ff01c294b12f1dc2",
+    "logs/pre_editor/stage-3e/contemporary-results.json": "eab52c37cc404837d10f12c8b3af3a7f205f1376c1665518fed5221d301e0275",
+    "logs/pre_editor/stage-3e/extended-dwell-results.json": "5377078a5dd6048fd07455b5bf1d42bffad46e31c09e654c04addd3da214578b",
+    "logs/pre_editor/stage-3e/disk-final.json": "aa6097cf739fe2f1c3d98a09f3d0d58300dc0557125137aa85c4b9790d36664e"
+  }
+}

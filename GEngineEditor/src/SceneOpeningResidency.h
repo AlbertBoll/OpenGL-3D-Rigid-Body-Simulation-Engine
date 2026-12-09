@@ -44,8 +44,8 @@ namespace GEngine::Editor
         std::vector<std::byte> transfer,verification;
         size_t backingBytes{};
         unsigned serial{};
-        static auto Failure(std::string detail){
-            return std::unexpected(Project::Error{Project::ErrorCode::Io,{},std::move(detail)});
+        static auto Failure(std::string detail,Project::ErrorCode code=Project::ErrorCode::Io){
+            return std::unexpected(Project::Error{code,{},std::move(detail)});
         }
         static bool Position(HANDLE f,size_t at){
             LARGE_INTEGER pos;pos.QuadPart=static_cast<LONGLONG>(at);
@@ -98,12 +98,14 @@ namespace GEngine::Editor
                     if(std::ranges::any_of(used,[&](const auto& e){return e.second.handle==entry.handle;}))continue;
                     std::error_code ec;
                     auto disk=std::filesystem::space(directory,ec);
-                    if(ec || disk.available<entry.layout.Bytes()+(32u<<20))return Failure("Insufficient disk space to preserve the previous scene.");
-                    entry.file=NewFile();
-                    if(!entry.file)return Failure("Could not open private backing storage for the previous scene.");
+                    if(!ec && disk.available>=entry.layout.Bytes()+(32u<<20))entry.file=NewFile();
+                    if(!entry.file){
+                        candidates.push_back(std::move(entry));
+                        return Failure("Private backing storage is unavailable for the previous scene.",Project::ErrorCode::Limit);
+                    }
                     copying.emplace(std::move(entry));cursor={};break;
                 }
-                if(!copying)return Failure("The incoming image exceeds the GPU budget and no exclusively owned outgoing image fits the switch reserve.");
+                if(!copying)return Failure("The incoming image exceeds the GPU budget and no exclusively owned outgoing image fits the switch reserve.",Project::ErrorCode::Limit);
             }
             auto& e=*copying;
             const auto [rows,size]=cursor.SliceRows(e.layout);
@@ -117,8 +119,15 @@ namespace GEngine::Editor
             }
             DWORD done{};
             auto check=std::span(verification).first(size);
-            if(!Position(e.file.get(),cursor.offset) || !WriteFile(e.file.get(),block.data(),DWORD(size),&done,nullptr) || done!=size ||
-               !Read(e.file.get(),cursor.offset,check) || std::memcmp(block.data(),check.data(),size)!=0)
+            if(!Position(e.file.get(),cursor.offset) || !WriteFile(e.file.get(),block.data(),DWORD(size),&done,nullptr) || done!=size){
+                // No exchange has taken place. Discard the partial file and keep
+                // this resident version eligible for a later mandatory admission.
+                e.file.reset();
+                candidates.push_back(std::move(e));
+                copying.reset();cursor={};
+                return Failure("Could not write the private scene-switch backing file.",Project::ErrorCode::Limit);
+            }
+            if(!Read(e.file.get(),cursor.offset,check) || std::memcmp(block.data(),check.data(),size)!=0)
                 return Failure("Could not verify the exact outgoing texture bytes.");
             cursor.Advance(e.layout,rows,size);
             if(cursor.level<e.layout.Levels())return false;

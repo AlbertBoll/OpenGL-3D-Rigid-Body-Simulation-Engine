@@ -392,7 +392,7 @@ namespace GEngine
         SceneRenderResources(Asset::AssetPublication&, Manager::ShapeManager&, Asset::TextureRegistry&,
                              GeometryAuthoringLimits, Asset::AssetRegistryLimits, MaterialRegistryLimits);
         SourceRecord* FindSource(Asset::MeshHandle, bool ownershipQuery = false) const;
-        std::expected<void, SceneResourceError> CheckSourceBudget(const MeshAsset&, SourceKind) const;
+        std::expected<void, SceneResourceError> CheckSourceBudget(const MeshAsset&, SourceKind);
         std::expected<GeometryIdentity, SceneResourceError> PublishAuthored(MeshAsset, SourceKind);
         void DiscardCandidate(Asset::MeshHandle);
         std::expected<GeometrySourceView, SceneResourceError> EntityGeometry(_Entity) const;

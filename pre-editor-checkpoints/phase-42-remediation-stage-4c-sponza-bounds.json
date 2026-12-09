@@ -1,0 +1,40 @@
+{
+  "checkpoint": "Phase 42 remediation Stage 4C Sponza diffuse-bounds correction",
+  "disposition": "APPROVED",
+  "ownerDecision": "APPROVE the Sponza diffuse-bounds correction.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-4c-sponza-bounds-approved",
+  "predecessor": {
+    "commit": "cbe627d5adc90a345bffb09745f73f7d09eceec0",
+    "annotatedTag": "pre-editor-phase-42-remediation-stage-4c-approved",
+    "tagObject": "fd7c9efaaacde9bc658af5f1c3dcaea19378cad7",
+    "checkpoint": "pre-editor-checkpoints/phase-42-remediation-stage-4c.json",
+    "checkpointSha256": "cbcc2623142634062f2d067f515ac99af47df1902753f859a372372ce5b3832a"
+  },
+  "sceneChange": {
+    "scene": "runtime/Stage4C-Sponza-Bounds/Assets/Scenes/Sponza Day - Spatial Diffuse.gescene",
+    "old": "d885d8f7af7926efdffb88a3dabc800b6af8309c863569b79b2b0990f76359b1",
+    "new": "6dd5fda358869d066a9c7704774f0f2849c4adf0a63cb998a80c0a8d588852d1",
+    "field": "view.localLightingProbe.minimum[0]",
+    "before": -1.5,
+    "after": -0.75
+  },
+  "reusedReleaseSha256": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+  "authoringData": "docs/pre_editor/stage_4c/sponza-irradiance.json",
+  "bakeRecipe": "docs/pre_editor/stage_4c/bake_irradiance.py",
+  "closure": "docs/pre_editor/PHASE_42_STAGE_4C_SPONZA_BOUNDS_CLOSURE.md",
+  "evidenceArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-4c-sponza-bounds/reviewed-bounds.zip",
+    "sha256": "533201095f426f83412841bff539808ce39383f02166c61cd13260441bcc9136",
+    "membersSha256": {
+      "Assets/Scenes/Sponza Day - Spatial Diffuse.gescene": "6dd5fda358869d066a9c7704774f0f2849c4adf0a63cb998a80c0a8d588852d1",
+      "PHASE_42_STAGE_4C_SPONZA_BOUNDS_OWNER_REVIEW.md": "dfc447852b27e17e319ddc93e036ee1e825539eaf6f81d33b3b1bd85a4fb283a",
+      "first-trial/validation.json": "f9feda9040801d2770034c0596d771180a82663caa41ab0a528526614b327663",
+      "owner-handoff.json": "f01575c6f58637d33e03e9ffcdaf1a3394280966f2166ba0acac2b093cd0bc70",
+      "wider/authored-change.json": "ac5ab7bc356ec5ccd6e30a1a4c818bc8ccb625b96bbce89409965d3260f2bd39",
+      "wider/matching-control.json": "bc0a63c2dacc482c3202dad1aecd8177282e46fbb4a0b79f400d4063cdaf5a6e",
+      "wider/paving-comparison.png": "b83006e6d330df1cc7a513be46d89396128191271142d918e7e4ae697c39fa03",
+      "wider/validation.json": "948b878f36a0f1d3e358e791411733729dac5394cdad6db99d591e3abfe10eda"
+    }
+  }
+}

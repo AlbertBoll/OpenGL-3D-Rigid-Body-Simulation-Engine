@@ -76,7 +76,7 @@ def bake(folder,output):
     revision=hashlib.sha256(hdr.read_bytes()).hexdigest()
     scene=dict(environment=dict(id="4c92cf804ea8d76a",uri="project://Assets/Environments/Sponza Paving/Sponza Paving.geenvironment"),
         captureRevision=revision,captureGain=1.0,enabled=True,localSpecular=False,localDiffuse=True,boxProjection=False,
-        origin=coverage["sites"]["shade"]["position"],minimum=[-1.5,-.42,-1.85],maximum=[3.5,3.30,3.10],blendDistance=.38,
+        origin=coverage["sites"]["shade"]["position"],minimum=[-0.75,-.42,-1.85],maximum=[3.5,3.30,3.10],blendDistance=.38,
         secondaryDiffuse=dict(enabled=True,parentCaptureRevision=revision,origin=coverage["sites"]["vault"]["position"],
              minimum=[-2.25,2.8,3.0],maximum=[4.8,5.25,5.96],blendDistance=.38,irradianceSH9=coeff["vault"].astype("f4").ravel().tolist()))
     (output/"sponza-irradiance.json").write_text(json.dumps(scene,indent=2)+"\n")

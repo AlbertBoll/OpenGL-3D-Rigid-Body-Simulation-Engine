@@ -1,0 +1,368 @@
+{
+  "checkpoint": "Phase 42 baseline remediation Stage 3C",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "predecessor": {
+    "commit": "2daf6af847c8d7ce2f3d5526ef97e448461a12eb",
+    "tree": "6c945d43a8262e0a9cf97fa0096ff1d47fd70ecc",
+    "tag": "pre-editor-post-stage-3b-camera-correction-approved",
+    "tagObject": "f70ececfb6be0e9d90afdbb69f7669697d6be80b"
+  },
+  "fixedCumulativeBaseline": {
+    "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+    "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+    "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+    "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+    "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-3c-approved",
+  "productionWorkingSha256": {
+    "GEngine/src/Renderer/FrameSubmission.cpp": "547b251f2b2cd4d31a1da6936a03919ac0d533ce3f0193993885d31cecfda728"
+  },
+  "reviewedReleaseSha256": "1424c61d4ab53c6f8d7a29d856689ee9d5ebb1495e6b5072bf440c303af091cb",
+  "reviewedReleaseBytes": 8523264,
+  "installedEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "shaders": {
+    "aa_post.frag": "2bb0759c5924167338f4d11d495559aa247545365ee866d0b032cd445eee29a2",
+    "aa_post.vert": "e06d49beec837d4065e9f928643a8b96b7019fabe3580e12a55067072895d3d3",
+    "animated.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "animated.vert": "a4e67f7371e9d2ba8255626d18c3e80c4036a28b522613c349413f753d49fe2b",
+    "basic.frag": "e3c16d825d02ec1dd96fd34b87c1509c5329720f3a4a44372fe524d9e71ca9c7",
+    "basic.vert": "42d4f567ba504d72d9c0fc03bdc759c7b1342452785c111d6dca1ad467cef469",
+    "environment_brdf.frag": "a7ab879ccac4212846ebf219928e5a25f438a77a02f4b3db2706a8e5ca12c27b",
+    "environment_cube.frag": "7009ea39682e41b248ba248b2107f8386fa181f1819340d7a4bef6c16e5adff9",
+    "environment_prefilter.frag": "333a9f7a06023f03a072541faea3cf0df589f9f3b160ff0da82c4d1e55bbd410",
+    "light.frag": "a88c1311acc761ca480033adbe23db9d1ec5c7ca218d164881d938d2a6a62a0c",
+    "light.vert": "71894f5da68a2c7cbf06de5b2e776d890234ffae18b9bf4cb0b5961fa503d1ae",
+    "light_.frag": "8a69f9e08d595b82a8d387f7ae3fda2fe1be1de25a497e56de0bbe62aa6a828e",
+    "light_.vert": "e731003d7176b2ce34688ef4a11d4cf408ef718de6bc05b119e4e2ee7fdfeeab",
+    "mouse_pick.frag": "587b048f59ef2909f5c008ceb888dad702a554d85b19818da36ceacab071cd22",
+    "mouse_pick.vert": "c349fab270eefff9caba005e91bc290ef86fe33b2a604eda1f22561ad7501f15",
+    "normal.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "normal.vert": "bd9c62a912f2260af31bf0ad9da1450210911265d25a9393f8fa3d83275d6438",
+    "particle.frag": "514e6c207833f645148f4bb01420a221b76cfce14fa8bc408cb2acad0a8eb857",
+    "particle.vert": "7d6e09073723eff69596700e1c7b0fae197f3025969e80cb50449f0fdb3d4f1d",
+    "pbr_cascade_shadow.frag": "c52753111d66564a1b45cffeb7e73c856f6ded15ead15b233ce2a2bb4034660e",
+    "pbr_cascade_shadow.vert": "91e74dae2dada3975f4ff0e885322b2feb5f1dc9aef75a744edecd0308c57e2a",
+    "point_light_sphere_visual.frag": "12e05a673727b6f04a35062da676e7ce9c7e676a723762c6ca2f4715951cbb80",
+    "point_light_sphere_visual.vert": "b0047b5fd23fb4cdc26f58d30b6d0244e685b61019d78b4e9a39f5822334f78b",
+    "point_shadows_depth.frag": "47a8c5a2a30aaeea11b7c16238bcf32eae06de701b5f9b2494e051a18506d5f4",
+    "point_shadows_depth.gs": "0cc605676d845975e58e50091af07e2e55ff4d42db9fe6eae6e6453b68e2684e",
+    "point_shadows_depth.vert": "38941994e804b387626fd8abde23e9d33496bc1bb009163fa3b090ad461fee1e",
+    "shadow_mapping_depth.frag": "be5957b1e868114419977073b671aad7656a9b7b9ab013ef730619cf9be85600",
+    "shadow_mapping_depth.gs": "9ddd17aecaf45576e6a5053e9e16b7bc80bc37246961aaac95027419b855a6d7",
+    "shadow_mapping_depth.vert": "c7bae766ae4f0a82f27f4b9c5e64b41483eceb86b7bdd82bcca02501f1004184",
+    "skybox.frag": "31d9780059e496cafc9a17fd2a1239928d8cbcb89c0c475745d381325263a637",
+    "skybox.vert": "43e0bd31b433e21e264182395fc4c256759689d98c639a8e3f3621512778a1c1",
+    "skybox_environment.frag": "a8cf37fe6a0b7d6945c3e71cbfd6fdc3598086518c776b941862c7fd33d4117f",
+    "skybox_environment.vert": "0ad576444d8fc9ae21d8a7e4caf3802a0e73d0464c7ae15e4691c86d9a4c953d",
+    "sprite.frag": "440ae010c033774533ec097275f1a83031c674cae634644e5acb72f4f3d0abcf",
+    "sprite.vert": "f594d45cd2203c20b503b1e5cc92a0d6c5fa7c1e91863cbebbdffbcfa6f2f419",
+    "terrain.frag": "2b7db0830f5905c29647dcfaa3f537cdc46650c26c89c2fee0a74f7b86cc0d71",
+    "terrain.vert": "2e1750aafaab4a537662ed75a71a9f92796d9b06b2a3bfe3ae333a1fe98e29a1",
+    "texture.frag": "8bc7986a86d4e095e0e09b2463907dab884df2f321d7199d8684a9a8d132dee5",
+    "texture.vert": "9466fa7d2f07f8d88ef2c839906d0df74614b60d3eb06093544c4e9e33fce376"
+  },
+  "buildProtection": {
+    "path": "GEngineEditor/Directory.Build.targets",
+    "sha256": "0b1658fb3f2f68cb8645391f1953349422d727be59bbe97bfed5bd0ed1dffe93",
+    "marker": "bin/Release/GEngineEditor/.published-release",
+    "behavior": "Marked Release installations reject MSBuild build/clean targeting the published Editor or its old intermediate directory. Use private OutDir and IntDir, and stage private runtime and assets. The published executable, DLLs and shader files are read-only."
+  },
+  "boundedRelativePerformancePolicy": {
+    "maximumAverageFpsDeclinePercent": 5,
+    "maximumP95Increase": "max(5% of baseline P95, 0.2 ms)",
+    "maximumP99Increase": "max(5% of baseline P99, 0.5 ms)",
+    "fixedCumulativeBaseline": {
+      "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+      "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+      "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+      "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+      "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+    }
+  },
+  "relativePerformance": "PASS against both references",
+  "frameMetricsOrder": [
+    "average submit FPS",
+    "P95 ms",
+    "P99 ms"
+  ],
+  "measurements": {
+    "camera": {
+      "sp/stationary": {
+        "reference": [
+          81.94039174095259,
+          13.3785,
+          13.7777
+        ],
+        "reviewed": [
+          81.9022512029516,
+          13.3711,
+          13.7333
+        ],
+        "relative": "PASS",
+        "absolute": "PASS"
+      },
+      "sp/multi": {
+        "reference": [
+          37.199105548995036,
+          28.6449,
+          29.2108
+        ],
+        "reviewed": [
+          41.912940205140664,
+          25.4423,
+          25.9306
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      },
+      "sp/selected-motion": {
+        "reference": [
+          49.03640124813039,
+          21.9578,
+          22.6409
+        ],
+        "reviewed": [
+          58.734935880230516,
+          18.5962,
+          19.3187
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      },
+      "ex/single": {
+        "reference": [
+          81.4331465056084,
+          13.7582,
+          14.5628
+        ],
+        "reviewed": [
+          95.43822783846926,
+          11.698,
+          12.2864
+        ],
+        "relative": "PASS",
+        "absolute": "PASS"
+      },
+      "ex/simulation-motion": {
+        "reference": [
+          52.85481319819358,
+          20.7108,
+          21.4639
+        ],
+        "reviewed": [
+          51.41666446024905,
+          21.0974,
+          21.8452
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      }
+    },
+    "stage3a": {
+      "sp/stationary": {
+        "reference": [
+          81.81132565722208,
+          13.2442,
+          13.8682
+        ],
+        "reviewed": [
+          81.9022512029516,
+          13.3711,
+          13.7333
+        ],
+        "relative": "PASS",
+        "absolute": "PASS"
+      },
+      "sp/multi": {
+        "reference": [
+          33.98707483099783,
+          30.5975,
+          31.1526
+        ],
+        "reviewed": [
+          41.912940205140664,
+          25.4423,
+          25.9306
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      },
+      "sp/selected-motion": {
+        "reference": [
+          47.492286409698984,
+          22.6166,
+          23.297
+        ],
+        "reviewed": [
+          58.734935880230516,
+          18.5962,
+          19.3187
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      },
+      "ex/single": {
+        "reference": [
+          81.37803547091163,
+          13.6997,
+          14.5779
+        ],
+        "reviewed": [
+          95.43822783846926,
+          11.698,
+          12.2864
+        ],
+        "relative": "PASS",
+        "absolute": "PASS"
+      },
+      "ex/simulation-motion": {
+        "reference": [
+          51.371606217671946,
+          21.8041,
+          23.0135
+        ],
+        "reviewed": [
+          51.41666446024905,
+          21.0974,
+          21.8452
+        ],
+        "relative": "PASS",
+        "absolute": "OPEN"
+      }
+    }
+  },
+  "isolatedBenefits": [
+    "Selected opaque fragment invocations fell from 4.27M to 2.89M in Sponza and 5.42M to 3.12M in Bistro with depth priming.",
+    "Batching alone reduced opaque API draws from 263 to 220 in Sponza and 932 to 749 in Bistro."
+  ],
+  "correctness": "Perspective and Orthographic. Fixed-group masked Bistro inspection matched across five reads per projection for 8,294,400 stencil samples and 8,294,400 overlay bytes. Actual LG 4K inspection included picking, gizmo, projection switching and fixed-target resize.",
+  "absoluteQualificationTargets": {
+    "minimumAverageFps": 60,
+    "maximumP95Ms": 16.67,
+    "maximumP99Ms": 20
+  },
+  "absoluteDisposition": "OPEN. Empty Sponza and single-selection Bistro met all three targets. D0 and PERF65-04 remain open.",
+  "limitations": [
+    "One matched 2,000-interval block per state and reference. External traces measured foreground submissions. Physical scanout mapping remained unresolved.",
+    "Native GPU queries used separate visits. The Bistro marquee pair selected different groups (66 and 60) and was excluded from group comparison. The focused fixed-group readback provides the stencil and overlay comparison."
+  ],
+  "inheritedExceptions": [
+    "The three sampled Sponza states still miss at least one absolute target. D0 and PERF65-04 remain open. The combined Stage 3 trial retains its failed qualification.",
+    "The Bistro Content Browser preview refused a 16 MiB texture allocation on both the published Stage 2 and the reset-only build.",
+    "The scene-switch and cancellation visit left 745,030 bytes of the 8 GiB engine budget. The historical Stage 2 heavy switch left 200,578 bytes. Scene-switch memory pressure remains unresolved.",
+    "Median Sponza Match Viewport maximize/restore response was 491 ms to the first correct draw. Resize latency remains an optimization concern.",
+    "Peak scene-switch engine charges of 8,589,734,014 bytes against 8,589,934,592 bytes left 200,578 bytes. Scene-switch memory headroom remains an optimization concern."
+  ],
+  "historicalStage3Qualification": "FAILED_ACCEPTED_UNQUALIFIED",
+  "historicalFindings": [
+    "depth",
+    "batch",
+    "spot",
+    "combined",
+    "point",
+    "selection",
+    "residency",
+    "reset"
+  ],
+  "cameraMeasurementLimitations": [
+    "The final inspection GPU ran warmer, with some lower clocks. One matched final pair per projection measures parity within observed variability.",
+    "The pooled short R5 Orthographic P99 exceeded the relative limit. Separate samples were 12.83 and 11.66 ms. The longer comparison did not reproduce the increase. Published Stage 3B measured 85 to 94 Orthographic FPS across launches.",
+    "The available engine library produced a different control relink. The final comparison used the actual published Stage 3B executable and shaders and the delivered inspection executable.",
+    "The earlier wide framing and per-fragment projection trials were superseded. Stage 3A remains the fixed cumulative reference. No new full or absolute qualification was run."
+  ],
+  "historicalCameraFindings": [
+    "logs/pre_editor/pre-stage-3c-camera/lg-r5-thermal/timing-vs-lg-thermal-stage3b.json",
+    "logs/pre_editor/pre-stage-3c-camera/lg-long-r5/timing-vs-lg-long-stage3b.json"
+  ],
+  "predecessorManifest": {
+    "path": "pre-editor-checkpoints/post-stage-3b-camera-correction.json",
+    "sha256": "07d368a859ed13cb0d9c873d4f3bb72d2e610d329f0c2b7eb1df3f6cd68a7bfc"
+  },
+  "phase43": "REJECTED_UNPUBLISHED",
+  "cameraRollback": {
+    "executable": "logs/pre_editor/stage-3c/publication-01/camera-rollback/GEngineEditor.exe",
+    "sha256": "e872dff8b99ce1cd52cb110d2c977f8ef73da1fc87d02c265434b5ae38e91744",
+    "runtimeAndShaders": "Identical to the installed Stage 3C closure.",
+    "sourceReversal": {
+      "path": "pre-editor-checkpoints/post-stage-3b-camera-correction/reversal.zip",
+      "sha256": "4a602e979991bd9e0a7d19a400a4ee05a2030d86f911f2441108e70bf7920e15",
+      "application": "Forward: camera then laptop. Reverse: laptop then camera. The seven resulting Git blobs return exactly to the predecessor."
+    }
+  },
+  "retainedStage3bRollback": {
+    "path": "logs/pre_editor/pre-stage-3c-camera/publication-01/stage-3b-rollback.zip",
+    "sha256": "728071d05727f38d15a827ef9a21aa33afe6e2ef33f612bd1e33b4457af997a1",
+    "executable": "4f3aab5f249df08a16ee335274f921e3dc70a070177b3879f37f9f55b830c89b"
+  },
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3c/independent-reverts.zip",
+    "sha256": "2d5b2b15c1aecc3123661be494b36c038094b1bc48844ccba386ee3ed3563efd",
+    "files": {
+      "depth.patch": "95a45e63da36764ea98183b1a01506eead9aca8e3056fbb33caa47e6226edb98",
+      "batch.patch": "ac81d0790688f16ba74f9c0235d7220416f91026c46ffc85442207465cfe3ebf"
+    },
+    "usage": "Use git apply -R on either patch from the combined checkpoint. Reversing both in either order restores the Camera Correction renderer blob."
+  },
+  "evidenceSha256": {
+    "logs/pre_editor/stage-3c/ex-camera-frames-vs-ex-stage3a-frames.json": "3c649e5685c26292bb3e358b4cd385fff383df060c02355c7d777bf72a70bcbe",
+    "logs/pre_editor/stage-3c/ex-combined-frames-vs-ex-camera-frames.json": "578202b10c51d34cc2a9f302ba4282052469de1cea5bd86d25a636f9dcfe3ee6",
+    "logs/pre_editor/stage-3c/ex-combined-frames-vs-ex-stage3a-frames.json": "a19109dd90436aee43c881d2f7f83a2566514599249c29e8ae92187eb6a7cd4b",
+    "logs/pre_editor/stage-3c/sp-batch-frames-vs-sp-camera-focused.json": "44bd69ec5cd08af992594d8f5211e3f11e10ffaa1010e31ee7beafb7fbea0c30",
+    "logs/pre_editor/stage-3c/sp-batch-frames-vs-sp-camera-frames.json": "0521374240ad2e0cad5b55fa5e3d62537c33d6aa001a53e4e2f9db41771396d0",
+    "logs/pre_editor/stage-3c/sp-batch-frames-vs-sp-stage3a-frames.json": "a8f5fa2a9125ae59d4e425130bd365e00b4ec3c26717d73278d330a577b522e4",
+    "logs/pre_editor/stage-3c/sp-camera-frames-vs-sp-stage3a-frames.json": "ce8232790fa332bd6359ad4c7332c82b012dab7525035b0c4b405a52874e44bf",
+    "logs/pre_editor/stage-3c/sp-combined-focused-vs-sp-batch-frames.json": "66fb8e6f28bff6c67f8e2c527676502c71ae7129e7868311773d3705933ca179",
+    "logs/pre_editor/stage-3c/sp-combined-focused-vs-sp-camera-focused.json": "0f524fa783263a0b69e1d41d528a94e5f1db9084d6eae2dd34b3510465cb75b9",
+    "logs/pre_editor/stage-3c/sp-combined-focused-vs-sp-depth-frames.json": "cd6bd81e62a213985cd61bfd72cf754a8ab380863a9f1b6c239154ba68659ee1",
+    "logs/pre_editor/stage-3c/sp-combined-frames-vs-sp-camera-frames.json": "2eb22fe56bf4e874969d59386ba5bf9e0ad657f508343b90a28276c35d90a3ad",
+    "logs/pre_editor/stage-3c/sp-combined-frames-vs-sp-stage3a-frames.json": "2ef423336908193b2beb6655b7214e8e5d69fa3a9dde068f537dd655942e7196",
+    "logs/pre_editor/stage-3c/sp-depth-frames-vs-sp-camera-focused.json": "64a1229e44dd7d73fc63df0d66ace8a8699dfbb32c196a0da38911786bf121a8",
+    "logs/pre_editor/stage-3c/sp-depth-frames-vs-sp-stage3a-frames.json": "a286c68b8225a5d3d0af30ca9da833f9a7ce08b63307a3538a7ba6dea1aa8cf3",
+    "logs/pre_editor/stage-3c/ex-batch-native/metrics.json": "2cb7ab02b1e1bb12b1b22df30f8dbd4b50fc8268357c176bba8ee229e05fc5fa",
+    "logs/pre_editor/stage-3c/ex-camera-native/metrics.json": "d224086d764331d49e8e9c5a816a026d02bb9a9e7fb7af4f11114439c41cd74c",
+    "logs/pre_editor/stage-3c/ex-combined-native/metrics.json": "d75fe7201081478b5d5393bc0df327f7a7bec0bb7059c1ef3d59b964c96e1052",
+    "logs/pre_editor/stage-3c/ex-depth-native/metrics.json": "3160c391fbd81fda3b208c962773ed501f363fa4c5841cdb2e3f578b1cbf018e",
+    "logs/pre_editor/stage-3c/sp-batch-native/metrics.json": "2301cba54ea0c55aadff398d165bd5aac0e46ee112480b182133cdfba164be15",
+    "logs/pre_editor/stage-3c/sp-camera-native/metrics.json": "b9973d927d5059d0513e504552a7db632ed3e806980d6137f5ff4ff21657531c",
+    "logs/pre_editor/stage-3c/sp-combined-native/metrics.json": "1d205e804aef491eaa4b32cd05f265122251497d96a2a180fb9a9ad62d64c095",
+    "logs/pre_editor/stage-3c/sp-depth-native/metrics.json": "4b390f1e2db4fa2570c998a824f6cc2e6a1dc6bc3c58a8cec73a6ac9e0630297",
+    "logs/pre_editor/stage-3c/ex-camera-frames/whole-frame.json": "085b2b9980f4d6f5532941f6103cf591fb2dc6a5dd0f697b56b886f103448654",
+    "logs/pre_editor/stage-3c/ex-combined-frames/whole-frame.json": "449cdfcdbe1cbc3b7a672d1112f3dc3dce8d18d301c70b1f64838fb9806c684b",
+    "logs/pre_editor/stage-3c/ex-stage3a-frames/whole-frame.json": "03de44735e8d884c09cb6a60496c6eae9dcdfcccc7093167cede631d9c4c9189",
+    "logs/pre_editor/stage-3c/sp-batch-frames/whole-frame.json": "711f23e1cf98867523dc684087afa5bfdd88705f66e016aa7279b34365295adc",
+    "logs/pre_editor/stage-3c/sp-camera-focused/whole-frame.json": "6cfcd8db756fc904c8c2e2499196932bdead5ff21b4187fa5a949d7845f07d84",
+    "logs/pre_editor/stage-3c/sp-camera-frames/whole-frame.json": "39b3a2d0684e9d7dbb3db1a29d0496639c2c440a6ee6d36525efc0e68109eb2e",
+    "logs/pre_editor/stage-3c/sp-combined-focused/whole-frame.json": "cd4def35897576a69f0f89761b28f000107ec7da352e0de14b894d72af907ff8",
+    "logs/pre_editor/stage-3c/sp-combined-frames/whole-frame.json": "6541d80494f93154250edeff69bbdb6b198f674ae713c8c9473dd557dd6327ed",
+    "logs/pre_editor/stage-3c/sp-depth-frames/whole-frame.json": "d9f5582c77699ad23e64fdfe23d847b4bca517a4425613ebd6990f7094e8d5c3",
+    "logs/pre_editor/stage-3c/sp-stage3a-frames/whole-frame.json": "643576361d3057d17124e8bffbac94208e31f0c09648243ef239ffbc5030b1fa",
+    "logs/pre_editor/stage-3c/ex-stencil/verified.json": "12deb252b654f8f3bc8804b0fae4ce43d90304a2aa242a1b0cd4440e639c262a",
+    "logs/pre_editor/stage-3c/batch.patch": "ac81d0790688f16ba74f9c0235d7220416f91026c46ffc85442207465cfe3ebf",
+    "logs/pre_editor/stage-3c/combined.patch": "f0bac7a504f80de734fe6fa565c94b26f58280a82b3ba875cd247ecb597af1e9",
+    "logs/pre_editor/stage-3c/control.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/pre_editor/stage-3c/depth.patch": "95a45e63da36764ea98183b1a01506eead9aca8e3056fbb33caa47e6226edb98",
+    "logs/pre_editor/stage-3c/release.json": "6160e679bca775f5df6e0d7831d1a301a10d63343630ab7660ec900d3f146cc0",
+    "logs/pre_editor/stage-3c/lg-project/visit.json": "829623f87706c39eb7ceba10a24e718e8ec5958d774ad1af4d3bf5ac0544fad4",
+    "logs/pre_editor/stage-3c/handoff.json": "4d4b7dcb579fb23a9c45ce7f77e5fec45b451a6c4ec5ae8e757e49c1541bd744",
+    "logs/pre_editor/stage-3c/combined.json": "f6125efcc4b451c22e3e7212d0dee2a223e59318ea2d7d2af8bfff61109783af",
+    "docs/pre_editor/PHASE_42_STAGE_3C_OWNER_INSPECTION.md": "be32c1f577338a90449e480e6e63f5d71b7d3c71a9eb32d2f7e79c4bb3335fee",
+    "logs/pre_editor/pre-stage-3c-camera/publication-01/publication-receipt.json": "172aa28a97cdbb59dd91e6032dfe1a550b09d6614aa1a6d78c88fb3163d845c2"
+  }
+}

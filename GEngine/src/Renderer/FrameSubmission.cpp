@@ -3497,7 +3497,8 @@ layout(location=0) out vec4 color;void main(){
                 // in its original submission order. Coverage-sensitive surfaces stay in color.
                 auto& resident=storage.sceneResident;
                 if(pass==RenderPass::Opaque && sceneReady &&
-                   lights && lights->records->packed.size()>=16 && !stencilSelected && groups.size()>=32 && groups.size()<=SceneResident::maxRows){
+                   lights && lights->records->packed.size()>=16 && (!stencilSelected || (selection && desc.instancingEnabled)) &&
+                   groups.size()>=32 && groups.size()<=SceneResident::maxRows){
                     auto& occluders=resident.occluders;
                     occluders.clear();
                     for(const auto& group:groups){
@@ -3564,6 +3565,8 @@ void main(){
                         glBindBuffer(GL_DRAW_INDIRECT_BUFFER,resident.depthCommands);
                         BindProgram(resident.occluder);
                         state.ColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+                        // Only the winning material sample may stamp visible selection.
+                        if(sharedSelection)Toggle(GL_STENCIL_TEST,false);
                         Toggle(GL_POLYGON_OFFSET_FILL,true);glPolygonOffset(1.f,4.f);
                         for(const auto& batch:resident.depthBatches){
                             state.VertexArray(batch.vao);Toggle(GL_CULL_FACE,batch.cull);
@@ -3583,7 +3586,9 @@ void main(){
                 auto& commands=storage.indirectCommands;
                 auto& batches=storage.indirectBatches;
                 commands.clear();batches.clear();
-                if(groups.size()>=32 && groups.size()<=8192 && !stencilSelected && desc.instancingEnabled) {
+                const bool batchSelected=selection && pass==RenderPass::Opaque && sceneReady &&
+                    lights && lights->records->packed.size()>=16;
+                if(groups.size()>=32 && groups.size()<=8192 && (!stencilSelected || batchSelected) && desc.instancingEnabled) {
                     for(std::size_t i=0;i<groups.size();) {
                         const auto& first=draws[groups[i].index];
                         if(groups[i].count!=1 || first.role->kind!=SceneMaterialKind::Lit){++i;continue;}
@@ -3598,6 +3603,9 @@ void main(){
                         const auto start=commands.size();
                         for(std::size_t j=i;j<groups.size();++j) {
                             const auto& d=draws[groups[j].index];
+                            // One indirect call shares the first draw's visible stencil reference.
+                            if(sharedSelection && (d.selectionClass!=first.selectionClass ||
+                               (stencilOwners && d.outlineOwner!=first.outlineOwner)))break;
                             if(groups[j].count!=1 || (scenePackets ? (!d.sceneSlot || !SamePacketState(first,d)) :
                                 (!SameSurfaceState(first,d) || materialBatch->offsets[d.draw->resources]!=materialBatch->offsets[first.draw->resources])))break;
                             const auto current=j==i?range:GeometryArena::Resolve(*d.resources->Mesh().Get());

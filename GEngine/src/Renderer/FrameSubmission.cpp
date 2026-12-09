@@ -355,7 +355,8 @@ void main() {
                                                               glm::vec3 direction, double nearPlane,
                                                               double farPlane,unsigned resolution=0,
                                                               std::span<const RenderDetail::ShadowCasterInput> casters={},
-                    std::span<const RenderDetail::ShadowPool::ProjectedBounds> projected={})
+                    std::span<const RenderDetail::ShadowPool::ProjectedBounds> projected={},
+                    RenderDetail::ShadowPool::CascadeFit* lastFit=nullptr)
         {
             std::array<glm::vec4, 8> corners;
             if (const auto* snapshot = camera.Snapshot())
@@ -402,9 +403,35 @@ void main() {
                 const auto c=glm::vec3(basis*glm::vec4(center,1));
                 const auto xy=resolution>2?glm::round(glm::vec2(c)/texel)*texel:glm::vec2(c);
                 float lo=c.z-radius,hi=c.z+radius;
+                const float depthStep=std::max(texel,.125f);
+                // A fitted cascade can stay on its exact texel grid while the camera moves
+                // inside it. Prove coverage of the current slice, including the overlap and
+                // largest filter, before testing the upstream casters in that footprint.
+                constexpr float roundoff=32.f*std::numeric_limits<float>::epsilon();
+                bool canHold=lastFit && lastFit->extent==extent && !projected.empty();
+                if(canHold){
+                    for(const auto& corner:corners){
+                        const auto q=glm::vec3(basis*corner);
+                        const float error=roundoff*(1.f+glm::dot(glm::abs(glm::vec3(corner)),glm::vec3(1.f)));
+                        const auto footprint=glm::abs(glm::vec2(q)-lastFit->center)+14.f*texel+error;
+                        if(!glm::all(glm::lessThan(footprint,glm::vec2(extent))) ||
+                           !(lastFit->low+depthStep+error<q.z && q.z<lastFit->high-depthStep-error)){
+                            canHold=false;
+                            break;
+                        }
+                    }
+                }
                 if(!projected.empty()){
                     for(const auto& bounds:projected){
-                        if(!bounds.valid){lo=std::min(lo,c.z-10.f*radius);hi=std::max(hi,c.z+10.f*radius);continue;}
+                        if(!bounds.valid){canHold=false;lo=std::min(lo,c.z-10.f*radius);hi=std::max(hi,c.z+10.f*radius);continue;}
+                        if(canHold){
+                            const float pad=roundoff*(1.f+glm::dot(glm::abs(bounds.center)+bounds.radius,glm::vec3(1.f)));
+                            const bool overlaps=glm::all(glm::lessThanEqual(glm::abs(glm::vec2(bounds.center)-lastFit->center),
+                                glm::vec2(extent+pad)+glm::vec2(bounds.radius)));
+                            const bool insideDepth=bounds.center.z-bounds.radius.z>=lastFit->low+pad &&
+                                bounds.center.z+bounds.radius.z<=lastFit->high-pad;
+                            if(!std::isfinite(pad) || (overlaps && !insideDepth))canHold=false;
+                        }
                         if(glm::any(glm::greaterThan(glm::abs(glm::vec2(bounds.center)-xy),glm::vec2(extent)+glm::vec2(bounds.radius))))continue;
                         lo=std::min(lo,bounds.center.z-bounds.radius.z);hi=std::max(hi,bounds.center.z+bounds.radius.z);
                     }
@@ -421,9 +448,13 @@ void main() {
                     if(glm::any(glm::greaterThan(glm::abs(glm::vec2(midpoint)-xy),glm::vec2(extent)+glm::vec2(spread))))continue;
                     lo=std::min(lo,midpoint.z-spread.z);hi=std::max(hi,midpoint.z+spread.z);
                 }
-                const float depthStep=std::max(texel,.125f);
                 lo=std::floor(lo/depthStep)*depthStep-depthStep;hi=std::ceil(hi/depthStep)*depthStep+depthStep;
-                return glm::ortho(xy.x-extent,xy.x+extent,xy.y-extent,xy.y+extent,-hi,-lo)*basis;
+                // An older, wider Z interval would lose depth precision.
+                RenderDetail::ShadowPool::CascadeFit fit{xy,extent,lo,hi};
+                if(canHold && lastFit->high-lastFit->low<=hi-lo)fit=*lastFit;
+                if(lastFit)*lastFit=fit;
+                return glm::ortho(fit.center.x-extent,fit.center.x+extent,
+                    fit.center.y-extent,fit.center.y+extent,-fit.high,-fit.low)*basis;
             }
             const auto view = glm::lookAt(center + direction, center, glm::vec3(0,1,0));
             glm::vec3 lo((std::numeric_limits<float>::max)()), hi((std::numeric_limits<float>::lowest)());
@@ -846,12 +877,18 @@ void main() {
                           // The same conservative receiver envelope governs fitting and depth generation.
                           // A retained depth request requires all five projections.
                           std::fill(p.matrix.begin()+directionalLayers,p.matrix.end(),glm::mat4(1.f));
+                          const auto& priorFit=pool.fits[admitted];
+                          const bool sameView=priorFit.light==key.light && priorFit.view==key.view && priorFit.direction==key.direction &&
+                              priorFit.resolution==key.resolution && priorFit.projection==key.projection &&
+                              priorFit.nearPlane==key.nearPlane && priorFit.farPlane==key.farPlane && priorFit.splits==key.splits;
                           for(unsigned n=0;n<directionalLayers;++n){
                             const double start=n?desc.cascadeSplits[n-1]:cameraNear;
                             const double prior=n>1?desc.cascadeSplits[n-2]:cameraNear;
                             const double nearEdge=n?std::max(cameraNear,start-.1*(start-prior)):cameraNear;
                             const double farEdge=n+1==p.layers?cameraFar:desc.cascadeSplits[n];
-                            auto fit=LightMatrix(camera,desc,p.direction,nearEdge,farEdge,p.resolution,pool.casters,cache.rows);
+                            auto& placement=pool.cascadeFits[admitted][n];
+                            if(!sameView || n>=priorFit.fittedLayers)placement={};
+                            auto fit=LightMatrix(camera,desc,p.direction,nearEdge,farEdge,p.resolution,pool.casters,cache.rows,&placement);
                             if(!fit)return std::unexpected(fit.error());
                             p.matrix[n]=*fit;
                           }

@@ -89,6 +89,11 @@ namespace GEngine::RenderDetail
         std::array<BoundsCache,2> projectionBounds;
         std::array<Fit,2> fits;
         std::array<std::array<glm::mat4,6>,2> fittedMatrices;
+        struct CascadeFit {
+            glm::vec2 center{};
+            float extent{}, low{}, high{};
+        };
+        std::array<std::array<CascadeFit,5>,2> cascadeFits{};
         std::uint64_t casterRevision{};
         void Begin();
         void FinishCasters();

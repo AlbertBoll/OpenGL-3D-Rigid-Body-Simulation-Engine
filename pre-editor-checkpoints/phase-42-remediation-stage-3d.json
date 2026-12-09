@@ -1,0 +1,245 @@
+{
+  "checkpoint": "Phase 42 baseline remediation Stage 3D",
+  "disposition": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "ownerManualInspection": "PASS",
+  "predecessor": {
+    "commit": "18a66571ac49ed5845893cf827d20912edb77258",
+    "tree": "3b9e65e26b41d9f4a48a6c1d498bf74aa696477c",
+    "annotatedTag": "pre-editor-post-stage-3c-build-workflow-approved",
+    "tagObject": "563793dfecf9d0fb075d65901c425199fb259fb8"
+  },
+  "renderingPredecessor": "0e2ec1cb7796e141a597fa3ad607c2513b52b67b",
+  "fixedCumulativeBaseline": {
+    "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+    "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+    "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+    "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+    "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-3d-approved",
+  "productionWorkingSha256": {
+    "GEngine/src/Renderer/FrameSubmission.cpp": "0d6f94346d55576e97a0e77cfac8d2db92451f745f10f93b544353b53e2764b0",
+    "GEngine/src/Renderer/ShadowPool.h": "a87d0c72a77b3e9043690c0b1ed5407133c7845847a7693509d411a5a717eaff"
+  },
+  "installedEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+  "reviewedReleaseSha256": "030ce7eb1dbb2db1ffa427734803b78cef937b8371c59283f1cb213f8c06d4ee",
+  "reviewedReleaseBytes": 8525312,
+  "receiverShaderSha256": "c52753111d66564a1b45cffeb7e73c856f6ded15ead15b233ce2a2bb4034660e",
+  "runtimeDependencies": {
+    "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+    "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+    "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+    "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+    "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+    "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+    "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+    "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+    "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+    "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+    "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+    "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+  },
+  "shaders": {
+    "aa_post.frag": "2bb0759c5924167338f4d11d495559aa247545365ee866d0b032cd445eee29a2",
+    "aa_post.vert": "e06d49beec837d4065e9f928643a8b96b7019fabe3580e12a55067072895d3d3",
+    "animated.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "animated.vert": "a4e67f7371e9d2ba8255626d18c3e80c4036a28b522613c349413f753d49fe2b",
+    "basic.frag": "e3c16d825d02ec1dd96fd34b87c1509c5329720f3a4a44372fe524d9e71ca9c7",
+    "basic.vert": "42d4f567ba504d72d9c0fc03bdc759c7b1342452785c111d6dca1ad467cef469",
+    "environment_brdf.frag": "a7ab879ccac4212846ebf219928e5a25f438a77a02f4b3db2706a8e5ca12c27b",
+    "environment_cube.frag": "7009ea39682e41b248ba248b2107f8386fa181f1819340d7a4bef6c16e5adff9",
+    "environment_prefilter.frag": "333a9f7a06023f03a072541faea3cf0df589f9f3b160ff0da82c4d1e55bbd410",
+    "light.frag": "a88c1311acc761ca480033adbe23db9d1ec5c7ca218d164881d938d2a6a62a0c",
+    "light.vert": "71894f5da68a2c7cbf06de5b2e776d890234ffae18b9bf4cb0b5961fa503d1ae",
+    "light_.frag": "8a69f9e08d595b82a8d387f7ae3fda2fe1be1de25a497e56de0bbe62aa6a828e",
+    "light_.vert": "e731003d7176b2ce34688ef4a11d4cf408ef718de6bc05b119e4e2ee7fdfeeab",
+    "mouse_pick.frag": "587b048f59ef2909f5c008ceb888dad702a554d85b19818da36ceacab071cd22",
+    "mouse_pick.vert": "c349fab270eefff9caba005e91bc290ef86fe33b2a604eda1f22561ad7501f15",
+    "normal.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+    "normal.vert": "bd9c62a912f2260af31bf0ad9da1450210911265d25a9393f8fa3d83275d6438",
+    "particle.frag": "514e6c207833f645148f4bb01420a221b76cfce14fa8bc408cb2acad0a8eb857",
+    "particle.vert": "7d6e09073723eff69596700e1c7b0fae197f3025969e80cb50449f0fdb3d4f1d",
+    "pbr_cascade_shadow.frag": "c52753111d66564a1b45cffeb7e73c856f6ded15ead15b233ce2a2bb4034660e",
+    "pbr_cascade_shadow.vert": "91e74dae2dada3975f4ff0e885322b2feb5f1dc9aef75a744edecd0308c57e2a",
+    "point_light_sphere_visual.frag": "12e05a673727b6f04a35062da676e7ce9c7e676a723762c6ca2f4715951cbb80",
+    "point_light_sphere_visual.vert": "b0047b5fd23fb4cdc26f58d30b6d0244e685b61019d78b4e9a39f5822334f78b",
+    "point_shadows_depth.frag": "47a8c5a2a30aaeea11b7c16238bcf32eae06de701b5f9b2494e051a18506d5f4",
+    "point_shadows_depth.gs": "0cc605676d845975e58e50091af07e2e55ff4d42db9fe6eae6e6453b68e2684e",
+    "point_shadows_depth.vert": "38941994e804b387626fd8abde23e9d33496bc1bb009163fa3b090ad461fee1e",
+    "shadow_mapping_depth.frag": "be5957b1e868114419977073b671aad7656a9b7b9ab013ef730619cf9be85600",
+    "shadow_mapping_depth.gs": "9ddd17aecaf45576e6a5053e9e16b7bc80bc37246961aaac95027419b855a6d7",
+    "shadow_mapping_depth.vert": "c7bae766ae4f0a82f27f4b9c5e64b41483eceb86b7bdd82bcca02501f1004184",
+    "skybox.frag": "31d9780059e496cafc9a17fd2a1239928d8cbcb89c0c475745d381325263a637",
+    "skybox.vert": "43e0bd31b433e21e264182395fc4c256759689d98c639a8e3f3621512778a1c1",
+    "skybox_environment.frag": "a8cf37fe6a0b7d6945c3e71cbfd6fdc3598086518c776b941862c7fd33d4117f",
+    "skybox_environment.vert": "0ad576444d8fc9ae21d8a7e4caf3802a0e73d0464c7ae15e4691c86d9a4c953d",
+    "sprite.frag": "440ae010c033774533ec097275f1a83031c674cae634644e5acb72f4f3d0abcf",
+    "sprite.vert": "f594d45cd2203c20b503b1e5cc92a0d6c5fa7c1e91863cbebbdffbcfa6f2f419",
+    "terrain.frag": "2b7db0830f5905c29647dcfaa3f537cdc46650c26c89c2fee0a74f7b86cc0d71",
+    "terrain.vert": "2e1750aafaab4a537662ed75a71a9f92796d9b06b2a3bfe3ae333a1fe98e29a1",
+    "texture.frag": "8bc7986a86d4e095e0e09b2463907dab884df2f321d7199d8684a9a8d132dee5",
+    "texture.vert": "9466fa7d2f07f8d88ef2c839906d0df74614b60d3eb06093544c4e9e33fce376"
+  },
+  "buildProtection": {
+    "path": "GEngineEditor/Directory.Build.targets",
+    "sha256": "0b1658fb3f2f68cb8645391f1953349422d727be59bbe97bfed5bd0ed1dffe93",
+    "marker": "bin/Release/GEngineEditor/.published-release",
+    "behavior": "Marked Release installations reject MSBuild build/clean targeting the published Editor or its old intermediate directory. Use private OutDir and IntDir, and stage private runtime and assets. The published executable, DLLs and shader files are read-only."
+  },
+  "buildWorkflow": {
+    "path": "pre-editor-checkpoints/post-stage-3c-build-workflow.json",
+    "sha256": "63d19e140964d84d5b95d8ae18a3d973cf2f073ba46f657b49e6122cec79df42"
+  },
+  "relativeLimits": {
+    "maximumAverageFpsDeclinePercent": 5,
+    "maximumP95Increase": "max(5% of baseline P95, 0.2 ms)",
+    "maximumP99Increase": "max(5% of baseline P99, 0.5 ms)",
+    "fixedCumulativeBaseline": {
+      "commit": "40176143796adb397fdebb3308021df5e7f004cd",
+      "tree": "729646a0b49243945d8012eefd4d9df1fb44f44a",
+      "tag": "pre-editor-phase-42-remediation-stage-3a-approved",
+      "annotatedTagObject": "6c194ae66a7eb49cd5b061655f0dd0f0c19415ba",
+      "ordinaryReleaseSha256": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7"
+    }
+  },
+  "absoluteQualificationTargets": {
+    "minimumAverageFps": 60,
+    "maximumP95Ms": 16.67,
+    "maximumP99Ms": 20
+  },
+  "acceptance": {
+    "stage3c": {
+      "PASS": 11
+    },
+    "stage3a": {
+      "PASS": 10,
+      "INCONCLUSIVE": 1
+    },
+    "states": {
+      "day/stationary": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "day/selected-motion": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "day/simulation-motion": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "OPEN"
+      },
+      "night/stationary": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "night/simulation-motion": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "in/stationary": {
+        "stage3c": "PASS",
+        "stage3a": "INCONCLUSIVE",
+        "absolute": "PASS"
+      },
+      "in/simulation-motion": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "ex/stationary": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      },
+      "ex/simulation-motion": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "OPEN"
+      },
+      "day/group": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "OPEN"
+      },
+      "ex/single": {
+        "stage3c": "PASS",
+        "stage3a": "PASS",
+        "absolute": "PASS"
+      }
+    },
+    "acceptedException": {
+      "state": "in/stationary",
+      "reference": "Stage 3A",
+      "disposition": "INCONCLUSIVE",
+      "ownerAccepted": true,
+      "initialP99Ms": [
+        9.2403,
+        9.7724
+      ],
+      "allowedIncreaseMs": 0.5,
+      "overAllowanceMs": 0.0321,
+      "reverseOrder": "PASS",
+      "reverseP99Ms": [
+        9.5754,
+        9.8543
+      ]
+    },
+    "absolute": {
+      "PASS": 8,
+      "OPEN": [
+        "day/simulation-motion",
+        "ex/simulation-motion",
+        "day/group"
+      ]
+    },
+    "dirtyShadowGpuBudgets": "OPEN (P95 3.5 ms, P99 5.0 ms)",
+    "D0": "OPEN",
+    "PERF65_04": "OPEN"
+  },
+  "rejectedSpot": {
+    "disposition": "REJECTED from publication",
+    "patchSha256": "9cea8995653b56abb7928e696cb7fd1163a8d7ad00360c75ba9010b97b87d5bd",
+    "experimentalShaderSha256": "3bb02267488dff113a7904e2ac7f0609cd4c3d046a5bd61872e5a1099d352357",
+    "evidence": "logs/pre_editor/stage-3d/focused.json"
+  },
+  "reversalArchive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3d/cascade-reversal.zip",
+    "sha256": "c0457adafcc9288bc267854a7f76234043ee1a7c421aba3e8fbb8ca500e9446d",
+    "patchSha256": "58826a00c51ede4494fa742276125232d3edc4abbbe94a903eb7ebf385f814f0"
+  },
+  "stage3cRollback": {
+    "path": "logs/pre_editor/stage-3d/publication-01/stage-3c-rollback.zip",
+    "sha256": "d67e96b8f31c2e7332b44af64e39818e081180df991a58637b0869fb78b44c6f",
+    "executable": "1424c61d4ab53c6f8d7a29d856689ee9d5ebb1495e6b5072bf440c303af091cb",
+    "markerSha256": "24639aed963a333e293885a46c9646d5ab267d542b3813baf8cd052a7b47a8c1"
+  },
+  "historicalManifest": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-3c.json",
+    "sha256": "86abead486d35f805e0002647b00e0b4702c45482d3193b04f91ad125a6eea02"
+  },
+  "evidenceSha256": {
+    "logs/pre_editor/stage-3d/directional-integrity.json": "5142553a17477f245ab692f34ac9ab73e186bef081f79e44c5a9a2d0aefdf2fd",
+    "logs/pre_editor/stage-3d/directional-results.json": "e7b315efc07ca9e782c4e47931002fb861970c3f2b69716be73dd71169d5f807",
+    "logs/pre_editor/stage-3d/focused.json": "81942b2d108b6671bef2affef3f2ad841f7710ec5cbb4af39a57fcd66594af8c",
+    "logs/pre_editor/stage-3d/directional.json": "e2fee9ddb90ea2924cd21c66d4e4f772cef4e1e68c97f63249fc8e7b666b2233",
+    "logs/pre_editor/stage-3d/cascade.patch": "58826a00c51ede4494fa742276125232d3edc4abbbe94a903eb7ebf385f814f0",
+    "logs/pre_editor/stage-3d/spot.patch": "9cea8995653b56abb7928e696cb7fd1163a8d7ad00360c75ba9010b97b87d5bd",
+    "logs/pre_editor/stage-3d/inspection.json": "bc8c89cc63770e5b22946dd3a5fc6ca9071d1407cb651c36e9ffd5e441fd3384",
+    "logs/pre_editor/stage-3d/comparisons.json": "11b6b0fb697fc9e3f658d9d60b1b34be75a0fadb1cb97ee96ec1f3fe098d6531",
+    "logs/pre_editor/stage-3d/selection-comparisons.json": "54f042cebabbed32f97ffda3f89a75aeb33e4cd0ec4c87af44624f82d63d9178",
+    "logs/pre_editor/stage-3d/ex-readback/comparison.json": "d1f2375e0ac89a479bd70820ef25d5c8988fb856113d0c6a8bad73cfa4ad4888",
+    "logs/pre_editor/stage-3d/day-spot-native/metrics.json": "ea77b2bbd32fedb6621f4c336a39b4f14178c5c19f2ae25f4bccae7610021b3a",
+    "logs/pre_editor/stage-3d/ex-directional-native/shadow-tails.json": "89d5ce9f899d8d127c5646da5dde4dbab4efde231cf4b2e5ae8e79c92a4c43b5",
+    "logs/pre_editor/stage-3d/ex-control-native/shadow-tails.json": "6da005d53029ae625b2ef4348a53aedea99567da8f6d8edc561b4e8442cc3862",
+    "logs/pre_editor/stage-3d/integrity.json": "47cea3b2ca73fdd3972dc2f4a6975ac5f90246644ae5bbb7fb2a39a36aa7ef08",
+    "logs/pre_editor/stage-3d/disk.json": "32cc3147522e55c49c41ddd39b53895924efce7d49e9bd4b3da77a245fc29f8d",
+    "docs/pre_editor/PHASE_42_STAGE_3D_OWNER_INSPECTION.md": "ad201574512a5fd123739a06d4700cc685225d4ab01db5ff1be9cccf85d7eab7",
+    "logs/pre_editor/stage-3c/publication-01/publication-receipt.json": "a466b4fcbf98dab32e3b594e1348598ead19f9663843917963645f62fd1a18d6"
+  }
+}

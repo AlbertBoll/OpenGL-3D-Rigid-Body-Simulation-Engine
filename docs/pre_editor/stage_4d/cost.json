@@ -1,0 +1,1197 @@
+{
+  "baseline": "fd016bd590b9cc5af80cfd8c3e8a61e2033eb190",
+  "frozenWorkloadHashes": {
+    "sponza-32": {
+      "project": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+      "scene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    "night-32": {
+      "project": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+      "scene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897"
+    },
+    "bistro-32": {
+      "project": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+      "scene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    "exterior-32": {
+      "project": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+      "scene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+    }
+  },
+  "frozenStage3eStates": {
+    "day/stationary": {
+      "current": [
+        81.86006566961817,
+        13.4075,
+        13.8568
+      ],
+      "references": {
+        "stage3d": [
+          82.01049213532707,
+          13.371,
+          13.901
+        ],
+        "stage3a": [
+          82.04567231518028,
+          13.3644,
+          13.804
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -0.18342343984557585,
+          "p95Delta": 0.0365000000000002,
+          "allowedP95": 0.6685500000000001,
+          "p99Delta": -0.04420000000000002,
+          "allowedP99": 0.6950500000000001,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": -0.2262235658806011,
+          "p95Delta": 0.043100000000000804,
+          "allowedP95": 0.66822,
+          "p99Delta": 0.052799999999999514,
+          "allowedP99": 0.6902,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        31690,
+        33690
+      ],
+      "referenceRecord": "day-directional",
+      "candidateRecord": "day-matched",
+      "archivedStage3a": {
+        "values": [
+          81.81132565722208,
+          13.2442,
+          13.8682
+        ],
+        "fpsChangePercent": 0.059576118593041016,
+        "p95Delta": 0.16330000000000133,
+        "allowedP95": 0.66221,
+        "p99Delta": -0.011400000000000077,
+        "allowedP99": 0.6934100000000001,
+        "passed": true
+      }
+    },
+    "day/selected-motion": {
+      "current": [
+        66.75419476684495,
+        16.4068,
+        16.9439
+      ],
+      "references": {
+        "stage3d": [
+          67.43423300254493,
+          16.1266,
+          16.6509
+        ],
+        "stage3a": [
+          50.62733533614228,
+          21.506,
+          22.0561
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -1.0084466085264365,
+          "p95Delta": 0.28020000000000067,
+          "allowedP95": 0.80633,
+          "p99Delta": 0.29299999999999926,
+          "allowedP99": 0.8325450000000001,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 31.854055370735423,
+          "p95Delta": -5.0992,
+          "allowedP95": 1.0753000000000001,
+          "p99Delta": -5.112200000000001,
+          "allowedP99": 1.102805,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        34798,
+        36798
+      ],
+      "referenceRecord": "day-directional",
+      "candidateRecord": "day-matched",
+      "archivedStage3a": {
+        "values": [
+          47.492286409698984,
+          22.6166,
+          23.297
+        ],
+        "fpsChangePercent": 40.55797227992009,
+        "p95Delta": -6.209799999999998,
+        "allowedP95": 1.13083,
+        "p99Delta": -6.353100000000001,
+        "allowedP99": 1.1648500000000002,
+        "passed": true
+      }
+    },
+    "day/simulation-motion": {
+      "current": [
+        52.833515316615724,
+        20.1665,
+        20.6468
+      ],
+      "references": {
+        "stage3d": [
+          52.27628018258599,
+          20.192,
+          20.5227
+        ],
+        "stage3a": [
+          51.092524218495136,
+          20.6259,
+          21.136
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": 1.0659425882703744,
+          "p95Delta": -0.025500000000000966,
+          "allowedP95": 1.0096,
+          "p99Delta": 0.12409999999999854,
+          "allowedP99": 1.026135,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 3.407526100443392,
+          "p95Delta": -0.45940000000000225,
+          "allowedP95": 1.031295,
+          "p99Delta": -0.4892000000000003,
+          "allowedP99": 1.0568,
+          "passed": true
+        }
+      },
+      "absolute": false,
+      "intervals": 2000,
+      "sequence": [
+        38628,
+        40628
+      ],
+      "referenceRecord": "day-directional",
+      "candidateRecord": "day-matched"
+    },
+    "night/stationary": {
+      "current": [
+        112.48749940480052,
+        9.963,
+        10.3818
+      ],
+      "references": {
+        "stage3d": [
+          112.70922713981159,
+          9.9356,
+          10.3117
+        ],
+        "stage3a": [
+          110.38726745569866,
+          10.953,
+          19.9055
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -0.1967254506465843,
+          "p95Delta": 0.027399999999998315,
+          "allowedP95": 0.49678000000000005,
+          "p99Delta": 0.07010000000000005,
+          "allowedP99": 0.5155850000000001,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 1.9026034410578596,
+          "p95Delta": -0.9900000000000002,
+          "allowedP95": 0.54765,
+          "p99Delta": -9.5237,
+          "allowedP99": 0.995275,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        26455,
+        28455
+      ],
+      "referenceRecord": "night-directional",
+      "candidateRecord": "night-matched"
+    },
+    "night/simulation-motion": {
+      "current": [
+        73.6971030199422,
+        14.4173,
+        14.872
+      ],
+      "references": {
+        "stage3d": [
+          74.11235475224483,
+          14.3536,
+          14.6988
+        ],
+        "stage3a": [
+          67.56527308741529,
+          15.672,
+          16.1064
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -0.5603002814993485,
+          "p95Delta": 0.06369999999999898,
+          "allowedP95": 0.7176800000000001,
+          "p99Delta": 0.17319999999999958,
+          "allowedP99": 0.73494,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 9.075416485912235,
+          "p95Delta": -1.2547000000000015,
+          "allowedP95": 0.7836000000000001,
+          "p99Delta": -1.2344000000000008,
+          "allowedP99": 0.80532,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        30704,
+        32704
+      ],
+      "referenceRecord": "night-directional",
+      "candidateRecord": "night-matched"
+    },
+    "in/stationary": {
+      "current": [
+        116.29942487143215,
+        10.7804,
+        15.9282
+      ],
+      "references": {
+        "stage3d": [
+          119.80038978853824,
+          9.1627,
+          9.7724
+        ],
+        "stage3a": [
+          121.11850248211478,
+          8.9127,
+          9.2403
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -2.922331824867763,
+          "p95Delta": 1.617700000000001,
+          "allowedP95": 0.45813499999999996,
+          "p99Delta": 6.155800000000001,
+          "allowedP99": 0.5,
+          "passed": false
+        },
+        "stage3a": {
+          "fpsChangePercent": -3.9788120823193385,
+          "p95Delta": 1.867700000000001,
+          "allowedP95": 0.445635,
+          "p99Delta": 6.687900000000001,
+          "allowedP99": 0.5,
+          "passed": false
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        38124,
+        40124
+      ],
+      "referenceRecord": "in-held-stationary",
+      "candidateRecord": "in"
+    },
+    "in/simulation-motion": {
+      "current": [
+        88.6733303285193,
+        12.2426,
+        13.4637
+      ],
+      "references": {
+        "stage3d": [
+          89.96354704062978,
+          12.2368,
+          13.2566
+        ],
+        "stage3a": [
+          85.38606776878734,
+          13.4935,
+          14.7468
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -1.434155004501747,
+          "p95Delta": 0.005799999999998917,
+          "allowedP95": 0.61184,
+          "p99Delta": 0.20709999999999873,
+          "allowedP99": 0.66283,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 3.8498816559082716,
+          "p95Delta": -1.2508999999999997,
+          "allowedP95": 0.674675,
+          "p99Delta": -1.283100000000001,
+          "allowedP99": 0.7373400000000001,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        42586,
+        44586
+      ],
+      "referenceRecord": "in-cascade",
+      "candidateRecord": "in"
+    },
+    "ex/stationary": {
+      "current": [
+        104.9198303903793,
+        10.624,
+        11.1959
+      ],
+      "references": {
+        "stage3d": [
+          104.23896833525562,
+          10.5798,
+          11.1108
+        ],
+        "stage3a": [
+          104.04270087235538,
+          10.9551,
+          13.0005
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": 0.6531742073020874,
+          "p95Delta": 0.04420000000000002,
+          "allowedP95": 0.5289900000000001,
+          "p99Delta": 0.08510000000000062,
+          "allowedP99": 0.55554,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 0.8430476243595608,
+          "p95Delta": -0.3310999999999993,
+          "allowedP95": 0.547755,
+          "p99Delta": -1.8046000000000006,
+          "allowedP99": 0.6500250000000001,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        79372,
+        81372
+      ],
+      "referenceRecord": "ex-directional",
+      "candidateRecord": "ex-final-matched"
+    },
+    "ex/simulation-motion": {
+      "current": [
+        62.067019887387275,
+        20.0815,
+        21.5056
+      ],
+      "references": {
+        "stage3d": [
+          62.350222879133085,
+          19.9186,
+          21.1529
+        ],
+        "stage3a": [
+          53.32531150007375,
+          20.693,
+          21.6241
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -0.4542132789080888,
+          "p95Delta": 0.16289999999999694,
+          "allowedP95": 0.9959300000000001,
+          "p99Delta": 0.35270000000000223,
+          "allowedP99": 1.057645,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 16.393168912480572,
+          "p95Delta": -0.611500000000003,
+          "allowedP95": 1.03465,
+          "p99Delta": -0.11849999999999739,
+          "allowedP99": 1.081205,
+          "passed": true
+        }
+      },
+      "absolute": false,
+      "intervals": 2000,
+      "sequence": [
+        83350,
+        85350
+      ],
+      "referenceRecord": "ex-directional",
+      "candidateRecord": "ex-final-matched",
+      "archivedStage3a": {
+        "values": [
+          51.371606217671946,
+          21.8041,
+          23.0135
+        ],
+        "fpsChangePercent": 20.819698773670204,
+        "p95Delta": -1.7226,
+        "allowedP95": 1.0902049999999999,
+        "p99Delta": -1.5078999999999994,
+        "allowedP99": 1.1506750000000001,
+        "passed": true
+      }
+    },
+    "day/group": {
+      "current": [
+        42.47547176895909,
+        25.0089,
+        25.8916
+      ],
+      "references": {
+        "stage3d": [
+          42.52569690718729,
+          25.1348,
+          25.8855
+        ],
+        "stage3a": [
+          33.98707483099783,
+          30.5975,
+          31.1526
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": -0.1181053854045433,
+          "p95Delta": -0.1258999999999979,
+          "allowedP95": 1.25674,
+          "p99Delta": 0.006099999999999994,
+          "allowedP99": 1.294275,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 24.975367783694757,
+          "p95Delta": -5.5886,
+          "allowedP95": 1.529875,
+          "p99Delta": -5.260999999999999,
+          "allowedP99": 1.55763,
+          "passed": true
+        }
+      },
+      "absolute": false,
+      "intervals": 2000,
+      "sequence": [
+        35152,
+        37152
+      ],
+      "referenceRecord": "group-directional",
+      "candidateRecord": "group"
+    },
+    "ex/single": {
+      "current": [
+        95.5379835090167,
+        11.7349,
+        12.358
+      ],
+      "references": {
+        "stage3d": [
+          94.95576597215212,
+          11.8296,
+          12.5977
+        ],
+        "stage3a": [
+          81.37803547091163,
+          13.6997,
+          14.5779
+        ]
+      },
+      "relative": {
+        "stage3d": {
+          "fpsChangePercent": 0.6131460590137472,
+          "p95Delta": -0.09469999999999956,
+          "allowedP95": 0.59148,
+          "p99Delta": -0.23969999999999914,
+          "allowedP99": 0.629885,
+          "passed": true
+        },
+        "stage3a": {
+          "fpsChangePercent": 17.40020873711865,
+          "p95Delta": -1.9648000000000003,
+          "allowedP95": 0.6849850000000001,
+          "p99Delta": -2.219899999999999,
+          "allowedP99": 0.7288950000000001,
+          "passed": true
+        }
+      },
+      "absolute": true,
+      "intervals": 2000,
+      "sequence": [
+        81287,
+        83287
+      ],
+      "referenceRecord": "ex-selected-cascade",
+      "candidateRecord": "single"
+    }
+  },
+  "measuredAndReused": {
+    "sponza-on": {
+      "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+      "receiver": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+      "scene": "6dd5fda358869d066a9c7704774f0f2849c4adf0a63cb998a80c0a8d588852d1",
+      "descriptor": "97fc9222b147678e853bd5ef3cff52138127a22690211a440dc7a684f2be494e",
+      "display": {
+        "device": "\\\\.\\DISPLAY4",
+        "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+        "label": "Generic PnP Monitor",
+        "screen": [
+          -3840,
+          -489,
+          0,
+          1671
+        ],
+        "work": [
+          -3840,
+          -489,
+          0,
+          1625
+        ]
+      },
+      "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+      "preferences": {
+        "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+      },
+      "openingMs": 57044.6,
+      "engineBytes": 6311891200,
+      "peakBoardMiB": 6857,
+      "peakWddmLocalBytes": 6766100480,
+      "timings": {
+        "stationary": {
+          "fps": 131.06626614738036,
+          "p95Ms": 8.9007,
+          "p99Ms": 9.2766,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            111211,
+            113211
+          ]
+        },
+        "camera-motion": {
+          "fps": 130.39390270287328,
+          "p95Ms": 8.7442,
+          "p99Ms": 9.2174,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            116023,
+            118023
+          ]
+        }
+      },
+      "evidence": {
+        "validated-submissions.json": "6889d873439143f60e560ccfb7eac957d6475aeaedfeb91cdd4340fd984f8d8a",
+        "session.json": "aef7b8d56b5770df9b4c9405a9657bd9275565dce1ed6c0e1bc1109de95a6045",
+        "board.csv": "bc572f29279ca106985ed2118bfa1931b5a153f92d9ebe94e3334c8dad0c0517",
+        "wddm.csv": "8a08b3c3bcf8ea792356fbe56518a83f588230950031cd9849b94bc2e0195b9a",
+        "opening.csv": "5ff0abaadb2fc12cd7110194a434c52ffba78d9dfb031b5850151a54b229de5a"
+      },
+      "submissions": {
+        "stationary": {
+          "fps": 131.06626614738036,
+          "p95Ms": 8.9007,
+          "p99Ms": 9.2766,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            111211,
+            113211
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 2.1134135807292367,
+          "gpu3dMsPerSubmission": 6.677206177446246,
+          "gpu3dPercent": 87.51564799942346,
+          "qpcWallAnchorWidthMs": 0.0044,
+          "boardSamples": 7,
+          "boardClockMedianMHz": 1470,
+          "boardTemperatureRangeC": [
+            82,
+            84
+          ]
+        },
+        "camera-motion": {
+          "fps": 130.39390270287328,
+          "p95Ms": 8.7442,
+          "p99Ms": 9.2174,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            116023,
+            118023
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 2.345872562410193,
+          "gpu3dMsPerSubmission": 6.677986593669574,
+          "gpu3dPercent": 87.07687348459837,
+          "qpcWallAnchorWidthMs": 0.0044,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1455.0,
+          "boardTemperatureRangeC": [
+            85,
+            86
+          ]
+        }
+      },
+      "wddmExit": 0,
+      "wddmSamples": 189,
+      "lastSampleAfterMotionSeconds": 20.881205742945895
+    },
+    "sponza-off": {
+      "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+      "receiver": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+      "scene": "f8e677ec9df8a4c3b92bc7295a4b2a568de4215c114177343bf69ddfcd20e305",
+      "descriptor": "97fc9222b147678e853bd5ef3cff52138127a22690211a440dc7a684f2be494e",
+      "display": {
+        "device": "\\\\.\\DISPLAY4",
+        "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+        "label": "Generic PnP Monitor",
+        "screen": [
+          -3840,
+          -489,
+          0,
+          1671
+        ],
+        "work": [
+          -3840,
+          -489,
+          0,
+          1625
+        ]
+      },
+      "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+      "preferences": {
+        "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+      },
+      "openingMs": 54159.0,
+      "engineBytes": 6307594520,
+      "peakBoardMiB": 6852,
+      "peakWddmLocalBytes": 6760267776,
+      "timings": {
+        "stationary": {
+          "fps": 131.06147785276292,
+          "p95Ms": 8.9258,
+          "p99Ms": 9.256,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            108586,
+            110586
+          ]
+        },
+        "camera-motion": {
+          "fps": 126.2417509458174,
+          "p95Ms": 9.1244,
+          "p99Ms": 9.5549,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            113378,
+            115378
+          ]
+        }
+      },
+      "evidence": {
+        "validated-submissions.json": "fc323db7f4cecd1207d3dd82ed67394c42b2f2b2af12091a391ddc658465457c",
+        "session.json": "6fa8af4ce4f0aa4026eb4a11f5ee973a11bf0c7283b0198129044866a5ab8ff9",
+        "board.csv": "34486661d38868ece34f5b0de3f870f7f4fbd0a3559ada62f57fb8e1a3556020",
+        "wddm.csv": "6239e40a0a64e647ede56a292bd09ed13468d781b0d71396f5681fc0c8b61ff8",
+        "opening.csv": "95351340b96570f2b5297d1ea5121103cd2df44cbc1ef17ac8ebc554b62c87e0"
+      },
+      "submissions": {
+        "stationary": {
+          "fps": 131.06147785276292,
+          "p95Ms": 8.9258,
+          "p99Ms": 9.256,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            108586,
+            110586
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 2.12694054222721,
+          "gpu3dMsPerSubmission": 6.686852212197697,
+          "gpu3dPercent": 87.63887355739988,
+          "qpcWallAnchorWidthMs": 0.0054,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1455.0,
+          "boardTemperatureRangeC": [
+            85,
+            86
+          ]
+        },
+        "camera-motion": {
+          "fps": 126.2417509458174,
+          "p95Ms": 9.1244,
+          "p99Ms": 9.5549,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            113378,
+            115378
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 2.3285564650089015,
+          "gpu3dMsPerSubmission": 6.965609602143905,
+          "gpu3dPercent": 87.93507459690699,
+          "qpcWallAnchorWidthMs": 0.0054,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1387.5,
+          "boardTemperatureRangeC": [
+            86,
+            87
+          ]
+        }
+      },
+      "wddmExit": 1,
+      "wddmSamples": 187,
+      "lastSampleAfterMotionSeconds": 19.986102397553623,
+      "lifecycle": {
+        "editorExit": 0,
+        "observerExit": 0,
+        "samples": 8,
+        "sessionSHA256": "904ced2eb6daa5523900c3b0e6411cd24356a4bfd85f05b66c0d9e8d63a4d56a",
+        "wddmSHA256": "0e0fd52c7a019348e3b064551ffe836fc95ce8b7d8a5fa801147cdca8f13bdc4"
+      }
+    },
+    "bistro-off": {
+      "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+      "receiver": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+      "scene": "b87f5acb409854711dc4e1ec2673e408a7514cd0eeb2b5a42ef47cdf4719caed",
+      "descriptor": "92bc6f81d395fe9219b7d7cdeb90af0f677161f7a9f8e6f19bd0f62a6a309e20",
+      "display": {
+        "device": "\\\\.\\DISPLAY4",
+        "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+        "label": "Generic PnP Monitor",
+        "screen": [
+          -3840,
+          -489,
+          0,
+          1671
+        ],
+        "work": [
+          -3840,
+          -489,
+          0,
+          1625
+        ]
+      },
+      "seed": "9dda6bc0a2ca2c2cf26e11e880f1e954e497a17ccac5e357e5f452d955e78add",
+      "preferences": {
+        "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+      },
+      "openingMs": 42475.8,
+      "engineBytes": 2732719660,
+      "peakBoardMiB": 3379,
+      "peakWddmLocalBytes": 3118694400,
+      "timings": {
+        "stationary": {
+          "fps": 120.46429710784196,
+          "p95Ms": 9.337,
+          "p99Ms": 10.9142,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            85831,
+            87831
+          ]
+        },
+        "camera-motion": {
+          "fps": 124.02144675594032,
+          "p95Ms": 10.3058,
+          "p99Ms": 14.6882,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            90233,
+            92233
+          ]
+        }
+      },
+      "evidence": {
+        "validated-submissions.json": "50ab2b4982068056de59a7658a50fc90fe502452bfffc5f51298af02711939c6",
+        "session.json": "ed4d4d59eb5c0607ee08aa2a1727d1c56aa898d54730507d8b54f6772f3f4706",
+        "board.csv": "c75a1f3afcd4c8d8dddce9a05e048244d6d493aab7e2751534a4f6df31658282",
+        "wddm.csv": "c741190f96fa97433c6149f99b8a5d93bc34e8811eff5c636ed650056d60d0a9",
+        "opening.csv": "0fbbfda1d036afa53fb3982e56ebe0a3b82249d82888c9c29aaaa9d7188c9e27"
+      },
+      "submissions": {
+        "stationary": {
+          "fps": 120.46429710784196,
+          "p95Ms": 9.337,
+          "p99Ms": 10.9142,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            85831,
+            87831
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 8.292732094854161,
+          "gpu3dMsPerSubmission": 2.5985602362811666,
+          "gpu3dPercent": 31.303372993558,
+          "qpcWallAnchorWidthMs": 0.0067,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1695.0,
+          "boardTemperatureRangeC": [
+            82,
+            84
+          ]
+        },
+        "camera-motion": {
+          "fps": 124.02144675594032,
+          "p95Ms": 10.3058,
+          "p99Ms": 14.6882,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            90233,
+            92233
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 8.03370604236818,
+          "gpu3dMsPerSubmission": 2.576087655319597,
+          "gpu3dPercent": 31.949011769614916,
+          "qpcWallAnchorWidthMs": 0.0067,
+          "boardSamples": 9,
+          "boardClockMedianMHz": 1755,
+          "boardTemperatureRangeC": [
+            83,
+            86
+          ]
+        }
+      },
+      "wddmExit": 0,
+      "wddmSamples": 186,
+      "lastSampleAfterMotionSeconds": 20.36844531283714
+    },
+    "bistro-on": {
+      "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+      "receiver": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+      "scene": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07",
+      "descriptor": "92bc6f81d395fe9219b7d7cdeb90af0f677161f7a9f8e6f19bd0f62a6a309e20",
+      "display": {
+        "device": "\\\\.\\DISPLAY4",
+        "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+        "label": "Generic PnP Monitor",
+        "screen": [
+          -3840,
+          -489,
+          0,
+          1671
+        ],
+        "work": [
+          -3840,
+          -489,
+          0,
+          1625
+        ]
+      },
+      "seed": "9dda6bc0a2ca2c2cf26e11e880f1e954e497a17ccac5e357e5f452d955e78add",
+      "preferences": {
+        "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+      },
+      "openingMs": 37719.5,
+      "engineBytes": 2737606164,
+      "peakBoardMiB": 3342,
+      "peakWddmLocalBytes": 3125510144,
+      "timings": {
+        "stationary": {
+          "fps": 118.76199997226907,
+          "p95Ms": 9.6087,
+          "p99Ms": 10.3852,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            69149,
+            71149
+          ]
+        },
+        "camera-motion": {
+          "fps": 126.81881242184434,
+          "p95Ms": 9.131,
+          "p99Ms": 10.2995,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            73455,
+            75455
+          ]
+        }
+      },
+      "evidence": {
+        "validated-submissions.json": "1f15eda089211bc1b033a2695ead6bf649649aa585236ddd7a8f03cd8dd80dd0",
+        "session.json": "5f19826c8c4b59406e9eb1583f0cba346d616e28e984cc6f223b110c9ce9fb55",
+        "board.csv": "324c93024cf848defa0ac2112f46edbfc47fcd34d79f8066be9da5406440f9bf",
+        "wddm.csv": "5010224d66dbe4c7858a77de29de7e627ee82a17f839406170b1b695e37ed287",
+        "opening.csv": "007a998623ff9d34ed5ff08292a57222e64c6ab09d78e503ba829a231d833f24"
+      },
+      "observerExit": 1,
+      "physical": {
+        "stationary": "UNQUALIFIED_MAPPING",
+        "camera-motion": "UNQUALIFIED_MAPPING"
+      },
+      "externalCounters": {
+        "stationary": {
+          "fps": 118.76199997226907,
+          "p95Ms": 9.6087,
+          "p99Ms": 10.3852,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            69149,
+            71149
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 8.416869148063107,
+          "gpu3dMsPerSubmission": 2.6128801320071644,
+          "gpu3dPercent": 31.031086911791082,
+          "qpcWallAnchorWidthMs": 0.0048,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1710.0,
+          "boardTemperatureRangeC": [
+            82,
+            83
+          ]
+        },
+        "camera-motion": {
+          "fps": 126.81881242184434,
+          "p95Ms": 9.131,
+          "p99Ms": 10.2995,
+          "thresholdPass": true,
+          "intervals": 2000,
+          "sequence": [
+            73455,
+            75455
+          ],
+          "status": "UNQUALIFIED_MAPPING",
+          "cpuMsPerSubmission": 7.857995247420959,
+          "gpu3dMsPerSubmission": 2.560852615682964,
+          "gpu3dPercent": 32.47642867030519,
+          "qpcWallAnchorWidthMs": 0.0048,
+          "boardSamples": 8,
+          "boardClockMedianMHz": 1762.5,
+          "boardTemperatureRangeC": [
+            84,
+            85
+          ]
+        }
+      }
+    }
+  },
+  "relative": {
+    "sponza": {
+      "sponza-off": {
+        "stationary": {
+          "fpsChangePercent": 0.0036534721688630256,
+          "p95Delta": -0.025100000000000122,
+          "allowedP95": 0.4462900000000001,
+          "p99Delta": 0.02059999999999995,
+          "allowedP99": 0.5,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": 3.2890479781431115,
+          "p95Delta": -0.3802000000000003,
+          "allowedP95": 0.45622,
+          "p99Delta": -0.33750000000000036,
+          "allowedP99": 0.5,
+          "passed": true
+        }
+      },
+      "sponza-4c": {
+        "stationary": {
+          "fpsChangePercent": 0.8392087828343664,
+          "p95Delta": 0.1631999999999998,
+          "allowedP95": 0.43687500000000007,
+          "p99Delta": 0.11780000000000079,
+          "allowedP99": 0.5,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": 4.054831809631687,
+          "p95Delta": -0.488900000000001,
+          "allowedP95": 0.46165500000000004,
+          "p99Delta": -0.3686000000000007,
+          "allowedP99": 0.5,
+          "passed": true
+        }
+      },
+      "sponza-4b": {
+        "stationary": {
+          "fpsChangePercent": -0.15443472607012954,
+          "p95Delta": -0.013499999999998735,
+          "allowedP95": 0.44571,
+          "p99Delta": -0.05550000000000033,
+          "allowedP99": 0.5,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": -0.11599059221030217,
+          "p95Delta": -0.1725000000000012,
+          "allowedP95": 0.44583500000000004,
+          "p99Delta": -0.07099999999999973,
+          "allowedP99": 0.5,
+          "passed": true
+        }
+      },
+      "sponza-3a": {
+        "stationary": {
+          "fpsChangePercent": -1.708123734891076,
+          "p95Delta": 0.5371000000000006,
+          "allowedP95": 0.41818,
+          "p99Delta": 0.3465000000000007,
+          "allowedP99": 0.5,
+          "passed": false
+        },
+        "camera-motion": {
+          "fpsChangePercent": 6.992361296990346,
+          "p95Delta": -1.3834,
+          "allowedP95": 0.5063799999999999,
+          "p99Delta": -1.6913999999999998,
+          "allowedP99": 0.54544,
+          "passed": true
+        }
+      }
+    },
+    "bistro": {
+      "bistro-off": {
+        "stationary": {
+          "fpsChangePercent": -1.4131134090700437,
+          "p95Delta": 0.27170000000000094,
+          "allowedP95": 0.46685,
+          "p99Delta": -0.5289999999999999,
+          "allowedP99": 0.54571,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": 2.2555499383980937,
+          "p95Delta": -1.1747999999999994,
+          "allowedP95": 0.51529,
+          "p99Delta": -4.3887,
+          "allowedP99": 0.73441,
+          "passed": true
+        }
+      },
+      "bistro-4b-B": {
+        "stationary": {
+          "fpsChangePercent": 4.065779659020641,
+          "p95Delta": -1.4931999999999999,
+          "allowedP95": 0.555095,
+          "p99Delta": -7.1668,
+          "allowedP99": 0.8776,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": -3.3855569186957313,
+          "p95Delta": 0.6364999999999998,
+          "allowedP95": 0.424725,
+          "p99Delta": 1.402800000000001,
+          "allowedP99": 0.5,
+          "passed": false
+        }
+      },
+      "bistro-4b-C": {
+        "stationary": {
+          "fpsChangePercent": -3.557743732209273,
+          "p95Delta": 0.6966000000000001,
+          "allowedP95": 0.44560500000000003,
+          "p99Delta": 0.8907999999999987,
+          "allowedP99": 0.5,
+          "passed": false
+        },
+        "camera-motion": {
+          "fpsChangePercent": -4.013597284794002,
+          "p95Delta": 0.8016000000000005,
+          "allowedP95": 0.41647,
+          "p99Delta": 1.4609000000000005,
+          "allowedP99": 0.5,
+          "passed": false
+        }
+      },
+      "bistro-3a": {
+        "stationary": {
+          "fpsChangePercent": -3.3933272442076667,
+          "p95Delta": 0.21720000000000006,
+          "allowedP95": 0.4695750000000001,
+          "p99Delta": -1.8472000000000008,
+          "allowedP99": 0.61162,
+          "passed": true
+        },
+        "camera-motion": {
+          "fpsChangePercent": 0.2074115336218707,
+          "p95Delta": 0.07590000000000074,
+          "allowedP95": 0.452755,
+          "p99Delta": -1.1039999999999992,
+          "allowedP99": 0.570175,
+          "passed": true
+        }
+      }
+    }
+  },
+  "stage4cQualificationSHA256": "8ef534b9826b8a82dc39247b3551005a7a3d88f872ac3a9cf57c1c2c7a73a0ff",
+  "correctedSponzaTranslatedPoseGPU": {
+    "frames": 519,
+    "medianSceneGpuMs": 7.097344,
+    "p95SceneGpuMs": 7.4029055999999995
+  },
+  "integratedTranslatedPoseGPU": {
+    "sponza-on-1": {
+      "frames": 527,
+      "medianSceneGpuMs": 6.985728,
+      "p95SceneGpuMs": 7.2654848
+    },
+    "bistro-off-1": {
+      "frames": 404,
+      "medianSceneGpuMs": 2.598912,
+      "p95SceneGpuMs": 2.619392
+    },
+    "bistro-on-1": {
+      "frames": 427,
+      "medianSceneGpuMs": 2.608128,
+      "p95SceneGpuMs": 2.6416128
+    }
+  }
+}

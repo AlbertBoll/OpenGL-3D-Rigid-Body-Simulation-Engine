@@ -1,0 +1,266 @@
+{
+  "candidate": {
+    "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+    "receiver": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+    "scene": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f",
+    "descriptor": "92bc6f81d395fe9219b7d7cdeb90af0f677161f7a9f8e6f19bd0f62a6a309e20",
+    "display": {
+      "device": "\\\\.\\DISPLAY4",
+      "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+      "label": "Generic PnP Monitor",
+      "screen": [
+        -3840,
+        -489,
+        0,
+        1671
+      ],
+      "work": [
+        -3840,
+        -489,
+        0,
+        1625
+      ]
+    },
+    "seed": "9dda6bc0a2ca2c2cf26e11e880f1e954e497a17ccac5e357e5f452d955e78add",
+    "preferences": {
+      "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+      "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+      "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+      "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+    },
+    "openingMs": 36638.8,
+    "engineBytes": 2737606164,
+    "peakBoardMiB": 3356,
+    "peakWddmLocalBytes": 3125313536,
+    "timings": {
+      "stationary": {
+        "fps": 124.32000454016656,
+        "p95Ms": 9.1873,
+        "p99Ms": 11.637,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          66607,
+          68607
+        ]
+      },
+      "camera-motion": {
+        "fps": 135.75608438237094,
+        "p95Ms": 8.6006,
+        "p99Ms": 9.8955,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          71005,
+          73005
+        ]
+      }
+    },
+    "evidence": {
+      "validated-submissions.json": "17f6d8c5f1dc9c6bd9201ee4fc1271f87ef400c77546c7c19466ca81d28294e5",
+      "session.json": "41e111e98c5d86b5a24a5d4886d8b3b39d06cd2499f67797aa29c8978793c043",
+      "board.csv": "b173cda0f193ddd08b3fc0cc059d17bf4c51b2613920415ac610c15cf20f86a2",
+      "wddm.csv": "452e4240a315f7c17be5d11f4c6b859886c6973a42c8a477c6b3ca40dc811fda",
+      "opening.csv": "3643f3b16133621fa854f8ba9d8a0c72119a90e3b40fe08228d78d922a1016d6"
+    },
+    "submissions": {
+      "stationary": {
+        "fps": 124.32000454016656,
+        "p95Ms": 9.1873,
+        "p99Ms": 11.637,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          66607,
+          68607
+        ],
+        "status": "UNQUALIFIED_MAPPING",
+        "cpuMsPerSubmission": 8.040832403778694,
+        "gpu3dMsPerSubmission": 2.598410886319717,
+        "gpu3dPercent": 32.30344561129972,
+        "qpcWallAnchorWidthMs": 0.007,
+        "boardSamples": 8,
+        "boardClockMedianMHz": 1770.0,
+        "boardTemperatureRangeC": [
+          76,
+          79
+        ]
+      },
+      "camera-motion": {
+        "fps": 135.75608438237094,
+        "p95Ms": 8.6006,
+        "p99Ms": 9.8955,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          71005,
+          73005
+        ],
+        "status": "UNQUALIFIED_MAPPING",
+        "cpuMsPerSubmission": 7.3022815433836925,
+        "gpu3dMsPerSubmission": 2.617242681462011,
+        "gpu3dPercent": 35.53066213751994,
+        "qpcWallAnchorWidthMs": 0.007,
+        "boardSamples": 7,
+        "boardClockMedianMHz": 1770,
+        "boardTemperatureRangeC": [
+          82,
+          83
+        ]
+      }
+    },
+    "wddmExit": 0,
+    "wddmSamples": 186,
+    "lastSampleAfterMotionSeconds": 21.85165562410839
+  },
+  "comparisons": {
+    "previous": {
+      "stationary": {
+        "fpsChangePercent": 4.679951978911845,
+        "p95Delta": -0.4214000000000002,
+        "allowedP95": 0.48043500000000006,
+        "p99Delta": 1.2518000000000011,
+        "allowedP99": 0.5192599999999999,
+        "passed": false
+      },
+      "camera-motion": {
+        "fpsChangePercent": 7.047276180759421,
+        "p95Delta": -0.5304000000000002,
+        "allowedP95": 0.45655,
+        "p99Delta": -0.4039999999999999,
+        "allowedP99": 0.5149750000000001,
+        "passed": true
+      }
+    },
+    "off": {
+      "stationary": {
+        "fpsChangePercent": 3.200705540889759,
+        "p95Delta": -0.14969999999999928,
+        "allowedP95": 0.46685,
+        "p99Delta": 0.7228000000000012,
+        "allowedP99": 0.54571,
+        "passed": false
+      },
+      "camera-motion": {
+        "fpsChangePercent": 9.461780952711374,
+        "p95Delta": -1.7051999999999996,
+        "allowedP95": 0.51529,
+        "p99Delta": -4.7927,
+        "allowedP99": 0.73441,
+        "passed": true
+      }
+    },
+    "fixed3A": {
+      "stationary": {
+        "fpsChangePercent": 1.1278186491879394,
+        "p95Delta": -0.20420000000000016,
+        "allowedP95": 0.4695750000000001,
+        "p99Delta": -0.5953999999999997,
+        "allowedP99": 0.61162,
+        "passed": true
+      },
+      "camera-motion": {
+        "fpsChangePercent": 7.269304577986357,
+        "p95Delta": -0.45449999999999946,
+        "allowedP95": 0.452755,
+        "p99Delta": -1.5079999999999991,
+        "allowedP99": 0.570175,
+        "passed": true
+      }
+    }
+  },
+  "baselineTiming": {
+    "previous": {
+      "stationary": {
+        "fps": 118.76199997226907,
+        "p95Ms": 9.6087,
+        "p99Ms": 10.3852,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          69149,
+          71149
+        ]
+      },
+      "camera-motion": {
+        "fps": 126.81881242184434,
+        "p95Ms": 9.131,
+        "p99Ms": 10.2995,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          73455,
+          75455
+        ]
+      }
+    },
+    "off": {
+      "stationary": {
+        "fps": 120.46429710784196,
+        "p95Ms": 9.337,
+        "p99Ms": 10.9142,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          85831,
+          87831
+        ]
+      },
+      "camera-motion": {
+        "fps": 124.02144675594032,
+        "p95Ms": 10.3058,
+        "p99Ms": 14.6882,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          90233,
+          92233
+        ]
+      }
+    },
+    "fixed3A": {
+      "stationary": {
+        "fps": 122.93353718172469,
+        "p95Ms": 9.3915,
+        "p99Ms": 12.2324,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          55724,
+          57724
+        ]
+      },
+      "camera-motion": {
+        "fps": 126.55632001760044,
+        "p95Ms": 9.0551,
+        "p99Ms": 11.4035,
+        "thresholdPass": true,
+        "intervals": 2000,
+        "sequence": [
+          60114,
+          62114
+        ]
+      }
+    }
+  },
+  "translatedSceneGPU": {
+    "candidate": {
+      "frames": 426,
+      "medianSceneGpuMs": 2.666496,
+      "p95SceneGpuMs": 2.7136
+    },
+    "predecessor": {
+      "frames": 427,
+      "medianSceneGpuMs": 2.608128,
+      "p95SceneGpuMs": 2.6416128
+    }
+  },
+  "reusedStage4D": {
+    "path": "docs/pre_editor/stage_4d/cost.json",
+    "sha256": "ac2474cde9e480faef2970cf8270e6d81dadb98110e78e5596e9feec9fdf3402"
+  },
+  "reusedStage4C": {
+    "path": "logs/pre_editor/phase-42/stage-4c/qualification-01/qualification.json",
+    "sha256": "8ef534b9826b8a82dc39247b3551005a7a3d88f872ac3a9cf57c1c2c7a73a0ff"
+  }
+}

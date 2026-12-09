@@ -1,0 +1,200 @@
+{
+  "candidate": {
+    "path": "runtime/Stage4D-Bistro-Bar/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene",
+    "sha256": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f"
+  },
+  "published": {
+    "path": "runtime/Stage4C-Integrated-Showcases/Bistro Interior/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene",
+    "sha256": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07"
+  },
+  "retainedReference": {
+    "path": "logs/pre_editor/phase-42/stage-4a/bistro/full.png",
+    "sha256": "5205d5ce519968b43793b5633fffc7c22f790d234f33a5ac62aedb7c36619499"
+  },
+  "retainedLinear": {
+    "path": "logs/pre_editor/phase-42/stage-4a/bistro/full.exr",
+    "sha256": "1206adaf47504a6c4943b8e8f99c094244fb4baa2a212f97595ef5e282e57c1d"
+  },
+  "captures": {
+    "combined-0": {
+      "image": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/combined-0/combined-0-editor.png",
+        "sha256": "b25d8bbf1c48669c09372875122c72a20ca8e88505fb77515840be9e5ca7f1f5"
+      },
+      "record": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/combined-0/combined-0-editor.json",
+        "sha256": "4f15c76264249ab64ff864eec11a5a4479e6aae7adb90f9bf8aaebe269375621"
+      },
+      "scene": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f"
+    },
+    "specular-0": {
+      "image": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/specular-0/specular-0-editor.png",
+        "sha256": "3d829aa1f0f1808f0bc2d93eab52eea4af7d708e798f0055d2f06fde5ad7c7af"
+      },
+      "record": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/specular-0/specular-0-editor.json",
+        "sha256": "af8f14fa7b662ec0614f542ffa7fd0069a5535aee9130683884faf1f9dc75163"
+      },
+      "scene": "7b7f870a2b7ac05291e5875ed0c3a4d082e0e7b7779ef8b57c3504fe926fa536"
+    },
+    "combined-1": {
+      "image": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/combined-1/combined-1-editor.png",
+        "sha256": "298aa572fa3ceda504baa94a9af8efa4f4d5173786e84ffd08edf3613876d60f"
+      },
+      "record": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/combined-1/combined-1-editor.json",
+        "sha256": "5b238a35d29f02f1438b667d4c935e86090a47b4d129a1ca9a11d06c7616c551"
+      },
+      "scene": "2545d1f8224e5e6a444c481050a3a272484428c5bfc521348673d7b44103c3d3"
+    },
+    "specular-1": {
+      "image": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/specular-1/specular-1-editor.png",
+        "sha256": "57c5d31ff2cd7a69b9d77d72d86b28434e320ff2da7aedd134dc014e376ae341"
+      },
+      "record": {
+        "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/specular-1/specular-1-editor.json",
+        "sha256": "bff803911dbabba6f2995f842050073959f76584bf3f718e0c2cdebc963571dd"
+      },
+      "scene": "15596ccd774060fa8d1c43e88c6c3913b2c9e8fcee37232817ede2b2ee59668d"
+    }
+  },
+  "registration": [
+    {
+      "rect": [
+        66,
+        59,
+        101,
+        106
+      ],
+      "offsetToCycles": [
+        0,
+        0
+      ],
+      "correlation": 0.945
+    },
+    {
+      "rect": [
+        282,
+        339,
+        355,
+        379
+      ],
+      "offsetToCycles": [
+        0,
+        0
+      ],
+      "correlation": 0.977
+    },
+    {
+      "rect": [
+        61,
+        254,
+        188,
+        306
+      ],
+      "offsetToCycles": [
+        0,
+        0
+      ],
+      "correlation": 0.885
+    }
+  ],
+  "meanAbsoluteRGBCodeError": {
+    "crop": {
+      "global": 21.718,
+      "publishedSpecular": 20.978,
+      "published": 18.555,
+      "candidateSpecular": 18.218,
+      "candidate": 8.56
+    },
+    "near floor": {
+      "global": 47.964,
+      "publishedSpecular": 37.149,
+      "published": 9.541,
+      "candidateSpecular": 36.046,
+      "candidate": 6.201
+    },
+    "far left floor": {
+      "global": 46.152,
+      "publishedSpecular": 45.627,
+      "published": 44.56,
+      "candidateSpecular": 33.382,
+      "candidate": 6.514
+    },
+    "bar bowl": {
+      "global": 50.082,
+      "publishedSpecular": 50.082,
+      "published": 50.082,
+      "candidateSpecular": 30.679,
+      "candidate": 30.311
+    },
+    "ice bucket": {
+      "global": 35.808,
+      "publishedSpecular": 35.808,
+      "published": 35.808,
+      "candidateSpecular": 20.591,
+      "candidate": 18.877
+    },
+    "left plaster": {
+      "global": 9.397,
+      "publishedSpecular": 9.397,
+      "published": 9.397,
+      "candidateSpecular": 7.981,
+      "candidate": 7.471
+    }
+  },
+  "translatedVsPredecessor": {
+    "combined-1": {
+      "predecessor": {
+        "path": "logs/pre_editor/phase-42/stage-4c/integrated-01/focus-recovery/views/bistro-on-1-editor.png",
+        "sha256": "d6cc408ddffaf643261bf40448896c7bfe3d3351ee80b69e264345845c52cf39"
+      },
+      "change": {
+        "meanAbsoluteCodeError": 15.759,
+        "maximumCodeDifference": 194,
+        "differentPixels": 180931
+      }
+    },
+    "specular-1": {
+      "predecessor": {
+        "path": "logs/pre_editor/phase-42/stage-4c/integrated-01/focus-recovery/views/bistro-off-1-editor.png",
+        "sha256": "d4ebf1a8797c787e7fbed8db23b98df83885dc2dba6c46a9f621adc5b44cca38"
+      },
+      "change": {
+        "meanAbsoluteCodeError": 4.243,
+        "maximumCodeDifference": 194,
+        "differentPixels": 178770
+      }
+    }
+  },
+  "occludedSightlines": {
+    "published": {
+      "count": 3,
+      "publishedMAE": 19.000000000000004,
+      "candidateMAE": 4.0,
+      "worsened": 0
+    },
+    "candidate": {
+      "count": 82,
+      "publishedMAE": 20.44308943089431,
+      "candidateMAE": 12.788617886178862,
+      "worsened": 16
+    }
+  },
+  "motion": {
+    "clip": {
+      "path": "docs/pre_editor/stage_4d/bistro_bounds/bistro-motion.webp",
+      "sha256": "9da2a4e3c2450dcdb6cf2695b9309ace5ebf886cb6694f00b45cfa2c9d6d1ef3"
+    },
+    "observations": {
+      "path": "logs/pre_editor/phase-42/stage-4d-bistro/views/combined-0/observations.json",
+      "sha256": "d410d640e47d66a0cf1b85ce4d3b96a060455e8cf055cf218d5b49c8e0e4599d"
+    },
+    "frames": 64,
+    "samples": 65,
+    "seconds": 17.965839999960735
+  }
+}

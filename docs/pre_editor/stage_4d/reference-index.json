@@ -1,0 +1,266 @@
+{
+  "bistro": {
+    "page": "https://developer.nvidia.com/orca/amazon-lumberyard-bistro",
+    "images": [
+      {
+        "name": "Bistro_Exterior_1.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/akamai/Bistro_Exterior_1.png",
+        "local": "35c3c824fe342e92549a525d11e7b80ea4e1b39fe3d4ef1323e4a688253579dc",
+        "official": "35c3c824fe342e92549a525d11e7b80ea4e1b39fe3d4ef1323e4a688253579dc",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/plaza-editor.png",
+          "sha256": "641d6695d73d335f6af46bbcfdd01948e808cccb79893142077b93c8238867fd"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/plaza-editor.json",
+          "sha256": "57b737c37fa8b90ff31f97a18fcd35168747f049b7a0778014afb2b57d50163a"
+        },
+        "gridCrop": [
+          5,
+          48,
+          673,
+          428
+        ]
+      },
+      {
+        "name": "Bistro_Exterior_2.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/akamai/Bistro_Exterior_2.png",
+        "local": "a5f18071df20c4068dcff6d82c22a2c784148a52e2ed2af679f789e2c0cc0cd0",
+        "official": "a5f18071df20c4068dcff6d82c22a2c784148a52e2ed2af679f789e2c0cc0cd0",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/terrace-editor.png",
+          "sha256": "c764f214a18c4f4f879f180b123f128ec1ff67f33eecd854ceaa19fa518b34e2"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/terrace-editor.json",
+          "sha256": "9199f1b8191628fdcd199ea94311520e39a1c1fcda53d1cccb67c0b133410b2a"
+        },
+        "gridCrop": [
+          5,
+          48,
+          673,
+          428
+        ]
+      },
+      {
+        "name": "Bistro_Interior_1.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/akamai/Bistro_Interior_1.png",
+        "local": "97a864b197cce6ef48b3e200970ed58da1b1db20ff895aa5b898a77f6dd7338d",
+        "official": "97a864b197cce6ef48b3e200970ed58da1b1db20ff895aa5b898a77f6dd7338d",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.png",
+          "sha256": "819fa7480aa19ee9c4a9f0788cbfb53f0270993b96cf25c73eb5264d79162265"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.json",
+          "sha256": "0f68078605bf9f0270debec99479ebb8dd05b54bc234219280fb0b4380239165"
+        },
+        "gridCrop": [
+          5,
+          48,
+          673,
+          428
+        ]
+      },
+      {
+        "name": "Bistro_Night.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/Bistro_Night.png",
+        "local": "a47cfcc085863591574a8bd62abf12075ef2e50adfa4ee0e051adc5f305f0c68",
+        "official": "a47cfcc085863591574a8bd62abf12075ef2e50adfa4ee0e051adc5f305f0c68",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/night-control-editor.png",
+          "sha256": "cb184b138fb614ae29695f541281b5e4387b6d0bdb72e197c2dd466d9a04bc7c"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/night-control-editor.json",
+          "sha256": "d702b4dbd23d502eeb0b47042b1c5b10d8347dd1e70836cff0130b3a4fc21345"
+        },
+        "gridCrop": [
+          5,
+          48,
+          673,
+          428
+        ]
+      },
+      {
+        "name": "Bistro_Interior_2.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/akamai/Bistro_Interior_2.png",
+        "local": "8da40ebae2ba089f8c580b621695c41ba0edaa31c1e2406a9cafa1cb4ec3d9a2",
+        "official": "8da40ebae2ba089f8c580b621695c41ba0edaa31c1e2406a9cafa1cb4ec3d9a2",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.png",
+          "sha256": "819fa7480aa19ee9c4a9f0788cbfb53f0270993b96cf25c73eb5264d79162265"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.json",
+          "sha256": "0f68078605bf9f0270debec99479ebb8dd05b54bc234219280fb0b4380239165"
+        },
+        "gridCrop": [
+          295,
+          165,
+          505,
+          283
+        ]
+      },
+      {
+        "name": "Bistro_Interior_3.png",
+        "url": "https://d29g4g2dyqv443.cloudfront.net/sites/default/files/akamai/Bistro_Interior_3.png",
+        "local": "d2ed32e0365ea7030ac25c6a5e06aee1997e4bccb42da0d079d13d483922cea8",
+        "official": "d2ed32e0365ea7030ac25c6a5e06aee1997e4bccb42da0d079d13d483922cea8",
+        "identical": true,
+        "native": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.png",
+          "sha256": "819fa7480aa19ee9c4a9f0788cbfb53f0270993b96cf25c73eb5264d79162265"
+        },
+        "capture": {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.json",
+          "sha256": "0f68078605bf9f0270debec99479ebb8dd05b54bc234219280fb0b4380239165"
+        },
+        "gridCrop": [
+          144,
+          110,
+          410,
+          260
+        ]
+      }
+    ]
+  },
+  "intel": {
+    "page": "https://www.intel.com/content/www/us/en/developer/topic-technology/graphics-research/samples.html",
+    "archive": "C:\\dev\\GEngine-LocalProjects\\RenderingShowcase-Sources\\main_sponza.zip",
+    "archiveSource": {
+      "package": "main_sponza.zip",
+      "source": "https://cdrdv2.intel.com/v1/dl/getContent/830833",
+      "bytes": 3987608266,
+      "sha256": "b8bb853884ab1566b3beb35666bd09882a4e0dc16661e4684e103792cf0229b9",
+      "files": 156,
+      "unpackedBytes": 6714394828,
+      "credits": [
+        "main_sponza/credits_license.txt"
+      ]
+    },
+    "members": {
+      "A": {
+        "member": "main_sponza/Render_Main_A.png",
+        "sha256": "92dff8bf065d2124f1f549362c615329c89e812b7ac68cd869d4b55113ea59a7",
+        "bytes": 10446570
+      },
+      "B": {
+        "member": "main_sponza/Render_Main_B.png",
+        "sha256": "d84f055ea38fa3d9f9467ed3a93dc9b89b27085d76d32f02b429094bc6f46bf2",
+        "bytes": 10283291
+      },
+      "C": {
+        "member": "main_sponza/Render_Main_C.png",
+        "sha256": "77e0e68fdbf9fc5764aba83d4b2b1dfc0433581e063ad7da3a080d1c8f5461de",
+        "bytes": 10393572
+      },
+      "D": {
+        "member": "main_sponza/Render_Main_D.png",
+        "sha256": "e0f96ffec483d242f8e8c51285d4149f9c10998dfdb0d27b3277141f91766f55",
+        "bytes": 10320899
+      },
+      "E": {
+        "member": "main_sponza/Render_Main_E.png",
+        "sha256": "c1c9f58909be1adff635b2f6304730ace834149d99d88cc912932c42cb22b5e1",
+        "bytes": 10446633
+      },
+      "E_Fix": {
+        "member": "main_sponza/Render_Main_E_Fix.png",
+        "sha256": "1525c188b277eeed629fcf139a9292cfe64435af361fe6c156bdac7703d5d31e",
+        "bytes": 11428617
+      },
+      "E_USD_Fix": {
+        "member": "main_sponza/Render_Main_E_USD_Fix.png",
+        "sha256": "5917518e9351c93a33e97c17dbe546d47e38d7ea7425c34c76b0b6c5353bbf7f",
+        "bytes": 11527748
+      },
+      "F": {
+        "member": "main_sponza/Render_Main_F.png",
+        "sha256": "625d7b28e8f53fa68c3b7b11afb3eb2ab182d420ccf1ea7a51c342c21413b4de",
+        "bytes": 10560790
+      }
+    }
+  },
+  "parkedControls": {
+    "Sponza": {
+      "panels": [
+        {
+          "path": "logs/pre_editor/phase-42/stage-4c/qualification-01/sponza-3a/settled.png",
+          "sha256": "48e5d29dad5b3e1cb9c6f74eb83a793b9b0f3cd7d9a165a917cb00b3b5322993"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4c/qualification-01/sponza-4c/settled.png",
+          "sha256": "c96198644d03e500318155b5834bfb44f12b73abfcc7af0cc331871850dad05f"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4d/cost/sponza-off/settled.png",
+          "sha256": "ca696324531b8b7790ef9e6e645d408ce2423c5d23acd1830b76b369ee28f7a9"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4d/cost/sponza-on/settled.png",
+          "sha256": "1ad622ca0a4d9eab8961a7e73d975849d1305e67dd696c4421c3c17213954d1b"
+        }
+      ],
+      "currentOnAgainst": {
+        "Fixed Stage 3A": {
+          "meanAbsolute": 0.4456846172260418,
+          "changed": 15572,
+          "maximum": 38
+        },
+        "Integrated Stage 4C": {
+          "meanAbsolute": 0.16772213880002612,
+          "changed": 4209,
+          "maximum": 39
+        },
+        "Current probe off": {
+          "meanAbsolute": 0.44568210619003856,
+          "changed": 15569,
+          "maximum": 38
+        }
+      }
+    },
+    "Bistro": {
+      "panels": [
+        {
+          "path": "logs/pre_editor/phase-42/stage-4b/closure/3a/settled.png",
+          "sha256": "c6850d652e0f96c648c8f80b8ca378e1d28db46e38862f5a933478b66e59aab7"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4b/correction-01/on-C/settled.png",
+          "sha256": "65037762f156ce1a489f420226ae69f77efa1c4a887173b4ab6d2e3f3e12bf19"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4d/cost/bistro-off/settled.png",
+          "sha256": "f27abc73924b05061baa4eabafae1999069a169eb48bd89f730c137af455eba3"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4c/qualification-01/bistro-4c/settled.png",
+          "sha256": "2c95f7e9fb5219095a6e88925874a6e4c5f5b5138d2b11b78e1993ab47f2e045"
+        }
+      ],
+      "currentOnAgainst": {
+        "Fixed Stage 3A": {
+          "meanAbsolute": 3.4744443495830843,
+          "changed": 61625,
+          "maximum": 70
+        },
+        "Stage 4B specular only": {
+          "meanAbsolute": 2.8052155891811177,
+          "changed": 60688,
+          "maximum": 61
+        },
+        "Current probe off": {
+          "meanAbsolute": 3.4744435125710833,
+          "changed": 61624,
+          "maximum": 70
+        }
+      }
+    }
+  }
+}

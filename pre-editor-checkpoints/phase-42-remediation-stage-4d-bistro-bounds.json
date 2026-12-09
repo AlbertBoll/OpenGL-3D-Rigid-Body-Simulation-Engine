@@ -1,0 +1,105 @@
+{
+  "checkpoint": "Phase 42 remediation Stage 4D Bistro bounds correction",
+  "disposition": "APPROVED_WITH_DOCUMENTED_LIMITATIONS_AND_TWO_PARKED_P99_EXCEPTIONS",
+  "ownerDecision": "APPROVE the Bistro bounds correction with documented leakage limitations and the two specific parked P99 exceptions.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-stage-4d-bistro-bounds-approved",
+  "predecessor": {
+    "commit": "fd016bd590b9cc5af80cfd8c3e8a61e2033eb190",
+    "tree": "6653552afbaf8e4777bf48bd51e7290c0a30745b",
+    "annotatedTag": "pre-editor-phase-42-remediation-stage-4c-sponza-bounds-approved",
+    "annotatedTagObject": "886b7882f4674f9757b581e4edb2b20dfff5e503",
+    "publicManifest": "pre-editor-checkpoints/phase-42-remediation-stage-4c-sponza-bounds.json",
+    "publicManifestSha256": "66c5f2bc2045f6dd8f9e00c92ca13396ee5ba4de4f7cb9b4e522109654e0a940"
+  },
+  "sceneChange": {
+    "previous": {
+      "path": "runtime/Stage4C-Integrated-Showcases/Bistro Interior/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene",
+      "sha256": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07"
+    },
+    "approved": {
+      "path": "runtime/Stage4D-Bistro-Bar/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene",
+      "sha256": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f"
+    },
+    "maximumX": [
+      3.052162809371883,
+      7.25
+    ],
+    "minimumZ": [
+      -4.429844055175776,
+      -6.15
+    ]
+  },
+  "visibility": {
+    "published": {
+      "count": 3,
+      "publishedMAE": 19.000000000000004,
+      "candidateMAE": 4.0,
+      "worsened": 0
+    },
+    "candidate": {
+      "count": 82,
+      "publishedMAE": 20.44308943089431,
+      "candidateMAE": 12.788617886178862,
+      "worsened": 16
+    }
+  },
+  "parkedP99Exceptions": {
+    "previous": {
+      "fpsChangePercent": 4.679951978911845,
+      "p95Delta": -0.4214000000000002,
+      "allowedP95": 0.48043500000000006,
+      "p99Delta": 1.2518000000000011,
+      "allowedP99": 0.5192599999999999,
+      "passed": false
+    },
+    "off": {
+      "fpsChangePercent": 3.200705540889759,
+      "p95Delta": -0.14969999999999928,
+      "allowedP95": 0.46685,
+      "p99Delta": 0.7228000000000012,
+      "allowedP99": 0.54571,
+      "passed": false
+    }
+  },
+  "timingScope": "Only the reviewed Bistro ON parked visit. Prior exceptions keep their original scopes and future targets remain binding.",
+  "approvedExecutable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+  "reviewedFilesSHA256": {
+    "docs/pre_editor/PHASE_42_STAGE_4D_OWNER_REVIEW.md": "6ef3ec014b4e2ce7d04cdb7de255ee796f986e8e87f2fb7772b9942cc03faf8b",
+    "docs/pre_editor/stage_4d/bistro-comparison.png": "68f08776f5fba6a38e27eb90876c6b607bff020a0477559ea696bd65d54de851",
+    "docs/pre_editor/stage_4d/bistro-details.png": "228473117340343da41bb4d8a29ae454c8dc28e59be106af9fd2f1c9e76408c7",
+    "docs/pre_editor/stage_4d/bistro-motion.webp": "cc4c5b710347f3c2e2fac23013b5c7dfaf8b3f82cafb53c20c5ed9c8df11bef1",
+    "docs/pre_editor/stage_4d/bistro-orca-exterior.jpg": "8a26a1ce35674c7ed44e56b3399e637a2eb20e195dd41a51b7eb9ec2ef642a3b",
+    "docs/pre_editor/stage_4d/bistro-orca-interior.jpg": "033bf8453d6acec5628b484cb53cefc12c32ee69c653f1b41db77383fac366a8",
+    "docs/pre_editor/stage_4d/cost.json": "ac2474cde9e480faef2970cf8270e6d81dadb98110e78e5596e9feec9fdf3402",
+    "docs/pre_editor/stage_4d/feature-controls.jpg": "eb3ac8909e936c87c7e1104590ff36c94705e5ba434b7d75fa9eda83e6114275",
+    "docs/pre_editor/stage_4d/make_comparisons.py": "c789dea759bb4b66138ce9f0050021219afc7da8135de6db4da2d9a94f5b7d59",
+    "docs/pre_editor/stage_4d/measurements.json": "d1c3f2ca871f67253c829d3a5d3bbdb90d58f7913590c4f211d7fef2933bb1b6",
+    "docs/pre_editor/stage_4d/reference-index.json": "41f2ea772e32100ecb5ca4b5ee8fc32d503eeae7efe7ee7c1a70e3c205afc3ce",
+    "docs/pre_editor/stage_4d/sponza-comparison.png": "1d8800d4cd53c08701e0cc6db5f781c8513be2b3d9dda5897b5d793c5e04b15b",
+    "docs/pre_editor/stage_4d/sponza-details.png": "5c8ed68c90a5a6afd368bd3c1b6f4c4fdf34310ba6a716ca506110026d069f81",
+    "docs/pre_editor/stage_4d/sponza-intel-base.jpg": "e6266f12e0bd30f9bb77c7216ce24e761f3538e9b48cb0087d87419694f43aee",
+    "docs/pre_editor/stage_4d/sponza-motion.webp": "9574756e7247cb56bd678feccd3828c4ed31d88c41cfd23ca30a73cbc5443e02",
+    "docs/pre_editor/PHASE_42_STAGE_4D_BISTRO_BOUNDS_OWNER_REVIEW.md": "52c01b12d47f65328f69f16121e1f224ea5c91e6ce13a6dda260a60d1ce5661f",
+    "docs/pre_editor/stage_4d/bistro_bounds/bistro-comparison.png": "b546638e902ca16a1463790765b8a486a9040de5060314f9b3eef0c5bcb31508",
+    "docs/pre_editor/stage_4d/bistro_bounds/bistro-motion.webp": "9da2a4e3c2450dcdb6cf2695b9309ace5ebf886cb6694f00b45cfa2c9d6d1ef3",
+    "docs/pre_editor/stage_4d/bistro_bounds/cost.json": "1e8d469e7c20a471633993a76db78709f088bd1aa40fd54f73de0584c5f7e7fc",
+    "docs/pre_editor/stage_4d/bistro_bounds/images.json": "fffcf11bd3371b33617a79b4d187f56c466198e11494119455a0503ef9e7f455",
+    "docs/pre_editor/stage_4d/bistro_bounds/Inspect Bistro.cmd": "9c1bb230ed3cae09d9fea25d2b27b9aec91eb1907f15c9578129dbfd7f05f508",
+    "docs/pre_editor/stage_4d/bistro_bounds/prepare.py": "ff7aa09fa4c6a9c2e5534fca0bf3e2f89f2830268e2f3c89227aab7d19111b41"
+  },
+  "closure": "docs/pre_editor/PHASE_42_STAGE_4D_BISTRO_BOUNDS_CLOSURE.md",
+  "archive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-stage-4d-bistro-bounds/reviewed-bounds.zip",
+    "sha256": "6528d5a3e829255574fc9ba003e6ed10798c446ab4ccd73b7c9a1ac72bef32bb",
+    "membersSHA256": {
+      "Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f",
+      "Bistro Interior Stage 4C.geproject": "05e9925701ce630f84611f6152eeb428053875ba139eb19dc69ba91d37c5e57e",
+      "owner-handoff.json": "61b104e8acb6c8c2763b826d5abd433abaeea82ea5f0185367542cf03cb3f09e",
+      "timing/session.json": "41e111e98c5d86b5a24a5d4886d8b3b39d06cd2499f67797aa29c8978793c043",
+      "timing/validated-submissions.json": "17f6d8c5f1dc9c6bd9201ee4fc1271f87ef400c77546c7c19466ca81d28294e5",
+      "views/combined-0-editor.json": "4f15c76264249ab64ff864eec11a5a4479e6aae7adb90f9bf8aaebe269375621",
+      "views/combined-1-editor.json": "5b238a35d29f02f1438b667d4c935e86090a47b4d129a1ca9a11d06c7616c551"
+    }
+  }
+}

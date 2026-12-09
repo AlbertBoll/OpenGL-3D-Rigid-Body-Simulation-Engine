@@ -1,0 +1,761 @@
+{
+  "baseline": "fd016bd590b9cc5af80cfd8c3e8a61e2033eb190",
+  "stage3e": "096c09ab26885f885942c7b91050c91109ae8c64",
+  "referenceManifest": {
+    "path": "docs/pre_editor/stage_4a/reference-inputs.json.gz",
+    "sha256": "bd8dd62f732e7ac8d7bd256fd1413a77edbc0c5548a2cb9ebf98f14d6402ab67"
+  },
+  "field": [
+    356,
+    124.6875,
+    1486,
+    760.3125
+  ],
+  "grid": [
+    768,
+    432
+  ],
+  "uiFreeCrop": [
+    5,
+    48,
+    673,
+    428
+  ],
+  "units": "8-bit display RGB, each channel",
+  "heatmap": "min(255,4*abs(int16(A)-int16(B))) per channel on the crop",
+  "scenes": {
+    "sponza": {
+      "physicalInputCount": 391,
+      "recipe": {
+        "path": "logs/pre_editor/phase-42/stage-4a/sponza/recipe.json",
+        "sha256": "917f1e9970d508afced7abf69e1a2ecb15b7157a4f94e2833ea63210fb94dd3c"
+      },
+      "camera": {
+        "id": "676ef3d38ddc9d53",
+        "parent": null,
+        "name": "PhysCamera001",
+        "transform": {
+          "position": [
+            -8.80743,
+            1.59221947,
+            -0.85825783
+          ],
+          "rotationXYZW": [
+            0.0622985959,
+            -0.766231537,
+            0.07516095,
+            0.635105431
+          ],
+          "scale": [
+            1.0,
+            0.99999994,
+            0.99999994
+          ]
+        },
+        "camera": {
+          "primary": true,
+          "projection": "Perspective",
+          "verticalFovDegrees": 58.5119763983259,
+          "nearPlane": 0.1,
+          "farPlane": 1000,
+          "visibleLayers": 4294967295
+        }
+      },
+      "displayPreferences": {
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "imgui.ini": "0d52fe067dcd754e8f05383e74f307a37cb598a606745ce279df427c60dd03fb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4"
+      },
+      "geometry": {
+        "instances": 115,
+        "triangles": 3747018,
+        "boundPrimitives": 405,
+        "uniqueModels": 108,
+        "materials": 28,
+        "contributingLights": 24
+      },
+      "registration": {
+        "Stage 3E": [
+          {
+            "rect": [
+              30,
+              148,
+              161,
+              213
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.764
+          },
+          {
+            "rect": [
+              268,
+              184,
+              397,
+              259
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.93
+          },
+          {
+            "rect": [
+              317,
+              321,
+              433,
+              353
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.849
+          }
+        ],
+        "Published GEngine": [
+          {
+            "rect": [
+              30,
+              148,
+              161,
+              213
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.764
+          },
+          {
+            "rect": [
+              268,
+              184,
+              397,
+              259
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.93
+          },
+          {
+            "rect": [
+              317,
+              321,
+              433,
+              353
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.866
+          }
+        ]
+      },
+      "native": [
+        {
+          "path": "logs/pre_editor/phase-42/stage-4a/editor/sponza-editor.png",
+          "sha256": "6bde0d2176db7d380b411c73c51bf2ad5cd78ac0a41dd7158c6575232b8e3247",
+          "capture": {
+            "path": "logs/pre_editor/phase-42/stage-4a/editor/sponza-editor.json",
+            "sha256": "bbc0204c53da80ca28be3d120e19cfd50575b06b98a38a6d0161628342d5575a"
+          },
+          "executableSHA256": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83",
+          "sceneSHA256": "b5f4fc5292cf2bee8184b4e8e088cfbded61039696117f3b2cfeb57f833c4b2c"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4c/bounds-review-01/wider/views/sponza-on-0-editor.png",
+          "sha256": "1fc6379916fcb1e51920ca49c216f3dc9069a0e8ff693c5afcea5be13ac26332",
+          "capture": {
+            "path": "logs/pre_editor/phase-42/stage-4c/bounds-review-01/wider/views/sponza-on-0-editor.json",
+            "sha256": "bd161c02f8742ffdaf74b5257a2e865faf3dd680e9bcde37c996807b8d98b2b4"
+          },
+          "executableSHA256": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+          "sceneSHA256": "fdd27e19ccc39369e26b4879d644d83dcc5ce5a3c3c69c9b6d19bd52fb68e567"
+        }
+      ],
+      "publishedShowcase": {
+        "path": "runtime/Stage4C-Sponza-Bounds/Assets/Scenes/Sponza Day - Spatial Diffuse.gescene",
+        "sha256": "6dd5fda358869d066a9c7704774f0f2849c4adf0a63cb998a80c0a8d588852d1"
+      },
+      "localEnvironment": {
+        "path": "runtime/Stage4C-Sponza-Bounds/Assets/Environments/Sponza Paving/Sponza Paving.geenvironment",
+        "sha256": "faeb032cfaf7b8b2b9d9104ae2b3bb63047d4b29cba495344fd0985df37ee8d9"
+      },
+      "probe": {
+        "environment": {
+          "id": "4c92cf804ea8d76a",
+          "uri": "project://Assets/Environments/Sponza Paving/Sponza Paving.geenvironment"
+        },
+        "captureRevision": "62d913d5fd62373b9817ed5502b332c11b6ba6676bd99947f6ac85706e4d7247",
+        "captureGain": 1.0,
+        "enabled": true,
+        "localSpecular": false,
+        "localDiffuse": true,
+        "boxProjection": false,
+        "origin": [
+          0.9820466041564941,
+          0.39999911189079285,
+          0.6180309653282166
+        ],
+        "minimum": [
+          -0.75,
+          -0.42,
+          -1.85
+        ],
+        "maximum": [
+          3.5,
+          3.3,
+          3.1
+        ],
+        "blendDistance": 0.38,
+        "secondaryDiffuse": {
+          "enabled": true,
+          "parentCaptureRevision": "62d913d5fd62373b9817ed5502b332c11b6ba6676bd99947f6ac85706e4d7247",
+          "origin": [
+            1.2778244018554688,
+            4.368412494659424,
+            5.0331220626831055
+          ],
+          "minimum": [
+            -2.25,
+            2.8,
+            3.0
+          ],
+          "maximum": [
+            4.8,
+            5.25,
+            5.96
+          ],
+          "blendDistance": 0.38,
+          "irradianceSH9": [
+            0.4496201276779175,
+            0.3906741440296173,
+            0.30164963006973267,
+            0.11594916135072708,
+            0.09952053427696228,
+            0.07018540054559708,
+            0.019493574276566505,
+            0.014101697131991386,
+            0.006406119558960199,
+            0.034905727952718735,
+            0.029299896210432053,
+            0.020442096516489983,
+            0.016192642971873283,
+            0.014200588688254356,
+            0.010682464577257633,
+            -0.005109339486807585,
+            -0.003675525775179267,
+            -0.0012527558719739318,
+            -0.0001581524993525818,
+            -0.0008495658403262496,
+            -0.0010735049145296216,
+            -0.0009746892028488219,
+            -0.001084664836525917,
+            -0.0010135232005268335,
+            0.007094575557857752,
+            0.005872335284948349,
+            0.00396519573405385
+          ]
+        }
+      },
+      "cycles": {
+        "path": "logs/pre_editor/phase-42/stage-4a/sponza/full.png",
+        "sha256": "d697805c2d9a26997efd72f64eb0e342da00dd715d44b68500bec5e436be972f"
+      },
+      "linearEXR": {
+        "path": "logs/pre_editor/phase-42/stage-4a/sponza/full.exr",
+        "sha256": "8c4ff3854acab836ba4548ca24e93baff092e20ce2376b1128e0a505cd76df13"
+      },
+      "regions": {
+        "comparison crop": {
+          "rect": [
+            5,
+            48,
+            673,
+            428
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 10.308,
+            "maximumCodeDifference": 211,
+            "differentPixels": 253689
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 9.858,
+            "maximumCodeDifference": 211,
+            "differentPixels": 253669
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.503,
+            "maximumCodeDifference": 39,
+            "differentPixels": 11890
+          }
+        },
+        "rear gallery": {
+          "rect": [
+            288,
+            145,
+            320,
+            183
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 7.132,
+            "maximumCodeDifference": 18,
+            "differentPixels": 1216
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 7.132,
+            "maximumCodeDifference": 18,
+            "differentPixels": 1216
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.0,
+            "maximumCodeDifference": 0,
+            "differentPixels": 0
+          }
+        },
+        "left column": {
+          "rect": [
+            63,
+            231,
+            100,
+            303
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 3.546,
+            "maximumCodeDifference": 41,
+            "differentPixels": 2664
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 3.546,
+            "maximumCodeDifference": 41,
+            "differentPixels": 2664
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.0,
+            "maximumCodeDifference": 0,
+            "differentPixels": 0
+          }
+        },
+        "right vault": {
+          "rect": [
+            508,
+            171,
+            539,
+            202
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 7.203,
+            "maximumCodeDifference": 21,
+            "differentPixels": 961
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 5.528,
+            "maximumCodeDifference": 21,
+            "differentPixels": 960
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 1.736,
+            "maximumCodeDifference": 7,
+            "differentPixels": 688
+          }
+        },
+        "sunlit paving": {
+          "rect": [
+            334,
+            332,
+            391,
+            345
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 17.139,
+            "maximumCodeDifference": 34,
+            "differentPixels": 741
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 17.147,
+            "maximumCodeDifference": 34,
+            "differentPixels": 741
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.018,
+            "maximumCodeDifference": 1,
+            "differentPixels": 34
+          }
+        },
+        "shaded paving": {
+          "rect": [
+            345,
+            352,
+            394,
+            367
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 35.689,
+            "maximumCodeDifference": 60,
+            "differentPixels": 735
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 12.739,
+            "maximumCodeDifference": 38,
+            "differentPixels": 735
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 22.957,
+            "maximumCodeDifference": 36,
+            "differentPixels": 733
+          }
+        }
+      }
+    },
+    "bistro": {
+      "physicalInputCount": 2647,
+      "recipe": {
+        "path": "logs/pre_editor/phase-42/stage-4a/bistro/recipe.json",
+        "sha256": "b76fb88a69bbabb70efb696476d398d9a282eb60e0eb700583a8df690353445c"
+      },
+      "camera": {
+        "id": "ea2d8bfbb659ad5a",
+        "parent": null,
+        "name": "Review camera",
+        "transform": {
+          "position": [
+            0.05216280937188295,
+            1.4443286132812525,
+            -1.4298440551757758
+          ],
+          "rotationXYZW": [
+            -0.013931942797587934,
+            -0.665114544782917,
+            -0.012412908576899272,
+            0.7465081801217983
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "camera": {
+          "primary": true,
+          "projection": "Perspective",
+          "verticalFovDegrees": 43.197681749524556,
+          "nearPlane": 0.08,
+          "farPlane": 1000,
+          "visibleLayers": 4294967295
+        }
+      },
+      "displayPreferences": {
+        "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+        "imgui.ini": "0d52fe067dcd754e8f05383e74f307a37cb598a606745ce279df427c60dd03fb",
+        "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf",
+        "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4"
+      },
+      "geometry": {
+        "instances": 1186,
+        "triangles": 1046609,
+        "boundPrimitives": 2062,
+        "uniqueModels": 1181,
+        "materials": 60,
+        "contributingLights": 6
+      },
+      "registration": {
+        "Stage 3E": [
+          {
+            "rect": [
+              66,
+              59,
+              101,
+              106
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.937
+          },
+          {
+            "rect": [
+              282,
+              339,
+              355,
+              379
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.981
+          },
+          {
+            "rect": [
+              61,
+              254,
+              188,
+              306
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.786
+          }
+        ],
+        "Published GEngine": [
+          {
+            "rect": [
+              66,
+              59,
+              101,
+              106
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.937
+          },
+          {
+            "rect": [
+              282,
+              339,
+              355,
+              379
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.981
+          },
+          {
+            "rect": [
+              61,
+              254,
+              188,
+              306
+            ],
+            "offsetToCycles": [
+              0,
+              0
+            ],
+            "correlation": 0.786
+          }
+        ]
+      },
+      "native": [
+        {
+          "path": "logs/pre_editor/phase-42/stage-4a/editor/bistro-editor.png",
+          "sha256": "59581c2197f3c6b2834cfae41c0ad1ac1df89e43c21f70ac147729359859b283",
+          "capture": {
+            "path": "logs/pre_editor/phase-42/stage-4a/editor/bistro-editor.json",
+            "sha256": "370bb0f04b05976a05c1c833ea24f317c330ce3946bc96ed8eb79dcfd7ed289e"
+          },
+          "executableSHA256": "998c3bfd045cfcae3549e2b5d508f809240778e1dd4b68effcfcddc067f9fa83",
+          "sceneSHA256": "756c36d63ddf11e348147af8a6a51a876837e8b46336b3a491643e706306a97a"
+        },
+        {
+          "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.png",
+          "sha256": "819fa7480aa19ee9c4a9f0788cbfb53f0270993b96cf25c73eb5264d79162265",
+          "capture": {
+            "path": "logs/pre_editor/phase-42/stage-4d/captures/bistro-editor.json",
+            "sha256": "0f68078605bf9f0270debec99479ebb8dd05b54bc234219280fb0b4380239165"
+          },
+          "executableSHA256": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+          "sceneSHA256": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07"
+        }
+      ],
+      "publishedShowcase": {
+        "path": "runtime/Stage4C-Integrated-Showcases/Bistro Interior/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene",
+        "sha256": "ba864a7d09fb629c2722bc64e4bacd90618787bb73508fa237ac14c6f8620e07"
+      },
+      "localEnvironment": {
+        "path": "runtime/Stage4C-Integrated-Showcases/Bistro Interior/Assets/Environments/Bistro Dining Room/Bistro Dining Room.geenvironment",
+        "sha256": "3db50698a92758f3ee79af707fe99e20a2cff48bdbcdccd63f628443b6b77d5c"
+      },
+      "probe": {
+        "environment": {
+          "id": "7aa5ce07f0304311",
+          "uri": "project://Assets/Environments/Bistro Dining Room/Bistro Dining Room.geenvironment"
+        },
+        "captureRevision": "e20f9081a76e2bedb12f2ebaafd001e39e57e81168f397427280ba2a70c1344e",
+        "captureGain": 0.16,
+        "origin": [
+          0.05216280937188295,
+          1.4443286132812525,
+          -1.4298440551757758
+        ],
+        "minimum": [
+          -2.947837190628117,
+          0.004328613281252558,
+          -4.429844055175776
+        ],
+        "maximum": [
+          3.052162809371883,
+          2.8843286132812525,
+          1.5701559448242242
+        ],
+        "blendDistance": 0.5,
+        "enabled": true,
+        "localSpecular": true,
+        "localDiffuse": true,
+        "boxProjection": true
+      },
+      "cycles": {
+        "path": "logs/pre_editor/phase-42/stage-4a/bistro/full.png",
+        "sha256": "5205d5ce519968b43793b5633fffc7c22f790d234f33a5ac62aedb7c36619499"
+      },
+      "linearEXR": {
+        "path": "logs/pre_editor/phase-42/stage-4a/bistro/full.exr",
+        "sha256": "1206adaf47504a6c4943b8e8f99c094244fb4baa2a212f97595ef5e282e57c1d"
+      },
+      "regions": {
+        "comparison crop": {
+          "rect": [
+            5,
+            48,
+            673,
+            428
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 21.718,
+            "maximumCodeDifference": 219,
+            "differentPixels": 253839
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 18.555,
+            "maximumCodeDifference": 219,
+            "differentPixels": 253839
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 3.678,
+            "maximumCodeDifference": 71,
+            "differentPixels": 42520
+          }
+        },
+        "near floor": {
+          "rect": [
+            130,
+            390,
+            253,
+            424
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 47.964,
+            "maximumCodeDifference": 85,
+            "differentPixels": 4182
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 9.541,
+            "maximumCodeDifference": 58,
+            "differentPixels": 4182
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 43.392,
+            "maximumCodeDifference": 71,
+            "differentPixels": 4182
+          }
+        },
+        "far left floor": {
+          "rect": [
+            70,
+            337,
+            168,
+            385
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 46.152,
+            "maximumCodeDifference": 83,
+            "differentPixels": 4704
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 44.56,
+            "maximumCodeDifference": 83,
+            "differentPixels": 4704
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 1.595,
+            "maximumCodeDifference": 26,
+            "differentPixels": 1155
+          }
+        },
+        "bar bowl": {
+          "rect": [
+            275,
+            151,
+            303,
+            169
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 50.082,
+            "maximumCodeDifference": 219,
+            "differentPixels": 504
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 50.082,
+            "maximumCodeDifference": 219,
+            "differentPixels": 504
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.0,
+            "maximumCodeDifference": 0,
+            "differentPixels": 0
+          }
+        },
+        "ice bucket": {
+          "rect": [
+            109,
+            186,
+            136,
+            218
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 35.808,
+            "maximumCodeDifference": 193,
+            "differentPixels": 864
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 35.808,
+            "maximumCodeDifference": 193,
+            "differentPixels": 864
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.0,
+            "maximumCodeDifference": 0,
+            "differentPixels": 0
+          }
+        },
+        "left plaster": {
+          "rect": [
+            46,
+            134,
+            91,
+            178
+          ],
+          "stage3eVsCycles": {
+            "meanAbsoluteCodeError": 9.397,
+            "maximumCodeDifference": 46,
+            "differentPixels": 1980
+          },
+          "latestVsCycles": {
+            "meanAbsoluteCodeError": 9.397,
+            "maximumCodeDifference": 46,
+            "differentPixels": 1980
+          },
+          "latestVsStage3e": {
+            "meanAbsoluteCodeError": 0.0,
+            "maximumCodeDifference": 0,
+            "differentPixels": 0
+          }
+        }
+      }
+    }
+  }
+}

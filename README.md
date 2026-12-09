@@ -1,4 +1,17 @@
 # GEngine Physics Optimization & Refactor
+
+## Build and run the standalone Editor in Visual Studio
+
+From the repository root, generate the VS 2022 solution with the pinned Jolt checkout.
+
+```powershell
+.\vendor\bin\premake\premake5.exe --with-jolt vs2022
+```
+
+Open `GEngine.sln`, select **Release | x64**, and press **F5** to launch GEngineEditor. If Visual Studio remembers a different startup project, right-click **GEngineEditor** and choose **Set as Startup Project**. **Build**, **Rebuild**, and **Rebuild Solution** use the same private Release paths. To open a specific project, set the debugger arguments to `--project "C:\path\to\Project.geproject"`.
+
+The development executable is `bin\Development\Release\GEngineEditor\GEngineEditor.exe`. Its DLLs sit beside it, its shaders live in `bin\Development\Release\assets\Shaders`, and its intermediates live in `bin-int\Development\Release\GEngineEditor`. All Release projects share the private asset tree. Built-in models, audio and images use hard links when available. Edit the source assets. The published Editor remains at `bin\Release\GEngineEditor\GEngineEditor.exe`.
+
 ---
 # 1. Purpose
 

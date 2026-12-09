@@ -2,8 +2,7 @@ project "glad"
 	kind "StaticLib"
 	language "C"
 	staticruntime "on"
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 	files
 	{

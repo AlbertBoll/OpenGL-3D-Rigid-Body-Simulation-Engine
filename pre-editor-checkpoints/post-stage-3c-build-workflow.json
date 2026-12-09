@@ -1,0 +1,47 @@
+{
+  "checkpoint": "Standard Visual Studio Release development workflow",
+  "disposition": "APPROVED",
+  "predecessor": "0e2ec1cb7796e141a597fa3ad607c2513b52b67b",
+  "annotatedTag": "pre-editor-post-stage-3c-build-workflow-approved",
+  "solution": {
+    "generate": "vendor/bin/premake/premake5.exe --with-jolt vs2022",
+    "configurations": ["Debug|x64", "Release|x64"],
+    "startupProject": "GEngineEditor",
+    "windowsReleaseOutput": "bin/Development/Release",
+    "windowsReleaseIntermediates": "bin-int/Development/Release",
+    "editor": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "shaders": "bin/Development/Release/assets/Shaders",
+    "runtimeDLLs": "bin/Development/Release/GEngineEditor"
+  },
+  "validation": {
+    "rebuildSolution": {
+      "configuration": "Release|x64",
+      "result": "PASS",
+      "projects": 12,
+      "warnings": 0,
+      "errors": 0
+    },
+    "regeneration": "After the full rebuild, Premake regenerated the final two-configuration solution. All 12 projects retained their original Release compiler, librarian and linker settings and resolved both output paths to the private tree.",
+    "incrementalBuild": "PASS. Build restored the missing private Shaders/aa_post.vert with its original SHA-256. The private Editor executable retained its hash and modification time.",
+    "f5": "PASS. Visual Studio 2022 Debug.Start attached the native debugger to the private Release GEngineEditor.exe. The SDL window opened and the Editor closed with exit code 0.",
+    "startup": "The private Editor resolved bin/Development/Release/assets and all seven startup dependencies.",
+    "publishedOutputGuard": "MSBuild accepted the private Release paths and rejected overrides pointing to the protected Editor output or its original Release intermediate directory."
+  },
+  "publishedStage3C": {
+    "manifest": "pre-editor-checkpoints/phase-42-remediation-stage-3c.json",
+    "manifestSha256": "86abead486d35f805e0002647b00e0b4702c45482d3193b04f91ad125a6eea02",
+    "installedEditor": "bin/Release/GEngineEditor/GEngineEditor.exe",
+    "editorSha256": "1424c61d4ab53c6f8d7a29d856689ee9d5ebb1495e6b5072bf440c303af091cb",
+    "shadersVerified": 39,
+    "runtimeDLLsVerified": 12,
+    "result": "The installed and inspection packages matched the Stage 3C manifest. The published marker and build guard matched the recorded baseline."
+  },
+  "localEvidenceSha256": {
+    "logs/vs-standard-release/before.json": "2686c85a21e460e3caaea2bbdb28d1bdc55e6677c00b4536061940becdd5dcb8",
+    "logs/vs-standard-release/rebuild-solution.log": "0018522cad7a173a58a98171ee9e2d387981e91909732ffab46ef4ac43b9ea5c",
+    "logs/vs-standard-release/build.log": "62309385ffa00b5c79c674bb7148d23e30ae6ff5a77425ba379576f66a13f034",
+    "logs/vs-standard-release/incremental.py": "05051d24095dc83384c77fb239b49c782f5f6afd7f9a8f6553eb14cb29845f40",
+    "logs/vs-standard-release/debugger.ps1": "e18f74fb918f71c389571c2c85877489949e372da9f1c3fa5daf2492db0f05c6",
+    "logs/vs-standard-release/startup.log": "bb54aa1fd995c8878219bba4c23498aba4284117b92730856e139de564bfa7f6"
+  }
+}

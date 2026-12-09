@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from build_paths import output_root
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,7 +76,7 @@ def main():
             code = 3
             return code
         env["Path"] = str(runtime) + os.pathsep + env["Path"]
-        binary_dir = ROOT / "bin" / label / "RenderingValidation"
+        binary_dir = output_root(ROOT, label) / "RenderingValidation"
         executable = binary_dir / "RenderingValidation.exe"
         if not args.no_build:
             if invoke("generate", [ROOT / "vendor/bin/premake/premake5.exe", "vs2022"], timeout=120)["result"] != "PASS":

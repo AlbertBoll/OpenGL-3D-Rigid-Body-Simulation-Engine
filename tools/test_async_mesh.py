@@ -11,13 +11,14 @@ import sys
 import winreg
 
 from rendering_validation import ROOT, toolchain
+from build_paths import output_root
 
 
 def standalone_smoke(config, directory):
     """Validate the built output without fixing it or borrowing probe DLL paths."""
     from postbuild import ASSIMP_RUNTIME_SOURCE, ASSIMP_RUNTIME_SHA256, ASSIMP_IMPORT_LIBRARY_SHA256
     from test_frame_submission import application_smoke
-    executable = ROOT / 'bin' / config / 'RigidBodySimulation/RigidBodySimulation.exe'
+    executable = output_root(ROOT, config) / 'RigidBodySimulation/RigidBodySimulation.exe'
     source = ROOT / ASSIMP_RUNTIME_SOURCE
     target = executable.parent / source.name
     library = ROOT / 'external/assimp/lib/assimp.lib'
@@ -69,6 +70,8 @@ def main():
     parser.add_argument('--smoke-only', action='store_true', help='Only validate standalone built output, DLL provenance and barrel publication')
     args = parser.parse_args()
     config = args.configuration
+    products = output_root(ROOT, config)
+    glad_dir = products if config == 'Release' else ROOT / 'external/glad/bin' / config
     out = (args.output or ROOT / 'logs/rendering/phase51/final' / config).resolve()
     out.mkdir(parents=True, exist_ok=True)
     report = {'configuration': config, 'steps': []}
@@ -161,16 +164,16 @@ def main():
         if not invoke('compile-probe', [*flags, '/DSDL_MAIN_HANDLED', '/DGENGINE_PLATFORM_WINDOWS',
                 '/DGENGINE_CONFIG_' + config.upper(), *['/I' + str(p) for p in includes],
                 probe, '/Fo' + str(out) + os.sep, '/Fe' + str(executable), '/link', '/SUBSYSTEM:CONSOLE',
-                *['/LIBPATH:' + str(p) for p in libraries], ROOT / 'bin' / config / 'GEngine/GEngine.lib',
-                ROOT / 'external/glad/bin' / config / 'glad/glad.lib', 'SDL2.lib', 'SDL2_ttf.lib',
+                *['/LIBPATH:' + str(p) for p in libraries], products / 'GEngine/GEngine.lib',
+                glad_dir / 'glad/glad.lib', 'SDL2.lib', 'SDL2_ttf.lib',
                 'tbb12.lib', 'tbb12_debug.lib', 'tbb.lib', 'tbb_debug.lib', 'assimp.lib',
                 'fmod64_vc.lib', 'fmodL64_vc.lib', 'fmodstudio64_vc.lib', 'fmodstudioL64_vc.lib']):
             return 1
         sdl = ROOT / 'bin' / config / 'GEngineEditor/SDL2.dll'
         report['inputs'] = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in
-                           (probe, executable, ROOT / 'bin' / config / 'GEngine/GEngine.lib', sdl)}
+                           (probe, executable, products / 'GEngine/GEngine.lib', sdl)}
         env['Path'] = str(sdl.parent) + os.pathsep + env['Path']
-        env['GENGINE_ASSET_ROOT'] = str(ROOT / 'bin' / config / 'assets')
+        env['GENGINE_ASSET_ROOT'] = str(products / 'assets')
         env['GENGINE_SHADOW_RESOLUTION'] = '256'
         from test_mesh_import import make_fixtures
         fixtures = out / 'fixtures'

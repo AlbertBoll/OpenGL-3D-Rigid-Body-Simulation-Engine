@@ -1,6 +1,7 @@
 """Copy optional application overlays and verify the checked-in Windows runtime."""
 
 from pathlib import Path, PurePosixPath
+import filecmp
 import hashlib
 import json
 import os
@@ -9,6 +10,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+
+from build_paths import output_root
 
 
 # The bundled import library names this DLL in both configurations. Keep the
@@ -172,6 +175,8 @@ def stage_assimp_runtime(repo, destination):
         if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != ASSIMP_RUNTIME_SHA256:
             destination.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, temporary)
+            # The checked-in reference can belong to a read-only installation.
+            temporary.chmod(stat.S_IWRITE | stat.S_IREAD)
             if hashlib.sha256(temporary.read_bytes()).hexdigest() != ASSIMP_RUNTIME_SHA256:
                 raise RuntimeError(f"Assimp staging verification failed: {source} -> {target}")
             os.replace(temporary, target)
@@ -251,7 +256,7 @@ def stage_profile_runtime(repo, config, destination):
 
 
 
-def stage_runtime_assets(repo, destination):
+def stage_runtime_assets(repo, destination, *, link_media=False):
     """Separate graph invocations may verify the same destination concurrently."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -263,10 +268,10 @@ def stage_runtime_assets(repo, destination):
         else:
             import fcntl
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        _verify_runtime_assets(repo, destination)
+        _verify_runtime_assets(repo, destination, link_media=link_media)
 
 
-def _verify_runtime_assets(repo, destination):
+def _verify_runtime_assets(repo, destination, *, link_media=False):
     repo, destination = Path(repo).resolve(), Path(destination).resolve()
     manifest = repo / "tools/runtime_assets.json"
     try:
@@ -299,6 +304,17 @@ def _verify_runtime_assets(repo, destination):
         source, target = repo / source_name, destination / name
         temporary = target.with_name(target.name + f".{os.getpid()}.stage-tmp")
         try:
+            if link_media and name.split("/", 1)[0] in {"Images", "AnimatedModels", "Models", "Audio"}:
+                if target.is_file() and target.samefile(source):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    os.link(source, temporary)
+                except OSError:
+                    pass  # A filesystem without hard links uses the ordinary copy path.
+                else:
+                    os.replace(temporary, target)
+                    continue
             info = source.stat()
             if target.is_file() and target.stat().st_size == info.st_size and target.stat().st_mtime_ns == info.st_mtime_ns:
                 with source.open("rb") as left, target.open("rb") as right:
@@ -331,6 +347,23 @@ def _verify_runtime_assets(repo, destination):
     print(f"Runtime assets staged: {destination} ({len(files)} files; {copied} copied)", flush=True)
 
 
+def stage_release_dlls(repo, destination, project):
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in runtime_dlls("Release", project):
+        if name == Path(ASSIMP_RUNTIME_SOURCE).name:
+            continue  # stage_assimp_runtime verifies the pinned DLL and import library.
+        source = repo / "bin/Release" / project / name
+        target = destination / name
+        if target.is_file() and filecmp.cmp(source, target, shallow=False):
+            continue
+        temporary = target.with_name(name + f".{os.getpid()}.stage-tmp")
+        try:
+            shutil.copyfile(source, temporary)
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def main(project_dir, arguments):
     project_dir = Path(project_dir).resolve()
     args = dict(arg.split("=", 1) for arg in arguments)
@@ -340,10 +373,14 @@ def main(project_dir, arguments):
         raise ValueError("Expected config=Debug|Release and prj=" + project_dir.name)
 
     profile = args.get('profile')
-    dest = (profile_destination(project_dir.parent, config, project, profile) if profile is not None
-            else project_dir.parent / "bin" / config / project)
+    repo = project_dir.parent
+    dest = (profile_destination(repo, config, project, profile) if profile is not None
+            else output_root(repo, config) / project)
+    private_release = os.name == "nt" and config == "Release" and profile is None
     if profile is not None:
-        stage_profile_runtime(project_dir.parent, config, dest)
+        stage_profile_runtime(repo, config, dest)
+    elif private_release:
+        stage_release_dlls(repo, dest, project)
     sources = [project_dir / "PostBuildCopy"]
     windows = sys.platform == "win32"
     if windows:
@@ -362,11 +399,11 @@ def main(project_dir, arguments):
             shutil.copytree(source, dest, dirs_exist_ok=True)
 
     if profile is not None or args.get("solution", "").lower() != "true":
-        stage_runtime_assets(project_dir.parent, dest.parent / "assets")
+        stage_runtime_assets(repo, dest.parent / "assets", link_media=private_release)
 
     if windows:
         if project in ("RigidBodySimulation", "GEngineEditor"):
-            stage_assimp_runtime(project_dir.parent, dest)
+            stage_assimp_runtime(repo, dest)
         missing = [name for name in runtime_dlls(config, project) if not (dest / name).is_file()]
         if missing:
             raise RuntimeError(
@@ -383,7 +420,9 @@ if __name__ == "__main__":
         if len(sys.argv) != 3 or sys.argv[2] not in ("Debug", "Release"):
             raise ValueError("Expected --stage-shared Debug|Release")
         repository = Path(__file__).resolve().parents[1]
-        stage_runtime_assets(repository, repository / "bin" / sys.argv[2] / "assets")
+        config = sys.argv[2]
+        stage_runtime_assets(repository, output_root(repository, config) / "assets",
+                             link_media=os.name == "nt" and config == "Release")
         sys.exit(0)
     cli = argparse.ArgumentParser(description="Package the Release x64 standalone Editor.")
     cli.add_argument("--package-editor", type=Path, required=True, metavar="NEW_INSTALL_DIRECTORY")

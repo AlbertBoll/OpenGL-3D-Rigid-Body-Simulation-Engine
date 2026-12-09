@@ -9,6 +9,8 @@ tools/*.bak
 **/__pycache__/ 
 
 bin-int/
+/bin/EditorDev/
+/bin/Development/
 logs/
 .gitignore.bak
 

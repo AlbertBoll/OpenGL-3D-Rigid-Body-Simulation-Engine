@@ -136,7 +136,7 @@ class AssimpClosureTests(unittest.TestCase):
     def test_assimp_clean_output_and_same_size_corruption_are_repaired(self):
         for config in ("Release", "Debug"):
             self.config = config
-            target = self.repo / f"bin/{config}/RigidBodySimulation/assimp-vc140-mt.dll"
+            target = postbuild.output_root(self.repo, config) / "RigidBodySimulation/assimp-vc140-mt.dll"
             self.assertFalse(target.exists())
             result = self.invoke_postbuild()
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -171,7 +171,8 @@ class AssimpClosureTests(unittest.TestCase):
 
     def test_smoke_rejects_missing_or_wrong_output_despite_editor_path(self):
         import test_async_mesh
-        target = self.repo / "bin/Release/RigidBodySimulation/assimp-vc140-mt.dll"
+        target = postbuild.output_root(self.repo, "Release") / "RigidBodySimulation/assimp-vc140-mt.dll"
+        target.parent.mkdir(parents=True, exist_ok=True)
         with mock.patch.object(test_async_mesh, "ROOT", self.repo), mock.patch.dict(
                 os.environ, {"Path": str((self.repo / postbuild.ASSIMP_RUNTIME_SOURCE).parent)}):
             for exists in (False, True):

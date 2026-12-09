@@ -28,7 +28,7 @@ end
 newoption { trigger = "with-jolt", description = "Build the pinned optional Jolt Physics backend" }
 
 workspace "GEngine"
-	startproject "Breakout"
+	startproject(_ACTION == "vs2022" and "GEngineEditor" or "Breakout")
 	architecture "x64"
 
 	configurations
@@ -63,8 +63,18 @@ if _OPTIONS["render-baseline"] then
 	filter {}
 end
 
-tdir = "bin/%{cfg.buildcfg}/%{prj.name}"
-odir = "bin-int/%{cfg.buildcfg}/%{prj.name}"
+-- Keep Debug's project-relative paths (including external/glad). All Windows
+-- Release projects share a private root so their assets resolve beside the apps.
+local releaseBin = path.getabsolute("bin/Development/Release")
+local releaseInt = path.getabsolute("bin-int/Development/Release")
+function projectOutputDirectories()
+    targetdir "bin/%{cfg.buildcfg}/%{prj.name}"
+    objdir "bin-int/%{cfg.buildcfg}/%{prj.name}"
+    filter { "system:windows", "configurations:Release" }
+        targetdir(releaseBin .. "/%{prj.name}")
+        objdir(releaseInt .. "/%{prj.name}")
+    filter {}
+end
 
 
 -- External Dependencies
@@ -87,8 +97,7 @@ project "RuntimeAssets"
     location "tools/runtime-assets"
     kind "Utility"
     language "C++"
-    targetdir(tdir)
-    objdir(odir)
+    projectOutputDirectories()
     prebuildcommands { 'python "' .. path.getabsolute("tools/postbuild.py") .. '" --stage-shared %{cfg.buildcfg}' }
 
 --process glad before anything
@@ -100,8 +109,7 @@ project "GEngine"
 	cppdialect "C++23"
 	staticruntime "on"
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 	pchheader "gepch.h"
 	pchsource "%{prj.name}/src/gepch.cpp"
@@ -241,8 +249,7 @@ project "GEngineEditorCore"
     language "C++"
     cppdialect "C++23"
     staticruntime "on"
-    targetdir(tdir)
-    objdir(odir)
+    projectOutputDirectories()
     -- Both executables resolve GEngine at their final link. Keep the engine
     -- and its ImGui implementation out of the common Editor archive.
     dependson { "GEngine" }
@@ -277,8 +284,7 @@ project "GEngineEditor"
 	links { "GEngineEditorCore", "GEngine" }
 	includedirs { "GEngineEditorCore/include", "%{externals.sdl2}/include", "%{externals.glad}/include" }
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 
 
@@ -319,9 +325,12 @@ project "GEngineEditor"
 
 	
 	dependson { "RuntimeAssets" }
+	if _ACTION == "vs2022" then
+		filter "configurations:Debug"
+	end
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
+		'python "' .. path.getabsolute("%{prj.name}/postbuild.py") .. '" config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)'
 	}
 
 	-- Windows
@@ -433,6 +442,12 @@ project "GEngineEditor"
 
 
 
+	filter { "action:vs2022", "configurations:Release" }
+		debugcommand "$(TargetPath)"
+		debugdir "$(TargetDir)"
+		prebuildcommands { 'python "' .. path.getabsolute("GEngineEditor/postbuild.py") .. '" config=Release prj=GEngineEditor' }
+	filter {}
+
 project "Breakout"
 	location "Breakout"
 	kind "ConsoleApp"
@@ -441,8 +456,7 @@ project "Breakout"
 	staticruntime "on"
 	links "GEngine"
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 
 
@@ -479,7 +493,7 @@ project "Breakout"
 	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
+		'python "' .. path.getabsolute("%{prj.name}/postbuild.py") .. '" config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)'
 	}
 
 	-- Windows
@@ -598,8 +612,7 @@ project "Breakout"
 	staticruntime "on"
 	links "GEngine"
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 
 
@@ -636,7 +649,7 @@ project "Breakout"
 	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
+		'python "' .. path.getabsolute("%{prj.name}/postbuild.py") .. '" config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)'
 	}
 
 	-- Windows
@@ -781,8 +794,7 @@ project "Breakout"
 		removeflags { "NoPCH" }
 	filter {}
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 
 
@@ -819,7 +831,7 @@ project "Breakout"
 	dependson { "RuntimeAssets" }
 	postbuildcommands
 	{
-		"python " .. path.getabsolute("%{prj.name}") .. "/postbuild.py config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)"
+		'python "' .. path.getabsolute("%{prj.name}/postbuild.py") .. '" config=%{cfg.buildcfg} prj=%{prj.name} solution=$(BuildingSolutionFile)'
 	}
 
 	-- Windows
@@ -940,8 +952,7 @@ project "PhysicsBenchmark"
 	staticruntime "on"
 	links "GEngine"
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 	files
 	{
@@ -992,8 +1003,7 @@ project "PhysicsTests"
 	staticruntime "on"
 	links { "GEngine", "glad" }
 
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 
 	files
 	{
@@ -1056,8 +1066,7 @@ project "RenderingValidation"
 	language "C++"
 	cppdialect "C++23"
 	staticruntime "on"
-	targetdir(tdir)
-	objdir(odir)
+	projectOutputDirectories()
 	files { "RenderingValidation/src/**.cpp", "RenderingValidation/README.md" }
 	sysincludedirs { "%{externals.sdl2}/include", "%{externals.glad}/include", "GEngine/include/GEngine" }
 	links { "glad" }
@@ -1101,8 +1110,7 @@ if _OPTIONS["with-jolt"] then
         language "C++"
         cppdialect "C++23"
         staticruntime "on"
-        targetdir "bin/%{cfg.buildcfg}/Jolt"
-        objdir "bin-int/%{cfg.buildcfg}/Jolt"
+        projectOutputDirectories()
         files(sources)
         prebuildcommands { 'python "' .. path.getabsolute("tools/setup_jolt.py") .. '" --verify-only' }
         includedirs { "external/jolt" }

@@ -1,0 +1,106 @@
+{
+  "sponza": {
+    "source": "runtime/Daylight/Blender/Sponza Base Daylight.blend",
+    "sourceSha256": "a8b479c98c167360df7e4de54226e5e7d05c1fb107e74a0e78146d079180de48",
+    "textureFiles": 73,
+    "samples": 32,
+    "bounces": 6,
+    "panorama": [
+      64,
+      32
+    ],
+    "fieldSha256": "850a80542fdcbaeef11418d6682173482cb96f02881ac949fcd38f892244d502",
+    "receivers": [
+      {
+        "name": "Rear gallery",
+        "authoredCyclesRGB": [
+          0.0832324606820183,
+          0.07492078492268718,
+          0.06692520225616272
+        ],
+        "snapshotCyclesRGB": [
+          0.0809998630890932,
+          0.07293594735809603,
+          0.06520709929435083
+        ],
+        "fieldRGB": [
+          0.07893793988551569,
+          0.07797842871980493,
+          0.08052268485378972
+        ],
+        "referenceMeanAbsoluteDifference": 0.0019785127064427164
+      },
+      {
+        "name": "Shaded paving",
+        "authoredCyclesRGB": [
+          0.25297688425633535,
+          0.29220300520713316,
+          0.37093029260850074
+        ],
+        "snapshotCyclesRGB": [
+          0.25092710379280175,
+          0.29036548172558696,
+          0.36932931467541863
+        ],
+        "fieldRGB": [
+          0.25835118175908245,
+          0.2997097835860556,
+          0.37981894240972935
+        ],
+        "referenceMeanAbsoluteDifference": 0.0018294272927206385
+      }
+    ]
+  },
+  "bistro": {
+    "source": "runtime/Daylight/Blender/Bistro Exterior Daylight.blend",
+    "sourceSha256": "bf360e12690d83c3fa45e16869622b423174ef750e4e0e35ab34ad69ea88f2fc",
+    "textureFiles": 204,
+    "samples": 32,
+    "bounces": 6,
+    "panorama": [
+      64,
+      32
+    ],
+    "fieldSha256": "1f09b4d213f20a98dda270cd2d2a198f416e030f434524503fc7397b8f66b0c5",
+    "receivers": [
+      {
+        "name": "Red awning fabric underside",
+        "authoredCyclesRGB": [
+          0.047392987990066346,
+          0.04691921472403878,
+          0.04898468178049108
+        ],
+        "snapshotCyclesRGB": [
+          0.04773256667633077,
+          0.047183030853796395,
+          0.049272949876793586
+        ],
+        "fieldRGB": [
+          0.05503413778621363,
+          0.05426012761465062,
+          0.06086640027019418
+        ],
+        "referenceMeanAbsoluteDifference": 0.0002972209707748502
+      },
+      {
+        "name": "Tabletop",
+        "authoredCyclesRGB": [
+          0.29542003276266765,
+          0.3142317485819714,
+          0.40437940854501275
+        ],
+        "snapshotCyclesRGB": [
+          0.2987736125976931,
+          0.3170013475018211,
+          0.4068194497726327
+        ],
+        "fieldRGB": [
+          0.26502745149061757,
+          0.2775514687903898,
+          0.31779942090874574
+        ],
+        "referenceMeanAbsoluteDifference": 0.00285440666083168
+      }
+    ]
+  }
+}

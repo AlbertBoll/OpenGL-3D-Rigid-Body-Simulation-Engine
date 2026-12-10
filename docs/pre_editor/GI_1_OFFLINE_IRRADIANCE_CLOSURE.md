@@ -1,0 +1,7 @@
+# GI-1 offline irradiance field closure
+
+The Owner approved the Sponza Atrium, Bistro Exterior and Industrial Warehouse bakes with the limitations recorded in the original review. The three fields contain 4,096, 4,096 and 3,978 probes respectively. The offline visibility check found zero triangle crossings in 35,344 accepted segments at 5,004 witnesses. It found no usable probe at 137 witnesses, including two in the Bistro terrace camera. [Reviewed results and input coverage](GI_1_OFFLINE_IRRADIANCE_OWNER_REVIEW.md)
+
+Sponza and Bistro reached the placement ceiling with outstanding surface requests. The Bistro tabletop remains dark, and the two Warehouse readings moved farther from Cycles after refinement. The translator covers the exercised triangle models, material inputs, boxes, planes and default punctual falloff. Other procedural shapes, project node edits, installed visuals and custom distance curves retain their documented limitations.
+
+The checkpoint binds the offline assets, bake sources, input manifests, matched reference checks and thin-wall evidence to the approved room pilot. The four frozen workloads keep their existing targets and dispositions. Runtime visibility, moving receivers, frame cost, residency and the full-scene comparisons belong to GI-2. [Checkpoint manifest](../../pre-editor-checkpoints/phase-42-remediation-gi-1.json) · [Stage decisions](SCALABLE_INDIRECT_LIGHTING_STAGES.md)

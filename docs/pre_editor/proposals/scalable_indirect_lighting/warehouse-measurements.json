@@ -1,0 +1,74 @@
+{
+  "scene": "Assets/Scenes/Environments/Industrial Warehouse.gescene",
+  "sourceSHA256": {
+    "Assets/Scenes/Environments/Industrial Warehouse.gescene": "41f70e02589026ffd44a1030214f107d480baa029198f3d4ccb17c3b5bd816f7",
+    "Assets/Models/Industrial/shipping-container-a-d908bf35871006e2/Shipping Container A.gemodel": "12230cf89f731daf88d1791727103c42189d8fa62cd2480939c336f6ecc21527",
+    "Assets/Models/Industrial/shipping-container-a-d908bf35871006e2/Source/Shipping Container A.glb": "b6d7511d8c6c36c387fbf8885d4235a76b2224749cc29f763d7f5321f2bedbf5",
+    "Assets/Models/Props/wooden_crate_01-23eb7c207cc1d38b/wooden_crate_01_1k.gemodel": "1366cc2814ff5a11334659416f3cf03d428d9417a9861398bea531407c0958fb",
+    "Assets/Models/Props/wooden_crate_01-23eb7c207cc1d38b/Source/wooden_crate_01_1k.gltf": "fd9c6073acfc671e12b64666053f2805ae33aff5d3dbbcfe5c97c08c06644927",
+    "Assets/Models/Props/wooden_crate_01-23eb7c207cc1d38b/Source/wooden_crate_01.bin": "85f381f8035f7a6f2f3b848640894c6d3333b261946dd8a338c0fe19e0bea21e",
+    "Assets/Models/Industrial/industrial_storage_cart-838bbc7c976f0bd3/industrial_storage_cart_1k.gemodel": "86b6d98091eb17eff247368f8b6e4f7ca27ba959495aefda7e825b927b44309c",
+    "Assets/Models/Industrial/industrial_storage_cart-838bbc7c976f0bd3/Source/industrial_storage_cart_1k.gltf": "f420b66b2e56513542b9598f038eb5f5ce120746735997807e58552049884043",
+    "Assets/Models/Industrial/industrial_storage_cart-838bbc7c976f0bd3/Source/industrial_storage_cart.bin": "ae46bc3aceda8234515054b3b4595db14e7eb72148100b5c2cafe1de7393410c",
+    "Assets/Models/Industrial/metal_toolbox-e01e248ceb4bcb08/metal_toolbox_1k.gemodel": "09a9a5466368ed67a3f072e01014db7973d1a8b330680f3769672b96c0efca19",
+    "Assets/Models/Industrial/metal_toolbox-e01e248ceb4bcb08/Source/metal_toolbox_1k.gltf": "9b8d240f1e41e83119771a063e4f4b4bb9ddfefd47f9f5baeda998107aa135c5",
+    "Assets/Models/Industrial/metal_toolbox-e01e248ceb4bcb08/Source/metal_toolbox.bin": "fe5551028e5b398c78c86911abf549010f83831c30b01593ca3eb3d8ba7ceae7",
+    "Assets/Models/Furniture/metal_stool_01-0ae0991405471cee/metal_stool_01_1k.gemodel": "41301a04fd99ef2edd26e6298c66abc3e409a24c8a8ec73dfa6fff5b61f2c521",
+    "Assets/Models/Furniture/metal_stool_01-0ae0991405471cee/Source/metal_stool_01_1k.gltf": "e69a99778cacbbf0a2447971d8917a2463b411cdd2a50ff2c53c2230b4c43881",
+    "Assets/Models/Furniture/metal_stool_01-0ae0991405471cee/Source/metal_stool_01.bin": "a57dae498990e7b56cba33b64721d1d0b940ca6352248de149740cd4678d451d",
+    "Assets/Models/Industrial/small_lpg_tank-10baeb34aa4a8a9e/small_lpg_tank_1k.gemodel": "6d7217e4851b41cc65fceb7174d2ebbc53fc7a6bc752f25d8d64aad9daa9ab88",
+    "Assets/Models/Industrial/small_lpg_tank-10baeb34aa4a8a9e/Source/small_lpg_tank_1k.gltf": "fbe2e6c9c5f9f14d42c34b61f664decdb8a0e1c224776812d3a07a9175a98e05",
+    "Assets/Models/Industrial/small_lpg_tank-10baeb34aa4a8a9e/Source/small_lpg_tank.bin": "9f79b87d9aa4474f54bfd558075b03d04c9af99fb370170ab1bda0eefd5f9c40"
+  },
+  "camera": "Review camera",
+  "entities": 274,
+  "uniqueModels": 6,
+  "triangles": 436671,
+  "primitives": 183,
+  "instances": 67,
+  "boundsMetres": [
+    [
+      -17.0,
+      -0.019999999552965164,
+      -25.5
+    ],
+    [
+      17.0,
+      7.925000190734863,
+      17.5
+    ]
+  ],
+  "triangleAreaM2": 7606.97,
+  "bricks4m": 360,
+  "fineBricks1m": 360,
+  "coarseBricks2m": 0,
+  "uniqueLatticePoints": 26117,
+  "queriedProbes": 1756,
+  "cameraGrid": [
+    32,
+    18
+  ],
+  "comparableRays": 483,
+  "supportedRays": 470,
+  "noVisibleNeighbour": 13,
+  "blockedWeightOverPointOne": 351,
+  "meanBlockedWeight": 0.53812,
+  "reference": "Cycles, CPU, 320x180, 128 spp, no denoising, uniform unit sky, diffuse albedo 0.8, zero secondary bounces",
+  "cyclesRenderSeconds": 1.65,
+  "exrSHA256": "cb5d93bf5275cafd15b002e0bcb1d6da210f5669b9dda58ce168965bc56f4dbf",
+  "chartSamples": 1449,
+  "nominalPathsPerSample": 256,
+  "sparseCpuSampleKernelSeconds": {
+    "probe": 1.5607,
+    "surface": 1.4991
+  },
+  "chartRoutedRays": 292,
+  "normalizedLinearMAE": {
+    "directReceiverQuadrature": 0.03139,
+    "trilinear": 0.07197,
+    "exactSegmentWeighted": 0.04319,
+    "directionalMoments4x4": 0.08186,
+    "sampledSurfaceChart": 0.03085,
+    "selectiveHybrid": 0.05006
+  }
+}

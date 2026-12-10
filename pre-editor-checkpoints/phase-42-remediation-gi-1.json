@@ -1,0 +1,103 @@
+{
+  "checkpoint": "GI-1 offline irradiance field",
+  "disposition": "APPROVED_WITH_DOCUMENTED_LIMITATIONS",
+  "ownerDecision": "Approve GI-1 with its documented coverage, interpolation, and input-translation limitations.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-gi-1-approved",
+  "predecessor": {
+    "commit": "d567bfaec3339839b6326ca247db116dc1619527",
+    "tree": "a530e8a02c7be29e5d01fa0d6e5c1b3688b5bcf1",
+    "annotatedTag": "pre-editor-phase-42-remediation-room-irradiance-pilot-approved",
+    "annotatedTagObject": "1aadb2e65f5d7e5ba3b9748476921c32f6bbb586",
+    "publicManifest": "pre-editor-checkpoints/phase-42-remediation-room-irradiance-pilot.json",
+    "publicManifestSha256": "a05592258f5f1ecf8e3a53781fe5b00e1dd49831e77a539cda693bb20a66c155"
+  },
+  "review": "docs/pre_editor/GI_1_OFFLINE_IRRADIANCE_OWNER_REVIEW.md",
+  "closure": "docs/pre_editor/GI_1_OFFLINE_IRRADIANCE_CLOSURE.md",
+  "fields": {
+    "sponza": {
+      "sceneId": "d1a7000000000020",
+      "probes": 4096,
+      "fieldSha256": "850a80542fdcbaeef11418d6682173482cb96f02881ac949fcd38f892244d502",
+      "witnesses": 2632,
+      "unsupported": 23,
+      "acceptedSegments": 19783
+    },
+    "bistro": {
+      "sceneId": "d1a7000000000022",
+      "probes": 4096,
+      "fieldSha256": "1f09b4d213f20a98dda270cd2d2a198f416e030f434524503fc7397b8f66b0c5",
+      "witnesses": 1366,
+      "unsupported": 104,
+      "acceptedSegments": 8117
+    },
+    "warehouse": {
+      "sceneId": "b36627391972897a",
+      "probes": 3978,
+      "fieldSha256": "fc7cfa5792301ba91448ed220f978ee04fc86cd81feabfd240bf11c4b6f3e2de",
+      "witnesses": 1006,
+      "unsupported": 10,
+      "acceptedSegments": 7444
+    }
+  },
+  "preservedWorkloads": {
+    "sponza-32": {
+      "project": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+      "scene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    "night-32": {
+      "project": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+      "scene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897"
+    },
+    "bistro-32": {
+      "project": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+      "scene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    "exterior-32": {
+      "project": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+      "scene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+    }
+  },
+  "standardRelease": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+  "reviewedFilesSHA256": {
+    "tools/irradiance_bake/bake.py": "e476f3f1925ad049354e0e7ce58c2a689a7a18ec14230059287551c9bbda237f",
+    "tools/irradiance_bake/field.py": "3c946d9b7c67e63ef23c933efb48eb0ec2fafa26cbdf8e1c7f7dec33e603dee0",
+    "tools/irradiance_bake/geometry.py": "0793953607f16891ba4f29d85a2c91992ce5b1ead5dd7f993ee40295d3937acc",
+    "tools/irradiance_bake/snapshot.py": "5cf4811368b0eba683b903895a8fde0911df39bafe841a54064fa3e7f17e7fb0",
+    "tools/irradiance_bake/transport.py": "843cefe7ed3848f04303e1771cc1dbc364379bf38cbf0936cf9613e4cc199d23",
+    "docs/pre_editor/gi_1/check_reference_blends.py": "f72846608bd0859a800c03812a9a59cb4c422a55b1ab01f58048e3ff480aff02",
+    "docs/pre_editor/gi_1/inspection-receivers.json": "0ca599ec1a3aa6288d6326a8ac94c9858de9c6049bc326b0bca8ab0bcdb4a96e",
+    "docs/pre_editor/gi_1/matched-blends.json": "488bcd9683f991e0a02aeca2595fcbca0075e2e6c06ef77d3f7caed78aaba15d",
+    "docs/pre_editor/gi_1/placement.png": "bbe161fa7cb087447fb0ea0dc941f5dd76d24a0084ca7a8d1f4bb6cf0fd521ee",
+    "docs/pre_editor/GI_1_OFFLINE_IRRADIANCE_OWNER_REVIEW.md": "2dee57fb6ce049e281849fa22f160d2938b8ec73e4c47fcea08439f189219d70",
+    "docs/pre_editor/GI_1_OFFLINE_IRRADIANCE_CLOSURE.md": "75a4fff66f8d7cef8573a538593183d6a4349f75f1b58be1ef0bc6e5052c0570",
+    "docs/pre_editor/SCALABLE_INDIRECT_LIGHTING_STAGES.md": "d9466be244ff54ec0eadef018ad51f3f1a398c2fe5da04477d25dfb4b4a44f74",
+    "docs/pre_editor/proposals/SCALABLE_INDIRECT_LIGHTING_OWNER_REVIEW.md": "2b1a7fa87e3640476d3a935832bcc15d074b68a196b7296004ce553d12d6819a",
+    "docs/pre_editor/proposals/scalable_indirect_lighting/warehouse-measurements.json": "0f1f380603be0169669e2a0581a61dd0c3a9c10af286d32545b21486b21bdb06",
+    "docs/pre_editor/proposals/scalable_indirect_lighting/warehouse-study.zip": "dba6c3cc162fa786861fa2c3d38328b2ec089173153534c42eec1a0f35f63c17",
+    "docs/pre_editor/gi_1/sponza/report.json": "ac71604a7b341ed407d40f5c9d43c6f2a9deca807e6926c57d7827f5b8d9ab76",
+    "docs/pre_editor/gi_1/sponza/inputs.json": "6672471a4b3a9f8e328f4b99e47c9b659a9c7ba895b1d8886c1798c050d9dd14",
+    "docs/pre_editor/gi_1/sponza/irradiance.npz": "850a80542fdcbaeef11418d6682173482cb96f02881ac949fcd38f892244d502",
+    "docs/pre_editor/gi_1/bistro/report.json": "63d8f6aca499052bace18fdfdc1954a220e1feb7c527738806fbe6574a5bf5d1",
+    "docs/pre_editor/gi_1/bistro/inputs.json": "6459c5d84b2a02a52071132b50c305cfb0bc97bd9211a52dd6f6cc08fbe2340f",
+    "docs/pre_editor/gi_1/bistro/irradiance.npz": "1f09b4d213f20a98dda270cd2d2a198f416e030f434524503fc7397b8f66b0c5",
+    "docs/pre_editor/gi_1/warehouse/report.json": "69649ec06d5b45fbb8c92904e337fe4b44468d13bda5fb4225ef60ea0d0a112e",
+    "docs/pre_editor/gi_1/warehouse/inputs.json": "b1a42c6b1ff4dc5ec3650ee2474776ab007d5f184f430b309bea9bbab8641f63",
+    "docs/pre_editor/gi_1/warehouse/irradiance.npz": "fc7cfa5792301ba91448ed220f978ee04fc86cd81feabfd240bf11c4b6f3e2de"
+  },
+  "archive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-gi-1/verification.zip",
+    "sha256": "f0410f488e1b24807acf6e6eb4958a98cda361a572945e35cbdab7feb4119938",
+    "membersSHA256": {
+      "atlas_check.py": "328316cfbaab02cb18f90bb57f5e0e6d514acc575c451c21e9eac25f87a59a05",
+      "thin-wall-check.log": "048e77c13e1ebf0c729372af34e8d0b10820508a3e5afac91e204be6e2ebe4eb",
+      "placement_figure.py": "17364ec25234adf10881f24ce3e04ce26bb785c65cf9d4d20f2e39197a03882f",
+      "first-placement/sponza/report.json": "f4c0edf1a606dbe31cb661076e1ebb712075c84b0dd63a1417cefbf7113d4c4f",
+      "first-placement/bistro/report.json": "54e2fdb67975b9a780c60f73562b9f36f5dba8192c51cfb28f45fa622a365592",
+      "first-placement/warehouse/report.json": "ae988f5b4ee5afd7902bb416114cab3ed91b64bed9901f5498b9e7d7acf25b56",
+      "sponza-03.log": "b18e856cbf7a64bc3590ea3dc5af0d9f17abd0128d9d415c46202476fb1a812c",
+      "bistro-03.log": "e7ac52005f5c70fe3f611ded1975d60dc3de64d5280c90d4e92c760c6e149f18",
+      "warehouse-03.log": "ec34ed65173d2fc442dcb6a71820e32e79b58d8b5f9b519970b10f06e66d9230"
+    }
+  }
+}

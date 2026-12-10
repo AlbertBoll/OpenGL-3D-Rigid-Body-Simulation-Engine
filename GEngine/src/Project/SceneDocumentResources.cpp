@@ -348,10 +348,14 @@ namespace GEngine::Project
         if(receivers.empty())return;
         if(auto generation=LocalProbeProducts(*probe)){
             target.localProbe.emplace(LocalProbeLighting{std::move(generation),receivers,probe->origin,probe->minimum,
-                probe->maximum,probe->blendDistance,probe->captureGain,probe->specular,probe->diffuse,probe->boxProjection,{}});
-            const auto& sample=probe->secondaryDiffuse;
-            if(probe->diffuse && sample && sample->enabled && sample->parentCaptureRevision==probe->captureRevision)
-                target.localProbe->secondaryDiffuse=sample->lighting;
+                probe->maximum,probe->blendDistance,probe->captureGain,probe->specular,probe->diffuse,probe->boxProjection,{},{}});
+            if(!probe->diffuse)return;
+            const auto bind=[&](const std::optional<SecondaryDiffuseCapture>& sample,auto& slot){
+                if(sample && sample->enabled && sample->parentCaptureRevision==probe->captureRevision)
+                    slot=sample->lighting;
+            };
+            bind(probe->secondaryDiffuse,target.localProbe->secondaryDiffuse);
+            bind(probe->roomDiffuse,target.localProbe->roomDiffuse);
         }
     }
     bool SceneDocument::UsesProjectSky(float* scale,std::shared_ptr<const EnvironmentGeneration>* lighting) const

@@ -154,6 +154,7 @@ namespace GEngine::Project
         float captureGain=1.f;
         bool enabled=true,specular=true,diffuse=false,boxProjection=true;
         std::optional<SecondaryDiffuseCapture> secondaryDiffuse;
+        std::optional<SecondaryDiffuseCapture> roomDiffuse;
         bool Active() const noexcept { return enabled && (specular || diffuse); }
         bool operator==(const LocalLightingProbe&) const=default;
         bool Valid() const noexcept;

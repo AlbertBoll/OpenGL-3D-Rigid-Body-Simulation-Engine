@@ -1,0 +1,33 @@
+{
+  "standardExe": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+  "originalScene": "0a23d0f6ea5753207243729c0538acafacc94100886ca94883a8ea07824c1b30",
+  "privateInputWithWhitespace": "db9c8754121db1f23ac8fbe3ada2c6cdae9954bbb94fe3f947a375a614e03a39",
+  "savedBytes": "079d61281023e1ba562f5f1ef198f3840b81ef1b92a20c2e0ddffc993a1a4b9a",
+  "displayedBoth": "1920x1080, 4 samples",
+  "processExits": [
+    0,
+    0
+  ],
+  "probeRecordEqualAtStoragePrecision": true,
+  "matchedIrradianceScalars": 27,
+  "roomEnabled": true,
+  "galleryDisplayLuminance": {
+    "save": 62.983047202797195,
+    "reopen": 62.99187167832168
+  },
+  "meanLuminanceExactlyEqual": false,
+  "observations": [
+    "The first clean-scene Ctrl+S attempt did not establish a byte write.",
+    "The File > Save action replaced a whitespace-marked private input with the Editor serialization. The fresh Editor presented the serialized scene.",
+    "Both Editor exit-code checks and exact typed probe comparison completed before the recorder's optional screen-mean equality assertion failed. Both measured patch means are retained."
+  ],
+  "hashes": {
+    "save.png": "ab0caba2e87da30e88fe28482485aba56fe43894d4c807ef4d194627a1b7ae1f",
+    "reopen.png": "d6f9c9905bfce2dc3ec6e9a5571921fc455cbbf67d4256e966a0b71969ecabd9",
+    "save-opening.csv": "1b298d9a83d480e120bec298e720b4d0f8a961a37e683bfb0f99971913316c85",
+    "reopen-opening.csv": "ebc5999692283df824d12cd134ae0f1d25e7a80514eca1c9b612ef9509d106cc",
+    "after-save.png": "48560c303e457a9e3222c155cd242daac0bbaf0febc2d26263e757ea78862760",
+    "save-menu.png": "4f748328bd96fc189b11feca03bea9e691e87e8508fef8ab9f8b69a6ab7d8ae2",
+    "saved-scene.gescene": "079d61281023e1ba562f5f1ef198f3840b81ef1b92a20c2e0ddffc993a1a4b9a"
+  }
+}

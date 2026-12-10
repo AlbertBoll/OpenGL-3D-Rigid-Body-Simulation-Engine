@@ -1,0 +1,102 @@
+{
+  "status": "OWNER REVIEW PENDING",
+  "base": "60622cbeba82b5c1b9387231065f4e01f7c0e0b6",
+  "tag": "pre-editor-phase-42-remediation-stage-4d-bistro-bounds-approved",
+  "project": "C:\\dev\\GEngine-LocalProjects\\GEngineShowcase\\GEngine Showcase.geproject",
+  "installedScenes": {
+    "Sponza/Atrium": {
+      "control": "Assets/Scenes/Sponza/Atrium - Daylight.gescene",
+      "controlSHA256": "cfcef3f474f264d9a81af382a80414a6199b86ef951fc692862220f82b2cfc81",
+      "pilot": "Assets/Scenes/Sponza/Atrium - Visibility Pilot.gescene",
+      "pilotSHA256": "0a23d0f6ea5753207243729c0538acafacc94100886ca94883a8ea07824c1b30",
+      "originalSourceSHA256": "485d5a9e92041c6395d2ed0c01f831388f8878eb49ca73a626e097cef1931f87"
+    },
+    "Bistro/Shaded Terrace": {
+      "control": "Assets/Scenes/Bistro/Shaded Terrace - Daylight.gescene",
+      "controlSHA256": "1e0e0d02f8ad1396a1338c993a61a57de254ee0df4a25fd73ffa1382d9e91ed7",
+      "pilot": "Assets/Scenes/Bistro/Shaded Terrace - Visibility Pilot.gescene",
+      "pilotSHA256": "e71310e9893fcba4b655d7e69b9a0d377ee8dfeaca45b53d972a44e414bf84bd",
+      "originalSourceSHA256": "759f311a902a9391a15afc5c479d855f35fc95bf7d20a90687c15ac0ad12debc"
+    },
+    "Bistro/Cafe Frontage": {
+      "control": "Assets/Scenes/Bistro/Cafe Frontage - Daylight.gescene",
+      "controlSHA256": "369d3917fd8a729726f18fafea46d1fa40470f3d73e1d906030ac27fe41f7e73",
+      "pilot": "Assets/Scenes/Bistro/Cafe Frontage - Visibility Pilot.gescene",
+      "pilotSHA256": "e9177b47ce7d69dae87ffb06cce0390e387136e91b8bb144017cee41ec8eefe4",
+      "originalSourceSHA256": "168f75e3d086a3d11ce6feef518043ab66a694ce9747307ca8a6132ed6e5ef7b"
+    }
+  },
+  "originalMembers": {
+    "runtime/Stage4C-Sponza-Bounds/Sponza Day Stage 4C.geproject": "70b768b707f60baf0c69026b247a48423ac166c81fe44bfbe76a45d23d9b400d",
+    "runtime/Stage4C-Sponza-Bounds/Assets/Scenes/Sponza Day - IBL Showcase.gescene": "b5f4fc5292cf2bee8184b4e8e088cfbded61039696117f3b2cfeb57f833c4b2c",
+    "runtime/Stage4C-Sponza-Bounds/Assets/Scenes/Sponza Day - Spatial Diffuse.gescene": "6dd5fda358869d066a9c7704774f0f2849c4adf0a63cb998a80c0a8d588852d1",
+    "runtime/Stage4D-Bistro-Bar/Bistro Interior Stage 4C.geproject": "05e9925701ce630f84611f6152eeb428053875ba139eb19dc69ba91d37c5e57e",
+    "runtime/Stage4D-Bistro-Bar/Assets/Scenes/Bistro Interior - Box Projected Reflections.gescene": "519091f85f408ef14884ac4106f2a9347401bcf46050d18106f38a3b39e5ea9f",
+    "runtime/Stage4D-Bistro-Bar/Assets/Scenes/Bistro Interior - IBL Showcase.gescene": "756c36d63ddf11e348147af8a6a51a876837e8b46336b3a491643e706306a97a",
+    "runtime/Stage4D-Bistro-Bar/Assets/Scenes/Bistro Interior - Spatial Diffuse.gescene": "9a1167ebceecbb971a837c476019a207db0cff35e34de925cff5243d618b347f",
+    "runtime/Daylight/Sponza/Sponza Base Daylight.geproject": "86d4ac9004d308b228ada22be2b0e3edb3c9ca4fb94764c414b6f7442815a546",
+    "runtime/Daylight/Sponza/Assets/Scenes/Atrium.gescene": "485d5a9e92041c6395d2ed0c01f831388f8878eb49ca73a626e097cef1931f87",
+    "runtime/Daylight/Bistro/Bistro Exterior Daylight.geproject": "f04fee32d86612e87812128673801549a8ab72748df5f29866f51299b974e75c",
+    "runtime/Daylight/Bistro/Assets/Scenes/Cafe Frontage.gescene": "168f75e3d086a3d11ce6feef518043ab66a694ce9747307ca8a6132ed6e5ef7b",
+    "runtime/Daylight/Bistro/Assets/Scenes/Shaded Terrace.gescene": "759f311a902a9391a15afc5c479d855f35fc95bf7d20a90687c15ac0ad12debc",
+    "runtime/tmp/phase42/performance-project/sponza-32.geproject": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+    "runtime/tmp/phase42/performance-project/Assets/Scenes/Sponza Day - Lighting Stress.gescene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df",
+    "runtime/tmp/phase42/performance-project/night-32.geproject": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+    "runtime/tmp/phase42/performance-project/Assets/Scenes/Sponza Night - Lighting Stress.gescene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897",
+    "runtime/tmp/phase42/performance-project/bistro-32.geproject": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+    "runtime/tmp/phase42/performance-project/Assets/Scenes/Bistro Interior - Lighting Stress.gescene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05",
+    "runtime/tmp/phase42/performance-project/exterior-32.geproject": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+    "runtime/tmp/phase42/performance-project/Assets/Scenes/Bistro Exterior - Lighting Stress.gescene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+  },
+  "frozenOriginalWorkloads": {
+    "sponza-32": {
+      "project": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+      "scene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    "night-32": {
+      "project": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+      "scene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897"
+    },
+    "bistro-32": {
+      "project": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+      "scene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    "exterior-32": {
+      "project": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+      "scene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+    }
+  },
+  "daylightRestoreArchive": "91a4c282c893e82ce3a38e1ba8924a39f64a0978aace2d5c6d71f4e1fcd7d99e",
+  "sourceSHA256": {
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+    "GEngine/include/GEngine/Project/SceneDocument.h": "81401542020623af69f2252d2baf21d5985cb5cce47bbf3ee957bebe85e16cfe",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "b7157feb3fbe3de3e3a3b4e770769328c7d4a5c5fc09b2c4594a09e5139da7f9",
+    "GEngine/src/Project/SceneDocument.cpp": "c78c80a470e57c742936bbe183f247deb2e0d27dd27417cb364259ff654be4b7",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "05f41b43712b81dd03d77700647bd02c646086e10e01579245811b08bd455323",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "3e8ba912d1770dff27c4d1781fad3a769723f3413f4b67d59ca69a78d04b5d4e",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "850230fa9cdc0ed850873b560cae02b90ba3ea691fc47bd6db9d582a40555bb1"
+  },
+  "editor": "C:\\dev\\GEngine-pre-editor\\bin\\Development\\Release\\GEngineEditor\\GEngineEditor.exe",
+  "editorSHA256": "d5cbdb1b5a6b43ff3bf22eb50980da059ba2050f1b13a61d8b894e01bd691127",
+  "shaderSHA256": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+  "publishedEditorSHA256": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+  "publishedDLLs": 12,
+  "publishedShaders": 39,
+  "frozenShaderOutsideLocalProbeBranches": "matched",
+  "inputsBeforePilot": 324,
+  "installedSceneCount": 327,
+  "inspectorGalleryOnOffUndo": {
+    "room-fields": 62.98,
+    "applied-off": 82.33,
+    "menu-undo": 62.98
+  },
+  "disposableScratch": {
+    "path": "C:\\dev\\GEngine-pre-editor\\runtime\\tmp\\visibility-pilot",
+    "files": 492,
+    "logicalBytes": 5496416614,
+    "removed": true
+  },
+  "archivedTrial": "291cc7aea74716c2de51ab5255b5f2764027df25f141ee965b75fbed2d37d890",
+  "measurementsSHA256": "fa4c921c56388262d77543511d30014aef14b265f13f2043973a539c36892a31",
+  "alternativesSHA256": "df6ac157ff0ce9ab665a544bb6c370acbaeeaef6c6dd622378ff57d49c6b246a"
+}

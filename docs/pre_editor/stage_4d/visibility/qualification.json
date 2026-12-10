@@ -1,0 +1,1387 @@
+{
+  "predecessor": "60622cbeba82b5c1b9387231065f4e01f7c0e0b6",
+  "acceptedScope": "Room irradiance pilot with documented visibility limitations",
+  "historicalReviewedExecutable": "d5cbdb1b5a6b43ff3bf22eb50980da059ba2050f1b13a61d8b894e01bd691127",
+  "testedStandardExecutable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+  "originalWorkloads": {
+    "sponza-32": {
+      "project": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+      "scene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    "night-32": {
+      "project": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+      "scene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897"
+    },
+    "bistro-32": {
+      "project": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+      "scene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    "exterior-32": {
+      "project": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+      "scene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+    }
+  },
+  "historicalDeliverySHA256": "7985be736931a01d53c9111e715c5d824f5baf4eafc80a85b57099baeb53eae6",
+  "results": {
+    "atrium": {
+      "arms": {
+        "on": {
+          "label": "atrium-on",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "0a23d0f6ea5753207243729c0538acafacc94100886ca94883a8ea07824c1b30",
+          "descriptor": "53a3d2e1b678ead1d0c2254be22e89f6a9453a4328c5c782a76425dd43cda3cb",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Sponza/Atrium - Visibility Pilot.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 6602,
+              "intervals": 2000,
+              "fps": 189.7794648750473,
+              "p95Ms": 5.9847,
+              "p99Ms": 6.2276,
+              "thresholdPass": true,
+              "firstQpc": 12176791212158,
+              "lastQpc": 12176896597638,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                104425,
+                106425
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 6582,
+              "intervals": 2000,
+              "fps": 186.36328240046566,
+              "p95Ms": 6.0859,
+              "p99Ms": 6.3431,
+              "thresholdPass": true,
+              "firstQpc": 12177162320305,
+              "lastQpc": 12177269637582,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                111385,
+                113385
+              ]
+            }
+          },
+          "openingSeconds": 53.805,
+          "peakBoardMiB": 6748,
+          "peakLocalMiB": 6393.78125,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 25.909304410684854,
+          "settledLuminance": {
+            "sunlit paving": 232.15,
+            "shaded paving": 86.95,
+            "right arch": 47.02,
+            "left column": 170.69,
+            "back gallery": 63.12,
+            "sunlit upper wall": 140.94,
+            "vault preservation": 93.16
+          },
+          "evidenceSHA256": {
+            "session.json": "6ede547afd10bb6674cdcec9d6773710a51170e33015dc66cfacce044d6b2c2a",
+            "validated-submissions.json": "af2284772db7b6ec31de447cdbc93fad28bee9d8c8c80d59c0fe806f4ccf26af",
+            "whole-frame.json": "ad6426a64d762df53c73e519e950a01e60d0bdd6b1a8e823046c5a5c4a265d77",
+            "opening.csv": "3eef6d0798b78697ca9dc7f3ffd5a88a8de89e8b49ab941cc566e504503d7cf6",
+            "settled.png": "2df07dbd0acf66191222a2ac15f20319f3b9dc9ede20a89e1925cc4e45590d1c",
+            "board.csv": "d2377ee4dd528f160f256968bf9ad2a718179e8af730bca84dc8c167577ec5d6",
+            "wddm.csv": "435ac4a0a566531687240fd3dcddf54709f8202c06618743d0a8e9657f875d86",
+            "stationary/observer.log": "0ad543ee49ebffcd44e49a2e83b90eb2afe0fdfd2318617bd7e6de7d22c874a2",
+            "camera-motion/observer.log": "c17f795e702b8c9c9102d91c950e117fc96623845d2bab85508f02a131842137"
+          }
+        },
+        "off": {
+          "label": "atrium-off",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "cfcef3f474f264d9a81af382a80414a6199b86ef951fc692862220f82b2cfc81",
+          "descriptor": "dcd32967a1021d21707e7b46b86415286a7c3c1f49624ba857f03b901319ad17",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Sponza/Atrium - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 6536,
+              "intervals": 2000,
+              "fps": 186.15173324575764,
+              "p95Ms": 6.0298,
+              "p99Ms": 6.4434,
+              "thresholdPass": true,
+              "firstQpc": 12180136452979,
+              "lastQpc": 12180243892215,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                106587,
+                108587
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 6252,
+              "intervals": 2000,
+              "fps": 179.1236475851141,
+              "p95Ms": 6.3115,
+              "p99Ms": 6.8137,
+              "thresholdPass": true,
+              "firstQpc": 12180507901314,
+              "lastQpc": 12180619556030,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                113469,
+                115469
+              ]
+            }
+          },
+          "openingSeconds": 57.0878,
+          "peakBoardMiB": 6748,
+          "peakLocalMiB": 6393.78125,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 25.342673424398527,
+          "settledLuminance": {
+            "sunlit paving": 232.15,
+            "shaded paving": 86.95,
+            "right arch": 47.02,
+            "left column": 170.69,
+            "back gallery": 82.41,
+            "sunlit upper wall": 140.94,
+            "vault preservation": 93.16
+          },
+          "evidenceSHA256": {
+            "session.json": "59e01b2ef044b0d0266be423ce2a20eb857535202916d8fedff2995cd5fa4ef8",
+            "validated-submissions.json": "69078a4f2da14cb7d12920f17287c621b39912b5088782c54c62ec3ed66feb03",
+            "whole-frame.json": "c35af28c1e37e3774f933a11773531a6f239cac6bdaabc67e9d96441dd16d693",
+            "opening.csv": "8952ac193ae16b85786d0a08d2d17507c926bec6725bea08bb88ed29af687287",
+            "settled.png": "83b9a82fc025b88de115e2b61942b5935061520718608cbab6103669caf05ced",
+            "board.csv": "1263fec72ab7778a5fe23b8b59706d49e41b08046e75593d5ba9c393b4ddf343",
+            "wddm.csv": "8fb8263680c87545780227c97641202dc68a92ba3fefdcc2077b3a3abc78b23b",
+            "stationary/observer.log": "e2868b177b5e12a0a02d03efe0ae393139560ae410a572ee1b57541b4bb57941",
+            "camera-motion/observer.log": "b732aca4099f2918c2e6752ebe631a99f4683826d71af351b6ba5ef352e6ca51"
+          }
+        },
+        "previous": {
+          "label": "atrium-previous",
+          "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+          "shader": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+          "scene": "cfcef3f474f264d9a81af382a80414a6199b86ef951fc692862220f82b2cfc81",
+          "descriptor": "dcd32967a1021d21707e7b46b86415286a7c3c1f49624ba857f03b901319ad17",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Sponza/Atrium - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 6597,
+              "intervals": 2000,
+              "fps": 188.11119915133256,
+              "p95Ms": 5.9817,
+              "p99Ms": 6.2571,
+              "thresholdPass": true,
+              "firstQpc": 12178422587809,
+              "lastQpc": 12178528907901,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                110513,
+                112513
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 6446,
+              "intervals": 2000,
+              "fps": 186.8794777899674,
+              "p95Ms": 6.0935,
+              "p99Ms": 6.3837,
+              "thresholdPass": true,
+              "firstQpc": 12178795091508,
+              "lastQpc": 12178902112355,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                117503,
+                119503
+              ]
+            }
+          },
+          "openingSeconds": 56.6036,
+          "peakBoardMiB": 6746,
+          "peakLocalMiB": 6393.03125,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 26.135295414365828,
+          "settledLuminance": {
+            "sunlit paving": 232.15,
+            "shaded paving": 86.95,
+            "right arch": 47.02,
+            "left column": 170.69,
+            "back gallery": 82.41,
+            "sunlit upper wall": 140.94,
+            "vault preservation": 93.16
+          },
+          "evidenceSHA256": {
+            "session.json": "4f2706915526d51124370695acdef603bb15319ca2fe3d6f3b6085e19dbb3079",
+            "validated-submissions.json": "f30daf855a6b6148a79df7e1cb91ddd74ea93ec84299b5488ae947cdeec39fd4",
+            "whole-frame.json": "3064fd2de31f2de9cc96b5da5e8514260faa87a58c7c4664d294cf5ac92c4ca3",
+            "opening.csv": "a581bad0ac149b8ca201c64fa9bef41aecb4f1c7212fbb4004a902d2cf451b79",
+            "settled.png": "7002884091926339cb26b3dc1dd8acd34aa397c800fa6aad08efb7606567ac90",
+            "board.csv": "39f557232988eafad706374ab4753d5c8f20a8466be8da9c18812174f3cd7723",
+            "wddm.csv": "542d84295a85c02d7b724b9486fbb45a1d7cb86fa16e10560df7e1144926df51",
+            "stationary/observer.log": "d1a580cd76008c788974abee2da07afbce345a17365bd2e627943df7dd92cc83",
+            "camera-motion/observer.log": "6149e40f57eeadab4543f79cfbb330808ea59947a54ba2c247265db863e1f8a5"
+          }
+        },
+        "3a": {
+          "label": "atrium-3a-global",
+          "executable": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7",
+          "shader": "2cee3da4da7ee1cf8a4e17b468d9b3f3dea8cf4c3a7a8b7b165d9d352347cc6e",
+          "scene": "484df736610fcb03dc05e99a1690711ecce5b6702c72d3f11ba959e15ad6a694",
+          "descriptor": "dcd32967a1021d21707e7b46b86415286a7c3c1f49624ba857f03b901319ad17",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "936bdbadd86f35d15b19661c08dc4e1a596a74f26d8b6eab7cd2b55aef86eb6d",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Sponza/Atrium - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 6971,
+              "intervals": 2000,
+              "fps": 198.58034711268792,
+              "p95Ms": 5.9246,
+              "p99Ms": 6.3064,
+              "thresholdPass": true,
+              "firstQpc": 12182880909922,
+              "lastQpc": 12182981624823,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                105686,
+                107686
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 6293,
+              "intervals": 2000,
+              "fps": 177.4877737990738,
+              "p95Ms": 7.3593,
+              "p99Ms": 7.848,
+              "thresholdPass": true,
+              "firstQpc": 12183253084987,
+              "lastQpc": 12183365768805,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                113037,
+                115037
+              ]
+            }
+          },
+          "openingSeconds": 50.819,
+          "peakBoardMiB": 6742,
+          "peakLocalMiB": 6387.28125,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 25.569848254090175,
+          "settledLuminance": {
+            "sunlit paving": 234.44,
+            "shaded paving": 107.44,
+            "right arch": 105.46,
+            "left column": 170.69,
+            "back gallery": 134.4,
+            "sunlit upper wall": 140.94,
+            "vault preservation": 137.58
+          },
+          "evidenceSHA256": {
+            "session.json": "76b1ef176786b146f4b2d8a263adf4c61986534e2e56a1b53f4c6b72de22773e",
+            "validated-submissions.json": "ad6e951845456e61f3e4b4c91d4bdacb99487b00fec8d3b71848d29e072f6379",
+            "whole-frame.json": "e3d805b84b5d75c470e89457c1d5edb55bc49c2d3e1c5d3b0d1b7ee19ed0cd0e",
+            "opening.csv": "24d7c686364760d3a5e0418ca06f1d672926d14d00d92648fcad52bd2e952a87",
+            "settled.png": "f44e5eb8e8ec176df94a681c6e2fb46ba4b37746175e1e40b316182c1c6bf92b",
+            "board.csv": "059ce8e1722e9ffa6796cd0e4eba18212376104c8ffb0975cafdf53071533b93",
+            "wddm.csv": "53cde7d2011590e9619514b86de6f4e60b960d265a2d7eb4d53b03575e53a827",
+            "stationary/observer.log": "ac719e82108f5c289c8cb868f58aa6f8058f2886335b75fe30ac961e6118bd08",
+            "camera-motion/observer.log": "f3a2c491bca89d2364afe37945a2c82fa968bd5574aac0c511cb2a411c81dc70"
+          }
+        }
+      },
+      "comparisons": {
+        "off": {
+          "stationary": {
+            "fpsChangePercent": 1.9488035733195685,
+            "p95Delta": -0.045099999999999696,
+            "allowedP95": 0.30149000000000004,
+            "p99Delta": -0.21579999999999977,
+            "allowedP99": 0.5,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": 4.041696846258946,
+            "p95Delta": -0.22560000000000002,
+            "allowedP95": 0.315575,
+            "p99Delta": -0.47060000000000013,
+            "allowedP99": 0.5,
+            "passed": true
+          }
+        },
+        "previous": {
+          "stationary": {
+            "fpsChangePercent": 0.886850826128982,
+            "p95Delta": 0.0030000000000001137,
+            "allowedP95": 0.299085,
+            "p99Delta": -0.029500000000000526,
+            "allowedP99": 0.5,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": -0.27621833900985937,
+            "p95Delta": -0.007600000000000051,
+            "allowedP95": 0.30467500000000003,
+            "p99Delta": -0.040600000000000414,
+            "allowedP99": 0.5,
+            "passed": true
+          }
+        },
+        "3a": {
+          "stationary": {
+            "fpsChangePercent": -4.4318999163831645,
+            "p95Delta": 0.060100000000000264,
+            "allowedP95": 0.29623,
+            "p99Delta": -0.0788000000000002,
+            "allowedP99": 0.5,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": 5.000630979483378,
+            "p95Delta": -1.2734000000000005,
+            "allowedP95": 0.36796500000000004,
+            "p99Delta": -1.5049000000000001,
+            "allowedP99": 0.5,
+            "passed": true
+          }
+        }
+      }
+    },
+    "terrace": {
+      "arms": {
+        "on": {
+          "label": "terrace-on",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "e71310e9893fcba4b655d7e69b9a0d377ee8dfeaca45b53d972a44e414bf84bd",
+          "descriptor": "43a41210a189c7b3b7d6f144e814b59f22187f3875ff72506903e7bfc95bd4b8",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Shaded Terrace - Visibility Pilot.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4702,
+              "intervals": 2000,
+              "fps": 136.4928423494704,
+              "p95Ms": 8.0177,
+              "p99Ms": 8.4792,
+              "thresholdPass": true,
+              "firstQpc": 12186363068054,
+              "lastQpc": 12186509595884,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                105726,
+                107726
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4604,
+              "intervals": 2000,
+              "fps": 129.34431499334855,
+              "p95Ms": 9.1913,
+              "p99Ms": 10.7529,
+              "thresholdPass": true,
+              "firstQpc": 12186730600780,
+              "lastQpc": 12186885226826,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                110633,
+                112633
+              ]
+            }
+          },
+          "openingSeconds": 55.809,
+          "peakBoardMiB": 5350,
+          "peakLocalMiB": 4995.65625,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 21.06178981787525,
+          "settledLuminance": {
+            "tabletop": 21.33,
+            "shop window": 67.46,
+            "street facade": 152.49,
+            "chair contact": 79.8,
+            "under awning": 99.52,
+            "bottle": 2.96,
+            "red awning fabric": 36.38
+          },
+          "evidenceSHA256": {
+            "session.json": "7a0215d6398bc4c30c2f4f3134fbbfc42b50e40c00accd12eeb349f61465c44c",
+            "validated-submissions.json": "c916859c2166508b077659c841d61c52b4a501f1accd25738bedf54863651b9c",
+            "whole-frame.json": "71c70c8f757862a671bcc99187a6c695046fb1213ffe127d9e0f211966f4436f",
+            "opening.csv": "3907f730eab80058dce397898ab1da07d7b52339eaa8bc6b8bb9a84f68c06408",
+            "settled.png": "a063b768cd28307764593e48bebb4e67d7b9b362d24ddc7d2063762e800f30b6",
+            "board.csv": "1173e19cdb0286fd1ce00f81d5c4a75e2147fa59312cf0d38457b63c5a1e0869",
+            "wddm.csv": "8cdaf46bae39ae7e788c668f72127f0ea5ae3be47f54656571e1ed43584f77aa",
+            "stationary/observer.log": "269266adaf9298e86f06f78c6e87fe2faa563774e596d37cb8446091526ff7f0",
+            "camera-motion/observer.log": "a542983e685cc32699abf8c589a78e4006882329ba55925c1dbf851649205605"
+          }
+        },
+        "off": {
+          "label": "terrace-off",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "1e0e0d02f8ad1396a1338c993a61a57de254ee0df4a25fd73ffa1382d9e91ed7",
+          "descriptor": "c13d43b5b8fc2f033d9754b3d2bd1b00aeb2e49929df048afbb0d024f4f0de0d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Shaded Terrace - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4518,
+              "intervals": 2000,
+              "fps": 129.9597607542173,
+              "p95Ms": 8.3551,
+              "p99Ms": 9.4059,
+              "thresholdPass": true,
+              "firstQpc": 12188089305120,
+              "lastQpc": 12188243198909,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                104264,
+                106264
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4263,
+              "intervals": 2000,
+              "fps": 118.55100254700308,
+              "p95Ms": 10.1429,
+              "p99Ms": 12.2597,
+              "thresholdPass": true,
+              "firstQpc": 12188461766223,
+              "lastQpc": 12188630469984,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                109042,
+                111042
+              ]
+            }
+          },
+          "openingSeconds": 53.9515,
+          "peakBoardMiB": 5350,
+          "peakLocalMiB": 4995.84375,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 20.418609243119135,
+          "settledLuminance": {
+            "tabletop": 21.33,
+            "shop window": 67.46,
+            "street facade": 152.49,
+            "chair contact": 79.8,
+            "under awning": 148.14,
+            "bottle": 2.96,
+            "red awning fabric": 54.9
+          },
+          "evidenceSHA256": {
+            "session.json": "dbbd9e42a1f55f5adedb2eef66ead2f6d03a27051c081bb4cfb76ea2ba54969b",
+            "validated-submissions.json": "7545af2b1f17c547f9ad0c33fd83d651465d4ae334a2eb5c1d5b96aecec7ff04",
+            "whole-frame.json": "70af469beb535cbec678773a8de5d4abce8ab62cac6ce4e36e4e93f136d039b5",
+            "opening.csv": "753d02e8ec552c7fdd17d9d031ee78ebe24d1f472127f370f0cd33b0aa6a2d21",
+            "settled.png": "d9dad8e8bcff9ea33fc0a713133620680e08ff025a08bd00a8ae91d9fdd6acd5",
+            "board.csv": "41c63a52edd9707153ecb76d35a9b6ebcd66016b3a99e5e6f4af537d62fb4898",
+            "wddm.csv": "01a4c916000467014a4cae5bbde73bd10c34de37b490cc22fe67b3c6a2e03cc8",
+            "stationary/observer.log": "7ef97963e4715485b951e8de12a54bdb3f9fcb797221bfcf6f1870fe2d2808bd",
+            "camera-motion/observer.log": "5001a5e9b45721b51b6e6dcf5fe6821858661a00464880b2203e2bcfae9ecaf4"
+          }
+        },
+        "previous": {
+          "label": "terrace-previous",
+          "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+          "shader": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+          "scene": "1e0e0d02f8ad1396a1338c993a61a57de254ee0df4a25fd73ffa1382d9e91ed7",
+          "descriptor": "c13d43b5b8fc2f033d9754b3d2bd1b00aeb2e49929df048afbb0d024f4f0de0d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Shaded Terrace - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4788,
+              "intervals": 2000,
+              "fps": 137.38120269604565,
+              "p95Ms": 8.2346,
+              "p99Ms": 8.8508,
+              "thresholdPass": true,
+              "firstQpc": 12184636608283,
+              "lastQpc": 12184782188607,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                124211,
+                126211
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4586,
+              "intervals": 2000,
+              "fps": 129.71150112707622,
+              "p95Ms": 9.2827,
+              "p99Ms": 11.8815,
+              "thresholdPass": true,
+              "firstQpc": 12185002712656,
+              "lastQpc": 12185156900988,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                129207,
+                131207
+              ]
+            }
+          },
+          "openingSeconds": 62.8694,
+          "peakBoardMiB": 5350,
+          "peakLocalMiB": 4995.84375,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 21.128632507985458,
+          "settledLuminance": {
+            "tabletop": 21.33,
+            "shop window": 67.46,
+            "street facade": 152.49,
+            "chair contact": 79.8,
+            "under awning": 148.14,
+            "bottle": 2.96,
+            "red awning fabric": 54.9
+          },
+          "evidenceSHA256": {
+            "session.json": "c77ecfbfac3b437208940993bd9fcb3f3b13f30f90d0d81c4426ebff25930e04",
+            "validated-submissions.json": "4f86a47bef4b401156423bae7668ff7fbcf173ab90e66ce1abe9aaedb77886e5",
+            "whole-frame.json": "e483952c47243ca349a60595f45c6e1f06014fbfd705dedb6ed95615692ec31e",
+            "opening.csv": "b9b07dffb361e8910a9cb6c78ae869ad2b51348f7bef1a31164d5ca8b90dee95",
+            "settled.png": "d9dad8e8bcff9ea33fc0a713133620680e08ff025a08bd00a8ae91d9fdd6acd5",
+            "board.csv": "9777ddcb2fea51a142196a4792bfb430529503f79ce3b80983ee47ada195b68e",
+            "wddm.csv": "9dc7ec9a5d76a3c8d5fb930ea40523c57a374e3bb622bdcea6a65bc6ab06d36e",
+            "stationary/observer.log": "c2aaef6a64ca92a3d1074d7afb8efb99c5420812f660e2bfc5457bcb8fa399b6",
+            "camera-motion/observer.log": "27dc9b6682240e9b31e02e46fa7e3c41112eab247340fcaa2fbac29cae93f60e"
+          }
+        },
+        "3a": {
+          "label": "terrace-3a",
+          "executable": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7",
+          "shader": "2cee3da4da7ee1cf8a4e17b468d9b3f3dea8cf4c3a7a8b7b165d9d352347cc6e",
+          "scene": "678c80e7a95616861bbd7aae0210b4a536fa469d207ab195a4b033ca4e853dcd",
+          "descriptor": "c13d43b5b8fc2f033d9754b3d2bd1b00aeb2e49929df048afbb0d024f4f0de0d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Shaded Terrace - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4795,
+              "intervals": 2000,
+              "fps": 136.38044432353257,
+              "p95Ms": 8.5474,
+              "p99Ms": 10.4691,
+              "thresholdPass": true,
+              "firstQpc": 12189800636846,
+              "lastQpc": 12189947285437,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                106228,
+                108228
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 3673,
+              "intervals": 2000,
+              "fps": 102.89120160872451,
+              "p95Ms": 11.9332,
+              "p99Ms": 15.2696,
+              "thresholdPass": true,
+              "firstQpc": 12190168368314,
+              "lastQpc": 12190362748394,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                111231,
+                113231
+              ]
+            }
+          },
+          "openingSeconds": 52.1196,
+          "peakBoardMiB": 5344,
+          "peakLocalMiB": 4989.34375,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 16.80691456911154,
+          "settledLuminance": {
+            "tabletop": 77.31,
+            "shop window": 91.2,
+            "street facade": 152.49,
+            "chair contact": 84.56,
+            "under awning": 148.14,
+            "bottle": 25.57,
+            "red awning fabric": 54.89
+          },
+          "evidenceSHA256": {
+            "session.json": "64b124495796196e5ce33dbd1b4151b7ab767a853a3cbf97a7e2267b40862867",
+            "validated-submissions.json": "4baf61f7a41e175a7f374569ac074d03c43bfa8877bfec07e270ffc47f1fbc43",
+            "whole-frame.json": "7213da9949db29fdc9d75859d62f9302a2062e58e72efc3fcda299af5c9f45b4",
+            "opening.csv": "8741d4bedb612dead3d59821b0863c0d1023cd3d54cc381902dfe03d5401d592",
+            "settled.png": "e8581929090db99dc51b227a53fbb424ed2e5c1cc6b6af4287ced9a9c585ee3a",
+            "board.csv": "7be38481cfa3fbed5e3c5b3e0f79d4128f4205ca6f0381e4e35069bda7203c3e",
+            "wddm.csv": "7c2c8bf8713e55e2ca6f8216b1391a6d9400b4f9e35fd22b8373f09fa97b5790",
+            "stationary/observer.log": "40b233d02ab1f172f67301e55b221691dfa3035e81d59891293ee5421235eb97",
+            "camera-motion/observer.log": "956f77305983e1d2cca34498029cd5b711d3ee5cc5374380d6962fc461ebdd46"
+          }
+        }
+      },
+      "comparisons": {
+        "off": {
+          "stationary": {
+            "fpsChangePercent": 5.027003402698305,
+            "p95Delta": -0.3374000000000006,
+            "allowedP95": 0.41775500000000004,
+            "p99Delta": -0.9267000000000003,
+            "allowedP99": 0.5,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": 9.104362016732948,
+            "p95Delta": -0.9515999999999991,
+            "allowedP95": 0.507145,
+            "p99Delta": -1.5068000000000001,
+            "allowedP99": 0.6129850000000001,
+            "passed": true
+          }
+        },
+        "previous": {
+          "stationary": {
+            "fpsChangePercent": -0.6466389354158775,
+            "p95Delta": -0.21690000000000076,
+            "allowedP95": 0.41173000000000004,
+            "p99Delta": -0.37159999999999904,
+            "allowedP99": 0.5,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": -0.283079087464988,
+            "p95Delta": -0.09140000000000015,
+            "allowedP95": 0.464135,
+            "p99Delta": -1.1286000000000005,
+            "allowedP99": 0.594075,
+            "passed": true
+          }
+        },
+        "3a": {
+          "stationary": {
+            "fpsChangePercent": 0.08241506067483417,
+            "p95Delta": -0.5297000000000001,
+            "allowedP95": 0.42737,
+            "p99Delta": -1.9898999999999987,
+            "allowedP99": 0.523455,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": 25.709791479761446,
+            "p95Delta": -2.7418999999999993,
+            "allowedP95": 0.59666,
+            "p99Delta": -4.5167,
+            "allowedP99": 0.76348,
+            "passed": true
+          }
+        }
+      }
+    },
+    "frontage": {
+      "arms": {
+        "on": {
+          "label": "frontage-on",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "e9177b47ce7d69dae87ffb06cce0390e387136e91b8bb144017cee41ec8eefe4",
+          "descriptor": "fb9a2b03f3470206c85a0e183dfd09f416581acf8efb676e0afa5dec4cd26a5b",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Cafe Frontage - Visibility Pilot.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4515,
+              "intervals": 2000,
+              "fps": 127.67599876289617,
+              "p95Ms": 8.5982,
+              "p99Ms": 12.9014,
+              "thresholdPass": true,
+              "firstQpc": 12193172077768,
+              "lastQpc": 12193328724281,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                103875,
+                105875
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4527,
+              "intervals": 2000,
+              "fps": 125.70694284850751,
+              "p95Ms": 8.8919,
+              "p99Ms": 11.5239,
+              "thresholdPass": true,
+              "firstQpc": 12193539026502,
+              "lastQpc": 12193698126704,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                108584,
+                110584
+              ]
+            }
+          },
+          "openingSeconds": 53.1629,
+          "peakBoardMiB": 5350,
+          "peakLocalMiB": 4995.84375,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 20.48080093646422,
+          "settledLuminance": {
+            "street in sun": 234.72,
+            "street in shade": 111.59,
+            "shop door": 62.17,
+            "red awning": 83.5,
+            "scooter paint": 100.51,
+            "shaded sidewalk": 156.23
+          },
+          "evidenceSHA256": {
+            "session.json": "c512ea431317ebadd1e82f3714701a269a2616f87f13da889e3060551f1d1f74",
+            "validated-submissions.json": "90ec5c03eeae453577708834fe0eb247d135df68f7a20a33fe3472cc885c2ba9",
+            "whole-frame.json": "e389da7a16d0d2ea00ac566f06a7bae8900df2eaea578a5df47e3bd3a71a8699",
+            "opening.csv": "8c47fa3983d42fc318cc7ba298923ea22bd447c1d5714b062ce7d778333b4df9",
+            "settled.png": "dd68b7e8a1bbdf1a2c7a47fcc0fc5636b93d8c58619dc9f1a558458116963ffd",
+            "board.csv": "8d8c42e9e7150a816bd9534f653976ba75ab5f99502e415fbae5896978fd6cc7",
+            "wddm.csv": "dc413f5ac5cf40d8fc6e25dbe707640855cf0257ad3a131d7d6140c9bcf5c986",
+            "stationary/observer.log": "ab3f49494547cc44acaccee1489ed6103f339d291af51336674483b5479a43da",
+            "camera-motion/observer.log": "b853dd31b823c82ec8edb2c72cce779d2f7d95236375d672ddd74778f1b83620"
+          }
+        },
+        "off": {
+          "label": "frontage-off",
+          "executable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+          "shader": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+          "scene": "369d3917fd8a729726f18fafea46d1fa40470f3d73e1d906030ac27fe41f7e73",
+          "descriptor": "4bc27101a29df4c33e470fff650394246e364f9891d1bf0016764838eb84f14d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Cafe Frontage - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4073,
+              "intervals": 2000,
+              "fps": 114.92528994214086,
+              "p95Ms": 9.7114,
+              "p99Ms": 10.7028,
+              "thresholdPass": true,
+              "firstQpc": 12191481476752,
+              "lastQpc": 12191655502852,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                102601,
+                104601
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4091,
+              "intervals": 2000,
+              "fps": 113.01029814252544,
+              "p95Ms": 10.0701,
+              "p99Ms": 11.0735,
+              "thresholdPass": true,
+              "firstQpc": 12191853373877,
+              "lastQpc": 12192030348899,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                106898,
+                108898
+              ]
+            }
+          },
+          "openingSeconds": 53.218599999999995,
+          "peakBoardMiB": 5350,
+          "peakLocalMiB": 4995.65625,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 19.239436901407316,
+          "settledLuminance": {
+            "street in sun": 234.72,
+            "street in shade": 111.59,
+            "shop door": 62.17,
+            "red awning": 83.5,
+            "scooter paint": 100.51,
+            "shaded sidewalk": 156.23
+          },
+          "evidenceSHA256": {
+            "session.json": "630babb8676aace73096f5167234ab36fa9af7bff5f48cd466b1a9bdbaa6a74f",
+            "validated-submissions.json": "6eb4aa40fc4e7a5e073c8e98ca5b7be0ce620c12a7c17f135a30f336e97fc531",
+            "whole-frame.json": "6202b717ad15873aadb57cea40cc02b4d18707a7b86a6215a09a3c2e8db5d0dd",
+            "opening.csv": "0ad8ac3a53b924cf1b518f733bdaec2297b675f52f351639fda7625d5b4be447",
+            "settled.png": "b591cdfb74fa691a9fe724fc4fddf12729f41bbb9647ce26d93319df94d7a30e",
+            "board.csv": "974279873cccf38fe4495e72139d160ab29bc0c67a76d8419633cd9ae3a15db0",
+            "wddm.csv": "aab2cd6f3384e2b5818b38d508b93910dac3290f1d76b2cc52b152f30b12e0c3",
+            "stationary/observer.log": "dc63dd777614ecbfc3a6ee9d3f0d6f1a43dd50f35799189bff0d458459ec2ba4",
+            "camera-motion/observer.log": "38056b3d988ea5ffd9be05319b05a91de1594386d2e9b9736ca490824e89dc96"
+          }
+        },
+        "previous": {
+          "label": "frontage-previous",
+          "executable": "16e4c21a00a438d6da365678f7cd57b179c9b0990934ae54712c46bf55e0d62a",
+          "shader": "eccd9fe1399f3ef5ca13a87eca501c1587df89d47e3534eaf8fca71cb385df45",
+          "scene": "369d3917fd8a729726f18fafea46d1fa40470f3d73e1d906030ac27fe41f7e73",
+          "descriptor": "4bc27101a29df4c33e470fff650394246e364f9891d1bf0016764838eb84f14d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Cafe Frontage - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4152,
+              "intervals": 2000,
+              "fps": 115.88474430126774,
+              "p95Ms": 10.9327,
+              "p99Ms": 16.7327,
+              "thresholdPass": true,
+              "firstQpc": 12194931968291,
+              "lastQpc": 12195104553562,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                108647,
+                110647
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 4123,
+              "intervals": 2000,
+              "fps": 118.71703873358267,
+              "p95Ms": 9.4109,
+              "p99Ms": 10.1296,
+              "thresholdPass": true,
+              "firstQpc": 12195302439081,
+              "lastQpc": 12195470906895,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                113036,
+                115036
+              ]
+            }
+          },
+          "openingSeconds": 58.385,
+          "peakBoardMiB": 5349,
+          "peakLocalMiB": 4995.65625,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 20.17114750551991,
+          "settledLuminance": {
+            "street in sun": 234.72,
+            "street in shade": 111.59,
+            "shop door": 62.17,
+            "red awning": 83.5,
+            "scooter paint": 100.51,
+            "shaded sidewalk": 156.23
+          },
+          "evidenceSHA256": {
+            "session.json": "82b841295cdb844fbffcecbee8d7b50bb70b89536db670ff945fdb618f5b8c4a",
+            "validated-submissions.json": "743c2a836521f86899568a48c879c9ff972c90b1ebd929b4c6f466caf3445721",
+            "whole-frame.json": "f98ad75bf53e24299214cdeeae245b839dd1f9b42ef440b8efe087e19a31fe84",
+            "opening.csv": "b918d05757517e5171b67783028aecf25ac757ab179a1f1902a236740e85c163",
+            "settled.png": "b591cdfb74fa691a9fe724fc4fddf12729f41bbb9647ce26d93319df94d7a30e",
+            "board.csv": "5da4c3484c258a9c0b19baa9441d09a55a63c031534e64f554b33860a00528d6",
+            "wddm.csv": "96f310533f94ea1c5453e6456ea9c96d5609c9df4b7bb5b6ec89624cc41a11bf",
+            "stationary/observer.log": "e49c87fdeeca9ebd9770eb13f165dc42e3189eccfbc744bbf7e2e597a905c200",
+            "camera-motion/observer.log": "48d877e1617900ec38bd34528adf7f10c6a94f22ca7c5aac7853fd729c9dc2f9"
+          }
+        },
+        "3a": {
+          "label": "frontage-3a",
+          "executable": "710ec3be428c07a02fb5dc4799b8f6f125aecf8d9b4d5b1dc269bcb79189cfa7",
+          "shader": "2cee3da4da7ee1cf8a4e17b468d9b3f3dea8cf4c3a7a8b7b165d9d352347cc6e",
+          "scene": "d6ba49f3b94ea9c7d089b52510693be733cd8b583548951e1581b7af2f3c1d90",
+          "descriptor": "4bc27101a29df4c33e470fff650394246e364f9891d1bf0016764838eb84f14d",
+          "display": {
+            "device": "\\\\.\\DISPLAY4",
+            "id": "MONITOR\\GSM7706\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001",
+            "label": "Generic PnP Monitor",
+            "screen": [
+              -3840,
+              -489,
+              0,
+              1671
+            ],
+            "work": [
+              -3840,
+              -489,
+              0,
+              1625
+            ]
+          },
+          "settings": [
+            "1 0 0 0 1",
+            "0 0 0 0 0 0 27",
+            "0 1",
+            "0 0 0 0 0 0 0 4 3 2 0 0"
+          ],
+          "seed": "1834789b5ba5ae80a19fc8deffc8915f43e539a927a6bbe92e55ea39cf81f316",
+          "preferences": {
+            "imgui.ini": "726fcc1ebe36bfcace4cdee19ef5f863cfab099884ab145b9bc891742182fae2",
+            "scene-views.txt": "3888d64e6a580cfd4972cf98b7cc179d50c665770115ca90ce17880c7b8d08c4",
+            "display.txt": "841c529646c453352585bb71a0b60d7a57bb6fd73b0f026118010366443fa5eb",
+            "ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+          },
+          "draw": "draw-size,project://Assets/Scenes/Bistro/Cafe Frontage - Daylight.gescene,0,-1,1920,1080,4,335544320,4096x5,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0",
+          "timing": {
+            "stationary": {
+              "observedSubmitCount": 4266,
+              "intervals": 2000,
+              "fps": 124.46847759256855,
+              "p95Ms": 8.9574,
+              "p99Ms": 9.9382,
+              "thresholdPass": true,
+              "firstQpc": 12196710075027,
+              "lastQpc": 12196870758281,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                111210,
+                113210
+              ]
+            },
+            "camera-motion": {
+              "observedSubmitCount": 3373,
+              "intervals": 2000,
+              "fps": 91.9938874293522,
+              "p95Ms": 13.9712,
+              "p99Ms": 21.987,
+              "thresholdPass": false,
+              "firstQpc": 12197079314327,
+              "lastQpc": 12197296720076,
+              "status": "UNQUALIFIED_MAPPING",
+              "reason": "Unresolved token outcome",
+              "sequence": [
+                115661,
+                117661
+              ]
+            }
+          },
+          "openingSeconds": 55.7925,
+          "peakBoardMiB": 5344,
+          "peakLocalMiB": 4989.34375,
+          "memoryExit": 0,
+          "memorySecondsAfterReducedMotion": 14.416914900531992,
+          "settledLuminance": {
+            "street in sun": 234.72,
+            "street in shade": 111.59,
+            "shop door": 62.17,
+            "red awning": 83.5,
+            "scooter paint": 100.51,
+            "shaded sidewalk": 156.23
+          },
+          "evidenceSHA256": {
+            "session.json": "07fe0e4d83087e24fe4f442211da3e7a9359f1cff2f2100f9f32a32b99bed268",
+            "validated-submissions.json": "962c1f22811fcb3c6f81683cea7e0fd7daa6748aba9265a7d6c9b0835f0986de",
+            "whole-frame.json": "229aca519d3f4da6fca1a35659f05785dd5c89cf1550d7893171d58d8dd83f27",
+            "opening.csv": "84e2321fc9b9d2d83f67526c4fb3d08fbaf2210354c2596e7c887c85d491c8a4",
+            "settled.png": "265be1e4cbb53486e18a0159dc4b32f0e4ac6c53c4fd74a435789dbb37dc1bba",
+            "board.csv": "57c12e5e57fd7800a875b3487e4d18d4ab15a7490fc45523e5b2946c07eb4736",
+            "wddm.csv": "b77af7df0974f97b0dc877a40160f269b05ad79c0cfcdbb8a48219ce50016ae8",
+            "stationary/observer.log": "65da553fa79e9c35031ac279b1a945fd898adb016dd322792c95937389dfaddd",
+            "camera-motion/observer.log": "c29ea8d3b05832ce07f0a8796d175e5ca67bfa94485e65183c87007dbcc169ed"
+          }
+        }
+      },
+      "comparisons": {
+        "off": {
+          "stationary": {
+            "fpsChangePercent": 11.094780641558222,
+            "p95Delta": -1.113199999999999,
+            "allowedP95": 0.48557,
+            "p99Delta": 2.1986000000000008,
+            "allowedP99": 0.5351400000000001,
+            "passed": false
+          },
+          "camera-motion": {
+            "fpsChangePercent": 11.234944880836807,
+            "p95Delta": -1.1782000000000004,
+            "allowedP95": 0.503505,
+            "p99Delta": 0.45040000000000013,
+            "allowedP99": 0.553675,
+            "passed": true
+          }
+        },
+        "previous": {
+          "stationary": {
+            "fpsChangePercent": 10.174984233450513,
+            "p95Delta": -2.3345000000000002,
+            "allowedP95": 0.5466350000000001,
+            "p99Delta": -3.8313000000000006,
+            "allowedP99": 0.8366350000000001,
+            "passed": true
+          },
+          "camera-motion": {
+            "fpsChangePercent": 5.887869331554962,
+            "p95Delta": -0.5190000000000001,
+            "allowedP95": 0.470545,
+            "p99Delta": 1.3942999999999994,
+            "allowedP99": 0.50648,
+            "passed": false
+          }
+        },
+        "3a": {
+          "stationary": {
+            "fpsChangePercent": 2.5769746946106453,
+            "p95Delta": -0.3591999999999995,
+            "allowedP95": 0.44787,
+            "p99Delta": 2.9632000000000005,
+            "allowedP99": 0.5,
+            "passed": false
+          },
+          "camera-motion": {
+            "fpsChangePercent": 36.64706032239984,
+            "p95Delta": -5.0793,
+            "allowedP95": 0.6985600000000001,
+            "p99Delta": -10.463099999999999,
+            "allowedP99": 1.09935,
+            "passed": true
+          }
+        }
+      }
+    }
+  },
+  "misses": [
+    [
+      "frontage",
+      "off",
+      "stationary"
+    ],
+    [
+      "frontage",
+      "previous",
+      "camera-motion"
+    ],
+    [
+      "frontage",
+      "3a",
+      "stationary"
+    ]
+  ],
+  "submissionTimingGate": "FAIL",
+  "fixedControlAdmission": "Stage 3A global lighting. Omit only localLightingProbe in the disposable daylight scene; retain refused original trial.",
+  "scope": "2000 consecutive surface submission intervals after 120 warm submissions; physical scanout remains open."
+}

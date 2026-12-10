@@ -3352,6 +3352,14 @@ void main() {
                                 secondary->origin.z,probe->captureGain);
                     glUniform3fv(Location(shader,"geSecondarySH[0]"),9,secondary->coefficients.data());
                 }
+                const auto& room=probe->roomDiffuse;
+                glUniform1f(Location(shader,"geRoomBlend"),room?room->blendDistance:0.f);
+                if(room){
+                    glUniform3fv(Location(shader,"geRoomMinimum"),1,&room->minimum.x);
+                    glUniform3fv(Location(shader,"geRoomMaximum"),1,&room->maximum.x);
+                    glUniform3fv(Location(shader,"geRoomOrigin"),1,&room->origin.x);
+                    glUniform3fv(Location(shader,"geRoomSH[0]"),9,room->coefficients.data());
+                }
             }
             Toggle(GL_CULL_FACE,pipeline.Description().cull!=CullMode::None);
             State::Get().CullFace(GL_BACK); State::Get().DepthFunc(RenderBackend::DepthFunction(pipeline.Depth().compare));

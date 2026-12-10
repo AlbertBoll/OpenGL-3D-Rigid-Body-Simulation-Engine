@@ -210,6 +210,9 @@ uniform float geSecondaryBlend; // Zero when the second diffuse sample is unavai
 uniform vec3 geSecondaryMinimum, geSecondaryMaximum;
 uniform vec4 geSecondaryOrigin; // World origin and uncompressed capture gain.
 uniform vec3 geSecondarySH[9];
+uniform float geRoomBlend;
+uniform vec3 geRoomMinimum, geRoomMaximum, geRoomOrigin;
+uniform vec3 geRoomSH[9]; // Absolute scene-linear E/pi in this compartment.
 
 float sampleFacing(vec3 origin)
 {
@@ -218,15 +221,21 @@ float sampleFacing(vec3 origin)
     return smoothstep(0.0, 0.08, dot(unitOr(fs_in.Normal, vec3(0,1,0)), origin - fs_in.FragPos));
 }
 
-vec3 secondaryIrradiance(vec3 n)
+float diffuseSampleWeight(vec3 origin, vec3 boxMin, vec3 boxMax, float blend)
+{
+    vec3 edge = min(fs_in.FragPos - boxMin, boxMax - fs_in.FragPos);
+    return smoothstep(0.0, blend, min(edge.x, min(edge.y, edge.z))) * sampleFacing(origin);
+}
+
+vec3 bakedIrradiance(vec3 n, vec3 sh[9])
 {
     // Cosine-band factors already belong to the stored E/pi coefficients.
-    vec3 e = 0.28209479 * geSecondarySH[0]
-           + 0.48860251 * (n.y * geSecondarySH[1] + n.z * geSecondarySH[2] + n.x * geSecondarySH[3])
-           + 1.09254843 * (n.x*n.y * geSecondarySH[4] + n.y*n.z * geSecondarySH[5] + n.x*n.z * geSecondarySH[7])
-           + 0.31539157 * (3.0*n.z*n.z - 1.0) * geSecondarySH[6]
-           + 0.54627422 * (n.x*n.x - n.y*n.y) * geSecondarySH[8];
-    return max(e, vec3(0)) * geSecondaryOrigin.w;
+    vec3 e = 0.28209479 * sh[0]
+           + 0.48860251 * (n.y * sh[1] + n.z * sh[2] + n.x * sh[3])
+           + 1.09254843 * (n.x*n.y * sh[4] + n.y*n.z * sh[5] + n.x*n.z * sh[7])
+           + 0.31539157 * (3.0*n.z*n.z - 1.0) * sh[6]
+           + 0.54627422 * (n.x*n.x - n.y*n.y) * sh[8];
+    return max(e, vec3(0));
 }
 
 vec3 probeReflectionDirection(vec3 position, vec3 ray)
@@ -262,12 +271,12 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
     vec3 edge = min(fs_in.FragPos - geLocalMinimum.xyz, geLocalMaximum.xyz - fs_in.FragPos);
     float weight = smoothstep(0.0, geLocalMinimum.w, min(edge.x, min(edge.y, edge.z)));
     float secondaryWeight = 0.0;
-    if (geSecondaryBlend > 0.0) {
-        vec3 secondaryEdge = min(fs_in.FragPos - geSecondaryMinimum, geSecondaryMaximum - fs_in.FragPos);
-        secondaryWeight = smoothstep(0.0, geSecondaryBlend, min(secondaryEdge.x, min(secondaryEdge.y, secondaryEdge.z)));
-        secondaryWeight *= sampleFacing(geSecondaryOrigin.xyz);
-    }
-    if (weight > 0.0 || secondaryWeight > 0.0) {
+    if (geSecondaryBlend > 0.0)
+        secondaryWeight = diffuseSampleWeight(geSecondaryOrigin.xyz, geSecondaryMinimum, geSecondaryMaximum, geSecondaryBlend);
+    float roomWeight = 0.0;
+    if (geRoomBlend > 0.0)
+        roomWeight = diffuseSampleWeight(geRoomOrigin, geRoomMinimum, geRoomMaximum, geRoomBlend);
+    if (weight > 0.0 || secondaryWeight > 0.0 || roomWeight > 0.0) {
         vec3 reflectedLight = specular * radiance;
         vec3 ambientLight = diffuse * radiance;
         if (geLocalModes.x != 0 && weight > 0.0) {
@@ -281,7 +290,9 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
             ambientLight = mix(ambientLight, room * geLocalOrigin.w, diffuseCoverage);
         }
         if (secondaryWeight > 0.0)
-            ambientLight = mix(ambientLight, secondaryIrradiance(N), secondaryWeight);
+            ambientLight = mix(ambientLight, bakedIrradiance(N, geSecondarySH) * geSecondaryOrigin.w, secondaryWeight);
+        if (roomWeight > 0.0)
+            ambientLight = mix(ambientLight, bakedIrradiance(N, geRoomSH), roomWeight);
         return (diffuseWeight * ambientLight + specularWeight * reflectedLight) * ao;
     }
 #endif

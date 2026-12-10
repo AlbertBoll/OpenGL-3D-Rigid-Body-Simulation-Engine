@@ -1,0 +1,823 @@
+{
+  "atrium": {
+    "regions": {
+      "sunlit paving": {
+        "rect": [
+          205,
+          383,
+          238,
+          409
+        ],
+        "luma": [
+          232.37,
+          232.37,
+          230.2
+        ],
+        "toCyclesRGB": [
+          7.186,
+          7.186
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "shaded paving": {
+        "rect": [
+          378,
+          382,
+          432,
+          412
+        ],
+        "luma": [
+          86.84,
+          86.84,
+          24.79
+        ],
+        "toCyclesRGB": [
+          62.558,
+          62.558
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "right arch": {
+        "rect": [
+          491,
+          134,
+          516,
+          162
+        ],
+        "luma": [
+          47.71,
+          47.71,
+          10.75
+        ],
+        "toCyclesRGB": [
+          36.67,
+          36.67
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "left column": {
+        "rect": [
+          82,
+          241,
+          106,
+          280
+        ],
+        "luma": [
+          170.41,
+          170.41,
+          141.85
+        ],
+        "toCyclesRGB": [
+          33.5,
+          33.5
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "back gallery": {
+        "rect": [
+          295,
+          152,
+          317,
+          178
+        ],
+        "luma": [
+          82.33,
+          62.98,
+          12.63
+        ],
+        "toCyclesRGB": [
+          71.96,
+          52.679
+        ],
+        "controlToPilotRGB": 19.28
+      },
+      "sunlit upper wall": {
+        "rect": [
+          317,
+          42,
+          350,
+          62
+        ],
+        "luma": [
+          192.24,
+          192.24,
+          192.24
+        ],
+        "toCyclesRGB": [
+          19.396,
+          19.396
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "vault preservation": {
+        "rect": [
+          508,
+          171,
+          539,
+          202
+        ],
+        "luma": [
+          92.34,
+          92.34,
+          12.47
+        ],
+        "toCyclesRGB": [
+          77.212,
+          77.212
+        ],
+        "controlToPilotRGB": 0.0
+      }
+    },
+    "crop": {
+      "rect": [
+        5,
+        48,
+        673,
+        428
+      ],
+      "luma": [
+        106.21,
+        105.77,
+        45.96
+      ],
+      "toCyclesRGB": [
+        63.145,
+        62.72
+      ],
+      "controlToPilotRGB": 0.434
+    },
+    "cost": {
+      "pilot": {
+        "park": {
+          "frames": 711,
+          "sceneGpuMs": [
+            4.8742,
+            5.0504,
+            5.3264
+          ],
+          "opaqueMedianMs": 4.4278,
+          "wddmSamples": 9,
+          "localMiB": [
+            6458.78,
+            6458.78
+          ]
+        },
+        "motion": {
+          "frames": 1303,
+          "sceneGpuMs": [
+            4.7442,
+            4.9937,
+            5.251
+          ],
+          "opaqueMedianMs": 4.2977,
+          "wddmSamples": 18,
+          "localMiB": [
+            6458.78,
+            6458.78
+          ]
+        }
+      },
+      "off": {
+        "park": {
+          "frames": 735,
+          "sceneGpuMs": [
+            4.7452,
+            4.8738,
+            5.1404
+          ],
+          "opaqueMedianMs": 4.3151,
+          "wddmSamples": 10,
+          "localMiB": [
+            6458.78,
+            6458.78
+          ]
+        },
+        "motion": {
+          "frames": 1372,
+          "sceneGpuMs": [
+            4.5773,
+            4.8364,
+            5.0619
+          ],
+          "opaqueMedianMs": 4.1452,
+          "wddmSamples": 18,
+          "localMiB": [
+            6458.78,
+            6458.78
+          ]
+        }
+      }
+    },
+    "control": "logs/pre_editor/phase-42/visibility-pilot/atrium-final-base/field.png",
+    "hashes": {
+      "logs/pre_editor/phase-42/daylight/sponza/atrium-cycles.png": "16efb2d675ef85e960f063547bef936a6973b6eb7c8d006659744617594a0db8",
+      "logs/pre_editor/phase-42/daylight/sponza/atrium.exr": "329bfbe7bf947ac7c962e52e9834477df0d55bba21464dc0870462aa5c117be5",
+      "logs/pre_editor/phase-42/visibility-pilot/atrium-final-base/field.png": "2f23ea1a3a4d5be0d65a047237ffe03cfedf0e05a11666f40f6d4200d82c8fb1",
+      "logs/pre_editor/phase-42/visibility-pilot/atrium-final/field.png": "71870603e13b90b45c921db4d2ea06bf8a6867ccccc75998563a332286506620",
+      "logs/pre_editor/phase-42/visibility-pilot/atrium-final/visit.json": "c7d900213fc12cd485c1cdd70ee5e985a5ca594cf514c9093e8a5304da97116f",
+      "logs/pre_editor/phase-42/visibility-pilot/atrium-final/motion.webp": "5df21cf2642ca7d79b9d8b7076518caa438bf42315d5a696834f09c831a388cf"
+    },
+    "historicalControlRGB": 0.002,
+    "registration": [
+      {
+        "rect": [
+          36,
+          151,
+          156,
+          210
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.656
+      },
+      {
+        "rect": [
+          264,
+          181,
+          399,
+          259
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.765
+      },
+      {
+        "rect": [
+          386,
+          282,
+          460,
+          340
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.227
+      }
+    ],
+    "track": {
+      "off": {
+        "frames": 26,
+        "xRange": [
+          -27,
+          34
+        ],
+        "minCorrelation": 0.833,
+        "trackedLumaRange": [
+          82.11,
+          82.72
+        ],
+        "maxNeighbourStep": 0.34
+      },
+      "pilot": {
+        "frames": 25,
+        "xRange": [
+          -27,
+          34
+        ],
+        "minCorrelation": 0.85,
+        "trackedLumaRange": [
+          62.9,
+          63.3
+        ],
+        "maxNeighbourStep": 0.24
+      }
+    }
+  },
+  "frontage": {
+    "regions": {
+      "street in sun": {
+        "rect": [
+          105,
+          357,
+          160,
+          384
+        ],
+        "luma": [
+          234.58,
+          234.58,
+          240.37
+        ],
+        "toCyclesRGB": [
+          6.383,
+          6.383
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "street in shade": {
+        "rect": [
+          665,
+          269,
+          701,
+          288
+        ],
+        "luma": [
+          111.88,
+          111.88,
+          82.37
+        ],
+        "toCyclesRGB": [
+          30.383,
+          30.383
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "shop door": {
+        "rect": [
+          310,
+          167,
+          348,
+          192
+        ],
+        "luma": [
+          61.97,
+          61.97,
+          30.78
+        ],
+        "toCyclesRGB": [
+          29.082,
+          29.082
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "red awning": {
+        "rect": [
+          320,
+          88,
+          385,
+          108
+        ],
+        "luma": [
+          83.26,
+          83.26,
+          34.75
+        ],
+        "toCyclesRGB": [
+          46.965,
+          46.965
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "scooter paint": {
+        "rect": [
+          404,
+          243,
+          417,
+          253
+        ],
+        "luma": [
+          100.8,
+          100.8,
+          96.91
+        ],
+        "toCyclesRGB": [
+          23.882,
+          23.882
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "shaded sidewalk": {
+        "rect": [
+          493,
+          226,
+          515,
+          242
+        ],
+        "luma": [
+          156.34,
+          156.34,
+          82.97
+        ],
+        "toCyclesRGB": [
+          74.417,
+          74.417
+        ],
+        "controlToPilotRGB": 0.0
+      }
+    },
+    "crop": {
+      "rect": [
+        5,
+        48,
+        673,
+        428
+      ],
+      "luma": [
+        131.87,
+        131.85,
+        108.99
+      ],
+      "toCyclesRGB": [
+        30.316,
+        30.301
+      ],
+      "controlToPilotRGB": 0.021
+    },
+    "cost": {
+      "pilot": {
+        "park": {
+          "frames": 437,
+          "sceneGpuMs": [
+            2.9348,
+            3.013,
+            3.2252
+          ],
+          "opaqueMedianMs": 2.2723,
+          "wddmSamples": 9,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        },
+        "motion": {
+          "frames": 619,
+          "sceneGpuMs": [
+            2.9082,
+            3.2677,
+            3.7066
+          ],
+          "opaqueMedianMs": 2.2415,
+          "wddmSamples": 17,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        }
+      }
+    },
+    "control": "logs/pre_editor/phase-42/daylight/bistro/frontage-gengine.png",
+    "hashes": {
+      "logs/pre_editor/phase-42/daylight/bistro/frontage-cycles.png": "b0d7993afc8cc81a486c530a8457fc3dcbe6e034e2c3e87a392d53b5e6378b98",
+      "logs/pre_editor/phase-42/daylight/bistro/frontage.exr": "7031639e55e00995a22db8e6be493d9c4e2d4f3df393dd3da596f117d4c6e4a9",
+      "logs/pre_editor/phase-42/daylight/bistro/frontage-gengine.png": "0ea42855d26633eb5ed8627f83853703ba42193df02f3fc3355fe1a26efabe79",
+      "logs/pre_editor/phase-42/visibility-pilot/frontage-final/field.png": "58f96f627d28be0ba2d2cf3a55d27fd470511e5e1d693899ecee5933a3435966",
+      "logs/pre_editor/phase-42/visibility-pilot/frontage-final/visit.json": "a622c915a7df1b4496ade9399f9fcc28cdecf44c6a9e25ccb42cf40095f87f6b",
+      "logs/pre_editor/phase-42/visibility-pilot/frontage-final/motion.webp": "f6fda113ce662b5f7f32df02c26e2ad317c7007e33d2f5c6f968360c37e9cfd9"
+    },
+    "historicalControlRGB": 0.0,
+    "registration": [
+      {
+        "rect": [
+          275,
+          79,
+          349,
+          139
+        ],
+        "offsetToCycles": [
+          2,
+          1
+        ],
+        "correlation": 0.261
+      },
+      {
+        "rect": [
+          315,
+          199,
+          444,
+          297
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.622
+      },
+      {
+        "rect": [
+          106,
+          236,
+          184,
+          295
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.797
+      }
+    ]
+  },
+  "terrace": {
+    "regions": {
+      "tabletop": {
+        "rect": [
+          352,
+          373,
+          411,
+          394
+        ],
+        "luma": [
+          21.35,
+          21.35,
+          20.59
+        ],
+        "toCyclesRGB": [
+          5.84,
+          5.84
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "shop window": {
+        "rect": [
+          681,
+          149,
+          724,
+          185
+        ],
+        "luma": [
+          54.37,
+          54.37,
+          82.59
+        ],
+        "toCyclesRGB": [
+          40.607,
+          40.607
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "street facade": {
+        "rect": [
+          207,
+          170,
+          227,
+          194
+        ],
+        "luma": [
+          153.63,
+          153.63,
+          67.46
+        ],
+        "toCyclesRGB": [
+          85.529,
+          85.529
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "chair contact": {
+        "rect": [
+          396,
+          289,
+          419,
+          309
+        ],
+        "luma": [
+          79.12,
+          79.12,
+          28.07
+        ],
+        "toCyclesRGB": [
+          49.912,
+          49.912
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "under awning": {
+        "rect": [
+          167,
+          103,
+          205,
+          116
+        ],
+        "luma": [
+          148.66,
+          92.33,
+          43.66
+        ],
+        "toCyclesRGB": [
+          102.73,
+          48.057
+        ],
+        "controlToPilotRGB": 56.029
+      },
+      "bottle": {
+        "rect": [
+          166,
+          270,
+          188,
+          319
+        ],
+        "luma": [
+          3.17,
+          3.17,
+          0.71
+        ],
+        "toCyclesRGB": [
+          2.319,
+          2.319
+        ],
+        "controlToPilotRGB": 0.0
+      },
+      "red awning fabric": {
+        "rect": [
+          148,
+          58,
+          205,
+          78
+        ],
+        "luma": [
+          55.02,
+          36.62,
+          9.83
+        ],
+        "toCyclesRGB": [
+          49.595,
+          25.042
+        ],
+        "controlToPilotRGB": 24.557
+      }
+    },
+    "crop": {
+      "rect": [
+        5,
+        48,
+        673,
+        428
+      ],
+      "luma": [
+        65.0,
+        63.5,
+        39.2
+      ],
+      "toCyclesRGB": [
+        33.596,
+        31.957
+      ],
+      "controlToPilotRGB": 1.714
+    },
+    "cost": {
+      "pilot": {
+        "park": {
+          "frames": 445,
+          "sceneGpuMs": [
+            3.711,
+            3.8853,
+            4.093
+          ],
+          "opaqueMedianMs": 2.4812,
+          "wddmSamples": 9,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        },
+        "motion": {
+          "frames": 712,
+          "sceneGpuMs": [
+            3.6168,
+            4.0026,
+            4.3122
+          ],
+          "opaqueMedianMs": 2.3936,
+          "wddmSamples": 18,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        }
+      },
+      "off": {
+        "park": {
+          "frames": 454,
+          "sceneGpuMs": [
+            3.7181,
+            3.8498,
+            4.088
+          ],
+          "opaqueMedianMs": 2.4812,
+          "wddmSamples": 9,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        },
+        "motion": {
+          "frames": 661,
+          "sceneGpuMs": [
+            3.5512,
+            3.9404,
+            4.2869
+          ],
+          "opaqueMedianMs": 2.3593,
+          "wddmSamples": 18,
+          "localMiB": [
+            5060.91,
+            5060.91
+          ]
+        }
+      }
+    },
+    "control": "logs/pre_editor/phase-42/visibility-pilot/terrace-final-base/field.png",
+    "hashes": {
+      "logs/pre_editor/phase-42/daylight/bistro/terrace-cycles.png": "6d021728a63e11356ffe5186683845f6600716344befeade6de141f1c08f8c4b",
+      "logs/pre_editor/phase-42/daylight/bistro/terrace.exr": "4ef152901057134a7a0568632f149859f8d30ce1704f7dc42b2acb88071838e5",
+      "logs/pre_editor/phase-42/visibility-pilot/terrace-final-base/field.png": "f60f9442233f7793a9eec4fd842524ebdff79afd9a8af8b528cb51162894f8c2",
+      "logs/pre_editor/phase-42/visibility-pilot/terrace-final/field.png": "12792bd84dafb6c6342714beef9c7f60edb4038dc717ddaac7159a7874536914",
+      "logs/pre_editor/phase-42/visibility-pilot/terrace-final/visit.json": "2b302874c4f83dc2f24ff959c1a2d7e3c85d74f9c0722de931fe39bece427c26",
+      "logs/pre_editor/phase-42/visibility-pilot/terrace-final/motion.webp": "18296d2a8acb7f6dba0ba1b253b134f66a61377d5e1b78ce69008e27241ef0a6"
+    },
+    "historicalControlRGB": 0.004,
+    "registration": [
+      {
+        "rect": [
+          107,
+          105,
+          151,
+          162
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.92
+      },
+      {
+        "rect": [
+          227,
+          201,
+          282,
+          258
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.742
+      },
+      {
+        "rect": [
+          140,
+          255,
+          229,
+          320
+        ],
+        "offsetToCycles": [
+          0,
+          0
+        ],
+        "correlation": 0.926
+      }
+    ],
+    "track": {
+      "off": {
+        "frames": 27,
+        "xRange": [
+          -48,
+          65
+        ],
+        "minCorrelation": 0.842,
+        "trackedLumaRange": [
+          54.69,
+          55.11
+        ],
+        "maxNeighbourStep": 0.35
+      },
+      "pilot": {
+        "frames": 27,
+        "xRange": [
+          -48,
+          65
+        ],
+        "minCorrelation": 0.829,
+        "trackedLumaRange": [
+          36.24,
+          36.99
+        ],
+        "maxNeighbourStep": 0.36
+      }
+    }
+  },
+  "translated": {
+    "metres": 0.20117912088468412,
+    "betweenVisitsMetres": 7.539457464619588e-07,
+    "lumaAtReprojectedWitnesses": {
+      "back gallery": [
+        85.49,
+        65.88,
+        13.1
+      ],
+      "shaded paving": [
+        85.62,
+        85.62,
+        24.2
+      ],
+      "sunlit paving": [
+        232.75,
+        232.75,
+        229.74
+      ],
+      "right arch": [
+        49.21,
+        49.21,
+        11.5
+      ]
+    },
+    "fullCropToCycles": [
+      64.087,
+      63.663
+    ]
+  }
+}

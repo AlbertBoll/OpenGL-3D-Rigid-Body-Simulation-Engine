@@ -40,6 +40,7 @@ namespace GEngine
         float blendDistance{},captureGain{1.f};
         bool specular{},diffuse{},boxProjection{};
         std::optional<DiffuseIrradianceSample> secondaryDiffuse;
+        std::optional<DiffuseIrradianceSample> roomDiffuse;
     };
     enum class FrameStage { BeginFrame, UpdateFrameResources, FreezeFrameInputs, BuildRenderFrame, Pass };
     enum class RenderPass { DirectionalShadow, PointShadow, Picking, Opaque, Masked, Skybox,

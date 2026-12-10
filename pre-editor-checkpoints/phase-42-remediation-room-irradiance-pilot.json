@@ -1,0 +1,160 @@
+{
+  "checkpoint": "Phase 42 remediation room irradiance pilot",
+  "disposition": "APPROVED_WITH_VISIBILITY_LIMITATIONS_AND_THREE_VISIT_SPECIFIC_P99_EXCEPTIONS",
+  "ownerDecision": "Accept the three documented Café Frontage P99 exceptions. Complete closure, commit, tag, push, and verify publication under existing gates.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "annotatedTag": "pre-editor-phase-42-remediation-room-irradiance-pilot-approved",
+  "predecessor": {
+    "commit": "60622cbeba82b5c1b9387231065f4e01f7c0e0b6",
+    "tree": "1ada05c410be4d3395fb5b167aa9abb317a2a99c",
+    "annotatedTag": "pre-editor-phase-42-remediation-stage-4d-bistro-bounds-approved",
+    "annotatedTagObject": "acec2a314bdb93195b14c54d52e241c67aaa7775",
+    "publicManifest": "pre-editor-checkpoints/phase-42-remediation-stage-4d-bistro-bounds.json",
+    "publicManifestSha256": "e1592950756fe4cc891b9e3fb3960b23dafca5c021440f2ec57f5bd5de7e92c3"
+  },
+  "measuredTimingGate": "FAIL",
+  "absolutePasses": "6/6",
+  "relativePasses": "15/18",
+  "exceptions": [
+    {
+      "view": "frontage",
+      "control": "3a",
+      "window": "stationary",
+      "measured": {
+        "fpsChangePercent": 2.5769746946106453,
+        "p95Delta": -0.3591999999999995,
+        "allowedP95": 0.44787,
+        "p99Delta": 2.9632000000000005,
+        "allowedP99": 0.5,
+        "passed": false
+      }
+    },
+    {
+      "view": "frontage",
+      "control": "off",
+      "window": "stationary",
+      "measured": {
+        "fpsChangePercent": 11.094780641558222,
+        "p95Delta": -1.113199999999999,
+        "allowedP95": 0.48557,
+        "p99Delta": 2.1986000000000008,
+        "allowedP99": 0.5351400000000001,
+        "passed": false
+      }
+    },
+    {
+      "view": "frontage",
+      "control": "previous",
+      "window": "camera-motion",
+      "measured": {
+        "fpsChangePercent": 5.887869331554962,
+        "p95Delta": -0.5190000000000001,
+        "allowedP95": 0.470545,
+        "p99Delta": 1.3942999999999994,
+        "allowedP99": 0.50648,
+        "passed": false
+      }
+    }
+  ],
+  "closure": "docs/pre_editor/PHASE_42_ROOM_IRRADIANCE_PILOT_CLOSURE.md",
+  "historicalVisualExecutable": "d5cbdb1b5a6b43ff3bf22eb50980da059ba2050f1b13a61d8b894e01bd691127",
+  "qualifiedReleaseExecutable": "138361a6b666951c0f759456a31391b9738a5dc21c9f601f83e94d9693391e7f",
+  "preservedWorkloads": {
+    "sponza-32": {
+      "project": "8b01a339ca283c2e8d4f090c2f9611587bf0a6798e8edd912a01cf5e730c23e8",
+      "scene": "5262702a2a6e292b102e2bd13e35930e89e167b8512d72e9207b61068a5934df"
+    },
+    "night-32": {
+      "project": "51a522b9dfdfb28da3798439768cfeb4023948d400eaf874a59d8ce0a4637c4d",
+      "scene": "69828d86ceb405f101e76f2ae9460b4531280d65c318faa618a49cbb557bd897"
+    },
+    "bistro-32": {
+      "project": "deb9e6f39538ec6329bce5757d704db8575481a6dc8d568b78ae60acf10f966f",
+      "scene": "8a83de25569863688437db7830471615880f5e0b2f8115b0e4a40b10b55ffc05"
+    },
+    "exterior-32": {
+      "project": "35ee19e7f2293e8ad4ad534202f78152467f6185d2dafeec017caae0a0465378",
+      "scene": "e469a5d900ee73138cddab5bcf5e0943d5d09f4ed2210e99a232a1e902ae18b5"
+    }
+  },
+  "reviewedFilesSHA256": {
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "608a8e71f8647cc46d67d3d405db23430672518af679f8d893d171eacfd702eb",
+    "GEngine/include/GEngine/Project/SceneDocument.h": "81401542020623af69f2252d2baf21d5985cb5cce47bbf3ee957bebe85e16cfe",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": "b7157feb3fbe3de3e3a3b4e770769328c7d4a5c5fc09b2c4594a09e5139da7f9",
+    "GEngine/src/Project/SceneDocument.cpp": "c78c80a470e57c742936bbe183f247deb2e0d27dd27417cb364259ff654be4b7",
+    "GEngine/src/Project/SceneDocumentResources.cpp": "05f41b43712b81dd03d77700647bd02c646086e10e01579245811b08bd455323",
+    "GEngine/src/Renderer/FrameSubmission.cpp": "3e8ba912d1770dff27c4d1781fad3a769723f3413f4b67d59ca69a78d04b5d4e",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": "850230fa9cdc0ed850873b560cae02b90ba3ea691fc47bd6db9d582a40555bb1",
+    "docs/pre_editor/stage_4d/visibility/bake_rooms.py": "07bc65eb5935419ffe5816769d511c04f149b6af6a4f3fe63e7ff6e02659bd41",
+    "docs/pre_editor/stage_4d/visibility/prepare.py": "7f4e7391d2543504c66daf58c26b74296feee1379401ff05466b0c0a185657b1",
+    "docs/pre_editor/stage_4d/visibility/bistro-room.json": "202c43d08558c2438f1570f25126fb634defdba5ba0a8d7e8b92c3ed1cde57f2",
+    "docs/pre_editor/stage_4d/visibility/sponza-room.json": "af612307eda4bc69724024049f2728535c37317656386c857bd3cf14ba754544",
+    "docs/pre_editor/stage_4d/visibility/delivery.json": "7985be736931a01d53c9111e715c5d824f5baf4eafc80a85b57099baeb53eae6",
+    "docs/pre_editor/stage_4d/visibility/measurements.json": "fa4c921c56388262d77543511d30014aef14b265f13f2043973a539c36892a31",
+    "docs/pre_editor/stage_4d/visibility/persistence.json": "f92fef0be7a63a805230be1927e992213356ea37be75334504f5e80605178f10",
+    "docs/pre_editor/stage_4d/visibility/qualification.json": "d940d80d17bcddf16028fe1b929fb848b5131ea3d8a8aa8c063e21ae4400debf",
+    "docs/pre_editor/stage_4d/visibility/atrium-comparison.jpg": "6c430986ad0cae5603e994b27db0989dd26b675210ae9dd0691f6d6915f89174",
+    "docs/pre_editor/stage_4d/visibility/terrace-comparison.jpg": "a11881a43ef6cb73877d9ea8b51300554abf25cc305419e97026f8406524c59b",
+    "docs/pre_editor/PHASE_42_VISIBILITY_AWARE_INDIRECT_LIGHTING_OWNER_REVIEW.md": "06a58576091dca48ddb4991eb61669fa60039a376c01b2574bcd44968912e900",
+    "docs/pre_editor/PHASE_42_ROOM_IRRADIANCE_PILOT_QUALIFICATION.md": "867a95b3f47dfb0df0a6ed3a3bb83b26019b940d9d5dd3f780df785cbcfb7114",
+    "docs/pre_editor/PHASE_42_ROOM_IRRADIANCE_PILOT_CLOSURE.md": "d867c70bf24ec468df2c0ed00ed569632ca9a23fea59921c0ed08ec571df4a6c"
+  },
+  "archive": {
+    "path": "pre-editor-checkpoints/phase-42-remediation-room-irradiance-pilot/reviewed-scenes.zip",
+    "sha256": "27ca36a4d1cb20139353e1baddcba9b6b31bfc6d93f99beb60aa0674cdad8317",
+    "membersSHA256": {
+      "GEngine Showcase.geproject": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+      "Assets/Scenes/Sponza/Atrium - Daylight.gescene": "cfcef3f474f264d9a81af382a80414a6199b86ef951fc692862220f82b2cfc81",
+      "Assets/Scenes/Sponza/Atrium - Visibility Pilot.gescene": "0a23d0f6ea5753207243729c0538acafacc94100886ca94883a8ea07824c1b30",
+      "Assets/Scenes/Bistro/Shaded Terrace - Daylight.gescene": "1e0e0d02f8ad1396a1338c993a61a57de254ee0df4a25fd73ffa1382d9e91ed7",
+      "Assets/Scenes/Bistro/Shaded Terrace - Visibility Pilot.gescene": "e71310e9893fcba4b655d7e69b9a0d377ee8dfeaca45b53d972a44e414bf84bd",
+      "Assets/Scenes/Bistro/Cafe Frontage - Daylight.gescene": "369d3917fd8a729726f18fafea46d1fa40470f3d73e1d906030ac27fe41f7e73",
+      "Assets/Scenes/Bistro/Cafe Frontage - Visibility Pilot.gescene": "e9177b47ce7d69dae87ffb06cce0390e387136e91b8bb144017cee41ec8eefe4",
+      "timing/atrium-on/session.json": "6ede547afd10bb6674cdcec9d6773710a51170e33015dc66cfacce044d6b2c2a",
+      "timing/atrium-on/validated-submissions.json": "af2284772db7b6ec31de447cdbc93fad28bee9d8c8c80d59c0fe806f4ccf26af",
+      "timing/atrium-on/whole-frame.json": "ad6426a64d762df53c73e519e950a01e60d0bdd6b1a8e823046c5a5c4a265d77",
+      "timing/atrium-off/session.json": "59e01b2ef044b0d0266be423ce2a20eb857535202916d8fedff2995cd5fa4ef8",
+      "timing/atrium-off/validated-submissions.json": "69078a4f2da14cb7d12920f17287c621b39912b5088782c54c62ec3ed66feb03",
+      "timing/atrium-off/whole-frame.json": "c35af28c1e37e3774f933a11773531a6f239cac6bdaabc67e9d96441dd16d693",
+      "timing/atrium-previous/session.json": "4f2706915526d51124370695acdef603bb15319ca2fe3d6f3b6085e19dbb3079",
+      "timing/atrium-previous/validated-submissions.json": "f30daf855a6b6148a79df7e1cb91ddd74ea93ec84299b5488ae947cdeec39fd4",
+      "timing/atrium-previous/whole-frame.json": "3064fd2de31f2de9cc96b5da5e8514260faa87a58c7c4664d294cf5ac92c4ca3",
+      "timing/atrium-3a-global/session.json": "76b1ef176786b146f4b2d8a263adf4c61986534e2e56a1b53f4c6b72de22773e",
+      "timing/atrium-3a-global/validated-submissions.json": "ad6e951845456e61f3e4b4c91d4bdacb99487b00fec8d3b71848d29e072f6379",
+      "timing/atrium-3a-global/whole-frame.json": "e3d805b84b5d75c470e89457c1d5edb55bc49c2d3e1c5d3b0d1b7ee19ed0cd0e",
+      "timing/terrace-on/session.json": "7a0215d6398bc4c30c2f4f3134fbbfc42b50e40c00accd12eeb349f61465c44c",
+      "timing/terrace-on/validated-submissions.json": "c916859c2166508b077659c841d61c52b4a501f1accd25738bedf54863651b9c",
+      "timing/terrace-on/whole-frame.json": "71c70c8f757862a671bcc99187a6c695046fb1213ffe127d9e0f211966f4436f",
+      "timing/terrace-off/session.json": "dbbd9e42a1f55f5adedb2eef66ead2f6d03a27051c081bb4cfb76ea2ba54969b",
+      "timing/terrace-off/validated-submissions.json": "7545af2b1f17c547f9ad0c33fd83d651465d4ae334a2eb5c1d5b96aecec7ff04",
+      "timing/terrace-off/whole-frame.json": "70af469beb535cbec678773a8de5d4abce8ab62cac6ce4e36e4e93f136d039b5",
+      "timing/terrace-previous/session.json": "c77ecfbfac3b437208940993bd9fcb3f3b13f30f90d0d81c4426ebff25930e04",
+      "timing/terrace-previous/validated-submissions.json": "4f86a47bef4b401156423bae7668ff7fbcf173ab90e66ce1abe9aaedb77886e5",
+      "timing/terrace-previous/whole-frame.json": "e483952c47243ca349a60595f45c6e1f06014fbfd705dedb6ed95615692ec31e",
+      "timing/terrace-3a/session.json": "64b124495796196e5ce33dbd1b4151b7ab767a853a3cbf97a7e2267b40862867",
+      "timing/terrace-3a/validated-submissions.json": "4baf61f7a41e175a7f374569ac074d03c43bfa8877bfec07e270ffc47f1fbc43",
+      "timing/terrace-3a/whole-frame.json": "7213da9949db29fdc9d75859d62f9302a2062e58e72efc3fcda299af5c9f45b4",
+      "timing/frontage-on/session.json": "c512ea431317ebadd1e82f3714701a269a2616f87f13da889e3060551f1d1f74",
+      "timing/frontage-on/validated-submissions.json": "90ec5c03eeae453577708834fe0eb247d135df68f7a20a33fe3472cc885c2ba9",
+      "timing/frontage-on/whole-frame.json": "e389da7a16d0d2ea00ac566f06a7bae8900df2eaea578a5df47e3bd3a71a8699",
+      "timing/frontage-off/session.json": "630babb8676aace73096f5167234ab36fa9af7bff5f48cd466b1a9bdbaa6a74f",
+      "timing/frontage-off/validated-submissions.json": "6eb4aa40fc4e7a5e073c8e98ca5b7be0ce620c12a7c17f135a30f336e97fc531",
+      "timing/frontage-off/whole-frame.json": "6202b717ad15873aadb57cea40cc02b4d18707a7b86a6215a09a3c2e8db5d0dd",
+      "timing/frontage-previous/session.json": "82b841295cdb844fbffcecbee8d7b50bb70b89536db670ff945fdb618f5b8c4a",
+      "timing/frontage-previous/validated-submissions.json": "743c2a836521f86899568a48c879c9ff972c90b1ebd929b4c6f466caf3445721",
+      "timing/frontage-previous/whole-frame.json": "f98ad75bf53e24299214cdeeae245b839dd1f9b42ef440b8efe087e19a31fe84",
+      "timing/frontage-3a/session.json": "07fe0e4d83087e24fe4f442211da3e7a9359f1cff2f2100f9f32a32b99bed268",
+      "timing/frontage-3a/validated-submissions.json": "962c1f22811fcb3c6f81683cea7e0fd7daa6748aba9265a7d6c9b0835f0986de",
+      "timing/frontage-3a/whole-frame.json": "229aca519d3f4da6fca1a35659f05785dd5c89cf1550d7893171d58d8dd83f27",
+      "persistence/save.png": "ab0caba2e87da30e88fe28482485aba56fe43894d4c807ef4d194627a1b7ae1f",
+      "persistence/reopen.png": "d6f9c9905bfce2dc3ec6e9a5571921fc455cbbf67d4256e966a0b71969ecabd9",
+      "persistence/save-opening.csv": "1b298d9a83d480e120bec298e720b4d0f8a961a37e683bfb0f99971913316c85",
+      "persistence/reopen-opening.csv": "ebc5999692283df824d12cd134ae0f1d25e7a80514eca1c9b612ef9509d106cc",
+      "persistence/after-save.png": "48560c303e457a9e3222c155cd242daac0bbaf0febc2d26263e757ea78862760",
+      "persistence/save-menu.png": "4f748328bd96fc189b11feca03bea9e691e87e8508fef8ab9f8b69a6ab7d8ae2",
+      "persistence/saved-scene.gescene": "079d61281023e1ba562f5f1ef198f3840b81ef1b92a20c2e0ddffc993a1a4b9a",
+      "verification/assess.py": "f8600b69eab4dad93dc9c3a1672326ba07e27099f576857789acf1c1593e8c9e",
+      "verification/visit.py": "fc7ce03caabd6077a2832b0246cf9351e611bb305d18a2b5ba7c5c864d90acc1"
+    }
+  }
+}

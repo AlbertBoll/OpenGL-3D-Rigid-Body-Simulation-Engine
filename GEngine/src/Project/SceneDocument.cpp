@@ -27,12 +27,15 @@ namespace GEngine::Project
         if(!environment.id || !environment.uri.starts_with("project://Assets/") || !environment.uri.ends_with(".geenvironment") ||
            !std::isfinite(captureGain) || captureGain<0.f || captureGain>8.f ||
            !ValidProbeBox(origin,minimum,maximum,blendDistance))return false;
-        if(!secondaryDiffuse)return true;
-        const auto& sample=secondaryDiffuse->lighting;
-        const auto& revision=secondaryDiffuse->parentCaptureRevision;
-        return revision.size()==64 && revision.find_first_not_of("0123456789abcdef")==std::string::npos &&
-            ValidProbeBox(sample.origin,sample.minimum,sample.maximum,sample.blendDistance) &&
-            std::ranges::all_of(sample.coefficients,[](float v){return std::isfinite(v);});
+        const auto validSample=[](const std::optional<SecondaryDiffuseCapture>& capture){
+            if(!capture)return true;
+            const auto& sample=capture->lighting;
+            const auto& revision=capture->parentCaptureRevision;
+            return revision.size()==64 && revision.find_first_not_of("0123456789abcdef")==std::string::npos &&
+                ValidProbeBox(sample.origin,sample.minimum,sample.maximum,sample.blendDistance) &&
+                std::ranges::all_of(sample.coefficients,[](float v){return std::isfinite(v);});
+        };
+        return validSample(secondaryDiffuse) && validSample(roomDiffuse);
     }
     namespace
     {
@@ -291,14 +294,16 @@ namespace GEngine::Project
                     n.num("blendDistance",p.blendDistance);n.boolean("enabled",p.enabled);
                     n.boolean("localSpecular",p.specular);
                     n.boolean("localDiffuse",p.diffuse);n.boolean("boxProjection",p.boxProjection);
-                    n.optional("secondaryDiffuse",p.secondaryDiffuse,[](Fields& s,SecondaryDiffuseCapture& capture){
+                    const auto sampleFields=[](Fields& s,SecondaryDiffuseCapture& capture){
                         auto& sample=capture.lighting;
                         s.str("parentCaptureRevision",capture.parentCaptureRevision,true);
                         s.vector("origin",sample.origin,3,true);s.vector("minimum",sample.minimum,3,true);
                         s.vector("maximum",sample.maximum,3,true);s.num("blendDistance",sample.blendDistance,true);
                         s.vector("irradianceSH9",sample.coefficients,sample.coefficients.size(),true);
                         s.boolean("enabled",capture.enabled);
-                    });
+                    };
+                    n.optional("secondaryDiffuse",p.secondaryDiffuse,sampleFields);
+                    n.optional("roomDiffuse",p.roomDiffuse,sampleFields);
                     if(!p.Valid())n.fail("Invalid local probe bounds, origin, edge blend, capture gain or environment reference.");
                 });
                 if(view.iblIntensity<0 || view.iblIntensity>8)w.fail("IBL intensity must be between 0 and 8.");

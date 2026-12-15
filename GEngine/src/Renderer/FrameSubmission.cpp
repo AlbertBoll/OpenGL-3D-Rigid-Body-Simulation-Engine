@@ -18,6 +18,9 @@
 #include "RenderCpuBacking.h"
 #include "SubmissionUploads.h"
 #include "LightAssignment.h"
+#include "IrradianceField.h"
+#include "ReflectionVisibility.h"
+#include "DirectionalLightmap.h"
 #include <format>
 #include <new>
 #include <bit>
@@ -522,6 +525,8 @@ void main() {
             unsigned selectionClass{};
             unsigned outlineOwner{},sceneSlot{},packetOwners{};
             GeometryArena::Range sceneRange{};
+            int lightmapFirst=-1;
+            bool lightmapCells=false;
         };
         struct alignas(16) SceneObjectRow {
             RenderBackend::MatrixWords model{};
@@ -907,90 +912,110 @@ void main() {
             return pool.CheckBudget(desc.shadowByteBudget,externalBytes);
         }
         struct InstanceGroup { std::size_t index{}, count=1; unsigned base{}; };
-        // Private context-owned scratch. No borrowed depth ownership and no
-        // allocation on the empty-selection path. Capacity survives deselection.
+        // A view submits serially. Shader variants share one band of copied depth,
+        // coverage and occupancy. Only non-depth writers need the projected mask.
+        // The copy avoids sampling an attachment of the active overlay FBO.
         struct SelectionScratch
         {
-            GpuMemoryCharge charge;
             struct CoverageKey {
                 FramebufferStorageHandle target;
                 std::uint64_t selection{},picking{};
                 EntityRenderId primary,hover;
                 std::array<unsigned,4> rectangle{};
                 glm::vec2 pixelsPerDip{};
+                bool multiple{};
                 bool operator==(const CoverageKey&) const = default;
             };
             std::optional<CoverageKey> coverageKey;
-            GLuint mask{}, depth{}, stencil{}, resolved{}, occupiedTiles{}, maskFbo{}, resolvedFbo{}, vao{};
-            unsigned width{},height{},samples{}; GLenum depthFormat{};
-            bool sharedVisibility=false, multi=false;
-            std::size_t allocations{};
-            SelectionScratch()=default;
-            SelectionScratch(const SelectionScratch&)=delete;
-            SelectionScratch& operator=(const SelectionScratch&)=delete;
+            GpuMemoryCharge charge;
+            GLuint depth{}, stencil{}, resolved{}, occupiedTiles{}, depthFbo{}, resolvedFbo{}, vao{};
+            unsigned width{},height{},samples{};
+            GLenum depthFormat{};
+
+            struct Projection {
+                GpuMemoryCharge charge;
+                GLuint mask{}, fbo{};
+                unsigned rows{};
+                ~Projection() {
+                    if(fbo)glDeleteFramebuffers(1,&fbo);
+                    if(mask)glDeleteTextures(1,&mask);
+                }
+                static std::size_t Cost(unsigned w,unsigned h,unsigned s) noexcept {
+                    return std::size_t(w)*h*s*8;
+                }
+                std::expected<bool,SubmissionError> Create(unsigned w,unsigned h,unsigned s) {
+                    if(!charge.Resize(GpuMemoryKind::Viewport,Cost(w,h,s)))return false;
+                    rows=h;
+                    glCreateTextures(s>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,1,&mask);
+                    glCreateFramebuffers(1,&fbo);
+                    if(!mask || !fbo)return Error("selection projection names",Code::Allocation);
+                    if(s>1)glTextureStorage2DMultisample(mask,s,GL_RG32F,w,h,GL_TRUE);
+                    else {
+                        glTextureStorage2D(mask,1,GL_RG32F,w,h);
+                        glTextureParameteri(mask,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                        glTextureParameteri(mask,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                    }
+                    // This pass uses MAX blending with depth testing disabled.
+                    glNamedFramebufferTexture(fbo,GL_COLOR_ATTACHMENT0,mask,0);
+                    glNamedFramebufferDrawBuffer(fbo,GL_COLOR_ATTACHMENT0);
+                    if(glGetError()!=GL_NO_ERROR || glCheckNamedFramebufferStatus(fbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+                        return Error("selection projection storage",Code::Driver);
+                    return true;
+                }
+            };
+            std::unique_ptr<Projection> projection;
+            std::size_t Bytes() const noexcept {
+                return charge.Bytes()+(projection?projection->charge.Bytes():0);
+            }
             ~SelectionScratch() {
-                const GLuint textures[]{mask,depth,stencil,resolved,occupiedTiles}, fbos[]{maskFbo,resolvedFbo};
-                glDeleteTextures(5,textures); glDeleteFramebuffers(2,fbos);
+                const GLuint textures[]{depth,stencil,resolved,occupiedTiles}, fbos[]{depthFbo,resolvedFbo};
+                glDeleteFramebuffers(2,fbos);glDeleteTextures(4,textures);
                 if(vao) glDeleteVertexArrays(1,&vao);
             }
-            std::size_t Bytes() const noexcept { return std::size_t(width)*height*((sharedVisibility?4:(multi?12:8))*samples+(multi?16:8)) + std::size_t((width+7)/8)*((height+7)/8); }
-            std::expected<void,SubmissionError> Ensure(unsigned w,unsigned h,unsigned s,GLenum format,bool shared,bool multiple)
-            {
-                if(w<=width && h<=height && s==samples && format==depthFormat && shared==sharedVisibility && multiple==multi) return {};
-                SelectionScratch next;
-                next.width=w;next.height=h;next.samples=s;next.depthFormat=format;next.sharedVisibility=shared;next.multi=multiple;
-                if(!next.charge.Resize(GpuMemoryKind::Viewport,next.Bytes()))
-                    return Error("GPU memory budget exceeded allocating selection storage",Code::Allocation);
+            static std::size_t Cost(unsigned w,unsigned h,unsigned s) noexcept {
+                return std::size_t(w)*h*(4*s+16)+std::size_t((w+7)/8)*((h+7)/8);
+            }
+            std::expected<bool,SubmissionError> Create(unsigned w,unsigned h,unsigned s,GLenum format) {
+                if(!charge.Resize(GpuMemoryKind::Viewport,Cost(w,h,s)))return false;
+                width=w;height=h;samples=s;depthFormat=format;
                 const GLenum target=s>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D;
-                if(!shared) glCreateTextures(target,1,&next.mask);
-                glCreateTextures(target,1,&next.depth);
-                glCreateTextures(GL_TEXTURE_2D,1,&next.resolved);
-                glCreateTextures(GL_TEXTURE_2D,1,&next.occupiedTiles);
-                glCreateFramebuffers(1,&next.maskFbo);glCreateFramebuffers(1,&next.resolvedFbo);
-                glCreateVertexArrays(1,&next.vao);
-                if((!shared && !next.mask) || !next.depth || !next.resolved || !next.occupiedTiles || !next.maskFbo || !next.resolvedFbo || !next.vao)
+                glCreateTextures(target,1,&depth);
+                glCreateTextures(GL_TEXTURE_2D,1,&resolved);
+                glCreateTextures(GL_TEXTURE_2D,1,&occupiedTiles);
+                glCreateFramebuffers(1,&depthFbo);glCreateFramebuffers(1,&resolvedFbo);
+                glCreateVertexArrays(1,&vao);
+                if(!depth || !resolved || !occupiedTiles || !depthFbo || !resolvedFbo || !vao)
                     return Error("selection scratch names",Code::Allocation);
-                if(s>1) {
-                    if(!shared) glTextureStorage2DMultisample(next.mask,s,multiple?GL_RG32F:GL_R32F,w,h,GL_TRUE);
-                    glTextureStorage2DMultisample(next.depth,s,format,w,h,GL_TRUE);
-                } else {
-                    if(!shared) glTextureStorage2D(next.mask,1,multiple?GL_RG32F:GL_R32F,w,h);
-                    glTextureStorage2D(next.depth,1,format,w,h);
+                if(s>1)glTextureStorage2DMultisample(depth,s,format,w,h,GL_TRUE);
+                else {
+                    glTextureStorage2D(depth,1,format,w,h);
+                    glTextureParameteri(depth,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                    glTextureParameteri(depth,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
                 }
-                glTextureStorage2D(next.resolved,1,multiple?GL_RGBA32F:GL_RG32F,w,h);
-                glTextureParameteri(next.resolved,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-                glTextureParameteri(next.resolved,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-                glTextureStorage2D(next.occupiedTiles,1,GL_R8UI,(w+7)/8,(h+7)/8);
-                glTextureParameteri(next.occupiedTiles,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-                glTextureParameteri(next.occupiedTiles,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-                if(shared) {
-                    // Separate interpretation of the same immutable depth/stencil
-                    // store; the view adds no attachment storage or ownership loan.
-                    glGenTextures(1,&next.stencil);
-                    glTextureView(next.stencil,target,next.depth,format,0,1,0,1);
-                    glTextureParameteri(next.stencil,GL_DEPTH_STENCIL_TEXTURE_MODE,GL_STENCIL_INDEX);
+                if(format==GL_DEPTH24_STENCIL8) {
+                    glGenTextures(1,&stencil);
+                    glTextureView(stencil,target,depth,format,0,1,0,1);
+                    glTextureParameteri(stencil,GL_DEPTH_STENCIL_TEXTURE_MODE,GL_STENCIL_INDEX);
                     if(s==1) {
-                        glTextureParameteri(next.stencil,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-                        glTextureParameteri(next.stencil,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                        glTextureParameteri(stencil,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                        glTextureParameteri(stencil,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
                     }
                 }
-                glNamedFramebufferTexture(next.maskFbo,GL_COLOR_ATTACHMENT0,next.mask,0);
-                glNamedFramebufferTexture(next.maskFbo,format==GL_DEPTH24_STENCIL8?GL_DEPTH_STENCIL_ATTACHMENT:GL_DEPTH_ATTACHMENT,next.depth,0);
-                glNamedFramebufferTexture(next.resolvedFbo,GL_COLOR_ATTACHMENT0,next.resolved,0);
-                glNamedFramebufferDrawBuffer(next.maskFbo,shared?GL_NONE:GL_COLOR_ATTACHMENT0);
-                glNamedFramebufferReadBuffer(next.maskFbo,shared?GL_NONE:GL_COLOR_ATTACHMENT0);
-                glNamedFramebufferDrawBuffer(next.resolvedFbo,GL_COLOR_ATTACHMENT0);
-                if(glGetError()!=GL_NO_ERROR || glCheckNamedFramebufferStatus(next.maskFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE
-                    || glCheckNamedFramebufferStatus(next.resolvedFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+                glTextureStorage2D(resolved,1,GL_RGBA32F,w,h);
+                glTextureStorage2D(occupiedTiles,1,GL_R8UI,(w+7)/8,(h+7)/8);
+                for(auto texture:{resolved,occupiedTiles}){
+                    glTextureParameteri(texture,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+                    glTextureParameteri(texture,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+                }
+                glNamedFramebufferTexture(depthFbo,format==GL_DEPTH24_STENCIL8?GL_DEPTH_STENCIL_ATTACHMENT:GL_DEPTH_ATTACHMENT,depth,0);
+                glNamedFramebufferDrawBuffer(depthFbo,GL_NONE);
+                glNamedFramebufferReadBuffer(depthFbo,GL_NONE);
+                glNamedFramebufferTexture(resolvedFbo,GL_COLOR_ATTACHMENT0,resolved,0);
+                glNamedFramebufferDrawBuffer(resolvedFbo,GL_COLOR_ATTACHMENT0);
+                if(glGetError()!=GL_NO_ERROR || glCheckNamedFramebufferStatus(depthFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE
+                    || glCheckNamedFramebufferStatus(resolvedFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
                     return Error("selection scratch storage",Code::Driver);
-                using std::swap;
-                swap(charge,next.charge);
-                swap(mask,next.mask);swap(depth,next.depth);swap(stencil,next.stencil);swap(resolved,next.resolved);
-                swap(occupiedTiles,next.occupiedTiles);
-                swap(maskFbo,next.maskFbo);swap(resolvedFbo,next.resolvedFbo);swap(vao,next.vao);
-                swap(width,next.width);swap(height,next.height);swap(samples,next.samples);swap(depthFormat,next.depthFormat);
-                swap(sharedVisibility,next.sharedVisibility);swap(multi,next.multi);++allocations;coverageKey.reset();
-                return {};
+                return true;
             }
         };
         std::expected<Shader,SubmissionError> SelectionVisibilityProgram(bool multisample,bool multi=false,bool shared=true)
@@ -1003,7 +1028,7 @@ void main() {
             } else fragment+=std::string("uniform ")+(multisample?"sampler2DMS":"sampler2D")+" selectedSamples,selectedDepth;\n";
             if(shared && multi)fragment+="uniform bool resolveOwners;\n";
             fragment+="uniform int sampleCount;\nlayout(location=0) out ";
-            fragment+=multi?"vec4 selectedCoverage;\n":"vec2 selectedCoverage;\n";
+            fragment+="vec4 selectedCoverage;\n";
             fragment+=R"(
 void main() {
   ivec2 p=ivec2(gl_FragCoord.xy);
@@ -1037,7 +1062,7 @@ void main() {
 )";
             // Only the no-hover path lends the unused hover depth channel to ownership.
             if(shared && multi)fragment+="if(resolveOwners)resolved.a=float(visibleOwner);\n";
-            fragment+=multi?"selectedCoverage=resolved;\n}":"selectedCoverage=resolved.rg;\n}";
+            fragment+="selectedCoverage=resolved;\n}";
             constexpr std::string_view vertex=R"(#version 450 core
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1); })";
             const Asset::ShaderSource stages[]{
@@ -1394,6 +1419,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
                     if(available>=MinimumRenderInstances && (!selected || draws[indices[i]].selectionClass!=1))
                         while(i+count<indices.size() && count<available
                         && (!selected || draws[indices[i+count]].selectionClass==draws[indices[i]].selectionClass)
+                        && (!colorInstances || draws[indices[i]].lightmapFirst==draws[indices[i+count]].lightmapFirst)
                         && Compatible(draws[indices[i]],draws[indices[i+count]])) ++count;
                     // Bound scanning by available storage; the serial tail remains linear.
                     // Unsupported/too-small groups and exhausted storage retain exact serial order.
@@ -1446,25 +1472,12 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             std::vector<unsigned> owners;
             PassInputs sceneInputs,workInputs;
             std::uint64_t revision{},pickGeneration{};
-            std::size_t allocations{};
             EntityRenderId primary{},hover{};
             PassViewport region{};
             glm::vec2 scale{};
             Source source=Source::SelectedGeometry;
             bool valid{};
 
-            std::expected<void,SubmissionError> Fit(FrameBuffer& buffer,FramebufferFormat format,
-                                                   bool depth,unsigned w,unsigned h)
-            {
-                if(buffer && buffer.Description().Width>=w && buffer.Description().Height>=h)return {};
-                FrameBufferSpecification d;
-                d.Width=std::max(w,buffer.Description().Width);d.Height=std::max(h,buffer.Description().Height);
-                d.ColorCount=1;d.Colors[0]=format;d.Depth=depth?FramebufferFormat::Depth24:FramebufferFormat::None;
-                d.DepthRenderbuffer=depth;
-                auto next=FrameBuffer::Create(d);
-                if(!next)return std::unexpected(SubmissionError{"selection boundary target",next.error()});
-                buffer=std::move(*next);++allocations;return {};
-            }
             std::size_t Bytes() const noexcept
             {
                 const auto pixels=[](const FrameBuffer& f){return f?std::size_t(f.Description().Width)*f.Description().Height:0;};
@@ -1630,10 +1643,117 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.
             std::vector<PickOrdinal> pickOrdinals;
             EntityPickTable ordinalTable;
             std::vector<std::size_t> projectedDraws;
-            std::array<SelectionScratch,8> scratch;
+            std::unique_ptr<SelectionScratch> scratch;
+            std::size_t scratchAllocations{};
+            std::uint64_t retryAfter{};
+
+            void RetireInk() {
+                scratch.reset();
+                ownerEdges.edges={};ownerEdges.fallbackIds={};ownerEdges.valid=false;
+                ownerEdges.lookup.ReleaseStores();ownerEdges.owners.clear();
+                retryAfter=0;
+            }
+            // Width follows the physical target. Projected bounds, hover, owner count
+            // and the dock rectangle never grow or replace the common attachments.
+            std::expected<unsigned,SubmissionError> PrepareInk(unsigned w,unsigned h,unsigned samples,GLenum format,
+                unsigned minimum,bool projected,bool edges,bool ids)
+            {
+                using Projection=SelectionScratch::Projection;
+                if(scratch && (scratch->samples!=samples || scratch->depthFormat!=format || scratch->width<w))
+                    RetireInk();
+                const bool baseNeeded=!scratch || scratch->height<minimum;
+                const bool maskNeeded=projected && (baseNeeded || !scratch->projection || scratch->projection->rows<minimum);
+                const auto ready=[&](const FrameBuffer& b){return b && b.Description().Width>=w && b.Description().Height>=minimum;};
+                const bool edgeNeeded=edges && !ready(ownerEdges.edges);
+                const bool idNeeded=ids && !ready(ownerEdges.fallbackIds);
+                auto capacity=[&]{
+                    auto n=scratch->height;
+                    if(projected)n=std::min(n,scratch->projection->rows);
+                    if(edges)n=std::min(n,ownerEdges.edges.Description().Height);
+                    if(ids)n=std::min(n,ownerEdges.fallbackIds.Description().Height);
+                    return n;
+                };
+                if(!baseNeeded && !maskNeeded && !edgeNeeded && !idNeeded)return capacity();
+                if(retryAfter && SDL_GetTicks64()<retryAfter)return 0u;
+
+                // Size a reusable band for the costliest combination, including
+                // RGBA8 boundaries and R32I + D24 fallback ownership. Only acquire
+                // stores actually used. The target is a working-set preference;
+                // a wide filter must always fit two halos and one output row.
+                constexpr std::size_t preferred=48u*1024*1024;
+                const auto room=GpuMemoryCharge::AvailableForNewStore();
+                const auto fits=[&](unsigned rows){
+                    const auto common=SelectionScratch::Cost(w,rows,samples);
+                    const auto mask=Projection::Cost(w,rows,samples);
+                    const auto pixels=std::size_t(w)*rows;
+                    const auto additional=(baseNeeded?common:0)+(maskNeeded?mask:0)+pixels*((edgeNeeded?4:0)+(idNeeded?8:0));
+                    return additional<=room && (rows==minimum || common+mask+pixels*12<=preferred);
+                };
+                if(!fits(minimum))return 0u;
+                unsigned rows=minimum,upper=baseNeeded?h:std::min(h,scratch->height);
+                while(rows<upper) {
+                    const auto mid=rows+(upper-rows+1)/2;
+                    if(fits(mid))rows=mid;
+                    else upper=mid-1;
+                }
+
+                // The estimate is advisory. Every new store still pays the real
+                // charge with all prior owners live. No partial cache publication.
+                std::unique_ptr<SelectionScratch> base;
+                std::unique_ptr<Projection> mask;
+                FrameBuffer boundary,identity;
+                if(baseNeeded){
+                    base.reset(new(std::nothrow) SelectionScratch);
+                    if(!base)return Error("selection scratch owner",Code::Allocation);
+                    auto result=base->Create(w,rows,samples,format);
+                    if(!result)return std::unexpected(result.error());
+                    if(!*result)return 0u;
+                }
+                if(maskNeeded){
+                    mask.reset(new(std::nothrow) Projection);
+                    if(!mask)return Error("selection projection owner",Code::Allocation);
+                    auto result=mask->Create(w,rows,samples);
+                    if(!result)return std::unexpected(result.error());
+                    if(!*result)return 0u;
+                }
+                for(bool id:{false,true}){
+                    if(!(id?idNeeded:edgeNeeded))continue;
+                    FrameBufferSpecification d;
+                    d.Width=w;d.Height=rows;d.ColorCount=1;
+                    d.Colors[0]=id?FramebufferFormat::RedInteger:FramebufferFormat::RGBA8;
+                    d.Depth=id?FramebufferFormat::Depth24:FramebufferFormat::None;
+                    d.DepthRenderbuffer=id;
+                    const auto refused=GpuMemoryCharge::Usage().refused;
+                    auto next=FrameBuffer::Create(d);
+                    if(!next){
+                        if(GpuMemoryCharge::Usage().refused!=refused)return 0u;
+                        return std::unexpected(SubmissionError{"selection boundary target",next.error()});
+                    }
+                    (id?identity:boundary)=std::move(*next);
+                }
+                if(base){scratch=std::move(base);++scratchAllocations;}
+                if(mask){scratch->projection=std::move(mask);++scratchAllocations;}
+                if(edgeNeeded){ownerEdges.edges=std::move(boundary);++scratchAllocations;}
+                if(idNeeded){ownerEdges.fallbackIds=std::move(identity);++scratchAllocations;}
+                scratch->coverageKey.reset();
+                ownerEdges.valid=false;
+                if(retryAfter || SDL_getenv("GENGINE_PASS_TIMING_OUTPUT"))
+                    Log::GetCoreLogger()->info("Selection {}x{} samples={} available={} rows={} common={} projected={} owners={} stores={} live={}",
+                        w,h,samples,room,capacity(),scratch->charge.Bytes(),scratch->projection?scratch->projection->charge.Bytes():0,
+                        ownerEdges.Bytes(),scratchAllocations,GpuMemoryCharge::Usage().live);
+                retryAfter=0;
+                return capacity();
+            }
+            void DeferInk(){
+                const auto now=SDL_GetTicks64();
+                if(!retryAfter)Log::GetCoreLogger()->warn("Insufficient GPU headroom for selection outline. Picking remains active. Retrying.");
+                if(now>=retryAfter)retryAfter=now+250;
+                ownerEdges.valid=false;
+                if(scratch)scratch->coverageKey.reset();
+            }
             void Invalidate() {
                 projectedInputs.valid=false;ownerEdges.valid=false;picking.valid=false;
-                for(auto& item:scratch)item.coverageKey.reset();
+                if(scratch)scratch->coverageKey.reset();
             }
         } primary;
         std::map<EntityRenderId,ViewHistory> auxiliary;
@@ -1870,6 +1990,17 @@ void main(){ color=lineColor; }
         m_Storage->pool.RetireScene(registry);
     }
 
+    void FrameSubmission::RetireSceneViewCaches(std::uint64_t registry) noexcept
+    {
+        if(!m_Storage || !registry)return;
+        // The loading screen now owns presentation. Keep the selection and the
+        // published view, but release redrawable storage before admitting a map.
+        RetireSceneShadowDepths(registry);
+        m_Storage->primary.RetireInk();
+        for(auto& [id,view]:m_Storage->auxiliary)if(id.registry==registry)view.RetireInk();
+        InvalidatePassContents();
+    }
+
     void FrameSubmission::InvalidatePassContents() noexcept
     {
         if(m_Storage) {
@@ -1895,13 +2026,27 @@ void main(){ color=lineColor; }
     std::expected<void, SubmissionError> FrameSubmission::ReserveProjectSpot(EntityRenderId light,
         const Component::RenderLightComponent& lamp,std::uint64_t budget,std::uint64_t externalBytes)
     {
+        if(lamp.kind!=Component::RenderLightKind::Spot)return Error("Spot shadow settings",Code::InvalidShadowSettings);
+        return ReserveProjectShadow(light,lamp,{},0,budget,externalBytes);
+    }
+    std::expected<void, SubmissionError> FrameSubmission::ReserveProjectShadow(EntityRenderId light,
+        const Component::RenderLightComponent& lamp,EntityRenderId view,unsigned worldResolution,
+        std::uint64_t budget,std::uint64_t externalBytes)
+    {
+        using K=Component::RenderLightKind;
         if(!m_Storage || !GLContextThread::IsCurrentOwner() || SDL_GL_GetCurrentContext()!=m_Storage->context)
-            return Error("Spot shadow owner context",Code::Context);
-        if(!light || lamp.kind!=Component::RenderLightKind::Spot || !lamp.shadow.Valid(lamp.kind) || ValidateSpotShadow(lamp.spotShadow))
-            return Error("Spot shadow settings",Code::InvalidShadowSettings);
+            return Error("Shadow owner context",Code::Context);
+        const bool spot=lamp.kind==K::Spot;
+        if(!light || !lamp.shadow.Valid(lamp.kind) || (spot && ValidateSpotShadow(lamp.spotShadow)) ||
+           (!spot && !worldResolution) || (lamp.kind==K::Directional && !view))
+            return Error("Project shadow settings",Code::InvalidShadowSettings);
+        RenderDetail::ShadowProjection p;
+        p.kind=lamp.kind;p.light=light;
+        if(lamp.kind==K::Directional)p.view=view;
+        p.layers=spot?1u:lamp.kind==K::Point?6u:5u;
+        p.resolution=ShadowResolution(lamp.shadow.quality,spot?static_cast<unsigned>(lamp.spotShadow.resolution):worldResolution);
         const auto placeholder=std::uint64_t(AllocatedSpotShadowWidth());
-        return m_Storage->pool.ReserveSpot(light,ShadowResolution(lamp.shadow.quality,static_cast<unsigned>(lamp.spotShadow.resolution)),
-            budget,externalBytes+4*placeholder*placeholder);
+        return m_Storage->pool.Reserve(p,budget,externalBytes+4*placeholder*placeholder);
     }
 
     std::expected<void, SubmissionError> FrameSubmission::PrepareSpotShadowTarget(const SpotShadowSettings& settings)
@@ -2245,6 +2390,14 @@ void main(){ color=lineColor; }
                 if(ranges[i].firstElement==draw.submesh.firstElement && ranges[i].elementCount==draw.submesh.elementCount
                     && ranges[i].materialSlot==draw.submesh.materialSlot) {prepared.submesh=i;found=true;break;}
             if(!found) return Error("draw submesh",Code::InvalidDraw);
+            if(!desc.lightmapDraws.empty()){
+                auto it=std::ranges::lower_bound(desc.lightmapDraws,draw.entity,{},&LightmapDrawRange::entity);
+                if(it!=desc.lightmapDraws.end() && it->entity==draw.entity && it->submesh==prepared.submesh &&
+                   3ull*it->triangles==draw.submesh.elementCount){
+                    prepared.lightmapFirst=int(it->first);
+                    prepared.lightmapCells=it->cells;
+                }
+            }
             if(role->kind==SceneMaterialKind::Sky) conservative[conservativeCount++]=index;
             else if(role->kind==SceneMaterialKind::Helper || role->kind==SceneMaterialKind::PointLight)
                 hasHelperCandidates=true;
@@ -2615,7 +2768,7 @@ void main(){ color=lineColor; }
         bool stencilOwners=false;
         int largestSelectedPixel=-1;
         Storage::SelectionVariant* selection=nullptr;
-        SelectionScratch* selectionScratch=nullptr;
+        unsigned selectionRows{},selectionHalo{};
         if(desc.selectedEntity || !desc.selectedEntities.empty() || desc.hoveredEntity) {
             for(auto i:mainVisible) {
                 const auto classification=draws[i].selectionClass;
@@ -2677,24 +2830,11 @@ void main(){ color=lineColor; }
                         std::ranges::all_of(opaqueGroups,oneOwnerPerBatch) && std::ranges::all_of(maskedGroups,oneOwnerPerBatch);
                 }
                 const auto variant=(multiSelection?4:0)+(sharedSelection?2:0)+(ms?1:0);
-                selection=&storage.selectionVariants[variant];selectionScratch=&history.scratch[variant];
+                selection=&storage.selectionVariants[variant];
                 if(auto ready=PrepareSelectionPrograms(ms,sharedSelection,multiSelection);!ready)
                     return std::unexpected(ready.error());
-                const auto format=target.Depth==FramebufferFormat::Depth24Stencil8?GL_DEPTH24_STENCIL8:
-                    target.Depth==FramebufferFormat::Depth24?GL_DEPTH_COMPONENT24:
-                    target.Depth==FramebufferFormat::Depth32Float?GL_DEPTH_COMPONENT32F:0;
-                if(!format) return Error("selection requires scene depth",Code::InvalidTarget);
-                const auto w=(std::min)(target.Width,(stats.selectionRegion.width+63u)&~63u);
-                const auto h=(std::min)(target.Height,(stats.selectionRegion.height+63u)&~63u);
-                if(auto prepared=selectionScratch->Ensure(w,h,target.Samples,format,sharedSelection,multiSelection);!prepared)
-                    return std::unexpected(prepared.error());
+                usePickOwners&=largestSelectedPixel>=0 && largestSelectedPixel<65536;
             }
-        }
-        stats.selectionSharedVisibility=selection && sharedSelection;
-        if(selection) stats.selectionCurrentScratchBytes=selectionScratch->Bytes();
-        for(const auto& scratch:history.scratch) {
-            stats.selectionScratchBytes+=scratch.Bytes();
-            stats.selectionScratchAllocations+=scratch.allocations;
         }
         if (!frame.DebugLines().empty())
         {
@@ -3283,6 +3423,56 @@ void main() {
             }
         };
         std::optional<EnvironmentBindings> environmentBindings;
+        struct ArrayTextureBinding {
+            GLint texture{},sampler{},active{};
+            GLuint unit;
+            ArrayTextureBinding(GLuint unit, GLuint value):unit(unit){
+                glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
+                glActiveTexture(GL_TEXTURE0+unit);
+                glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY,&texture);
+                glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&sampler);
+                glBindTexture(GL_TEXTURE_2D_ARRAY,value);glBindSampler(unit,0);
+                glActiveTexture(active);
+            }
+            ~ArrayTextureBinding(){
+                glActiveTexture(GL_TEXTURE0+unit);glBindTexture(GL_TEXTURE_2D_ARRAY,texture);
+                glBindSampler(unit,sampler);glActiveTexture(active);
+            }
+        };
+        std::optional<ArrayTextureBinding> reflectionDepth,lightmapAtlas,reflectionPlanes,reflectionPanorama;
+        if(desc.reflectionVisibility && desc.environmentLighting){
+            if(desc.fieldReceivers.empty())return Error("reflection visibility receiver unavailable",Code::Context);
+            reflectionDepth.emplace(24,desc.reflectionVisibility->texture);
+            // Static radiance needs both the visibility geometry key and the
+            // lightmap's material and lighting input checks to be current.
+            const auto& visibility=*desc.reflectionVisibility;
+            if(visibility.planes && desc.reflectionGeometryCurrent && desc.directionalLightmap){
+                reflectionPlanes.emplace(26,visibility.planes);
+                reflectionPanorama.emplace(27,visibility.panorama);
+            }
+        }
+        struct FieldBinding {
+            unsigned slot;
+            RenderBackend::UploadBindings::Binding previous;
+            FieldBinding(unsigned slot,GLuint buffer)
+                :slot(slot),previous(RenderBackend::UploadBindings::Capture(GL_SHADER_STORAGE_BUFFER_BINDING,
+                          GL_SHADER_STORAGE_BUFFER_START,GL_SHADER_STORAGE_BUFFER_SIZE,slot)){
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER,slot,buffer);
+            }
+            ~FieldBinding(){RenderBackend::UploadBindings::Restore(GL_SHADER_STORAGE_BUFFER,slot,previous);}
+        };
+        std::optional<FieldBinding> fieldBinding,lightmapUV;
+        if(desc.irradianceField){
+            if(desc.fieldReceivers.empty())return Error("irradiance field receiver unavailable",Code::Context);
+            fieldBinding.emplace(IrradianceField::StorageBinding,desc.irradianceField->buffer);
+        }
+        if(desc.directionalLightmap){
+            if(desc.lightmapReceivers.empty())return Error("directional lightmap receiver unavailable",Code::Context);
+            if(desc.directionalLightmap->hasCells && desc.cellLightmapReceivers.empty())
+                return Error("cell lightmap receiver unavailable",Code::Context);
+            lightmapAtlas.emplace(DirectionalLightmap::TextureUnit,desc.directionalLightmap->texture);
+            lightmapUV.emplace(DirectionalLightmap::StorageBinding,desc.directionalLightmap->buffer);
+        }
         const LocalProbeLighting* probe=nullptr;
         if(desc.environmentLighting){
             if(desc.localProbe && desc.localProbe->environment && !desc.localProbe->receivers.empty())probe=&*desc.localProbe;
@@ -3293,17 +3483,37 @@ void main() {
         }
         using ShaderAccess = Asset::ShaderBackendAccess;
         const auto contactFilter = static_cast<float>(Component::LightShadowFilter::ContactHardening);
+        const auto finiteSun = [&](unsigned slot) {
+            const auto& filter = packedFrame.ownerFilters[slot];
+            return filter[0] == contactFilter && filter[1] > 0.f;
+        };
         const bool profileView = projectShadows && packedFrame.splits[0][3] == 0.f &&
+            !finiteSun(0) && !finiteSun(1) &&
             packedFrame.ownerFilters[2][0] != contactFilter && packedFrame.ownerFilters[3][0] != contactFilter;
         const PreparedMaterialBinding* previousSurface = nullptr;
         const Shader* previousReceiver = nullptr;
+        // Mapped and unmapped draws can alternate many times in material
+        // order. View uniforms belong to the linked program and survive
+        // glUseProgram. Keep this cache local to this submission only.
+        std::array<const Shader*,8> initializedReceivers{};
+        const auto firstReceiverUse=[&](const Shader& shader) {
+            if(previousReceiver==&shader)return false;
+            for(auto& entry:initializedReceivers){
+                if(entry==&shader)return false;
+                if(!entry){entry=&shader;break;}
+            }
+            return true; // Uncached programs still get all their uniforms.
+        };
         const Storage::IndirectBatch* activeBatch=nullptr;
         // Draws and batch admission must use the same program generation and its submission history.
         const auto completeReceiver=[&](const PreparedDraw& draw) -> const Shader& {
             const auto& program=draw.resources->Material().Program();
-            if(probe && draw.role->kind==SceneMaterialKind::Lit){
-                const auto found=std::ranges::find(probe->receivers,program.Identity(),&LocalProbeReceiver::materialProgram);
-                if(found!=probe->receivers.end())return found->shader;
+            if((probe || !desc.fieldReceivers.empty()) && draw.role->kind==SceneMaterialKind::Lit){
+                const auto receivers=draw.lightmapCells ? desc.cellLightmapReceivers :
+                    draw.lightmapFirst>=0 ? desc.lightmapReceivers :
+                    !desc.fieldReceivers.empty()?desc.fieldReceivers:probe->receivers;
+                const auto found=std::ranges::find(receivers,program.Identity(),&LocalProbeReceiver::materialProgram);
+                if(found!=receivers.end())return found->shader;
             }
             return *program;
         };
@@ -3335,8 +3545,36 @@ void main() {
             const auto& shader=*selected;
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
-            if(kind==SceneMaterialKind::Lit && previousReceiver!=&shader) SetUniform(shader,"geLinearHdr",hdr);
-            if(&complete!=&*material.Program() && previousReceiver!=&shader){
+            const bool initialize=kind==SceneMaterialKind::Lit && firstReceiverUse(shader);
+            if(prepared.lightmapFirst>=0){
+                SetUniform(shader,"geLightmapFirst",unsigned(prepared.lightmapFirst));
+                if(initialize)SetUniform(shader,"geLightmapCharts",desc.directionalLightmap->chartOffset);
+            }
+            if(initialize)SetUniform(shader,"geLinearHdr",hdr);
+            if(initialize && (probe || !desc.fieldReceivers.empty()))
+                glUniform1f(Location(shader,"geFallbackSkyScale"),desc.directionalLightmap ? desc.lightmapFallbackSkyScale : 1.f);
+            if(initialize && !probe && !desc.fieldReceivers.empty()){
+                glUniform3i(Location(shader,"geLocalModes"),0,0,0);
+                glUniform1f(Location(shader,"geSecondaryBlend"),0);
+                glUniform1f(Location(shader,"geRoomBlend"),0);
+                glUniform4f(Location(shader,"geLocalMinimum"),0,0,0,1);
+                glUniform4f(Location(shader,"geLocalMaximum"),0,0,0,0);
+            }
+            if(initialize && reflectionDepth){
+                const auto& map=*desc.reflectionVisibility;
+                glUniform3fv(Location(shader,"geVisibilityCenter"),1,map.center.data());
+                if(desc.reflectionGeometryCurrent)glUniform3fv(Location(shader,"geVisibilityHalf"),1,map.halfExtent.data());
+                else glUniform3f(Location(shader,"geVisibilityHalf"),0,0,0);
+                glUniform4f(Location(shader,"geVisibilityCapture"),map.capture[0],map.capture[1],map.capture[2],
+                            map.layers==15 ? map.reach : 0.f);
+                glUniform1i(Location(shader,"geHasReflectionRadiance"),reflectionPlanes.has_value());
+                if(reflectionPlanes)glUniform4fv(Location(shader,"geReflectionProjection[0]"),7,map.projection.data());
+            }
+            if(initialize && fieldBinding){
+                SetUniform(shader,"geShowUnsupported",desc.showUnsupportedIrradiance);
+                if(!probe)glUniform3i(Location(shader,"geLocalModes"),0,0,0);
+            }
+            if(initialize && probe && &complete!=&*material.Program()){
                 glUniform4f(Location(shader,"geLocalOrigin"),probe->origin.x,probe->origin.y,probe->origin.z,
                             probe->captureGain*probe->environment->RadianceScale());
                 glUniform4f(Location(shader,"geLocalMinimum"),probe->minimum.x,probe->minimum.y,probe->minimum.z,probe->blendDistance);
@@ -3461,14 +3699,49 @@ void main() {
             }
             return {};
         };
-        const bool needInk=hdr && ((stats.selectionRegion.width && stats.selectionRegion.height) ||
+        const bool otherInk=hdr && (
             !frame.DebugLines().empty() || (desc.depthLines && !desc.depthLines->vertices.empty()) ||
             (hasHelperCandidates && std::ranges::any_of(mainVisible,[&](auto i){
                 const auto kind=draws[i].role->kind;
                 return kind==SceneMaterialKind::Helper || (kind==SceneMaterialKind::PointLight && point && point->entity==draws[i].draw->entity);
             })));
-        if(auto prepared=desc.color.PrepareOverlay(needInk);!prepared)
-            return std::unexpected(SubmissionError{"prepare display-referred overlay",prepared.error()});
+        bool needInk=otherInk || (hdr && selection);
+        const auto deferSelection=[&]{
+            history.DeferInk();
+            selection=nullptr;sharedSelection=false;distinctOwners=false;
+            stats.selectionRegion={};
+        };
+        const auto refused=GpuMemoryCharge::Usage().refused;
+        if(auto prepared=desc.color.PrepareOverlay(needInk);!prepared) {
+            if(otherInk || !selection || GpuMemoryCharge::Usage().refused==refused)
+                return std::unexpected(SubmissionError{"prepare display-referred overlay",prepared.error()});
+            deferSelection();needInk=false;
+        }
+        if(selection) {
+            const auto& target=desc.color.Description().Storage;
+            const auto format=target.Depth==FramebufferFormat::Depth24Stencil8?GL_DEPTH24_STENCIL8:
+                target.Depth==FramebufferFormat::Depth24?GL_DEPTH_COMPONENT24:
+                target.Depth==FramebufferFormat::Depth32Float?GL_DEPTH_COMPONENT32F:0;
+            if(!format)return Error("selection requires scene depth",Code::InvalidTarget);
+            // Only the multi-layer test reads p+2d and p+3d.
+            const auto h=stats.selectionRegion.height;
+            const float reach=(distinctOwners || stats.selectionSecondaryDraws)?3.f:1.f;
+            selectionHalo=unsigned(std::min(float(h),std::ceil(3.45f*desc.selectionPixelsPerDip.y)*reach));
+            auto admitted=history.PrepareInk(target.Width,target.Height,target.Samples,format,
+                std::min(h,2*selectionHalo+1),!sharedSelection,distinctOwners,distinctOwners && !usePickOwners && !stencilOwners);
+            if(!admitted)return std::unexpected(admitted.error());
+            selectionRows=*admitted;
+            if(!selectionRows)deferSelection();
+        }
+        stats.selectionSharedVisibility=selection && sharedSelection;
+        if(history.scratch){
+            stats.selectionScratchBytes=history.scratch->Bytes();
+            if(selection){
+                stats.selectionCurrentScratchBytes=history.scratch->charge.Bytes();
+                if(!sharedSelection)stats.selectionCurrentScratchBytes+=history.scratch->projection->charge.Bytes();
+            }
+        }
+        stats.selectionScratchAllocations=history.scratchAllocations;
         desc.color.Bind();
         if(sharedSelection) {
             PassTiming::Scope timing(RenderPass::SelectionMask);
@@ -3570,8 +3843,11 @@ layout(location=0) out vec4 color;void main(){
                 // A positive offset lets the ordinary LESS material pass win equal-depth ties
                 // in its original submission order. Coverage-sensitive surfaces stay in color.
                 auto& resident=storage.sceneResident;
+                // Seven filtered SH layers make overdraw costly even with one light.
+                // Use the same resident occluders and selection guards for both layouts.
                 if(pass==RenderPass::Opaque && sceneReady &&
-                   lights && lights->records->packed.size()>=16 && (!stencilSelected || (selection && desc.instancingEnabled)) &&
+                   lights && (lights->records->packed.size()>=16 || desc.directionalLightmap) &&
+                   (!stencilSelected || (selection && desc.instancingEnabled)) &&
                    groups.size()>=32 && groups.size()<=SceneResident::maxRows){
                     auto& occluders=resident.occluders;
                     occluders.clear();
@@ -3680,7 +3956,7 @@ void main(){
                             // One indirect call shares the first draw's visible stencil reference.
                             if(sharedSelection && (d.selectionClass!=first.selectionClass ||
                                (stencilOwners && d.outlineOwner!=first.outlineOwner)))break;
-                            if(groups[j].count!=1 || (scenePackets ? (!d.sceneSlot || !SamePacketState(first,d)) :
+                            if(d.lightmapFirst!=first.lightmapFirst || groups[j].count!=1 || (scenePackets ? (!d.sceneSlot || !SamePacketState(first,d)) :
                                 (!SameSurfaceState(first,d) || materialBatch->offsets[d.draw->resources]!=materialBatch->offsets[first.draw->resources])))break;
                             const auto current=j==i?range:GeometryArena::Resolve(*d.resources->Mesh().Get());
                             if(current.vao!=range.vao || current.type!=range.type)break;
@@ -3753,18 +4029,24 @@ void main(){
         }
         if(stats.selectionRegion.width && stats.selectionRegion.height) {
             PassTiming::Scope total(RenderPass::SelectionTotal);
-            const auto& region=stats.selectionRegion;auto& scratch=*selectionScratch;
+            const auto whole=stats.selectionRegion;
+            auto& scratch=*history.scratch;
+            const bool split=selectionRows<whole.height;
+            for(unsigned y=0,end=0;y<whole.height;y=end) {
+            const auto low=y>selectionHalo?y-selectionHalo:0;
+            const auto high=std::min(whole.height,low+selectionRows);
+            end=high==whole.height?high:high-selectionHalo;
+            const PassViewport region{whole.x,whole.y+low,whole.width,high-low};
             // Measured small selections cost less than dispatching the occupancy
             // reduction. This threshold changes work only, never coverage.
             const bool useOccupiedTiles=std::uint64_t(region.width)*region.height>=128*128;
             const auto& target=desc.color.Description().Storage;
             auto& edge=history.ownerEdges;
             const bool canRetainCoverage=sharedSelection && usePickOwners && desc.solidPickOcclusion && desc.selectedOwnersRevision;
-            usePickOwners&=largestSelectedPixel>=0 && largestSelectedPixel<65536;
             using OwnerSource=SelectionOwnerEdges::Source;
             const auto source=usePickOwners?OwnerSource::Picking:
                 stencilOwners?OwnerSource::VisibleStencil:OwnerSource::SelectedGeometry;
-            const bool sameOwners=distinctOwners && edge.valid && desc.selectedOwnersRevision &&
+            const bool sameOwners=!split && distinctOwners && edge.valid && desc.selectedOwnersRevision &&
                 edge.source==source && edge.revision==desc.selectedOwnersRevision &&
                 edge.primary==desc.selectedEntity && edge.hover==desc.hoveredEntity &&
                 edge.colorStorage==desc.color.Buffer().StorageIdentity() && edge.scale==desc.selectionPixelsPerDip &&
@@ -3774,21 +4056,24 @@ void main(){
             // alpha input in this view. Each scratch retains only its last write.
             const SelectionScratch::CoverageKey coverageKey{desc.color.Buffer().StorageIdentity(),
                 desc.selectedOwnersRevision,history.pickGeneration,desc.selectedEntity,desc.hoveredEntity,
-                {region.x,region.y,region.width,region.height},desc.selectionPixelsPerDip};
-            const bool reuseCoverage=canRetainCoverage && scratch.coverageKey==coverageKey &&
+                {region.x,region.y,region.width,region.height},desc.selectionPixelsPerDip,multiSelection};
+            const bool reuseCoverage=!split && canRetainCoverage && scratch.coverageKey==coverageKey &&
                 (!distinctOwners || (usePickOwners && sameOwners && edge.pickGeneration==history.pickGeneration));
             const auto selectionPass=[&](RenderPass pass) {
                 auto contract=DescribePass(pass,desc);
                 if(pass==RenderPass::SelectionMask)contract.depthTest=false;
                 contract.scissor=true;contract.viewport=region;
-                stats.trace.Pass(contract);++stats.selectionPasses;Apply(contract);
+                // One logical pass per stage in the bounded frame trace. Timings
+                // and actual draw/pass counts include all physical bands.
+                if(!y){auto logical=contract;logical.viewport=whole;stats.trace.Pass(logical);}
+                ++stats.selectionPasses;Apply(contract);
             };
             if(!reuseCoverage){
                 PassTiming::Scope timing(RenderPass::SelectionDepth);
                 scratch.coverageKey.reset();
                 selectionPass(RenderPass::SelectionDepth);
                 state.Scissor(0,0,region.width,region.height);
-                glBlitNamedFramebuffer(FramebufferDetail::Backend::Name(desc.color.Buffer()),scratch.maskFbo,
+                glBlitNamedFramebuffer(FramebufferDetail::Backend::Name(desc.color.Buffer()),scratch.depthFbo,
                     region.x,region.y,region.x+region.width,region.y+region.height,
                     0,0,region.width,region.height,GL_DEPTH_BUFFER_BIT|(sharedSelection?GL_STENCIL_BUFFER_BIT:0),GL_NEAREST);
                 timing.Complete();
@@ -3796,13 +4081,13 @@ void main(){
             if(!sharedSelection) {
                 PassTiming::Scope timing(RenderPass::SelectionMask);
                 selectionPass(RenderPass::SelectionMask);
-                state.Framebuffer(GL_FRAMEBUFFER,scratch.maskFbo);
+                state.Framebuffer(GL_FRAMEBUFFER,scratch.projection->fbo);
                 // Translate the original viewport into the tile; identical clip
                 // coordinates and sample locations consume the exact frame pose.
                 state.Viewport(-GLint(region.x),-GLint(region.y),target.Width,target.Height);
                 state.Scissor(0,0,region.width,region.height);
                 // Reversed sample depths lie in [0,1]. A negative lane is uncovered.
-                constexpr GLfloat clear[]{-1.f,-1.f,0,0};glClearNamedFramebufferfv(scratch.maskFbo,GL_COLOR,0,clear);
+                constexpr GLfloat clear[]{-1.f,-1.f,0,0};glClearNamedFramebufferfv(scratch.projection->fbo,GL_COLOR,0,clear);
                 // MAX preserves the selected/hover unions and nearest reversed
                 // depth through overlaps, without another texture or depth write.
                 Toggle(GL_BLEND,true);state.BlendEquation(GL_MAX,GL_MAX);
@@ -3827,7 +4112,7 @@ void main(){
                     state.Viewport(0,0,region.width,region.height);
                     BindProgram(selection->resolve);const auto& shader=selection->resolve;
                     const auto textureTarget=scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D;
-                    state.Texture(0,textureTarget,sharedSelection?scratch.stencil:scratch.mask);state.Sampler(0,0);
+                    state.Texture(0,textureTarget,sharedSelection?scratch.stencil:scratch.projection->mask);state.Sampler(0,0);
                     if(sharedSelection) {
                         state.Texture(1,textureTarget,scratch.depth);state.Sampler(1,0);
                         SetUniform(shader,"selectedStencil",0);SetUniform(shader,"selectedDepth",1);
@@ -3854,7 +4139,6 @@ void main(){
                     }
                     if(dirty){
                         edge.valid=false;
-                        if(auto fit=edge.Fit(edge.edges,FramebufferFormat::RGBA8,false,scratch.width,scratch.height);!fit)return std::unexpected(fit.error());
                         if(usePickOwners){
                             ownerIds=&desc.picking.Buffer();
                             try {edge.owners.assign(size_t(largestSelectedPixel)+1,0);}
@@ -3865,7 +4149,6 @@ void main(){
                             if(!uploaded)return std::unexpected(uploaded.error());
                         }else if(!stencilOwners){
                             // Blending, mixed batches and larger owner IDs require exact selected geometry.
-                            if(auto fit=edge.Fit(edge.fallbackIds,FramebufferFormat::RedInteger,true,scratch.width,scratch.height);!fit)return std::unexpected(fit.error());
                             ownerIds=&edge.fallbackIds;
                             state.Framebuffer(GL_FRAMEBUFFER,FramebufferDetail::Backend::Name(*ownerIds));
                             state.Viewport(-GLint(region.x),-GLint(region.y),target.Width,target.Height);
@@ -3896,7 +4179,7 @@ void main(){
                         edge.region=region;edge.scale=desc.selectionPixelsPerDip;edge.revision=desc.selectedOwnersRevision;
                         edge.colorStorage=desc.color.Buffer().StorageIdentity();
                         edge.primary=desc.selectedEntity;edge.hover=desc.hoveredEntity;
-                        edge.pickGeneration=history.pickGeneration;edge.source=source;edge.valid=true;
+                        edge.pickGeneration=history.pickGeneration;edge.source=source;edge.valid=!split;
                     }
                 }
                 if(useOccupiedTiles || writeEdges){
@@ -3926,7 +4209,7 @@ void main(){
                         if(usePickOwners)RenderBackend::UploadBindings::Restore(GL_SHADER_STORAGE_BUFFER,5,previous);
                     }
                 }
-                if(canRetainCoverage)scratch.coverageKey=coverageKey;
+                if(canRetainCoverage && !split)scratch.coverageKey=coverageKey;
                 timing.Complete();
             }
             {
@@ -3934,7 +4217,8 @@ void main(){
                 selectionPass(RenderPass::SelectionComposite);
                 state.Framebuffer(GL_FRAMEBUFFER,FramebufferDetail::Backend::Name(needInk?desc.color.OverlayBuffer():desc.color.Buffer()));
                 state.Viewport(region.x,region.y,region.width,region.height);
-                state.Scissor(region.x,region.y,region.width,region.height);
+                // Neighbourhoods overlap, writes never do.
+                state.Scissor(whole.x,whole.y+y,whole.width,end-y);
                 BindProgram(selection->composite);const auto& shader=selection->composite;
                 state.Texture(0,GL_TEXTURE_2D,scratch.resolved);state.Sampler(0,0);
                 state.Texture(1,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.depth);state.Sampler(1,0);
@@ -3950,7 +4234,7 @@ void main(){
                 }
                 SetUniform(shader,"selectedMask",0);SetUniform(shader,"sceneDepth",1);
                 if(!sharedSelection) {
-                    state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.mask);state.Sampler(2,0);
+                    state.Texture(2,scratch.samples>1?GL_TEXTURE_2D_MULTISAMPLE:GL_TEXTURE_2D,scratch.projection->mask);state.Sampler(2,0);
                     SetUniform(shader,"selectedSamples",2);
                 }
                 if(sharedSelection && multiSelection) {
@@ -3973,13 +4257,13 @@ void main(){
                 ++stats.selectionDrawCalls;++stats.submittedDrawCalls;++stats.submittedInstances;++stats.submittedTriangles;
                 PassTiming::Submitted(1,1);timing.Complete();
             }
+            }
             Toggle(GL_SCISSOR_TEST,false);
             if(sharedSelection) Toggle(GL_STENCIL_TEST,false);
             total.Complete();
         }
         if(distinctOwners)stats.selectionCurrentScratchBytes+=history.ownerEdges.Bytes();
         stats.selectionScratchBytes+=history.ownerEdges.Bytes();
-        stats.selectionScratchAllocations+=history.ownerEdges.allocations;
         State::Get().DepthFunc(GL_LESS); State::Get().DepthMask(GL_TRUE); State::Get().ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); Toggle(GL_BLEND,false);
         if(const auto error=glGetError();error!=GL_NO_ERROR)
             return std::unexpected(SubmissionError{std::format("frame submission: driver diagnostic 0x{:x}",error),Code::Driver});

@@ -2,15 +2,49 @@
 
 ## Build and run the standalone Editor in Visual Studio
 
-From the repository root, generate the VS 2022 solution with the pinned Jolt checkout.
+The [provisional Local Release baseline](docs/pre_editor/LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) uses the ordinary Editor. For a fresh checkout, obtain the Blender 4.5.17 Windows x64 distribution separately. Supply its extracted root to the offline packer below. It verifies the OCIO configuration and cube and creates the exact AgX table required by `tools/runtime_assets.json`. The table and Showcase assets stay outside Git. See the [checkpoint dependency record](pre-editor-checkpoints/local-release-baseline-provisional.json) for their identities.
+
+Preserve the configured `external/jolt` checkout if you have it. For a **new, absent** Jolt checkout only, use Git for Windows with CRLF working files in the SDK. Keep the repository's [extension manifest](external/jolt-patches/gengine-contact-resistance-01.json) and its patch at their original LF bytes. The setup script verifies the extension but does not apply it. From the repository root, fetch the pristine pin, then apply the production patch once.
 
 ```powershell
+python tools/setup_jolt.py --profile pristine
+git -C external/jolt apply ../jolt-patches/gengine-contact-resistance-01.patch
+```
+
+For both fresh and configured checkouts, substitute your Blender directory, verify the configured SDK and generate the VS 2022 solution.
+
+```powershell
+python tools/pack_agx.py "C:\path\to\blender-4.5.17-windows-x64"
+python tools/setup_jolt.py --verify-only
 .\vendor\bin\premake\premake5.exe --with-jolt vs2022
 ```
 
 Open `GEngine.sln`, select **Release | x64**, and press **F5** to launch GEngineEditor. If Visual Studio remembers a different startup project, right-click **GEngineEditor** and choose **Set as Startup Project**. **Build**, **Rebuild**, and **Rebuild Solution** use the same private Release paths. To open a specific project, set the debugger arguments to `--project "C:\path\to\Project.geproject"`.
 
 The development executable is `bin\Development\Release\GEngineEditor\GEngineEditor.exe`. Its DLLs sit beside it, its shaders live in `bin\Development\Release\assets\Shaders`, and its intermediates live in `bin-int\Development\Release\GEngineEditor`. All Release projects share the private asset tree. Built-in models, audio and images use hard links when available. Edit the source assets. The published Editor remains at `bin\Release\GEngineEditor\GEngineEditor.exe`.
+
+### Open the Local Release baseline
+
+Restore the independent project with its original assets, scenes and baked maps under `runtime\LocalRelease\GEngine Showcase`. Choose **Open Project** and select `GEngine Showcase.geproject` there. Sponza opens first. The [Local Release review](docs/pre_editor/LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#open-the-local-baseline) identifies all four scenes. The earlier canonical library below is a separate project.
+
+### Open the canonical showcase
+
+Launch the standard Release x64 Editor with **F5**, choose **Open Project**, and select `C:\dev\GEngine-LocalProjects\GEngineShowcase\GEngine Showcase.geproject`. In **Content Browser → Project Assets → Scenes**, open a category or search for a scene by name. All 67 editable scenes and eight physics assembly recipes share this hierarchy. [Current scene inventory](docs/pre_editor/SHOWCASE_SCENES.csv)
+
+In **Bistro**, **Cafe Frontage** and **Shaded Terrace** are the accepted Hybrid-1 views. The **Material Only** and **Cobblestone Fidelity** subfolders contain their corresponding comparisons pending Owner visual disposition. **Frozen Workloads** contains browsing copies. Use the original pinned projects and scenes for historical qualification. [Consolidation and responsiveness review](docs/pre_editor/SHOWCASE_MAINTENANCE_OWNER_REVIEW.md)
+
+### Original rendering project paths
+
+The original project descriptors below remain available through **Open Project** or the standard executable’s `--project` argument. Paths are relative to the repository root.
+
+| Showcase | Status | Project descriptor |
+| --- | --- | --- |
+| Sponza Day | Published bounds correction | [Sponza Day Stage 4C.geproject](<runtime/Stage4C-Sponza-Bounds/Sponza Day Stage 4C.geproject>) |
+| Bistro Interior | Published bounds correction | [Bistro Interior Stage 4C.geproject](<runtime/Stage4D-Bistro-Bar/Bistro Interior Stage 4C.geproject>) |
+| Sponza Base Daylight | Unpublished Owner review | [Sponza Base Daylight.geproject](<runtime/Daylight/Sponza/Sponza Base Daylight.geproject>) |
+| Bistro Exterior Daylight | Unpublished Owner review | [Bistro Exterior Daylight.geproject](<runtime/Daylight/Bistro/Bistro Exterior Daylight.geproject>) |
+
+Bistro Exterior Daylight opens at the café frontage. Open `Assets/Scenes/Shaded Terrace.gescene` from the Content Browser for its second camera.
 
 ---
 # 1. Purpose

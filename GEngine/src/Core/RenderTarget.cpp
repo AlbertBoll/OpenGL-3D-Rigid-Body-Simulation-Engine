@@ -1,10 +1,14 @@
 #include "gepch.h"
 #include "Core/RenderTarget.h"
+#include "Core/GpuMemoryBudget.h"
+#include "Core/RuntimeAssets.h"
+#include "Core/Utf8Path.h"
 #include "FramebufferBackend.h"
 #include "../Assets/ShaderBackend.h"
 #include "Renderer/FrameSubmission.h"
 #include "Renderer/PassTiming.h"
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <utility>
 
@@ -55,7 +59,8 @@ layout(binding=0,rgba16f) readonly uniform image2D scene;
 layout(binding=1,rgba8) writeonly uniform image2D displayImage;
 layout(binding=2,rgba8) readonly uniform image2D overlay;
 layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
-layout(location=0) uniform vec3 displaySettings; // Overlay samples, linear gain and raw-clipping switch.
+layout(location=0) uniform vec3 displaySettings; // Overlay samples, linear gain and ToneMapping.
+layout(std430,binding=0) readonly buffer AgxFormation { float agxSamples[]; };
 #ifdef GE_BLOOM
 layout(binding=0) uniform sampler2D reconstruction;
 layout(location=3) uniform float bloomStrength;
@@ -74,6 +79,32 @@ vec3 pbrNeutral(vec3 rgb) {
     float saturation = 1.0 / (1.0 + 0.15 * (peak - shoulder));
     return fma(rgb, vec3((shoulder * saturation) / peak), vec3(shoulder * (1.0 - saturation)));
 }
+vec3 agxCorner(ivec3 p) {
+    int i = 3 * (p.r + 57 * (p.g + 57 * p.b));
+    return vec3(agxSamples[i], agxSamples[i+1], agxSamples[i+2]);
+}
+// Blender 4.5 AgX Base sRGB. The 57-cube expects log2 FilmLight E-Gamut.
+vec3 agxDisplay(vec3 rgb) {
+    const mat3 toEGamut = mat3(.559463047,.076233261,.065537510,
+                               .304775811,.787952395,.164542730,
+                               .135812941,.135774849,.769741528);
+    vec3 logRGB = log2(max(toEGamut * rgb, vec3(1.17549435e-38)));
+    vec3 p = 56.0 * clamp(logRGB * .0400000028 + .498957247, 0.0, 1.0);
+    ivec3 cell = min(ivec3(p), ivec3(55));
+    vec3 f = p - vec3(cell);
+    // Walk the tetrahedron in descending fractional order. Opposite tie
+    // priorities also make the grey axis and exact lattice boundaries stable.
+    const ivec3 R=ivec3(1,0,0), G=ivec3(0,1,0), B=ivec3(0,0,1);
+    ivec3 first = f.r >= max(f.g,f.b) ? R : (f.g >= f.b ? G : B);
+    ivec3 last = f.b <= min(f.r,f.g) ? B : (f.g <= f.r ? G : R);
+    float hi = dot(vec3(first),f), lo = dot(vec3(last),f);
+    float mid = dot(vec3(ivec3(1)-first-last),f);
+    vec3 formed = (1.0-hi)*agxCorner(cell) + (hi-mid)*agxCorner(cell+first)
+                + (mid-lo)*agxCorner(cell+ivec3(1)-last) + lo*agxCorner(cell+ivec3(1));
+    // Blender's OCIO exponent and monCurveRev sRGB display encoding.
+    vec3 c = pow(max(formed,vec3(0.0)),vec3(2.4));
+    return mix(1.055*pow(c,vec3(1.0/2.4))-.055,12.9232101*c,lessThanEqual(c,vec3(.00303993467)));
+}
 void main() {
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
@@ -86,8 +117,12 @@ void main() {
     if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
 #endif
     vec3 exposed=max(value.rgb,vec3(0.0))*displaySettings.y;
-    vec3 c=displaySettings.z==0.0 ? pbrNeutral(exposed) : min(exposed,vec3(1.0));
-    vec3 encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
+    vec3 encoded;
+    if(displaySettings.z==2.0) encoded=agxDisplay(exposed);
+    else {
+        vec3 c=displaySettings.z==0.0 ? pbrNeutral(exposed) : min(exposed,vec3(1.0));
+        encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
+    }
     vec4 ink=vec4(0);
     int overlaySamples=int(displaySettings.x);
     if(overlaySamples==1) ink=imageLoad(overlay,p);
@@ -102,7 +137,7 @@ void main() {
                 if(inspection) source+="#define GE_INSPECTION\n";
                 if(bloom) {source+="#define GE_BLOOM\n";source+=TentFilter;}
                 source+=body;
-                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"Khronos PBR Neutral display"}};
+                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"HDR display"}};
                 auto program=Asset::CreateShaderProgram(stages);
                 if (!program) {
                     Asset::ReportShaderError(program.error());
@@ -279,6 +314,7 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
             m_BloomDirty=std::exchange(other.m_BloomDirty,true);
             m_DisplayProgram=std::move(other.m_DisplayProgram);
             m_InspectionProgram=std::move(other.m_InspectionProgram);
+            m_AgxLut=std::move(other.m_AgxLut);
             m_Inspection=std::exchange(other.m_Inspection,HdrInspection::Off);
             m_InspectionEV=std::exchange(other.m_InspectionEV,0.f);
             m_ToneMapping=std::exchange(other.m_ToneMapping,ToneMapping::PbrNeutral);
@@ -554,12 +590,56 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
     {
         return SetAuthoredDisplay(ev,m_ToneMapping);
     }
+    struct RenderTarget::AgxLut
+    {
+        GLuint buffer{};
+        GpuMemoryCharge charge;
+        ~AgxLut() { if(buffer) glDeleteBuffers(1,&buffer); }
+
+        static std::expected<std::shared_ptr<const AgxLut>,FramebufferError> Acquire()
+        {
+            static thread_local SDL_GLContext owner{};
+            static thread_local std::weak_ptr<const AgxLut> cached;
+            const auto context=SDL_GL_GetCurrentContext();
+            if(!context)return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"AgX requires a current GL context"});
+            if(owner==context)if(auto lut=cached.lock())return lut;
+            constexpr size_t count=57*57*57*3, bytes=count*sizeof(float);
+            auto path=RuntimeAssets::TryFile("Textures/AgX_Base_sRGB.rgb32f");
+            if(!path)return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"Missing AgX formation LUT"});
+            std::ifstream stream(PathFromUtf8(*path),std::ios::binary|std::ios::ate);
+            if(!stream || stream.tellg()!=std::streamoff(bytes))
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"Invalid AgX formation LUT extent"});
+            try {
+                std::vector<float> data(count);
+                stream.seekg(0);
+                if(!stream.read(reinterpret_cast<char*>(data.data()),bytes))
+                    return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"Cannot read AgX formation LUT"});
+                auto lut=std::make_shared<AgxLut>();
+                if(!lut->charge.Resize(GpuMemoryKind::Viewport,bytes))
+                    return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"AgX LUT exceeds GPU memory budget"});
+                glCreateBuffers(1,&lut->buffer);
+                if(lut->buffer)glNamedBufferStorage(lut->buffer,bytes,data.data(),0);
+                GLint64 allocated{};
+                if(lut->buffer)glGetNamedBufferParameteri64v(lut->buffer,GL_BUFFER_SIZE,&allocated);
+                if(allocated!=bytes)return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"Cannot upload AgX LUT"});
+                owner=context;cached=lut;
+                return lut;
+            } catch(const std::bad_alloc&) {
+                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Cannot allocate AgX formation LUT"});
+            }
+        }
+    };
     FramebufferResult RenderTarget::SetAuthoredDisplay(float ev,ToneMapping mode)
     {
         if(!ValidToneMapping(mode))
             return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription,"Unsupported tone mapping"});
         if(!Component::ValidExposureEV(ev))
             return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidDescription,"Exposure must be between -8 and +8 EV"});
+        if(mode==ToneMapping::AgX && !m_AgxLut){
+            auto lut=AgxLut::Acquire();
+            if(!lut)return std::unexpected(lut.error());
+            m_AgxLut=std::move(*lut);
+        }else if(mode!=ToneMapping::AgX)m_AgxLut.reset();
         m_ToneMapping=mode;
         if(m_ExposureEV!=ev){
             m_ExposureEV=ev;
@@ -601,7 +681,17 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
         const GLuint shader=Asset::ShaderBackendAccess::Program(*selected);
         GLint previous{}; glGetIntegerv(GL_CURRENT_PROGRAM,&previous);
         const unsigned samples=m_Overlay ? m_Overlay.Description().Samples : 0;
-        glUseProgram(shader); glUniform3f(0,static_cast<float>(samples),m_DisplayGain,m_ToneMapping==ToneMapping::RawClipping?1.f:0.f);
+        glUseProgram(shader); glUniform3f(0,static_cast<float>(samples),m_DisplayGain,static_cast<float>(m_ToneMapping));
+        GLint previousStorage{};
+        GLint64 previousOffset{},previousSize{};
+        if(m_AgxLut){
+            glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING,0,&previousStorage);
+            if(previousStorage){
+                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_START,0,&previousOffset);
+                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_SIZE,0,&previousSize);
+            }
+            glBindBuffersBase(GL_SHADER_STORAGE_BUFFER,0,1,&m_AgxLut->buffer);
+        }
         if(m_LevelCount){
             glBindTexture(GL_TEXTURE_2D,Native::Color(m_BloomLevels[0]));
             glUniform1f(3,m_Description.bloom.strength);glUniform1f(4,m_Description.bloom.radius);
@@ -611,6 +701,14 @@ void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
         glBindImageTexture(1,Native::Color(destination),0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);
         if(samples) glBindImageTexture(samples==1?2:3,Native::Color(m_Overlay),0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA8);
         glDispatchCompute((d.Width+15)/16,(d.Height+7)/8,1);
+        if(m_AgxLut){
+            const GLuint name=static_cast<GLuint>(previousStorage);
+            if(name && previousSize){
+                const GLintptr offset=static_cast<GLintptr>(previousOffset);
+                const GLsizeiptr size=static_cast<GLsizeiptr>(previousSize);
+                glBindBuffersRange(GL_SHADER_STORAGE_BUFFER,0,1,&name,&offset,&size);
+            }else glBindBuffersBase(GL_SHADER_STORAGE_BUFFER,0,1,&name);
+        }
         glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_FRAMEBUFFER_BARRIER_BIT|GL_TEXTURE_UPDATE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
         glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_ONLY,GL_RGBA16F);
         glBindImageTexture(1,0,0,GL_FALSE,0,GL_WRITE_ONLY,GL_RGBA8);

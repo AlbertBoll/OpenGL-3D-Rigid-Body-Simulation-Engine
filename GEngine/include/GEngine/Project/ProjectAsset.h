@@ -76,6 +76,7 @@ namespace GEngine::Project
         std::map<std::string, Material> materials;
         size_t uploads = 0;
     };
+    std::optional<MaterialCache::Digest> AssetSourceDigest(const std::filesystem::path&);
     Result<TextureRecord> ReadTexture(const Descriptor&, std::string_view uri);
     Result<SceneAssetRef> InspectAsset(const Descriptor&, std::string_view uri, std::string* authoredName = nullptr);
     Result<MaterialRecord> ReadMaterial(const Descriptor&, std::string_view uri);

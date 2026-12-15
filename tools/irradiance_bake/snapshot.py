@@ -1,5 +1,4 @@
 """Read a static GEngine project into an in-memory Cycles scene in native Y-up metres."""
-import ast
 import hashlib
 import json
 import math
@@ -13,18 +12,57 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 
-REFERENCE_TRANSLATOR = Path(__file__).resolve().parents[2] / "docs/pre_editor/stage_4a/cycles_reference.py"
+class Nodes:
+    """Build native Cycles inputs, keeping authored values visible on their sockets."""
+    def __init__(self, tree):
+        self.tree = tree
 
+    def connect(self, target, value):
+        if isinstance(value, bpy.types.NodeSocket):
+            self.tree.links.new(value, target)
+        else:
+            target.default_value = value
 
-@lru_cache(None)
-def reference_nodes():
-    # Import only the pure node builder. The historical script's module entry
-    # launches its own scene-specific campaign and is immutable provenance.
-    tree = ast.parse(REFERENCE_TRANSLATOR.read_text(encoding="utf8"))
-    tree.body = [node for node in tree.body if isinstance(node,ast.ClassDef) and node.name=="Nodes"]
-    namespace = {"bpy":bpy}
-    exec(compile(tree,str(REFERENCE_TRANSLATOR),"exec"),namespace)
-    return namespace["Nodes"]
+    def new(self, kind):
+        return self.tree.nodes.new("ShaderNode" + kind)
+
+    def operation(self, operation, a, b=None, vector=False):
+        node = self.new("VectorMath" if vector else "Math")
+        node.operation = operation
+        self.connect(node.inputs[0], a)
+        if b is not None:
+            self.connect(node.inputs["Scale"] if operation == "SCALE" else node.inputs[1], b)
+        return node.outputs[1 if operation == "DOT_PRODUCT" else 0]
+
+    def vector(self, op, a, b=None):
+        return self.operation(op, a, b, vector=True)
+
+    def attribute_world(self, name):
+        attr = self.new("Attribute")
+        attr.attribute_name = name
+        transform = self.new("VectorTransform")
+        transform.vector_type = "VECTOR"
+        transform.convert_from = "OBJECT"
+        transform.convert_to = "WORLD"
+        self.connect(transform.inputs[0], attr.outputs["Vector"])
+        return transform.outputs[0]
+
+    def perturbed_normal(self, color, convention, strength, normal):
+        # Same per-fragment orthonormalization and handedness test as getNormalFromMap.
+        tangent = self.attribute_world("geT")
+        tangent = self.vector("NORMALIZE", self.vector("SUBTRACT", tangent,
+                              self.vector("SCALE", normal, self.vector("DOT_PRODUCT", normal, tangent))))
+        bitangent = self.vector("CROSS_PRODUCT", normal, tangent)
+        sign = self.operation("SIGN", self.vector("DOT_PRODUCT", bitangent, self.attribute_world("geB")))
+        components = self.new("SeparateXYZ")
+        self.connect(components.inputs[0], self.vector("SUBTRACT", self.vector("SCALE", color, 2), (1, 1, 1)))
+        x, y, z = components.outputs
+        xy = self.vector("ADD", self.vector("SCALE", tangent, x),
+                         self.vector("SCALE", bitangent, self.operation("MULTIPLY", y, sign)))
+        if convention == "NegativeY":
+            xy = self.vector("SUBTRACT", self.vector("SCALE", tangent, self.operation("MULTIPLY", x, 2)), xy)
+        return self.vector("NORMALIZE", self.vector("ADD", self.vector("SCALE", xy, strength),
+                                                    self.vector("SCALE", normal, z)))
 
 
 def digest(path):
@@ -251,7 +289,7 @@ class Snapshot:
         if "Normal" in sockets and m.get("normalBasis") == "MeshTangents":
             # The established reference translator uses GEngine's authored
             # tangent and bitangent rather than regenerating them from UVs.
-            nodes = reference_nodes()(tree)
+            nodes = Nodes(tree)
             geom = tree.nodes.new("ShaderNodeNewGeometry")
             links(nodes.perturbed_normal(sockets["Normal"],m.get("normalConvention","PositiveY"),
                                          m.get("normalStrength",1),geom.outputs["Normal"]),shader.inputs["Normal"])

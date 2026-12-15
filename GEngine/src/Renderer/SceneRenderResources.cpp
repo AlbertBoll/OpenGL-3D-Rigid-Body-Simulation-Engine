@@ -14,6 +14,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include "IrradianceField.inl"
+#include "ReflectionVisibility.inl"
+#include "DirectionalLightmap.inl"
 #include "SubmissionGpuLayout.h"
 #include "../Mesh/GeometryArena.h"
 #include "../Assets/ShaderBackend.h"
@@ -160,10 +163,10 @@ flat out uvec2 geSceneSurfaceData;
                 {Asset::ShaderStage::Vertex, *packedVertex,
                  "semantic vertex / packed frame-material input"},
                 {Asset::ShaderStage::Fragment, *packedFragment, fragment}};
-            // Two physical opaque programs cover all owner counts and filter
-            // combinations. A filter edit never constructs a material program.
+            // The profile program can omit the finite disk only with the
+            // matching view selector. Older hosts keep the complete filter.
             const Asset::ShaderVariant opaqueVariants[]{
-                {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}}}};
+                {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}, {"PROFILE_NO_FINITE_SUN", 1}}}};
             auto shader = Asset::ShaderDescription::Create({stages, {}, pairedOpaque ?
                 std::span<const Asset::ShaderVariant>(opaqueVariants) : std::span<const Asset::ShaderVariant>{}});
             if (!shader)
@@ -174,7 +177,8 @@ flat out uvec2 geSceneSurfaceData;
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribeSceneProgram(SceneMaterialKind kind,
                            std::span<const MaterialParameterDecl> parameters,
-                           std::optional<MaterialKind> authoredKind = std::nullopt, bool localProbe = false)
+                           std::optional<MaterialKind> authoredKind = std::nullopt, bool localProbe = false,
+                           IndirectReceiver receiver = IndirectReceiver::LocalProbe)
         {
             const bool typed = authoredKind.has_value();
             if (typed && (kind == SceneMaterialKind::Unlit || kind == SceneMaterialKind::Helper))
@@ -229,6 +233,25 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 ApplyLitCoverage(source);
             if(localProbe)
                 source.insert(source.find('\n')+1,"#define GENGINE_LOCAL_PROBE 1\n");
+            if(UsesCorrelatedDirect(receiver))
+                source.insert(source.find('\n')+1,"#define GENGINE_CORRELATED_DIRECT 1\n");
+            if(UsesReflectionDepth(receiver)){
+                source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_VISIBILITY 1\n");
+                if(ReflectionFor(receiver)==ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance())
+                    source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_RADIANCE 1\n");
+            }
+            if(UsesDirectionalLightmap(receiver))
+                source.insert(source.find('\n')+1,"#define GENGINE_DIRECTIONAL_LIGHTMAP 1\n");
+            if(UsesSparseLightmap(receiver))
+                source.insert(source.find('\n')+1,"#define GENGINE_SPARSE_LIGHTMAP 1\n");
+            if(UsesLightmapCells(receiver))
+                source.insert(source.find('\n')+1,"#define GENGINE_LIGHTMAP_CELLS 1\n");
+            if(LayoutOf(receiver)==LightmapLayout::Spatial)
+                source.insert(source.find('\n')+1,"#define GENGINE_SPATIAL_LIGHTMAP 1\n");
+            if(DiffuseReceiver(receiver)!=IndirectReceiver::LocalProbe)
+                source.insert(source.find('\n')+1,"#define GENGINE_IRRADIANCE_FIELD 1\n");
+            if(DiffuseReceiver(receiver)==IndirectReceiver::ClassifiedCells)
+                source.insert(source.find('\n')+1,"#define GENGINE_CELL_IRRADIANCE 1\n");
             std::string sky;
             const char* vertex = kind == SceneMaterialKind::Helper ? HelperVertex : LitVertex;
             if (kind == SceneMaterialKind::Sky)
@@ -1430,7 +1453,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 if (!published) return std::unexpected(published.error());
                 program = *published;
                 if(desc.kind==MaterialKind::Standard)m_OpaqueLitExtended=extended;
-                if(kind==SceneMaterialKind::Lit)m_LocalProbeReady=false;
+                if(kind==SceneMaterialKind::Lit)m_LocalProbeReady.fill(false);
             }
             SceneMaterialDesc pipelineDesc;
             pipelineDesc.kind = kind;
@@ -1622,28 +1645,41 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         return *result;
     }
 
-    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareLocalProbeReceivers()
+    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareLocalProbeReceivers(IndirectReceiver kind)
     {
-        if(m_LocalProbeReady)return true;
-        if(!m_LocalProbeReceivers){
+        const auto field=static_cast<size_t>(kind);
+        if(m_LocalProbeReady[field])return true;
+        if(UsesDirectionalLightmap(kind)){
+            // A mixed map needs plain sparse programs for its ordinary draws.
+            const auto fallback=WithDirectionalLightmap(kind,UsesLightmapCells(kind),true);
+            if(!m_LocalProbeReady[static_cast<size_t>(fallback)]){
+                auto ready=PrepareLocalProbeReceivers(fallback);
+                if(!ready)return std::unexpected(ready.error());
+                return false;
+            }
+        }
+        auto& receivers=m_LocalProbeReceivers[field];
+        if(!receivers){
             GLint fragments{},combined{};
             glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&fragments);
             glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&combined);
-            if(fragments<21 || combined<24)
+            const bool depthAtlas=UsesReflectionDepth(kind);
+            const bool lightmap=UsesDirectionalLightmap(kind);
+            if(fragments<(depthAtlas?22:21)+int(lightmap) || combined<(lightmap?26:depthAtlas?25:24))
                 return std::unexpected(SceneResourceError{"local lighting texture units",SceneResourceCode::UnsupportedShape});
-            m_LocalProbeReceivers=std::make_unique<std::array<LocalProbeReceiver,3>>();
+            receivers=std::make_unique<std::array<LocalProbeReceiver,3>>();
         }
         const std::array programs{m_OpaqueLitProgram,m_BuiltinPrograms[0],m_BuiltinPrograms[3]};
         for(size_t i=0;i<programs.size();++i){
             if(!programs[i])continue;
-            auto& receiver=(*m_LocalProbeReceivers)[i];
+            auto& receiver=(*receivers)[i];
             const bool opaque=i==0;
             const bool needsProfile=opaque && receiver.materialProgram==programs[i] && receiver.shader.IsLinked() &&
                 !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
             if(receiver.materialProgram==programs[i] && !needsProfile)continue;
             const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
             const auto parameters=Schema(defaults,opaque?m_OpaqueLitExtended:i==2);
-            auto desc=DescribeSceneProgram(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true);
+            auto desc=DescribeSceneProgram(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true,kind);
             if(!desc)return std::unexpected(desc.error());
             auto compiled=CompileProgram(*desc,{needsProfile?1u:0u},nullptr);
             if(!compiled)return std::unexpected(compiled.error());
@@ -1651,7 +1687,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             else receiver={programs[i],std::move(compiled->shader)};
             return false;
         }
-        m_LocalProbeReady=true;
+        m_LocalProbeReady[field]=true;
         return true;
     }
 
@@ -1722,16 +1758,19 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 return failure(ShaderErrorCode::BindingType, item.name, "Packed frame block does not match the renderer ABI");
             if (item.kind == ShaderResourceKind::StorageBlock)
             {
-                if (item.name == "GEngineViewLights" || item.name == "GEngineLightAssignment")
+                if (item.name == "GEngineViewLights" || item.name == "GEngineLightAssignment" ||
+                    (!material && (item.name == "GEngineIrradianceField" || item.name == "GEngineLightmapUV")))
                 {
                     const auto program = ShaderBackendAccess::Program(*shader);
                     const auto index = glGetProgramResourceIndex(program, GL_SHADER_STORAGE_BLOCK, item.name.c_str());
                     constexpr GLenum property = GL_BUFFER_BINDING;
                     GLint binding = -1;
                     glGetProgramResourceiv(program, GL_SHADER_STORAGE_BLOCK, index, 1, &property, 1, nullptr, &binding);
-                    const unsigned expected = item.name == "GEngineViewLights" ? RenderBackend::LightRecordBinding : RenderBackend::LightTileBinding;
+                    const unsigned expected = item.name == "GEngineViewLights" ? RenderBackend::LightRecordBinding :
+                        item.name == "GEngineLightAssignment" ? RenderBackend::LightTileBinding :
+                        item.name == "GEngineLightmapUV" ? DirectionalLightmap::StorageBinding : IrradianceField::StorageBinding;
                     if (binding != static_cast<GLint>(expected))
-                        return failure(ShaderErrorCode::BindingType, item.name, "Packed view light storage binding differs from renderer");
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
                 }
                 else if(item.name=="StudyObjects" && !material) {
                     const auto program=ShaderBackendAccess::Program(*shader);
@@ -1745,7 +1784,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             }
             if (item.kind == ShaderResourceKind::BlockMember)
             {
-                if (item.block == "GEngineViewLights" || item.block == "GEngineLightAssignment")
+                if (item.block == "GEngineViewLights" || item.block == "GEngineLightAssignment" || item.block == "GEngineIrradianceField")
                 {
                     using Record = RenderBackend::PackedLight;
                     struct Field { std::string_view name; ShaderValueType type; unsigned offset, stride; };
@@ -1757,13 +1796,20 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     constexpr Field assignment[]{
                         {"geLightViewport", ShaderValueType::UInt4, 0, 0}, {"geLightCounts", ShaderValueType::UInt4, 16, 0},
                         {"geTileMasks", ShaderValueType::UnsignedInteger, 32, 4}};
-                    auto members = item.block == "GEngineViewLights" ? std::span<const Field>(records) : std::span<const Field>(assignment);
+                    constexpr Field irradiance[]{
+                        {"geFieldGrid", ShaderValueType::UInt4, 0, 0}, {"geFieldWorld", ShaderValueType::Float4, 16, 0},
+                        {"geFieldLimits", ShaderValueType::Float4, 32, 0}, {"geFieldWords", ShaderValueType::UnsignedInteger, 48, 4}};
+                    auto members = item.block == "GEngineViewLights" ? std::span<const Field>(records) :
+                        item.block == "GEngineLightAssignment" ? std::span<const Field>(assignment) : std::span<const Field>(irradiance);
                     std::string_view name = item.name;
                     if (name.ends_with("[0]")) name.remove_suffix(3);
                     const auto field = std::ranges::find_if(members,[&](const Field& f){return name.ends_with(f.name);});
                     if (field == members.end() || field->type != item.type || field->offset != item.byteOffset || field->stride != item.arrayStride)
-                        return failure(ShaderErrorCode::BindingType, item.name, "Packed view light member differs from renderer ABI");
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage member differs from renderer ABI");
                 }
+                if(item.block=="GEngineLightmapUV" && (item.type!=ShaderValueType::UnsignedInteger ||
+                   item.byteOffset!=0 || item.arrayStride!=4))
+                    return failure(ShaderErrorCode::BindingType,item.name,"Directional lightmap UV2 storage mismatch");
                 if(item.block=="StudyObjects" && (item.arrayStride!=160 ||
                     (item.name.ends_with(".model") && (item.type!=ShaderValueType::Matrix4 || item.matrixStride!=16 || item.byteOffset!=0)) ||
                     (item.name.ends_with(".surface") && (item.type!=ShaderValueType::UInt4 || item.byteOffset!=80))))

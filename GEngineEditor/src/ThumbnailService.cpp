@@ -3,6 +3,7 @@
 #include <deque>
 #include "../../GEngine/src/Assets/TextureBackend.h"
 #include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
+#include "../../GEngine/src/Renderer/StaticLightingDevice.h"
 #include "DerivedMipTransfer.h"
 #include <fstream>
 #include "Core/Utf8Path.h"
@@ -485,7 +486,9 @@ namespace GEngine::Editor
             const double now=ImGui::GetTime();
             if(now<retryCardAt)return false;
             // Submit keeps the same job and its source ownership on backpressure.
-            auto result=queue->Submit(waitingCard,Reservation);
+            // A scene can also stage its validated lightmap. Stay within the
+            // existing largest single job, including the descriptor envelope.
+            auto result=queue->Submit(waitingCard,active->item.kind==AssetKind::Scene?EnvironmentCacheJobBytes:Reservation);
             if(result){ticket=*result;return false;}
             if(result.error().code==Asset::UploadCode::Capacity){
                 if(!retryCardAt)LoadingEvent("card","waiting-for-capacity",active->item.ref.uri);
@@ -533,9 +536,15 @@ namespace GEngine::Editor
             state->authorTicket||state->inventoryTicket?state->queue:nullptr;
     }
     ThumbnailService::~ThumbnailService()=default;
-    bool ThumbnailService::TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<SceneDocument>& donor)
+    bool ThumbnailService::RetireScenePreview()
     {
         auto& s=*state;
+        if(s.sceneRead){
+            (void)s.queue->Cancel(*s.sceneRead);
+            if(!s.Poll(s.sceneRead))return false;
+            s.sceneReply.reset();
+            s.readingScene.clear();
+        }
         if(s.active && s.active->item.kind==AssetKind::Scene){
             s.obsolete=true;
             if(auto& opening=s.scenePreview.opening){
@@ -544,8 +553,8 @@ namespace GEngine::Editor
                 if(!worker.Poll(worker.authorTicket))return false;
             }
             if(s.ticket){(void)s.queue->Cancel(*s.ticket);if(!s.Poll(s.ticket))return false;}
-            if(s.active->item.ref.uri==uri && s.scenePreview.opening)
-                donor=std::move(s.scenePreview.opening->doc);
+            // A partial preview can own a whole lighting generation and
+            // gigabytes of material images. Release it before admission.
             s.Discard();
         }
         s.scenePreview=State::ScenePreview();
@@ -789,7 +798,9 @@ namespace GEngine::Editor
                 if(!sceneSignatures)sceneSignatures=std::make_shared<ThumbnailDisk::SceneSignatures>();
                 auto task=std::make_unique<ThumbnailPreparation::Task>();
                 task->destination=&reply;
-                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,proof=sceneSignatures,residentSkies=std::move(residentSkies),
+                constexpr size_t maxLighting=EnvironmentCacheJobBytes-Reservation-16*StaticLighting::MiB;
+                const auto lightingBudget=item.kind==AssetKind::Scene?std::min(maxLighting,StaticLighting::Device().Ceiling()):0;
+                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,lightingBudget,proof=sceneSignatures,residentSkies=std::move(residentSkies),
                     imported=std::move(imported),shareKey=std::move(shareKey),sharedMaterials=std::move(sharedMaterials)](const Asset::UploadCancellation& stop) mutable {
                     if(item.kind==AssetKind::Environment){
                         auto p=std::make_unique<ThumbnailPreparation::Prepared>();p->entry.topLeft=true;
@@ -807,7 +818,7 @@ namespace GEngine::Editor
                         LoadingEvent("card",p->cached?"preview-restored":"preview-read-failed",item.ref.uri);
                         return p;
                     }
-                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials),std::move(residentSkies),proof.get());
+                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials),std::move(residentSkies),proof.get(),lightingBudget);
                     LoadingEvent("card",result && result->cached?"disk-hit":"prepared-source",item.ref.uri);
                     return result;
                 };
@@ -969,7 +980,7 @@ namespace GEngine::Editor
         if(!preview.failure.empty())return fail(std::exchange(preview.failure,{}));
         if(!preview.opening){
             if(!pending->scene)return fail("The saved scene could not be read.");
-            auto next=doc.BeginPreview(job.item.ref.uri,std::move(*pending->scene));
+            auto next=doc.BeginPreview(job.item.ref.uri,std::move(*pending->scene),std::move(pending->lightmap));
             pending->scene.reset();
             if(!next)return fail(next.error().detail);
             preview.opening=std::make_unique<SceneOpening>(std::move(*next),cacheDirectory,queue,&doc);
@@ -1026,11 +1037,17 @@ namespace GEngine::Editor
         auto& loader=*opening.worker.state;
         if(!loader.Poll(loader.authorTicket))return false;
         const auto& local=saved.ViewSettings().localProbe;
+        const bool field=saved.ViewSettings().NeedsIndirectReceiver();
+        if(field){
+            auto linked=saved.Resources().PrepareLocalProbeReceivers(saved.ActiveIndirectReceiver());
+            if(!linked)return fail(DescribeSceneResourceError(linked.error()));
+            if(!*linked)return false;
+        }
         if(local && local->Active() && saved.ViewSettings().iblEnabled && !preview.probeReady){
             auto ready=loader.LoadSky(local->environment,{},true,this);
             if(ready && !*ready)return false;
             if(ready && saved.LocalProbeProducts(*local)){
-                auto linked=saved.Resources().PrepareLocalProbeReceivers();
+                auto linked=saved.Resources().PrepareLocalProbeReceivers(saved.ActiveIndirectReceiver());
                 if(linked && !*linked)return false;
                 preview.probeFallback=!linked;
             }else preview.probeFallback=true;
@@ -1112,7 +1129,7 @@ namespace GEngine::Editor
         draw.pickingEnabled=false;draw.texelScaledPointShadows=true;draw.smoothPunctualFalloff=true;
         float skyScale=1.f;draw.projectSkySrgb=saved.UsesProjectSky(&skyScale,settings.iblEnabled?&draw.environmentLighting:nullptr);
         draw.iblIntensity=settings.iblIntensity;
-        if(settings.localProbe)saved.ApplyLocalProbe(draw);
+        if(settings.localProbe || settings.NeedsIndirectReceiver())saved.ApplyLocalProbe(draw);
         draw.skyDegrees=settings.skyDegrees;draw.skyIntensity=settings.skyIntensity*skyScale;
         draw.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
         if(draw.hideSkybox)draw.backgroundColor=&clear;

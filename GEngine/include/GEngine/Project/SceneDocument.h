@@ -18,11 +18,12 @@ namespace GEngine
 {
     class EngineContext;
     class SceneRenderResources;
+    enum class IndirectReceiver;
 }
 
 namespace GEngine::Asset {class TextureResource;}
 
-namespace GEngine { struct EnvironmentGeneration; struct FrameSubmissionDesc; }
+namespace GEngine { struct EnvironmentGeneration; struct FrameSubmissionDesc; struct PreparedDirectionalLightmap; }
 namespace GEngine::Project
 {
     struct MaterialRecord;
@@ -39,7 +40,7 @@ namespace GEngine::Project
     using ModelSlotKey = std::array<std::uint32_t,3>; // Imported node, mesh and primitive ordinals.
     using ModelDefaults = std::map<ModelSlotKey,SceneAssetRef>;
     struct AssemblyRecipeInfo { std::uint64_t id; std::string name; };
-    Result<std::vector<AssemblyRecipeInfo>> AssemblyRecipeCatalog(const Descriptor&);
+    Result<std::vector<AssemblyRecipeInfo>> AssemblyRecipeCatalog(const Descriptor&,std::string* catalogUri=nullptr);
     struct ProjectMesh
     {
         GeometryTemplates::Request geometry = GeometryTemplates::Cube{};
@@ -159,6 +160,24 @@ namespace GEngine::Project
         bool operator==(const LocalLightingProbe&) const=default;
         bool Valid() const noexcept;
     };
+    struct IrradianceFieldReference
+    {
+        std::string uri, sha256;
+        bool enabled=true,showUnsupported{};
+        bool operator==(const IrradianceFieldReference&) const = default;
+    };
+    struct ReflectionVisibilityReference
+    {
+        std::string uri, sha256;
+        bool operator==(const ReflectionVisibilityReference&) const = default;
+    };
+    struct DirectionalLightmapReference
+    {
+        std::string uri, sha256;
+        float fallbackSkyScale=1.f;
+        bool ValidScale() const noexcept { return fallbackSkyScale>=0.f && fallbackSkyScale<=1.f; }
+        bool operator==(const DirectionalLightmapReference&) const = default;
+    };
     struct SceneViewSettings
     {
         static constexpr std::array<unsigned,5> SampleLevels{1,2,4,8,16};
@@ -172,6 +191,12 @@ namespace GEngine::Project
         bool skyVisible=true, iblEnabled=false;
         float iblIntensity=1.f;
         std::optional<LocalLightingProbe> localProbe;
+        std::optional<IrradianceFieldReference> irradianceField;
+        std::optional<ReflectionVisibilityReference> reflectionVisibility;
+        std::optional<DirectionalLightmapReference> directionalLightmap;
+        bool correlatedDirectSpecular{};
+        bool UsesIrradianceField() const noexcept {return irradianceField && irradianceField->enabled;}
+        bool NeedsIndirectReceiver() const noexcept {return UsesIrradianceField() || reflectionVisibility || directionalLightmap || correlatedDirectSpecular;}
         Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
         ShadowQualityDesc shadows{};
         std::array<float,5> cascadeSplits{20,40,100,320,1000};
@@ -209,7 +234,8 @@ namespace GEngine::Project
         static Result<std::unique_ptr<SceneDocument>> BeginOpen(const Descriptor&, EngineContext&);
         // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
-        Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved) const;
+        Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved,
+            std::shared_ptr<PreparedDirectionalLightmap> lightmap={}) const;
         Result<bool> AdmitOpeningStep(bool includePhysics=true);
         ~SceneDocument();
         SceneDocument(const SceneDocument&) = delete;
@@ -229,6 +255,8 @@ namespace GEngine::Project
             std::shared_ptr<const EnvironmentGeneration>* lighting=nullptr) const;
         std::uint64_t SkyGeneration() const{return skyGeneration_;}
         void ApplyLocalProbe(FrameSubmissionDesc&) const;
+        bool PreviewChangesLightmap(std::span<const EditorTransformEdit>) const;
+        IndirectReceiver ActiveIndirectReceiver() const;
         std::shared_ptr<const EnvironmentGeneration> LocalProbeProducts(const LocalLightingProbe&) const;
         void ForgetSky(const SceneAssetRef&);
         std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;
@@ -296,7 +324,14 @@ namespace GEngine::Project
         float MaximumAnisotropy() const { return maximumAnisotropy_; }
         Result<void> SetViewSettings(const SceneViewSettings&);
         // The host applies viewport storage outside rendering, before an edit or history item is committed.
-        void BindSpotShadowTarget(std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepare) { prepareSpot_=std::move(prepare); }
+        using PrepareShadow=std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)>;
+        void BindShadowTarget(PrepareShadow prepare) { prepareShadow_=std::move(prepare); }
+        void BindSpotShadowTarget(PrepareShadow prepare) {
+            BindShadowTarget([fn=std::move(prepare)](EntityRenderId id,const Component::RenderLightComponent& light)->Result<void>{
+                if(fn && light.kind==Component::RenderLightKind::Spot)return fn(id,light);
+                return {};
+            });
+        }
         void BindLightShadowTarget(std::function<Result<void>(Component::RenderLightKind)> prepare) { prepareLight_=std::move(prepare); }
         void BindViewportSamples(std::function<Result<void>(unsigned)> apply) { applySamples_=std::move(apply); }
         void BindViewportTargets(std::function<Result<void>(const SceneViewSettings&)> apply) { applyTargets_=std::move(apply); }
@@ -319,15 +354,17 @@ namespace GEngine::Project
         void MarkPostRevision(std::uint64_t nextRevision);
         void ApplyViewRevision(const SceneViewSettings&,std::uint64_t nextRevision);
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
-        Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false);
-        std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)> prepareSpot_;
+        Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false,
+            std::shared_ptr<PreparedDirectionalLightmap> prepared={});
+        bool MatchesLightmapScene(std::string_view bakedScene) const;
+        PrepareShadow prepareShadow_;
         std::function<Result<void>(Component::RenderLightKind)> prepareLight_;
         struct Providers;
         struct History;
         enum class Edit { Name, Transform, Visibility, Geometry, MakeUnique, Bake, MeshFlags, Material, Model, Light, Camera, Body, Collider, PhysicsDraft, Environment };
         SceneDocument(Descriptor, EngineContext&);
         Result<void> BuildScene(const SceneContents&);
-        Result<void> InitializeOpening();
+        Result<void> InitializeOpening(std::shared_ptr<PreparedDirectionalLightmap> lightmap={});
         std::size_t openingCursor_{};
         Result<void> CommitContents(SceneContents, std::uint64_t changedId = 0);
         Result<void> PublishStructure(const SceneContents&, std::uint64_t changedId);

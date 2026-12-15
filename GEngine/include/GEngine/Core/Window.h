@@ -60,6 +60,9 @@ namespace GEngine
 		int m_YPaddingToCenterX = 20;
 		bool m_IsVsync = true;
 		ImGuiWindowProperties ImGuiWindowProperties = {};
+        // The default framebuffer only composites UI and resolved textures.
+        // Scene depth, stencil and multisampling then belong to the view targets.
+        bool m_CompositionOnly = false;
 
 		void SetColor(float R, float G, float B) { m_Red = R; m_Green = G; m_Blue = B; }
 		void SetCornFlowerBlue() {

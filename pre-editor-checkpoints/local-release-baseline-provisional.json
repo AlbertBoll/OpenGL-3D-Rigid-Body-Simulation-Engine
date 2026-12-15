@@ -1,0 +1,153 @@
+{
+  "decision": "Scoped Provisional Owner PASS",
+  "date": "2026-12-14",
+  "status": "Development baseline only. Phase 43 remains rejected and unpublished. All historical gates and exceptions stand.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-local-release-baseline-provisional",
+  "publicationParent": "6992e83bb1d3c0e7c56101bb714a336308775339",
+  "localSourceBase": "26757af9a5db4ca1b6dfe28247ef0dde3171ad1b",
+  "review": "docs/pre_editor/LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md",
+  "roadmap": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+  "reviewed": {
+    "configuration": "Visual Studio 2022 Release | x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "bytes": 8700416,
+    "sha256": "1396fdba8062d3f79883827c30eb28cb6063036f62bd10b28535ca1a63de39e3",
+    "msbuild": "17.14.51",
+    "msvc": "14.44.35207",
+    "retention": "Build and session records identify the reviewed executable. No separate copy located. A later build occupies the standard path. Neither binary is in this checkpoint.",
+    "laterInstalledSHA256": "86c9840caf661c283ad75dddfa7a6c3e18be5853e9825844296dfe92f2c50f76"
+  },
+  "source": {
+    "comparison": "Original Windows working bytes. Git may normalize line endings. Set digests use sorted paths, each line SHA-256, two spaces, relative path with forward slashes, LF, encoded as UTF-8.",
+    "editorFiles": 968,
+    "editorSourceSetSHA256": "a73bdf15b767ceccf106140fe3c37aca7b0981e5978d28d628695d2020e61559",
+    "buildInputs": {
+      "premake5.lua": "8539405c2c8614b1bf8dd08f7a99ab13cf5d125a3dd760d8f04cd62e04c2a46b",
+      "tools/setup_jolt.py": "56a5da7687ca8e302335159149c0108b8ac1aefd4c0f6725e5e47441cb6b7aab",
+      "external/jolt-pin.json": "b541b9b6ae9b50ff4aacb8518cf10c350900bd84edf6288f20cdfbde3f280339",
+      "external/jolt-patches/gengine-contact-resistance-01.json": "f69fbc2dfcf705748892d769ae176cf9ed0f3d0a4d309ba0af1e925aae7851cd",
+      "external/jolt-patches/gengine-contact-resistance-01.patch": "ba5b153f18cbe3d590c6063838f25376793974795628abdc1e02bba97d380ec3",
+      "tools/postbuild.py": "f9640f4a23730d09b8e0065f9ba440358fcfcc06f3e36bb2afc1b73465d581be",
+      "tools/runtime_assets.json": "fb1c8007c8c1f327d02ec62faa93d58be00e4427c3fe51e7cff1bb313386d2b2"
+    },
+    "jolt": "Jolt 5.6.0 at e77f175595e64cb44218cc9d9d56fc365ad0e36a with gengine-contact-resistance-01. Keep the configured SDK outside Git."
+  },
+  "runtime": {
+    "stagedPath": "bin/Development/Release/assets",
+    "assetsAndStartupLists": 281,
+    "assetSetSHA256": "d4d78ffaa6f3a8f4bf1a08ef455e45c6cc02fdff3e32a11ed94e972520f00f89",
+    "dllSource": "bin/Release/GEngineEditor",
+    "dllSHA256": {
+      "assimp-vc140-mt.dll": "eb1afc667fc94b961be3a3c058960cbbedbcdf6d850fbb9395b22771e3f7411b",
+      "assimp-vc143-mt.dll": "dbf51a23c4968c208eccb207930b5433b74b45a7d1d6facf18a389980263ed8b",
+      "assimp-vc143-mtd.dll": "b02604b9a215039beffea61d2b9d5012c7cc435cd97464e3fa548feb3ab12ea1",
+      "assimp.dll": "09176054e9469c1fc2dd51cb0b7d18f4e2cfe6bebd30834f0c5dce819f6e23d4",
+      "fmod64.dll": "96c7d7dc05eb3324083271f3cfb3b93c76ff92ecf6961d58ba216614e74b53a1",
+      "fmodL64.dll": "9511197fcbc2f199dea44eb9cda228d8cad6b4e7e9ab4031ea3696ee01cd5d94",
+      "fmodstudio64.dll": "accd24cbd51312d4c9fd1ebe62a7a97781e58a179f67aa3feee8445d379270b5",
+      "fmodstudioL64.dll": "ab0f1e23d28a9fd6a9850d587b0ffcbd4087c0ac06c5d4c733699fe4d594e737",
+      "libfreetype-6.dll": "9eb70b7221893f4c7c3c8ff2a077a2929bcc524317d10042fd408bc71bc33f80",
+      "SDL2.dll": "74889602f25135db1489529dc0a5170f65fc756886b744aa6a414529b8abd3d9",
+      "SDL2_ttf.dll": "16a65ee938e56f1a0e80898d97e94403c221e81e3108918ada47273bf3bf820c",
+      "zlib1.dll": "4c121adc6b449c21c375880ee41a60c334ae11b1037c36425d6fac2d35a1315b"
+    },
+    "pbrShaderSHA256": "0c8ffdb6d960e97ea8487c5bf53fce1deb2ac9f6a588878bc31b27cb9c6e1ee4",
+    "externalAgX": {
+      "source": "Blender 4.5.17 Windows x64, 4.5/datafiles/colormanagement",
+      "recipe": "tools/pack_agx.py",
+      "output": "GEngine/include/GEngine/Assets/Textures/AgX_Base_sRGB.rgb32f",
+      "sha256": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8"
+    }
+  },
+  "externalProject": {
+    "root": "runtime/LocalRelease/GEngine Showcase",
+    "bytes": 3471517709,
+    "files": 5015,
+    "fileSetSHA256": "ae87baea762dc4024d377ce5695a5cc42edf9344365a13159d9803fb9cb4d2a4",
+    "sceneAndMapSHA256": {
+      "Assets/Directional Lightmaps/Atrium-contactF.gelm": "0def9b17d9ebddb6e7d413b4c8cbab27bec856d43ff0ea0aace31d451f013ef3",
+      "Assets/Directional Lightmaps/terrace-index.gelm": "c4b9de7b8210268474f248a43d381dad6db48f361f233ebdeae085a05ff4773b",
+      "Assets/Directional Lightmaps/warehouse-index.gelm": "43bd553fdb9488d5f3d8d9a6fbaa6cdce15d21f9ffd928bcd7c12553fb69fdf1",
+      "Assets/Scenes/Bistro/Integrated Appearance.gescene": "5b33d2604e239761df12ea1930dd3a3720b481212c9a79abfed064a26bb8800b",
+      "Assets/Scenes/Environments/Industrial Warehouse - Static Lighting.gescene": "9e5cfdccfbb7fef7a5ff9b2f30acbc63da7767530f229a7ec146e86090d6bca1",
+      "Assets/Scenes/Measurement/Terrace.gescene": "9ca7350442464e0da3151443effb8c2c1c6a23668b79c0888c19dbe7489f9d5a",
+      "Assets/Scenes/Sponza/Atrium - Native Reference.gescene": "00d4f6842c3ee09acb44abc300818382e1b214b9e836e36657b983c273f5db33",
+      "GEngine Showcase.geproject": "3312dbda54349deb7013f4e1337801f10c87bb4ef43041bb691ea03a3b04e352"
+    }
+  },
+  "externalRecovery": {
+    "instructions": "Retain the complete local projects, manifests, evidence and archive chains together. Preserve independently held scene licenses and upstream dependencies. Hashes identify local files only.",
+    "historicalPackages": {
+      "docs/pre_editor/native_performance/review.zip": {
+        "sha256": "1949ab1eb96129f53ea91b8469cfe5b042c35d84227c637c17c46751ff982c64",
+        "inventory": "docs/pre_editor/native_performance/candidate.json",
+        "inventorySHA256": "28aae1bdd3397fe2589afdac4fc10bb90593bf13c2c6fb3e79fc19bc913c8555"
+      },
+      "docs/pre_editor/bistro_performance/review.zip": {
+        "sha256": "0e23e62d2b54cbaa16a88cd11d65fcc2378cbbaf16844aee03d06fd2150e2579",
+        "inventory": "docs/pre_editor/bistro_performance/candidate.json",
+        "inventorySHA256": "216b073e76d42b6ea50c1485637179c0409f00bb6b2f4aebc85e96b9c8dc4836"
+      },
+      "logs/pre_editor/static-foundation/index.zip": {
+        "sha256": "e8a842f759a708b12ca24c696fcdfa8d298ea216864deb1a02a88047015bc90b",
+        "inventory": "docs/pre_editor/static_foundation/index.json",
+        "inventorySHA256": "10c8feca75a88e2d36e8470a627ad3ad078faf6d1b0e6f1ba3e86858cd4e6e41"
+      },
+      "logs/pre_editor/static-foundation/local.zip": {
+        "sha256": "52af11127e7641bd25dd8d6452f6cc7f932f7b5acbc05acca11bdfd0a441224b",
+        "inventory": "docs/pre_editor/static_foundation/local.json",
+        "inventorySHA256": "9ef7037a2053f88843cbbaef0f265b6f32a1aa0c20b47f1c74796fae10aff2d0"
+      },
+      "logs/pre_editor/scalable-lighting/release-overlay.zip": {
+        "sha256": "3367e89c8b0d6430489d15b85d5e8a85dfa9621592b7b73a80f6a3c03a064d34",
+        "inventory": "docs/pre_editor/scalable_lighting/candidate.json",
+        "inventorySHA256": "12bac119261ddd90293f1e22161205452c035093a207c974e3cb1202a7c62075"
+      },
+      "logs/pre_editor/scalable-lighting/sampling-overlay.zip": {
+        "sha256": "ecc4a4f171a3cb62543ea732baf465330778269dca6b21b2e3a5c793fbbe53e1",
+        "inventory": "docs/pre_editor/scalable_lighting/confirmed.json",
+        "inventorySHA256": "af8fbf34d9b58c77687c1906709d72b70c465e3bf90202685fef0d1aeadaa7b0"
+      },
+      "logs/pre_editor/stability/candidate.zip": {
+        "sha256": "71fba87f8f165ca2ed9be49c412ae4cd3fe4838de598a2b1e6ed6656818f0f17",
+        "inventory": "docs/pre_editor/stability/candidate.json",
+        "inventorySHA256": "ecc94a965dc3ebb2fe132e87d4fa334d366c6143edb995e71a63215b04e95add"
+      },
+      "logs/pre_editor/selection-outline/candidate.zip": {
+        "sha256": "138c1ec3d236f5630c059faf3b00944b0e409b27dee4d18289bde1a30131de6c",
+        "inventory": "docs/pre_editor/selection_outline/candidate.json",
+        "inventorySHA256": "051cdda7b45da9a5e6adb1e5860638939b1f91a588e88701246cb13cc5bec815"
+      },
+      "logs/pre_editor/editor-interaction/review.zip": {
+        "sha256": "5eb27ac65497bfa21ebe7d1c98b5a1a2fb434d790f604fa962412265ca44d645",
+        "inventory": "docs/pre_editor/editor_interaction/review.json",
+        "inventorySHA256": "ba193133a9733d0221b0cb2e0fa49e3146ceffb1dadb6f573e6dc7c6e312bb31"
+      }
+    },
+    "installationArchives": {
+      "logs/pre_editor/local-release-baseline/pre-integration.zip": "3f35f6f67e13983f3a8725972facca0eb4beecefc84d00144ffe1f7f036057f4",
+      "logs/pre_editor/local-release-baseline/other-release.zip": "28ff30f0e3628acca03aad64eaba1004ee709f06a509515dd8b9ee728c334c79",
+      "logs/pre_editor/bistro-scene-drop/entry/prior.zip": "c6c5050e904e18d8ef06add9dec38d835e0464c8e8a7dd2080a4dce5a20efced",
+      "logs/pre_editor/bistro-scene-drop/entry/source-before.zip": "3d6f0c513fc9301324b3a1a46fea5b6aa176c73dcc43d4b6dcff216f133f78bd",
+      "logs/pre_editor/bistro-scene-drop/entry/before-pressure.zip": "58ff5b0e2c6a083480d5af7daaf8b0dcc2929a12976ad5e044a9970971721795",
+      "logs/pre_editor/bistro-scene-drop/entry/before-sky.zip": "4d1f825917e4da8d67063b8d3ee382ea2adf114dd5c0ef04b06b535c4a87db9f",
+      "logs/pre_editor/scene-switching/entry/cache-source.zip": "3fcf8ecbebb4e842f3df5735e73641ea6d7fce0741f72fe06f7b58836a1f374a",
+      "logs/pre_editor/scene-switching/entry/prior.zip": "d8c0700dca4bf03193f6734ec4f5a08dadab8a09ba1ee21109f7a364801aede4",
+      "logs/pre_editor/scene-switching/entry/sources.zip": "289ecc44c8fd534bfa69d786b24622840d146ecf0303ce8962b86004f3f40ad6"
+    },
+    "localRecords": {
+      "logs/pre_editor/local-release-baseline/integration.json": "d57e049fce184ee6867564e660a922e8f890b7eb4c1655308bde14367a8e8836",
+      "logs/pre_editor/local-release-baseline/build.json": "23f72c18c1e08f5baf64903797691b714e9f0c443536c63803844710c2816f69",
+      "logs/pre_editor/local-release-baseline/showcase.json": "34e8686418372b0c7eb082bf38a00e5bd6ec2e6fb34a822bc78c14d5b02a0191",
+      "logs/pre_editor/local-release-baseline/recovery-inputs.json": "822d97c52f66b5ad2abfd03e11105bdbd67ab5c689949de51a1bac676bd93710",
+      "logs/pre_editor/local-release-baseline/other-release.json": "94fc59d67376f92ab4c6678b2cadc36796788a53f7f882a83495b01178527e66",
+      "logs/pre_editor/bistro-scene-drop/install.json": "761a84ad42048500f5d7b31ccfb4bbd53b7823595581916815a7bdbc62b8e32a",
+      "logs/pre_editor/scene-switching/install.json": "2b20be417fb387bffe29123a4a5be11bc12ef3d62834b997861d5514a51bc6ea",
+      "logs/pre_editor/scene-switching/rebuild.log": "7ccbed8d1050155666ba6044309a0281ba3cb5e48a7e8a8cc31b4ae9df73f0d3",
+      "logs/pre_editor/scene-switching/validation.json": "c06e6be21dcc3a22abafc14736b582a138ea7e69dcfd9d4b42560374046786c1",
+      "logs/pre_editor/scene-switching/cycles/run.json": "d15c953968e392a5fe7aa3ca6f0a601527fde2f0257e9e0402779209cce01ecd"
+    }
+  }
+}

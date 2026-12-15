@@ -1,7 +1,6 @@
 """Batched Cycles panoramas and the established GEngine diffuse SH convention."""
 import math
 from pathlib import Path
-import sys
 
 import bpy
 import numpy as np
@@ -9,8 +8,24 @@ import OpenImageIO as oiio
 from cycles.osl import update_custom_camera_shader
 from mathutils import Matrix, Vector
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs/pre_editor/stage_4c"))
-from bake_irradiance import basis, directions, irradiance
+def directions(w,h):
+    lon=((np.arange(w)+.5)/w-.5)*2*np.pi
+    lat=(np.arange(h)+.5)*np.pi/h
+    a,b=np.meshgrid(lon,lat)
+    rays=np.stack((np.sin(b)*np.cos(a),np.cos(b),np.sin(b)*np.sin(a)),axis=-1).reshape(-1,3)
+    solid=np.repeat(2*np.pi/w * (np.cos(np.arange(h)*np.pi/h)-np.cos(np.arange(1,h+1)*np.pi/h)),w)
+    return rays,solid
+
+
+def basis(v):
+    x,y,z=v.T
+    return np.stack([np.full_like(x,.2820947918),.4886025119*y,.4886025119*z,.4886025119*x,
+                     1.0925484306*x*y,1.0925484306*y*z,.3153915653*(3*z*z-1),
+                     1.0925484306*x*z,.5462742153*(x*x-y*y)],axis=1)
+
+
+def irradiance(rgb,v,omega,normals):
+    return np.maximum(0,normals@v.T)@(rgb.reshape(-1,3)*omega[:,None]/np.pi)
 
 COSINE_BANDS = np.array([1.] + [2/3]*3 + [.25]*5)
 

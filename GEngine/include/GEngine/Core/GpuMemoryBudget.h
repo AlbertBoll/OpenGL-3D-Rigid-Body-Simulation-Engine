@@ -27,6 +27,9 @@ namespace GEngine
         [[nodiscard]] bool Resize(GpuMemoryKind, std::uint64_t bytes) noexcept;
         [[nodiscard]] std::uint64_t Bytes() const noexcept { return bytes_; }
         [[nodiscard]] static GpuMemoryUsage Usage() noexcept;
+        // Advisory only. Includes device pressure even for a small new store.
+        // Resize must still admit each reservation on the owning context.
+        [[nodiscard]] static std::uint64_t AvailableForNewStore() noexcept;
     private:
         void Release() noexcept;
         std::uint64_t bytes_{};

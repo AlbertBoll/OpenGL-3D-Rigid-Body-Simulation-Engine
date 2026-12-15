@@ -193,6 +193,10 @@ void ProjectContent::PollImports(bool editing)
     }
     if(!s.jobs.empty()){s.PollFolder();s.PollJobs();}
     if(!s.pendingSky){
+        if(s.doc.ViewSettings().NeedsIndirectReceiver()){
+            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver());
+            if(!linked)s.diagnostic=DescribeSceneResourceError(linked.error());
+        }
         if(s.requestedProbe.id || s.doc.ViewSettings().localProbe)s.PrepareProbe();
         return;
     }
@@ -215,13 +219,18 @@ void ProjectContent::PollImports(bool editing)
     }
 }
 Asset::AsyncUploadQueue* ProjectContent::PendingUploads() const {return state->thumbs.Queue();}
-bool ProjectContent::TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<SceneDocument>& donor){
-    return state->thumbs.TakeScenePreviewForOpen(uri,donor);
+bool ProjectContent::RetireScenePreview(){
+    return state->thumbs.RetireScenePreview();
 }
 Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
 {
     auto& s=*state;auto pending=s.doc.PendingSkies();
     if(pending.empty()){
+        if(s.doc.ViewSettings().NeedsIndirectReceiver()){
+            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver());
+            if(!linked)return std::unexpected(Error{ErrorCode::InvalidDocument,s.doc.Project().file,DescribeSceneResourceError(linked.error())});
+            if(!*linked)return false;
+        }
         if(s.doc.ViewSettings().localProbe && !s.PrepareProbe(active?&active->state->thumbs:nullptr))return false;
         s.Refresh();return true;
     }
@@ -229,7 +238,7 @@ Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
     auto ready=s.thumbs.PrepareOpeningSky(ref,active?&active->state->thumbs:nullptr);if(!ready || !*ready)return ready;
     if(auto bound=s.doc.BindProjectSky(s.doc.Scene(),id,ref);!bound)return std::unexpected(bound.error());
     s.doc.FinishSky(id);
-    if(!s.doc.PendingSkies().empty() || s.doc.ViewSettings().localProbe)return false;
+    if(!s.doc.PendingSkies().empty() || s.doc.ViewSettings().localProbe || s.doc.ViewSettings().NeedsIndirectReceiver())return false;
     s.Refresh();return true;
 }
 bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
@@ -252,7 +261,7 @@ bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
         if(!doc.EnvironmentProducts(requestedProbe)){probeError="The capture needs a linear HDR panorama.";return true;}
     }
     if(!doc.LocalProbeProducts(*p))return true;
-    auto linked=doc.Resources().PrepareLocalProbeReceivers();
+    auto linked=doc.Resources().PrepareLocalProbeReceivers(doc.ActiveIndirectReceiver());
     if(!linked){probeError=DescribeSceneResourceError(linked.error());return true;}
     return *linked;
 }
@@ -438,10 +447,11 @@ void ProjectContent::State::DrawSources()
 {
     if(treeGeneration!=generation){
         children.clear();
-        for(const auto& path:directories){
-            auto parent=Utf8(PathFromUtf8(path).parent_path());
-            if(path=="Scenes")parent="Assets";
-            if(!parent.empty())children[parent].push_back(path);
+        for(size_t index=0;index<directories.size();++index){
+            const auto& path=directories[index];
+            const auto slash=path.rfind('/');
+            if(slash!=path.npos)children[path.substr(0,slash)].push_back(index);
+            else if(path=="Scenes")children["Assets"].push_back(index);
         }
         treeGeneration=generation;
     }
@@ -455,7 +465,13 @@ void ProjectContent::State::DrawSources()
         const bool open=ImGui::TreeNodeEx(path.c_str(),flags,"%s",title);
         if(ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())Navigate(path);
         if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",path.starts_with("Installed Collections")?"Read-only installed collection":path.starts_with("Engine Content")?"Read-only engine content":path.c_str());
-        if(open && !leaf){for(const auto& child:i->second)self(self,child,child.c_str()+(child.rfind('/')+1));ImGui::TreePop();}
+        if(open && !leaf){
+            for(auto index:i->second){
+                const auto& child=directories[index];
+                self(self,child,child.c_str()+(child.rfind('/')+1));
+            }
+            ImGui::TreePop();
+        }
     };
     branch(branch,"Assets","Project Assets");branch(branch,"Engine Content","Engine Content");branch(branch,"Installed Collections","Installed Collections");
 }

@@ -46,6 +46,7 @@ int main(int, char**)
         .m_AspectRatio=16.f/10.f,.m_WinPos=WindowPos::Center,.m_XPaddingToCenterY=5,.m_YPaddingToCenterX=20,
         .ImGuiWindowProperties={.bMoveFromTitleBarOnly=true,.bDockingEnabled=true,.bViewPortEnabled=false}};
     properties.m_DpiAwareMinimum = true;
+    properties.m_CompositionOnly = true;
     if (auto ready = host.Initialize({properties}); !ready) { ReportApplicationError(ready.error()); return 1; }
     if (auto run = host.Run(); !run) { ReportApplicationError(run.error()); return 1; }
     return 0;

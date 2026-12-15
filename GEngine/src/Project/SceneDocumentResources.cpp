@@ -3,7 +3,12 @@
 #include "Project/SceneDocument.h"
 #include "Renderer/FrameSubmission.h"
 #include "../Renderer/EnvironmentProcessing.h"
+#include "../Renderer/IrradianceField.h"
+#include "../Renderer/ReflectionVisibility.h"
+#include "../Renderer/DirectionalLightmap.h"
+#include "../Renderer/StaticLightingDevice.h"
 #include "Core/InitializationProgress.h"
+#include "Core/Log.h"
 #include "Core/RuntimeAssets.h"
 #include "Project/ProjectAsset.h"
 #include "Scene/_Entity.h"
@@ -20,6 +25,7 @@
 #include <algorithm>
 #include <format>
 #include <unordered_set>
+#include <bcrypt.h>
 
 namespace GEngine::Project
 {
@@ -53,6 +59,15 @@ namespace GEngine::Project
     };
     struct SceneDocument::Providers
     {
+        std::shared_ptr<const IrradianceField> irradianceField;
+        std::shared_ptr<const ReflectionVisibility> reflectionVisibility;
+        std::map<std::tuple<Asset::MeshHandle,uint64_t,unsigned>,ReflectionVisibility::Digest> reflectionShapes;
+        std::uint64_t checkedReflectionRevision{};
+        bool reflectionMatches{};
+        std::shared_ptr<const DirectionalLightmap> lightmap;
+        std::vector<LightmapDrawRange> lightmapDraws;
+        std::uint64_t checkedLightmapRevision{};
+        bool lightmapInputsCurrent{}, lightmapInputsDirty{};
         struct Sky {
             SceneRenderResources* resources{};
             Asset::TextureHandle texture;
@@ -339,12 +354,114 @@ namespace GEngine::Project
         if(generation && !probe.captureRevision.empty() && generation->SourceRevision()!=probe.captureRevision)return {};
         return generation;
     }
+    static IndirectReceiver ReceiverFor(const std::shared_ptr<const IrradianceField>& field,
+        const std::shared_ptr<const ReflectionVisibility>& visibility,
+        const std::shared_ptr<const DirectionalLightmap>& lightmap,bool direct)
+    {
+        const auto diffuse=!field ? IndirectReceiver::LocalProbe : field->classifiedCells ?
+            IndirectReceiver::ClassifiedCells : IndirectReceiver::DirectionalField;
+        // Both mapped and unmapped draws can sample a radiance volume.
+        // Current geometry and lightmap inputs are still checked at submission.
+        auto reflection=ReflectionReceiver::None;
+        if(visibility)
+            reflection=lightmap && visibility->planes && visibility->panorama ?
+                ReflectionReceiver::Radiance : ReflectionReceiver::Depth;
+        const auto base=LightingReceiver(diffuse,reflection,direct);
+        if(lightmap && lightmap->spatial)
+            return WithDirectionalLightmap(base,LightmapLayout::Spatial);
+        return WithDirectionalLightmap(base,bool(lightmap),lightmap && lightmap->sparseIndex,lightmap && lightmap->hasCells);
+    }
+    IndirectReceiver SceneDocument::ActiveIndirectReceiver() const
+    {
+        return ReceiverFor(providers_->irradianceField,providers_->reflectionVisibility,
+                           providers_->lightmap,contents_.view.correlatedDirectSpecular);
+    }
+#include "ReflectionBakeDependencies.inl"
+
     void SceneDocument::ApplyLocalProbe(FrameSubmissionDesc& target) const
     {
         target.localProbe.reset();
+        target.irradianceField=providers_->irradianceField;
+        target.reflectionVisibility=target.environmentLighting ? providers_->reflectionVisibility : nullptr;
+        target.reflectionGeometryCurrent=false;
+        if(target.reflectionVisibility && target.reflectionVisibility->staticGeometry){
+            if(providers_->checkedReflectionRevision!=revision_){
+                providers_->reflectionMatches=ReflectionBakeMatches(*this,providers_->models,providers_->materials,
+                    *target.reflectionVisibility->staticGeometry,providers_->reflectionShapes);
+                providers_->checkedReflectionRevision=revision_;
+            }
+            target.reflectionGeometryCurrent=providers_->reflectionMatches;
+        }
+        const bool hasField=bool(target.irradianceField);
+        const auto receiver=ActiveIndirectReceiver();
+        const auto base=WithDirectionalLightmap(receiver,false);
+        target.fieldReceivers=(hasField || target.reflectionVisibility || providers_->lightmap || contents_.view.correlatedDirectSpecular)?
+            Resources().LocalProbeReceivers(base):std::span<const LocalProbeReceiver>{};
+        target.directionalLightmap.reset();
+        target.lightmapReceivers={};
+        target.cellLightmapReceivers={};
+        target.lightmapDraws={};
+        if(const auto& map=providers_->lightmap; map && map->texture){
+            if(providers_->lightmapInputsDirty){
+                providers_->lightmapInputsCurrent=map->InputsMatch();
+                providers_->lightmapInputsDirty=false;
+                providers_->checkedLightmapRevision=0;
+            }
+            if(providers_->checkedLightmapRevision!=revision_){
+                auto& ranges=providers_->lightmapDraws;
+                ranges.clear();
+                if(providers_->lightmapInputsCurrent && MatchesLightmapScene(map->sourceScene)){
+                    for(const auto& row:map->draws){
+                        // Template meshes have a live renderer on the owner itself.
+                        // Their indexed positions must match the bake just like imported draws.
+                        if(row.node==UINT32_MAX && row.mesh==UINT32_MAX){
+                            const auto id=Resolve(row.owner);
+                            const auto* owner=Find(row.owner);
+                            if(!id || !owner || !owner->mesh || row.primitive!=0)break;
+                            const auto renderer=Scene().RenderData().Get<Component::MeshRendererComponent>(*id);
+                            if(!renderer || MeshDepthShape(Resources(),renderer->mesh,0,
+                                                          providers_->reflectionShapes)!=row.geometry)break;
+                            ranges.push_back({*id,0,row.first,row.triangles,row.cells});
+                            continue;
+                        }
+                        const auto* instance=ModelBinding(row.owner);
+                        if(!instance)break;
+                        auto d=std::ranges::find_if(instance->draws,[&](const ModelDrawBinding& draw){
+                            return draw.node==row.node && draw.mesh==row.mesh && draw.primitive==row.primitive;
+                        });
+                        if(d==instance->draws.end())break;
+                        auto id=Resolve(d->entity);
+                        const auto* owner=Find(row.owner);
+                        if(!id || !owner || !owner->model)break;
+                        const auto model=providers_->models.models.find(owner->model->asset.uri);
+                        if(model==providers_->models.models.end() || row.mesh>=model->second.meshes.size())break;
+                        if(MeshDepthShape(Resources(),model->second.meshes[row.mesh],row.primitive,
+                                          providers_->reflectionShapes)!=row.geometry)break;
+                        ranges.push_back({*id,row.primitive,row.first,row.triangles,row.cells});
+                    }
+                    if(ranges.size()!=map->draws.size())ranges.clear();
+                    std::ranges::sort(ranges,{},&LightmapDrawRange::entity);
+                }
+                if(auto& logger=Log::GetCoreLogger()){
+                    if(ranges.empty())logger->warn("Directional lightmap is stale. Using the scene diffuse provider.");
+                    else logger->info("Directional lightmap bound {} static draws ({} GPU bytes).",ranges.size(),map->charge.Bytes());
+                }
+                providers_->checkedLightmapRevision=revision_;
+            }
+            if(!providers_->lightmapDraws.empty()){
+                target.directionalLightmap=map;
+                target.lightmapFallbackSkyScale=contents_.view.directionalLightmap->fallbackSkyScale;
+                // Only legacy mixed cell maps have a second mapped program.
+                target.lightmapReceivers=Resources().LocalProbeReceivers(map->hasCells ?
+                    WithDirectionalLightmap(receiver,LightmapLayout::Sparse) : receiver);
+                if(map->hasCells)target.cellLightmapReceivers=Resources().LocalProbeReceivers(receiver);
+                target.lightmapDraws=providers_->lightmapDraws;
+            }
+        }
+        target.showUnsupportedIrradiance=hasField && contents_.view.irradianceField->showUnsupported;
         const auto& probe=contents_.view.localProbe;
         if(!target.environmentLighting || !probe || !probe->Active())return;
-        auto receivers=Resources().LocalProbeReceivers();
+        auto receivers=Resources().LocalProbeReceivers(base);
         if(receivers.empty())return;
         if(auto generation=LocalProbeProducts(*probe)){
             target.localProbe.emplace(LocalProbeLighting{std::move(generation),receivers,probe->origin,probe->minimum,
@@ -529,14 +646,14 @@ namespace GEngine::Project
         if(!result)return std::unexpected(result.error());
         runtime.models.emplace(record.id,std::move(*result));return {};
     }
-    Result<void> SceneDocument::InitializeOpening()
+    Result<void> SceneDocument::InitializeOpening(std::shared_ptr<PreparedDirectionalLightmap> lightmap)
     {
         if(auto valid=CheckContents(project_,contents_);!valid)return valid;
         auto created=SceneRenderResources::Create(context_);
         if(!created)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,created.error().operation});
         resources_=std::move(*created);
         maximumAnisotropy_=Asset::GpuSampler::MaximumAnisotropy();
-        if(auto applied=ApplyViewResources(contents_.view,true);!applied)return applied;
+        if(auto applied=ApplyViewResources(contents_.view,true,std::move(lightmap));!applied)return applied;
         runtime_=std::make_unique<Runtime>();
         return {};
     }
@@ -548,7 +665,11 @@ namespace GEngine::Project
             const auto index=openingCursor_;
             if(index>3*n)return true;
             Result<void> step;
-            if(index==3*n){if(includePhysics)step=InitializePhysics(Scene(),contents_);}
+            if(index==3*n){
+                if(includePhysics)step=InitializePhysics(Scene(),contents_);
+                providers_->checkedReflectionRevision=0;
+                providers_->checkedLightmapRevision=0;
+            }
             else if(index<n)step=InstantiateEntity(*runtime_,contents_.entities[index]);
             else if(index<2*n){
                 const auto& e=contents_.entities[index-n];
@@ -587,7 +708,10 @@ namespace GEngine::Project
         for(const auto& e:data.entities)if(e.model)
             if(auto r=BindModel(*candidate,e);!r)return r;
         if(auto physics=InitializePhysics(scene,data);!physics)return physics;
-        runtime_=std::move(candidate);return {};
+        runtime_=std::move(candidate);
+        providers_->checkedReflectionRevision=0;
+        providers_->checkedLightmapRevision=0;
+        return {};
     }
 
     Result<void> SceneDocument::ApplyRuntimeTransform(EntityRenderId id,const EditorTransformValue& value)
@@ -647,13 +771,16 @@ namespace GEngine::Project
                 after.light->kind!=Component::RenderLightKind::Spot){
                 if(auto ready=prepareLight_(after.light->kind);!ready)return ready;
             }
-            if(prepareSpot_ && after.light && after.lightEnabled && after.light->intensity>0 && after.light->castShadows &&
-                after.light->kind==Component::RenderLightKind::Spot &&
+            // Reserve the actual replacement before publishing a shadow owner.
+            // A refusal must leave the document, undo stack and live frame usable.
+            if(prepareShadow_ && after.light && after.lightEnabled && after.light->intensity>0 && after.light->castShadows &&
+                after.visibility.enabled && (after.visibility.layers & contents_.view.visibleLayers) &&
                 (!before.light || before.light->kind!=after.light->kind || !before.lightEnabled ||
                  !before.light->castShadows || before.light->intensity<=0 ||
-                 before.light->spotShadow.resolution!=after.light->spotShadow.resolution ||
+                 (after.light->kind==Component::RenderLightKind::Spot &&
+                  before.light->spotShadow.resolution!=after.light->spotShadow.resolution) ||
                  before.light->shadow.quality!=after.light->shadow.quality)){
-                if(auto ready=prepareSpot_(id,*after.light);!ready)return ready;
+                if(auto ready=prepareShadow_(id,*after.light);!ready)return ready;
             }
             return render(before.lightEnabled ? before.light : std::nullopt,after.lightEnabled ? after.light : std::nullopt);
         case Edit::Material:
@@ -1068,6 +1195,7 @@ namespace GEngine::Project
         }
         record.defaults.swap(committed);
         for(auto& c:changes){c.binding->defaultMaterialId=c.next.id;c.binding->defaultMaterialUri.swap(c.next.uri);}
+        providers_->checkedReflectionRevision=0;
         return {};
     }
 
@@ -1146,6 +1274,7 @@ namespace GEngine::Project
         item.before.asset=History::AssetEdit{std::string(uri),std::move(*before)};
         item.after.asset=History::AssetEdit{std::string(uri),record};
         if(auto r=::GEngine::Project::ApplyMaterial(project_,uri,record,*resources_,providers_->materials);!r)return r;
+        providers_->lightmapInputsDirty=true;
         revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
     Result<void> SceneDocument::ApplyTexture(std::string_view uri,const TextureRecord& record)
@@ -1160,12 +1289,15 @@ namespace GEngine::Project
         item.before.asset=History::AssetEdit{std::string(uri),std::move(*before)};
         item.after.asset=History::AssetEdit{std::string(uri),record};
         if(auto r=::GEngine::Project::ApplyTexture(project_,uri,record,*resources_,providers_->materials);!r)return r;
+        providers_->lightmapInputsDirty=true;
         revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
     Result<void> SceneDocument::ReloadTexture(std::string_view uri)
     {
         if(auto r=EnsurePaused();!r)return r;
-        return ::GEngine::Project::ReloadTexture(project_,uri,*resources_,providers_->materials);
+        auto result=::GEngine::Project::ReloadTexture(project_,uri,*resources_,providers_->materials);
+        if(result)providers_->lightmapInputsDirty=true;
+        return result;
     }
     Result<void> SceneDocument::ReplaceTextureSource(std::string_view uri,const std::filesystem::path& source)
     {
@@ -1179,6 +1311,7 @@ namespace GEngine::Project
         item.after.asset=History::AssetEdit{std::string(uri),TextureRecord{}};
         auto& published=std::get<TextureRecord>(item.after.asset->record);
         if(auto r=::GEngine::Project::ReplaceTextureSource(project_,uri,source,*resources_,providers_->materials,&published);!r)return r;
+        providers_->lightmapInputsDirty=true;
         revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
 
@@ -1438,7 +1571,8 @@ namespace GEngine::Project
         if(auto r=PublishWorld(gravity,sleep);!r)return r;
         contents_.gravity=gravity;contents_.sleep=sleep;revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
-    Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value,bool opening)
+    Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value,bool opening,
+        std::shared_ptr<PreparedDirectionalLightmap> prepared)
     {
         Asset::SamplerHandle sampler{};
         float effective=effectiveAnisotropy_;
@@ -1449,11 +1583,74 @@ namespace GEngine::Project
             if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
             sampler=*cached;effective=(*actual)->Description().maxAnisotropy;
         }
+        auto visibility=providers_->reflectionVisibility;
+        if(!value.reflectionVisibility)visibility.reset();
+        else if(!visibility || value.reflectionVisibility!=contents_.view.reflectionVisibility){
+            const auto& item=*value.reflectionVisibility;
+            auto path=ResolveProjectUri(project_.Root(),item.uri);
+            if(!path)return std::unexpected(path.error());
+            auto loaded=ReflectionVisibility::Load(*path,item.sha256);
+            if(!loaded)return std::unexpected(loaded.error());
+            visibility=std::move(*loaded);
+        }
+        auto field=providers_->irradianceField;
+        const auto& ref=value.irradianceField;
+        const auto& old=contents_.view.irradianceField;
+        if(!value.UsesIrradianceField())field.reset();
+        else if(!field || !old || ref->uri!=old->uri || ref->sha256!=old->sha256){
+            if(!ref->uri.starts_with("project://Assets/") || !ref->uri.ends_with(".geirr"))
+                return std::unexpected(Error{ErrorCode::InvalidPath,project_.file,"Expected a portable project irradiance asset."});
+            auto path=ResolveProjectUri(project_.Root(),ref->uri);
+            if(!path)return std::unexpected(path.error());
+            auto loaded=IrradianceField::Load(*path,ref->sha256);
+            if(!loaded)return std::unexpected(loaded.error());
+            field=std::move(*loaded);
+        }
+        const size_t lightingBudget=(field || visibility || value.directionalLightmap) ?
+            StaticLighting::Device().Ceiling() : 0;
+        const size_t reserved=(field?field->charge.Bytes():0)+(visibility?visibility->charge.Bytes():0);
+        if(reserved>lightingBudget)
+            return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
+        auto lightmap=providers_->lightmap;
+        if(!value.directionalLightmap)lightmap.reset();
+        else if(!lightmap || !contents_.view.directionalLightmap ||
+                value.directionalLightmap->uri!=contents_.view.directionalLightmap->uri ||
+                value.directionalLightmap->sha256!=contents_.view.directionalLightmap->sha256){
+            const auto& item=*value.directionalLightmap;
+            auto path=ResolveProjectUri(project_.Root(),item.uri);
+            if(!path)return std::unexpected(path.error());
+            auto loaded=DirectionalLightmap::Load(project_,*path,item.sha256,lightingBudget-reserved,std::move(prepared));
+            if(!loaded)return std::unexpected(loaded.error());
+            lightmap=std::move(*loaded);
+            if(!lightmap->inputsCurrent)
+                if(auto& logger=Log::GetCoreLogger())logger->warn("Directional lightmap input assets changed. Re-bake {}.",item.uri);
+        }
+        if(lightmap && lightmap->charge.Bytes()>lightingBudget-reserved)
+            return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
+        if(!opening && (field || visibility || lightmap || value.correlatedDirectSpecular) &&
+           (field!=providers_->irradianceField || visibility!=providers_->reflectionVisibility ||
+            lightmap!=providers_->lightmap || value.correlatedDirectSpecular!=contents_.view.correlatedDirectSpecular)){
+            for(;;){
+                auto ready=resources_->PrepareLocalProbeReceivers(
+                    ReceiverFor(field,visibility,lightmap,value.correlatedDirectSpecular));
+                if(!ready)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,DescribeSceneResourceError(ready.error())});
+                if(*ready)break;
+            }
+        }
         if(applyTargets_ && (value.samples!=contents_.view.samples || value.bloom!=contents_.view.bloom)){
             if(auto applied=applyTargets_(value);!applied)return applied;
         }else if(value.samples!=contents_.view.samples && applySamples_)
             if(auto applied=applySamples_(value.samples);!applied)return applied;
         if(sampler){resources_->SetWorldTextureSampler(sampler);effectiveAnisotropy_=effective;}
+        providers_->irradianceField=std::move(field);
+        if(providers_->reflectionVisibility!=visibility)providers_->checkedReflectionRevision=0;
+        providers_->reflectionVisibility=std::move(visibility);
+        if(lightmap!=providers_->lightmap){
+            providers_->checkedLightmapRevision=0;
+            providers_->lightmapInputsDirty=false;
+            providers_->lightmapInputsCurrent=lightmap && lightmap->inputsCurrent;
+            providers_->lightmap=std::move(lightmap);
+        }
         return {};
     }
     Result<void> SceneDocument::SetViewSettings(const SceneViewSettings& value)
@@ -1461,6 +1658,8 @@ namespace GEngine::Project
         if(auto safe=EnsurePaused();!safe)return safe;
         if(!std::ranges::all_of(value.toneMapping,ValidToneMapping))
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Unsupported viewport tone mapping."});
+        if(value.directionalLightmap && !value.directionalLightmap->ValidScale())
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid diffuse fallback sky fraction."});
         if(value.localProbe && !value.localProbe->Valid())
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,
                 "Place the capture inside the influence box. Blend distance must be positive and fit within half its shortest side."});
@@ -1582,6 +1781,7 @@ namespace GEngine::Project
         }
         if(to.placedBackground)contents_.view.background=*to.placedBackground;
         changedAsset = to.asset.has_value();
+        if(changedAsset)providers_->lightmapInputsDirty=true;
         if(changedTextureUri && to.asset && std::holds_alternative<TextureRecord>(to.asset->record))
             *changedTextureUri=to.asset->uri;
         if((item.edit==Edit::Camera || item.batch==BatchComponent::Camera) && CameraDisplayBatch(from,to))

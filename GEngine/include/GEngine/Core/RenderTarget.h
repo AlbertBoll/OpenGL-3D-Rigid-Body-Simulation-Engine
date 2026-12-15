@@ -255,6 +255,7 @@ namespace GEngine
     private:
         struct Replacement;
         struct BloomPrograms;
+        struct AgxLut;
         FramebufferResult PrepareReplacement(const RenderTargetDesc&,Replacement&) const;
         void CommitReplacement(Replacement&&) noexcept;
         bool Allows(RenderTargetUsage usage) const noexcept;
@@ -267,6 +268,7 @@ namespace GEngine
         mutable std::uint64_t m_Reconstructions{};
         FrameBuffer m_Render, m_Resolved, m_Display, m_Overlay;
         std::shared_ptr<const Asset::Shader> m_DisplayProgram, m_InspectionProgram;
+        std::shared_ptr<const AgxLut> m_AgxLut;
         HdrInspection m_Inspection = HdrInspection::Off;
         float m_InspectionEV = 0.f;
         ToneMapping m_ToneMapping = ToneMapping::PbrNeutral;

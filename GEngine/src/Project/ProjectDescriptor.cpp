@@ -261,7 +261,7 @@ namespace GEngine::Project
         StagingDirectory cleanup{staging};
         fs::path filename(folder);
         filename += ".geproject";
-        Descriptor project{staging / filename, NewId(), std::string(name), "project://Scenes/Main.gescene"};
+        Descriptor project{staging / filename, NewId(), std::string(name), "project://Assets/Scenes/Main.gescene"};
         if (auto result = instantiate(project, templateRoot); !result) return std::unexpected(result.error());
         Wire::MutableDocument doc(yyjson_mut_doc_new(nullptr), yyjson_mut_doc_free);
         if (!doc) return Fail(ErrorCode::Limit, staging, "Cannot allocate project document.");

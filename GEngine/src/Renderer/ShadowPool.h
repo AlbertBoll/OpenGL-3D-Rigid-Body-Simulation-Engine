@@ -99,7 +99,7 @@ namespace GEngine::RenderDetail
         void FinishCasters();
         std::expected<void,SubmissionError> Prepare(unsigned slot,const ShadowProjection&,
             std::uint64_t budget,std::uint64_t externalBytes,bool cull);
-        std::expected<void,SubmissionError> ReserveSpot(EntityRenderId,unsigned resolution,
+        std::expected<void,SubmissionError> Reserve(const ShadowProjection&,
             std::uint64_t budget,std::uint64_t externalBytes);
         void Commit(unsigned slot,FrameSubmissionStats::OwnedShadow&,bool retain);
         void Invalidate() noexcept;

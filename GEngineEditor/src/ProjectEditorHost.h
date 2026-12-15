@@ -36,7 +36,7 @@ namespace GEngine::Editor
         bool Dirty() const;
         void PollImports(bool editing);
         Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active);
-        bool TakeScenePreviewForOpen(std::string_view uri,std::unique_ptr<Project::SceneDocument>& donor);
+        bool RetireScenePreview();
         Asset::AsyncUploadQueue* PendingUploads() const;
         void ExternalDrop(const char* utf8,int x,int y);
         bool HasUnsavedAssets() const;
@@ -59,9 +59,9 @@ namespace GEngine::Editor
         bool SaveChanges(std::string& message,bool includeMaterialDraft=false);
         void ClearSelection();
         bool SceneDragActive() const;
-        std::string AcceptSceneDrop() const;
+        std::string AcceptSceneDrop(std::string& message) const;
         void SceneSaved();
-        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message);
+        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView);
         bool DrawProperties(bool editing, std::string& message);
         void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);
         void MaterialAssignment(std::uint64_t entityId, bool editing, std::string& message);
@@ -172,7 +172,6 @@ namespace GEngine::Editor
         std::unique_ptr<PopupInput> popupInput;
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
-        std::unique_ptr<Project::SceneDocument> previewDonor;
         std::unique_ptr<SceneOpening> preparing;
         std::unique_ptr<SceneOpeningResidency> switchResidency;
         std::optional<unsigned> openingPreviousSamples;

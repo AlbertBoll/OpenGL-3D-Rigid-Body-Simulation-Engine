@@ -1,5 +1,6 @@
 #pragma once
 #include "ThumbnailDiskCache.h"
+#include "../../GEngine/src/Renderer/DirectionalLightmap.h"
 #include "Core/Utf8Path.h"
 #include "Project/AssetIntake.h"
 #include "ThumbnailService.h"
@@ -22,6 +23,7 @@ namespace GEngine::Editor::ThumbnailPreparation
     {
         ThumbnailDisk::Entry entry;
         std::optional<SceneContents> scene;
+        std::shared_ptr<PreparedDirectionalLightmap> lightmap;
         std::set<InstalledVisual> installedSkies;
         std::map<std::string,EnvironmentRecord,std::less<>> verifiedSkies;
         ModelCache::Published model;
@@ -65,7 +67,8 @@ namespace GEngine::Editor::ThumbnailPreparation
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
         const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
         std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={},
-        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={},ThumbnailDisk::SceneSignatures* signatures=nullptr)
+        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={},ThumbnailDisk::SceneSignatures* signatures=nullptr,
+        size_t lightingBudget=0)
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
@@ -94,6 +97,17 @@ namespace GEngine::Editor::ThumbnailPreparation
             if(!entry.Track(project,uri,&stop)){out->error="The saved scene is unavailable.";return out;}
             auto scene=SceneDocument::ReadPreview(project,uri);
             if(!scene){out->error=scene.error().detail;return out;}
+            // Hashing a saved map and its full source set can span an entire
+            // drag gesture. Do it in this cancellable job, never in StageScene.
+            if(const auto& ref=scene->view.directionalLightmap){
+                if(stop.StopRequested())return out;
+                auto path=ResolveProjectUri(project.Root(),ref->uri);
+                if(!path){out->error=path.error().detail;return out;}
+                auto prepared=DirectionalLightmap::Prepare(project,*path,ref->sha256,lightingBudget,
+                    [&stop]{return stop.StopRequested();});
+                if(!prepared){out->error=prepared.error().detail;return out;}
+                out->lightmap=std::move(*prepared);
+            }
             for(auto& entity:scene->entities){
                 if(entity.environment){
                     auto candidate=residentSkies.extract(entity.environment->uri);

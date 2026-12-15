@@ -1,0 +1,103 @@
+# Phase 42 baseline remediation proposal
+
+## Current development baseline
+
+**Scoped Provisional Owner PASS · 14 December 2026.** The [integrated ordinary source tree and standard Visual Studio Release | x64 Editor](../LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) are the development baseline. The Owner identified the reviewed executable by SHA-256 `1396fdba8062d3f79883827c30eb28cb6063036f62bd10b28535ca1a63de39e3` and authorized the provisional Git checkpoint `pre-editor-local-release-baseline-provisional`. The decision covers that build and its source. Subsequent builds have their own identities.
+
+Phase 43 remains **rejected and unpublished**. All historical gates, misses, exceptions, frozen controls and recovery checkpoints retain their dispositions. The interaction PASS below remains scoped to its original candidate. No new qualification or development campaign starts here.
+
+Carry forward the strict frame-time and submission-tail misses, expensive selection, upper Entry reflection gap, remaining light leaks and [large-scene collision requirements](#editor-interaction-regression). Four successful scene switches took 64–79 seconds and used up to 2.73 GiB of temporary disk space. GPU pressure can still prevent previews or additional shadows. Retain full-quality rendering, truthful refusal and cancellation, and the [mandatory lighting requirements](#lighting-production-integration).
+
+### Proposed future architecture requirements
+
+| Area | Required outcome for future work |
+| --- | --- |
+| GPU Resource Residency Architecture | Account for active, incoming and retiring allocations together. Protect essential Editor resources and bound peak memory during scene handoff and rollback. |
+| Shader and Asset Hot Reload | Validate replacements before switching readers. Preserve a working generation on failure and retire old resources safely. |
+| Asynchronous Asset Processing | Keep input and progress responsive during preparation. Separate optional thumbnails from scene requests and support cancellation without losing the active scene. |
+| Interactive Lighting Baking and Hot Swap | Provide stable previews and a cancellable Editor build. Install a complete result only when its dependencies still match. |
+| Regional Invalidation and Incremental Baking | Track affected transport dependencies, preserve valid unaffected regions and rebuild affected ones. Restore matching results after Undo. |
+
+## Historical decisions and gates
+
+The Owner accepted the verified rollback to published Phase 42, `1bd1769e122e424b20945d0a409f4fad10b0f3ba`. Phase 43 is **REJECTED and UNPUBLISHED**. Its implementations, failed experiments and ordinary Editor evidence remain archived. The four stages below are proposals for separate future decisions. [Rollback receipt](../../../logs/pre_editor/phase-43/final-bounded-01/verified-rollback.json) · [Owner-workflow evidence](../PHASE_43_REJECTION.md)
+
+## 1. Make scene opens reliable, then reduce loading time
+
+For functional acceptance, open the actual `RenderingShowcase.geproject` in the ordinary Release Editor on the LG 4K. From Work Lamp, double-click **Sponza Day – Lighting Stress** in the Content Browser. Two opens failed allocating incoming 4× MSAA storage while outgoing 16× attachments and incoming textures overlapped. Board-wide use reached 7,903 of 8,192 MiB. Port the archived fix that reserves the incoming target before texture uploads while preserving the outgoing resolved image and sample settings for cancellation. One repaired open reached first presentation in 27.63 s. [Failed opens](../../../logs/pre_editor/phase-43/final-bounded-01/lg-external/opening.csv) · [Repaired open](../../../logs/pre_editor/phase-43/final-bounded-01/lg-repair/opening.csv)
+
+Check a cold open, a warm revisit, a Sponza–Bistro round trip and one cancellation with a held reader. Require full-quality presentation on every open, bounded progress and exact recovery on cancellation. For latency, separately port reuse of identical preview and scene images. The archive reused 45 of 72. Require a shorter click-to-first-valid-frame time in matched cache states and check uploaded bytes. If heavy switches still exhaust memory, consider two independent repairs. Reader-safe shadow retirement recovered 128 MiB. Exclusively owned texture mips survived eviction and exact restoration. [Loading and cancellation results](../PHASE_43_REVIEW.md) · [Shadow lifetime evidence](../../../logs/pre_editor/phase-43/decision-01/architecture-continuation.md)
+
+## 2. Synchronize presentation, then repair native resizing
+
+Port the first-frame guard independently. Dismiss loading and release input only when the visible viewport has completed a draw for the incoming scene generation. The rejected Editor enabled input 219 ms early and showed Work Lamp beneath Sponza’s hierarchy. Verify the actual card open and cancellation visually. [Captured stale frame](../../../logs/pre_editor/phase-43/final-bounded-01/candidate/opening-2-input-enabled.png)
+
+For resizing, reuse compatible storage and replace changed attachments within budget. Associate each presented image with its completed physical extent. Preserve the last valid target on refusal and report the allocation failure. On the LG HDR 4K over HDMI at 3840 × 2160 and 60 Hz, retain the saved VSync and frame cap. Run two maximize/restore cycles in Match Viewport across the observed 2154 × 1495 dock and 3820 × 1980 maximized target. Require the requested size in both layouts, no stale-image flash and a faster first correct draw than the matched baseline. The archived first-draw observations were 0.53–1.07 s. Fixed 1080p supplies the storage-reuse control. [Resize observations](../../../logs/pre_editor/phase-43/final-bounded-01/lg-repair/result.json)
+
+## 3. Reduce opaque GPU time at fixed 1080p
+
+One real Sponza frame spent 34.937 ms in opaque rendering out of 35.85 ms of timed GPU work, with 2.06 ms renderer CPU. Check whether this view takes the selected-geometry path in the existing depth-sliced Forward renderer. The archived depth-priming and indirect-draw repair saved about 2.5 ms on moving Sponza with selected geometry. If that path is inactive, use the existing profiler to isolate one opaque shading or overdraw change. Compare matched static and moving views, including selection edges. Keep the GPU shadow-command merger archived. It raised Bistro GPU P95 from 14.88 to 18.76 ms. [Ordinary profiler frame](../../../logs/pre_editor/phase-43/final-bounded-01/lg-repair/action-22-detail.png) · [Paired results](../PHASE_43_REVIEW.md)
+
+Qualify all four frozen Sponza Day/Night and Bistro Interior/Exterior workloads on the Ryzen 9 5900HX and RTX 3070 Laptop 8 GiB at **1920 × 1080 physical, 4× MSAA, 16× AF, High shadows, 32 contributing lights and six independent shadow owners**. Preserve cameras, motion and dirty-shadow workloads. Require average ≥60 FPS, whole-frame P95 ≤16.67 ms, P99 ≤20 ms and strict non-regression. Use existing evidence and tools only. HUD samples cannot qualify the tails. Whole-frame qualification stays open pending the existing measurement-policy decision. [Measurement disposition](../../../logs/pre_editor/phase-43/calibration-03/measurement-disposition.md)
+
+## 4. Improve realism after the P0 and performance gates pass
+
+Use the editable Bistro Realism Showcase to port one bounded, box-projected local reflection probe with spatial blending and global fallback. Assess local diffuse irradiance separately. Compare the archived room reference and a moving view, verify disabled output, and exercise authoring, save/reopen and Undo. Consider GTAO, SSR or broader GI only for a remaining visible deficiency. Preserve the frozen stress scenes. [Matched room images, costs and authoring results](../PHASE_43_REVIEW.md)
+
+Each change starts from the last accepted baseline, has one purpose and can be reverted alone. Reuse unaffected evidence. Revert a regression before proceeding. Reference/Motion/Cost, OD-11, Milestone D exit and final Owner inspection retain their original gates. [Governing contract](../active/roadmap/MILESTONE_C_01/phases/PHASE_43.md)
+
+## Owner decision following the room irradiance pilot
+
+The Owner accepted the three documented Café Frontage P99 exceptions and approved a baked adaptive irradiance field. GI-1 covers automatic placement and offline transport. GI-2 covers the runtime receiver, GI-3 covers partitioning and streaming, and GI-4 covers Editor baking and final qualification. Only GI-1 has start authorization. The full-scene reference gates apply at GI-2 and GI-4. Lightmaps remain conditional, façade-aligned reflections retain their own task, and Animation System + Animation Editor follows Phase 43 as the next major campaign. [Pilot closure](../PHASE_42_ROOM_IRRADIANCE_PILOT_CLOSURE.md) · [Stage decisions and visual gates](../SCALABLE_INDIRECT_LIGHTING_STAGES.md)
+
+## Foundational Lighting Fidelity Correction
+
+Following GI-1 approval and rejection of both GI-2 candidates, the Owner accepted the lighting-term audit and deferred the hybrid pilot. The Owner started a bounded correction for environment specular visibility in Sponza and Bistro and demonstrated direct-light defects in Warehouse. Its review uses actual vendor, matched Cycles, published GEngine and candidate frames, with the standard Release x64 Showcase, existing quality and memory budgets, and separate reporting of 60 FPS gates and any proposed 30 FPS exception. Owner visual acceptance is pending. [Audit](../GI_VISUAL_FIDELITY_GAP_OWNER_REVIEW.md) · [Correction and comparisons](../FOUNDATIONAL_LIGHTING_FIDELITY_OWNER_REVIEW.md)
+
+For the four editable Lighting Fidelity scenes, the Owner prefers 60 FPS and accepts stable 30 FPS as a high-fidelity alternative. The recorded absolute and relative results, including all 17 daylight relative misses, stand as measured. The frozen stress workloads retain their original thresholds. The bounded follow-up binds reflection depth to the static occluders and local capture origin, exercises transport and a moving receiver, and rechecks the canopy’s zero-diffuse floor. The next decision is the Owner’s visual review. The hybrid pilot remains deferred. [Final visual review](../FOUNDATIONAL_LIGHTING_FIDELITY_OWNER_REVIEW.md#final-owner-visual-review)
+
+## Hybrid-1 · Static Directional Lightmap Pilot
+
+The Owner subsequently started automatic static directional lightmaps for the Bistro canopy and adjoining frontage. GI-1 supplies offline transport, and the reviewed lighting path supplies reflection visibility. The two optional Showcase scenes are at Owner visual review. The pilot targets 60 FPS, with stable 30 FPS available for a substantial visual gain accepted by the Owner. [Release Editor comparisons and measured costs](../HYBRID_1_STATIC_DIRECTIONAL_LIGHTMAP_OWNER_REVIEW.md)
+
+## Surface Detail Fidelity Pilot
+
+The Owner accepted Hybrid-1 as a bounded prototype and started only the Bistro pavement pilot. The official NVIDIA ORCA cobblestones govern its appearance review. The pilot audits source import and material inputs, checks relief where justified, and returns full frames, sunlit and shaded details, motion and measured cost for Owner visual review. The accepted Hybrid-1 coverage, seam, visual and performance limits remain on record. [Hybrid-1 decision and candidate pin](../HYBRID_1_STATIC_DIRECTIONAL_LIGHTMAP_CLOSURE.md) · [Surface Detail review](../SURFACE_DETAIL_FIDELITY_PILOT_OWNER_REVIEW.md)
+
+## Integrated Appearance Pilot
+
+The Owner accepted the reference appearance reconstruction study and authorized a bounded Bistro pilot. The initial guide is lower-fill Cycles under AgX at +0.5 EV. Review both registered Bistro cameras under one configuration, using the corrected wet-stone normals and continuous lightmap, compatible fallback diffuse, and one visibility-aware local reflection capture. Keep PBR Neutral selectable and use Sponza’s own authored lighting for the independent check. The study’s whole-scene criteria are review warnings. Prefer 60 FPS. A stable 30 FPS tradeoff requires substantial visual gains accepted by the Owner. Hybrid-1 retains its bounded prototype acceptance. Final visual acceptance is pending. [Reconstruction study](../REFERENCE_APPEARANCE_RECONSTRUCTION_OWNER_REVIEW.md) · [Pilot frames and measurements](../INTEGRATED_APPEARANCE_PILOT_OWNER_REVIEW.md)
+
+## Hybrid-2 · Static Lighting Generalization
+
+The Owner reviewed the Intel and NVIDIA comparisons, identified substantial whole-scene and local differences, and retained Integrated Appearance as a recoverable intermediate. The Owner started Hybrid-2 for automatic static receiver coverage, physically plausible bounce and chart continuity on representative Sponza architecture. Industrial Warehouse is the held-out test. Both Bistro views are whole-scene controls. Prefer 60 FPS at 1080p and 4× MSAA. A stable 30 FPS tradeoff requires substantial visual gains accepted by the Owner. The next decision is Owner visual review. [Hybrid-2 comparisons and review](../HYBRID_2_STATIC_LIGHTING_GENERALIZATION_OWNER_REVIEW.md) · [Intermediate baseline](../hybrid_2/baseline.json)
+
+## Scalable lighting architecture and scene-wide fidelity
+
+The Owner removed the fixed 32 MiB ceiling for this static lighting work. Use a configurable allowance tied to device capacity, current pressure and safe headroom. Evaluate 32, 64, 128 and 256 MiB where applicable. Require measured benefit and sufficient memory for larger configurations. Count all live lighting payloads together, including uploads, replacements and retiring generations. Report ordinary scene, host and loading costs separately. Keep legacy readers and all historical budgets and results in their original context.
+
+Use [Performance Recovery](../BISTRO_INTEGRATED_PERFORMANCE_OWNER_REVIEW.md) as the comparison baseline. Preserve its private inputs and both [Index and Local checkpoints](../SCALABLE_STATIC_LIGHTING_FOUNDATION_OWNER_REVIEW.md). Qualify Index independently. Prioritize camera-independent coarse surface coverage, valid exterior and finite lighting, then spatial refinement. Keep 2,048 rays per site unless measured evidence supports a change. Compare native frames to matched Cycles and inspect motion. Preserve Bistro, Depth Prepass, shader specialization, view-uniform reuse and existing material improvements.
+
+The Owner requires a reusable lighting build from normal imported scenes. Prefer one maintainable, scene-independent representation and simplify superseded paths where the measurements support it. Assess transfer to unseen content and disclose authoring limits. Keep UE4 Sun Temple and San Miguel untouched for independent future evaluation. No additional large scene may be imported or baked in this campaign.
+
+The campaign also requires continuous disk monitoring. Start further verified cleanup below 40 GiB and suspend large operations below 20 GiB. Preserve unique inputs, checkpoints, review evidence and uncommitted work.
+
+At physical 1920 x 1080, 4x MSAA, 16x AF and High shadows, prefer at least 60 FPS, P95 at most 16.67 ms and P99 at most 20 ms. Relative to Recovery, allow at most 5% FPS loss and P95 and P99 increases of at most the greater of 5% or 0.2 and 0.5 ms respectively. Historical failures and exceptions, frozen workloads, presentation qualification and all earlier gates stand. Stop at [Owner visual and architecture review](../SCALABLE_LIGHTING_ARCHITECTURE_OWNER_REVIEW.md). No promotion, publication, Hybrid-3 or next campaign is authorized.
+
+## Editor interaction regression
+
+**Scoped Owner PASS · 14 December 2026.** The Owner completed manual review and accepted the [Editor interaction regression candidate](../EDITOR_INTERACTION_REGRESSION_OWNER_REVIEW.md#owner-decision) for private Release x64 `608bab41a0c7…`. This closes the regression campaign. Preserve the [accepted build and its dependencies](../editor_interaction/review.json), including the selection workspace, 64 MiB Sponza configuration and all earlier recovery checkpoints. Phase 43 remains **rejected and unpublished**. This decision authorizes no publication or new campaign.
+
+The Owner accepts the current broad invalidation of baked lighting after incompatible static-object edits as a **temporary limitation**. The Editor must continue to warn when lighting is stale, use scene lighting while the bake is invalid and check the actual bake inputs before restoring it.
+
+The [strict performance misses and selection costs](../EDITOR_INTERACTION_REGRESSION_OWNER_REVIEW.md#selection-resources-and-preserved-limits), [missing upper Entry reflection](../RENDERING_STABILITY_AND_VISIBILITY_OWNER_REVIEW.md#entry-goes-to-reflection-qualification) and [residual light leaks](../RENDERING_STABILITY_AND_VISIBILITY_OWNER_REVIEW.md#what-the-five-screenshots-show) remain open. Large-scene collision integration still requires authored static mesh collisions on floors, walls, stairs and architectural geometry, dynamic body response and Character Controller movement in the Editor. Respect authored collision intent. The [isolated Jolt results](../EDITOR_INTERACTION_REGRESSION_OWNER_REVIEW.md#triangle-meshes-and-character-movement) leave that integration unqualified.
+
+## Lighting Production Integration
+
+The following requirements are mandatory for future integration. Implementation requires separate authorization.
+
+1. Invalidate lighting regionally where technically appropriate. Retain unaffected lighting only where it remains valid.
+2. Support incremental lighting baking for affected regions and their lighting dependencies.
+3. Provide stable, visually reasonable previews while editing. Keep stale-lighting warnings visible and never present incompatible baked data as valid.
+4. Integrate **Build Lighting** into the Editor with visible progress and cancellation. A cancelled build must leave validity reporting accurate.
+5. After Undo, restore valid baked lighting when the restored scene and all relevant inputs match the bake. Otherwise retain the stale warning and fallback.

@@ -1,5 +1,6 @@
 #include "gepch.h"
 #include "Core/GpuMemoryBudget.h"
+#include "../Renderer/StaticLightingStorage.h"
 #include "Core/GLContextThread.h"
 #include <algorithm>
 #include <fstream>
@@ -44,13 +45,28 @@ namespace GEngine
                 usage.limit = ram > 0 ? std::clamp(std::uint64_t(ram)*MiB/4,512*MiB,8192*MiB) : 3072*MiB;
             }
         }
+        std::uint64_t GrowthRoom(bool sampleDevice) noexcept {
+            if (!usage.limit) InitializeLimit();
+            auto available = usage.limit - usage.live;
+            if (StaticLighting::liveBytes.load(std::memory_order_relaxed) <= StaticLighting::Legacy)
+                return available;
+            const auto headroom = usage.limit / 8;
+            available -= std::min(available, headroom);
+            if (sampleDevice && GLAD_GL_NVX_gpu_memory_info) {
+                GLint current{};
+                glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &current);
+                const auto free = std::uint64_t(std::max(0, current)) * 1024;
+                available = std::min(available, free - std::min(free, headroom));
+            }
+            return available;
+        }
     }
     GpuMemoryUsage GpuMemoryCharge::Usage() noexcept { return usage; }
+    std::uint64_t GpuMemoryCharge::AvailableForNewStore() noexcept { return GrowthRoom(true); }
     bool GpuMemoryCharge::Resize(GpuMemoryKind kind,std::uint64_t bytes) noexcept {
         if (kind >= GpuMemoryKind::Count || (bytes_ && kind != kind_)) return false;
         if (bytes == bytes_) return true;
-        if (!usage.limit) InitializeLimit();
-        const auto available = usage.limit - (usage.live - bytes_);
+        const auto available = bytes_ + (bytes > bytes_ ? GrowthRoom(bytes - bytes_ >= 4 * StaticLighting::MiB) : 0);
         if (bytes > available) {
             ++usage.refused;
             ++capture.refusedByKind[static_cast<std::size_t>(kind)];

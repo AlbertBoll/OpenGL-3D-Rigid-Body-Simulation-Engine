@@ -65,16 +65,20 @@ namespace GEngine
 		// Enable double buffering
         if (SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1) != 0)
             return std::unexpected(PlatformError{PlatformErrorCode::ContextCreation, "context attributes", SDL_GetError()});
-        if (SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8) != 0)
+        // Set both policies explicitly. SDL carries attributes between windows.
+        // This affects only framebuffer zero, never the scene's MSAA targets.
+        const bool composite=winProp.m_CompositionOnly;
+        if (SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, composite ? 0 : 16) != 0 ||
+            SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, composite ? 0 : 8) != 0)
             return std::unexpected(PlatformError{PlatformErrorCode::ContextCreation, "context attributes", SDL_GetError()});
 
 		// Force OpenGL to use hardware acceleration
         if (SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1) != 0)
             return std::unexpected(PlatformError{PlatformErrorCode::ContextCreation, "context attributes", SDL_GetError()});
 
-        if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1) != 0)
+        if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, composite ? 0 : 1) != 0)
             return std::unexpected(PlatformError{PlatformErrorCode::ContextCreation, "context attributes", SDL_GetError()});
-        if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 16) != 0)
+        if (SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, composite ? 0 : 16) != 0)
             return std::unexpected(PlatformError{PlatformErrorCode::ContextCreation, "context attributes", SDL_GetError()});
 
 
@@ -118,6 +122,12 @@ namespace GEngine
                    : SDL_getenv("GENGINE_PASS_TIMING_OUTPUT");
         const bool timingEnabled =
             launch ? launch->passTiming : timingOutput || SDL_getenv("GENGINE_PASS_TIMING");
+        if (composite && timingOutput) {
+            GLint buffers{}, samples{};
+            glGetIntegerv(GL_SAMPLE_BUFFERS,&buffers);
+            glGetIntegerv(GL_SAMPLES,&samples);
+            Log::GetCoreLogger()->info("Window composition sampleBuffers={} samples={}",buffers,samples);
+        }
         const auto timingPath=timingOutput?std::format("{}/passes-{}.csv",timingOutput,SDL_GetWindowID(m_Window)):std::string{};
         if(auto timing=m_PassTiming.Initialize(timingEnabled,timingOutput?timingPath.c_str():nullptr);!timing)
             return std::unexpected(PlatformError{PlatformErrorCode::Initialization,"pass timing",std::format("timing code={}",int(timing.error()))});

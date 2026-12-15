@@ -1,0 +1,41 @@
+#pragma once
+
+#include "Core/GpuMemoryBudget.h"
+#include "Project/ProjectDescriptor.h"
+#include <memory>
+#include <functional>
+#include <vector>
+
+namespace GEngine
+{
+    struct PreparedDirectionalLightmap;
+    struct DirectionalLightmap final
+    {
+        static constexpr unsigned StorageBinding = 7, TextureUnit = 25;
+        struct Draw {
+            std::uint64_t owner{};
+            unsigned node{}, mesh{}, primitive{}, first{}, triangles{};
+            std::array<unsigned char,32> geometry;
+            bool cells{};
+        };
+        GpuMemoryCharge charge;
+        unsigned texture{}, buffer{}, chartOffset{};
+        bool sparseIndex{};
+        bool hasCells{};
+        bool spatial{};
+        std::vector<Draw> draws;
+        std::string sourceScene;
+        struct Input { std::filesystem::path path; std::array<unsigned char,32> digest; };
+        std::vector<Input> inputs;
+        bool InputsMatch(const std::function<bool()>& cancelled={}) const;
+        bool inputsCurrent = true;
+        ~DirectionalLightmap();
+        // File validation is CPU-only. Only Load may consume the result and publish GL storage.
+        static Project::Result<std::shared_ptr<PreparedDirectionalLightmap>> Prepare(
+            const Project::Descriptor&, const std::filesystem::path&, std::string_view sha256, size_t budget,
+            const std::function<bool()>& cancelled={});
+        static Project::Result<std::shared_ptr<const DirectionalLightmap>> Load(
+            const Project::Descriptor&, const std::filesystem::path&, std::string_view sha256, size_t budget,
+            std::shared_ptr<PreparedDirectionalLightmap> prepared={});
+    };
+}

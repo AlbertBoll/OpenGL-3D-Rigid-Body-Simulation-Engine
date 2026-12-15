@@ -18,11 +18,14 @@ struct SceneOpening
     size_t transferredImageBytes{};
     std::future<ProjectContent::LibraryResult> libraryRead;
     std::optional<ProjectContent::LibraryResult> installedLibrary;
+    using Environments=std::map<std::string,EnvironmentRecord>;
+    std::future<Result<Environments>> environmentRead;
+    std::optional<size_t> environmentBytes;
     const bool thumbnail;
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
-    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; SceneDocument* donor{}; };
+    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; };
     std::optional<Asset::TextureResource> storedTexture;
     unsigned storedLevel{};
     int storedRow{};
@@ -30,16 +33,14 @@ struct SceneOpening
     std::future<Result<Image>> imageRead;
     std::future<Result<Image>> prefetched;
     SceneAssetRef prefetchRef;
-    SceneDocument* previewDonor{};
     SceneDocument* previous{};
     size_t imageBudget{},queuedBytes{};
     std::optional<Image> image;
     std::optional<Asset::StagedRgbaUpload> upload;
-    std::function<void()> reclaimOutgoingShadows;
     std::function<bool(Asset::TextureHandle)> unavailable;
     std::function<Result<bool>()> parkOutgoing;
     std::uint64_t uploadCeiling=UINT64_MAX;
-    bool reclaimedStorage{};
+    bool spotPrepared{};
     std::optional<FrameSubmission> submission;
     bool coverageReady{}, selectionMultisample{};
     unsigned selectionVariants{};
@@ -116,11 +117,11 @@ struct SceneOpening
     {
         const auto usage=GpuMemoryCharge::Usage();
         if(!usage.limit)return;
-        // The outgoing document and its resolved view are still owned here. Sample
-        // driver headroom once, after reserving incoming MSAA, off the drawing path.
+        // Keep the initial switch ceiling (including the first Spot page). The
+        // allocator may reserve part of the reported free space for static lighting.
         GLint freeKiB=-1;
         if(GLAD_GL_NVX_gpu_memory_info)glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&freeKiB);
-        const auto headroom=usage.limit-usage.live;
+        const auto headroom=GpuMemoryCharge::AvailableForNewStore();
         const auto available=freeKiB<0?headroom:std::min(headroom,std::uint64_t(freeKiB)*1024);
         const auto ceiling=usage.live+available;
         uploadCeiling=ceiling-std::min<std::uint64_t>(firstShadowPage,ceiling);
@@ -131,29 +132,80 @@ struct SceneOpening
     }
     Result<bool> AdmitStorage(size_t bytes)
     {
-        if(!reclaimOutgoingShadows && !parkOutgoing)return true;
+        if(!parkOutgoing)return true;
         const auto fits=[&](std::uint64_t ceiling){
             const auto m=GpuMemoryCharge::Usage();
             const auto limit=std::min(m.limit,ceiling);
-            return !m.limit || (m.live<=limit && bytes<=limit-m.live);
+            // The outgoing scene and incoming assets can overlap. Recheck
+            // actual growth room before upload and after each retirement. An
+            // unlimited planning ceiling must never skip the allocator's reserve.
+            return (!m.limit || (m.live<=limit && bytes<=limit-m.live)) &&
+                   bytes<=GpuMemoryCharge::AvailableForNewStore();
         };
         if(fits(uploadCeiling))return true;
-        reclaimedStorage=true;
-        if(reclaimOutgoingShadows){
-            auto reclaim=std::exchange(reclaimOutgoingShadows,{});
-            reclaim();
-        }
-        if(fits(uploadCeiling) || !parkOutgoing)return true;
         auto released=parkOutgoing();
         if(!released){
             // A reader, the backing limit or unavailable scratch space can prevent
             // voluntary retirement. The real allocation still has its own admission.
-            if(released.error().code!=Project::ErrorCode::Limit || !fits(UINT64_MAX))
-                return std::unexpected(released.error());
+            if(released.error().code!=Project::ErrorCode::Limit)return std::unexpected(released.error());
+            if(!fits(UINT64_MAX)){
+                auto reason=std::move(released.error());
+                reason.detail=std::format("Need {} MiB of GPU space, {} MiB available. Close unused GPU applications or free temporary disk space. {}",
+                    (bytes+1048575)>>20,GpuMemoryCharge::AvailableForNewStore()>>20,reason.detail);
+                return std::unexpected(std::move(reason));
+            }
             uploadCeiling=UINT64_MAX;
             return true;
         }
         return false; // Continue on the next update, including when another full image is needed.
+    }
+    Result<bool> AdmitOpeningEnvironments()
+    {
+        // The sky and local probe are created after the worker moves to the new
+        // session. Plan that peak while the outgoing image exchange is still available.
+        if(!parkOutgoing)return true;
+        if(!environmentBytes){
+            std::vector<SceneAssetRef> refs;
+            if(!environmentRead.valid()){
+                for(const auto& [id,ref]:doc->PendingSkies())refs.push_back(ref);
+                const auto& view=doc->ViewSettings();
+                if(view.iblEnabled && view.localProbe && view.localProbe->Active())
+                    refs.push_back(view.localProbe->environment);
+                if(refs.empty())return true;
+            }
+            auto done=Poll(environmentRead,[project=doc->Project(),refs=std::move(refs)]()->Result<Environments>{
+                Environments records;
+                for(const auto& ref:refs){
+                    if(records.contains(ref.uri))continue;
+                    auto record=ReadEnvironment(project,ref.uri);
+                    // The actual loader owns diagnostics and optional probe policy.
+                    if(record && record->id==ref.id)records.emplace(ref.uri,std::move(*record));
+                }
+                return records;
+            });
+            if(!done || !*done)return done;
+            auto records=environmentRead.get();
+            if(!records)return std::unexpected(records.error());
+            size_t products=0,transient=0;
+            for(const auto& [uri,record]:*records){
+                if(!record.IsHdr()){
+                    products+=size_t(record.edge)*record.edge*24;
+                    continue;
+                }
+                if(previous)if(auto resident=previous->EnvironmentProducts({record.id,uri})){
+                    auto sizes=record.Sizes();
+                    sizes.panorama=std::min(sizes.panorama,record.width);
+                    if(resident->SourceRevision()==record.panorama.revision && resident->Sizes()==sizes)continue;
+                }
+                const auto estimate=EstimateEnvironmentMemory(record);
+                // RGB16F textures may occupy four channels on the device. This
+                // estimate only drives retirement. Each actual store is still charged.
+                products+=estimate.products+estimate.products/3+estimate.sharedLut;
+                transient=std::max(transient,estimate.source+estimate.transfer);
+            }
+            environmentBytes=products+transient;
+        }
+        return !*environmentBytes?Result<bool>{true}:AdmitStorage(*environmentBytes);
     }
     Result<void> ListMaterials(const ProjectModelInstance& instance,const ModelCache::Published& source)
     {
@@ -261,16 +313,14 @@ struct SceneOpening
     auto ImageTask(const SceneAssetRef& ref,bool ahead)
     {
         std::optional<MaterialCache::Image> old;
-        SceneDocument* donor=nullptr;
-        for(auto* source:{previous,previewDonor}){
-            if(!source)continue;
-            const auto& textures=source->MaterialAssets().textures;
+        if(previous){
+            const auto& textures=previous->MaterialAssets().textures;
             if(auto it=textures.find(ref.uri);it!=textures.end() && it->second.record.id==ref.id && it->second.digest &&
-               (!unavailable || !unavailable(it->second.handle))){old=it->second;donor=source;break;}
+               (!unavailable || !unavailable(it->second.handle)))old=it->second;
         }
         auto* prepared=!ahead && model?&model->record:nullptr;
         auto* cache=ahead?nullptr:&doc->MaterialAssets();
-        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache,donor]()->Result<Image>{
+        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache]()->Result<Image>{
             const auto start=traceLoading?Clock::now():Clock::time_point{};
             const auto& project=doc->Project();
             auto t=ReadTexture(project,ref.uri);
@@ -284,7 +334,7 @@ struct SceneOpening
             if(!decoded)return std::unexpected(decoded.error());
             if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
                 derived,decoded->Pixels().size());
-            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{},donor};
+            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{}};
         });
     }
 
@@ -340,7 +390,7 @@ struct SceneOpening
         if(pixels.previousDocument){
             // An earlier prefetch may have verified this version before it was parked.
             if(unavailable && unavailable(handle)){image.reset();return false;}
-            auto retained=doc->Resources().RetainProjectImage(image->donor->Resources(),handle);
+            auto retained=doc->Resources().RetainProjectImage(previous->Resources(),handle);
             if(!retained)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},DescribeSceneResourceError(retained.error())});
             ++residentImages;
         }
@@ -360,7 +410,7 @@ struct SceneOpening
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
             d.format=pixels.format;
             if(image->derived.nativeBlocks){d.width=image->derived.width;d.height=image->derived.height;}
-            if((reclaimOutgoingShadows || parkOutgoing) && !upload && !storedTexture){
+            if(parkOutgoing && !upload && !storedTexture){
                 const auto channels=d.format==Asset::TextureFormat::PackedMaterialBG8?2u:4u;
                 const auto bytes=image->derived.nativeBlocks?image->derived.mips.size():
                     data.size()+(d.mips==Asset::TextureMipIntent::Generate?DerivedTexture::MipBytes(d.width,d.height,channels):0);

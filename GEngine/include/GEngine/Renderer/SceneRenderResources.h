@@ -11,6 +11,42 @@ namespace GEngine
     class EngineContext;
     class _Entity;
     class _Scene;
+    // Each diffuse provider has three reflection variants, for each direct
+    // kernel and each lightmap state. Only requested receivers are linked.
+    enum class ReflectionReceiver { None, Depth, Radiance };
+    enum class LightmapLayout { None, Dense, Sparse, Cells, Spatial, Count };
+    enum class IndirectReceiver { LocalProbe, DirectionalField, ClassifiedCells,
+                                  Count=18u*static_cast<unsigned>(LightmapLayout::Count) };
+    constexpr LightmapLayout LayoutOf(IndirectReceiver kind)
+    {
+        return static_cast<LightmapLayout>(static_cast<unsigned>(kind)/18u);
+    }
+    constexpr bool UsesDirectionalLightmap(IndirectReceiver kind) { return LayoutOf(kind)!=LightmapLayout::None; }
+    constexpr bool UsesSparseLightmap(IndirectReceiver kind) { return LayoutOf(kind)>=LightmapLayout::Sparse; }
+    constexpr bool UsesLightmapCells(IndirectReceiver kind) { return LayoutOf(kind)==LightmapLayout::Cells; }
+    constexpr IndirectReceiver WithDirectionalLightmap(IndirectReceiver base,LightmapLayout layout)
+    {
+        return static_cast<IndirectReceiver>(static_cast<unsigned>(base)%18u+18u*static_cast<unsigned>(layout));
+    }
+    constexpr IndirectReceiver WithDirectionalLightmap(IndirectReceiver base,bool enabled,bool sparse=false,bool cells=false)
+    {
+        return WithDirectionalLightmap(base,!enabled ? LightmapLayout::None : !sparse ? LightmapLayout::Dense :
+                                       cells ? LightmapLayout::Cells : LightmapLayout::Sparse);
+    }
+    constexpr IndirectReceiver LightingReceiver(IndirectReceiver diffuse,ReflectionReceiver reflection,bool correlatedDirect)
+    {
+        return static_cast<IndirectReceiver>(static_cast<unsigned>(diffuse)+3u*static_cast<unsigned>(reflection)+(correlatedDirect?9u:0u));
+    }
+    constexpr IndirectReceiver DiffuseReceiver(IndirectReceiver kind)
+    {
+        return static_cast<IndirectReceiver>(static_cast<unsigned>(kind)%3u);
+    }
+    constexpr ReflectionReceiver ReflectionFor(IndirectReceiver kind)
+    {
+        return static_cast<ReflectionReceiver>((static_cast<unsigned>(kind)/3u)%3u);
+    }
+    constexpr bool UsesReflectionDepth(IndirectReceiver kind) { return ReflectionFor(kind)!=ReflectionReceiver::None; }
+    constexpr bool UsesCorrelatedDirect(IndirectReceiver kind) { return static_cast<unsigned>(kind)%18u>=9u; }
     enum class SceneAssignmentError;
     struct SceneAssignmentChange;
     namespace Manager
@@ -273,10 +309,11 @@ namespace GEngine
             ShaderInterface(const MaterialShaderDescription&, Asset::ShaderVariantKey = {}) const;
         SceneShaderWork ShaderWork() const noexcept { return m_ShaderWork; }
         // Prepare at most one linked variant in this call. Only authored probe scenes request it.
-        std::expected<bool, SceneResourceError> PrepareLocalProbeReceivers();
-        std::span<const LocalProbeReceiver> LocalProbeReceivers() const noexcept
+        std::expected<bool, SceneResourceError> PrepareLocalProbeReceivers(IndirectReceiver kind=IndirectReceiver::LocalProbe);
+        std::span<const LocalProbeReceiver> LocalProbeReceivers(IndirectReceiver kind=IndirectReceiver::LocalProbe) const noexcept
         {
-            return m_LocalProbeReady ? std::span<const LocalProbeReceiver>(*m_LocalProbeReceivers)
+            const auto index=static_cast<size_t>(kind);
+            return m_LocalProbeReady[index] ? std::span<const LocalProbeReceiver>(*m_LocalProbeReceivers[index])
                                          : std::span<const LocalProbeReceiver>{};
         }
         // Reload the complete current custom-program group, including clones.
@@ -388,8 +425,9 @@ namespace GEngine
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
-        bool m_OpaqueLitExtended{},m_LocalProbeReady{};
-        std::unique_ptr<std::array<LocalProbeReceiver,3>> m_LocalProbeReceivers;
+        bool m_OpaqueLitExtended{};
+        std::array<bool,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReady{};
+        std::array<std::unique_ptr<std::array<LocalProbeReceiver,3>>,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReceivers;
         std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};
         MaterialAuthoringWork m_MaterialWork;
         enum class SourceKind { Template, Legacy, Independent, Imported };

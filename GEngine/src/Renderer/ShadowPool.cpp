@@ -429,11 +429,21 @@ namespace GEngine::RenderDetail
         free->layers=p.layers;free->imageLayer=imageLayer;free->image=std::move(image);free->touched=serial_;
         return free;
     }
-    std::expected<void,SubmissionError> ShadowPool::ReserveSpot(EntityRenderId light,unsigned resolution,
+    std::expected<void,SubmissionError> ShadowPool::Reserve(const ShadowProjection& p,
         std::uint64_t budget,std::uint64_t externalBytes)
     {
-        for(const auto& entry:cache_)if(entry.image && entry.kind==Kind::Spot && entry.light==light && entry.resolution==resolution)return {};
-        ShadowProjection p;p.kind=Kind::Spot;p.light=light;p.resolution=resolution;p.layers=1;
+        for(const auto& entry:cache_)
+            if(entry.image && entry.kind==p.kind && entry.light==p.light && entry.view==p.view && entry.resolution==p.resolution)
+                return {};
+        // Spots can share an existing page. A new cube or cascade array
+        // needs all of its layers while the last valid generation is live.
+        if(p.kind!=Kind::Spot){
+            const auto bytes=PageBytes(p.resolution,p.layers);
+            const auto room=GpuMemoryCharge::AvailableForNewStore();
+            if(bytes>room)return std::unexpected(SubmissionError{std::format(
+                "Shadow edit requires {} MiB of GPU memory. {} MiB available. Previous settings kept.",
+                bytes>>20,room>>20),SubmissionCode::InvalidShadowSettings});
+        }
         auto reserved=Acquire(p,nullptr,budget,externalBytes);
         if(!reserved)return std::unexpected(reserved.error());
         return {};

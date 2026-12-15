@@ -1,0 +1,49 @@
+#pragma once
+#include <algorithm>
+#include <cstddef>
+#include <string_view>
+
+namespace GEngine::StaticLighting
+{
+    inline constexpr size_t MiB = 1024u * 1024u;
+    inline constexpr size_t Legacy = 32 * MiB;
+    inline constexpr size_t Maximum = 256 * MiB;
+
+    // The selected value limits allocations. It never preallocates the allowance.
+    // Explicit smaller tiers are ceilings. Do not round a typo up to Auto.
+    constexpr size_t Requested(std::string_view text) noexcept {
+        if (text.empty() || text == "auto") return Maximum;
+        if (text == "32") return Legacy;
+        if (text == "64") return 64 * MiB;
+        if (text == "128") return 128 * MiB;
+        if (text == "256") return Maximum;
+        return 0;
+    }
+
+    struct Capacity {
+        size_t requested{}, dedicated{}, available{}, managed{};
+        bool pressureKnown{};
+
+        constexpr size_t Ceiling() const noexcept {
+            // Unverified adapters retain the legacy path. The next tier needs
+            // 2, 4 or 8 GiB of known dedicated memory and a pressure reading.
+            if (!pressureKnown || dedicated < 2048 * MiB)
+                return std::min(requested, Legacy);
+            const auto tier = dedicated >= 8192 * MiB ? Maximum :
+                              dedicated >= 4096 * MiB ? 128 * MiB : 64 * MiB;
+            return std::min(requested, tier);
+        }
+        constexpr size_t Headroom() const noexcept { return dedicated / 8; }
+
+        constexpr bool Allows(size_t live, size_t incoming) const noexcept {
+            const auto budget = Ceiling();
+            if (!incoming || live > budget || incoming > budget - live) return false;
+            if (live + incoming <= Legacy) return true;
+            // Count live stores once against both independent observations.
+            // No PBO is allocated. Leave space for one transient upload copy
+            // above the long-lived desktop/driver reserve at each admission.
+            const auto reserve = Headroom() + incoming + incoming;
+            return available >= reserve && managed <= dedicated && dedicated - managed >= reserve;
+        }
+    };
+}

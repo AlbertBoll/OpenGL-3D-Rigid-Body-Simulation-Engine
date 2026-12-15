@@ -47,6 +47,9 @@ logs/
 !/docs/pre_editor/active/MILESTONE_D_01/CONTRACT.md
 /runtime/
 
+# Repacked locally from the external Blender 4.5.17 color configuration
+/GEngine/include/GEngine/Assets/Textures/AgX_Base_sRGB.rgb32f
+
 # Optional pinned Physics dependency and its derived build products
 /external/jolt/
 /external/jolt-build/

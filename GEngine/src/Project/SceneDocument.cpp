@@ -2,6 +2,7 @@
 #include "Core/Utf8Path.h"
 #include "Project/SceneDocument.h"
 #include "Project/ProjectAsset.h"
+#include "Scene/_Entity.h"
 #include "Core/RuntimeAssets.h"
 #include "Core/InitializationProgress.h"
 #include "ProjectJson.h"
@@ -152,7 +153,7 @@ namespace GEngine::Project
             f.num("nearPlane",v.nearPlane);f.num("farPlane",v.farPlane);
             f.num("visibleLayers",v.visibleLayers);f.boolean("primary",v.primary);
             if(f.src || v.toneMapping!=ToneMapping::PbrNeutral)
-                f.choice("toneMapping",v.toneMapping,{"PbrNeutral","RawClipping"});
+                f.choice("toneMapping",v.toneMapping,{"PbrNeutral","RawClipping","AgX"});
             if(f.src || v.exposureEV!=0.f)f.num("exposureEV",v.exposureEV);
             if(!Component::ValidExposureEV(v.exposureEV))f.fail("Camera exposure must be between -8 and +8 EV");
         }
@@ -306,6 +307,31 @@ namespace GEngine::Project
                     n.optional("roomDiffuse",p.roomDiffuse,sampleFields);
                     if(!p.Valid())n.fail("Invalid local probe bounds, origin, edge blend, capture gain or environment reference.");
                 });
+                if(w.src || view.correlatedDirectSpecular)w.boolean("correlatedDirectSpecular",view.correlatedDirectSpecular);
+                w.optional("directionalLightmap",view.directionalLightmap,[](Fields& f,DirectionalLightmapReference& map){
+                    f.str("uri",map.uri,true); f.str("sha256",map.sha256,true);
+                    if(f.src || map.fallbackSkyScale!=1.f)f.num("fallbackSkyScale",map.fallbackSkyScale);
+                    if(!map.ValidScale())
+                        f.fail("Lightmap fallback sky fraction must be between zero and one.");
+                    if(!map.uri.starts_with("project://Assets/") || !map.uri.ends_with(".gelm") ||
+                       map.sha256.size()!=64 || map.sha256.find_first_not_of("0123456789abcdef")!=std::string::npos)
+                        f.fail("Expected a project directional lightmap and its SHA-256.");
+                });
+                w.optional("reflectionVisibility",view.reflectionVisibility,[](Fields& f,ReflectionVisibilityReference& map){
+                    f.str("uri",map.uri,true);f.str("sha256",map.sha256,true);
+                    if(!map.uri.starts_with("project://Assets/") || !map.uri.ends_with(".gerv") ||
+                       map.sha256.size()!=64 || map.sha256.find_first_not_of("0123456789abcdef")!=std::string::npos)
+                        f.fail("Expected a project reflection visibility asset and its SHA-256.");
+                });
+                w.optional("irradianceField",view.irradianceField,[](Fields& f,IrradianceFieldReference& field){
+                    f.str("uri",field.uri,true);
+                    f.str("sha256",field.sha256,true);
+                    f.boolean("enabled",field.enabled);
+                    f.boolean("showUnsupported",field.showUnsupported);
+                    if(!field.uri.starts_with("project://Assets/") || !field.uri.ends_with(".geirr") ||
+                       field.sha256.size()!=64 || field.sha256.find_first_not_of("0123456789abcdef")!=std::string::npos)
+                        f.fail("Expected a project irradiance field and its SHA-256.");
+                });
                 if(view.iblIntensity<0 || view.iblIntensity>8)w.fail("IBL intensity must be between 0 and 8.");
                 if(std::abs(view.skyDegrees)>180 || view.skyIntensity<0 || view.skyIntensity>8)w.fail("Invalid skybox rotation or intensity");
                 w.vector("backgroundColor",view.backgroundColor,3);w.vector("gradientTop",view.gradientTop,3);w.vector("gradientBottom",view.gradientBottom,3);
@@ -320,7 +346,7 @@ namespace GEngine::Project
                     constexpr std::array names{"view1","view2","view3","view4"};
                     for(size_t i=0;i<names.size();++i)
                         if(group.src || view.toneMapping[i]!=ToneMapping::PbrNeutral)
-                            group.choice(names[i],view.toneMapping[i],{"PbrNeutral","RawClipping"});
+                            group.choice(names[i],view.toneMapping[i],{"PbrNeutral","RawClipping","AgX"});
                 },false);
                 if(w.src || view.bloom!=decltype(view.bloom){})w.object("bloom",[&](Fields& group){
                     constexpr std::array names{"view1","view2","view3","view4"};
@@ -409,12 +435,28 @@ namespace GEngine::Project
         }
     }
 
-    Result<std::vector<AssemblyRecipeInfo>> AssemblyRecipeCatalog(const Descriptor& project)
+    static Result<fs::path> RecipeFile(const Descriptor& project,std::string* uri=nullptr)
     {
-        const auto file=project.Root()/"Scenes"/"Assemblies.json";
+        std::string_view location="project://Assets/Scenes/Assemblies.json";
+        auto file=ResolveProjectUri(project.Root(),location);
+        if(!file)return file;
         std::error_code error;
-        if(!fs::exists(file,error) && !error)return std::vector<AssemblyRecipeInfo>{};
-        auto recipes=ReadRecipes(file);
+        if(!fs::exists(*file,error)){
+            if(error)return std::unexpected(Error{ErrorCode::Io,*file,error.message()});
+            location="project://Scenes/Assemblies.json";
+            file=ResolveProjectUri(project.Root(),location);
+        }
+        if(uri)*uri=location;
+        return file;
+    }
+
+    Result<std::vector<AssemblyRecipeInfo>> AssemblyRecipeCatalog(const Descriptor& project,std::string* catalogUri)
+    {
+        const auto file=RecipeFile(project,catalogUri);
+        if(!file)return std::unexpected(file.error());
+        std::error_code error;
+        if(!fs::exists(*file,error) && !error)return std::vector<AssemblyRecipeInfo>{};
+        auto recipes=ReadRecipes(*file);
         if(!recipes)return std::unexpected(recipes.error());
         std::vector<AssemblyRecipeInfo> result;result.reserve(recipes->size());
         for(const auto& recipe:*recipes){
@@ -422,6 +464,147 @@ namespace GEngine::Project
             result.push_back({assembly.id,assembly.name});
         }
         return result;
+    }
+    namespace
+    {
+        // Match Snapshot.build, movable and light in tools/irradiance_bake/snapshot.py.
+        // A light can share an owner or an ancestor with a static mesh. Accumulate
+        // the poses needed by all consumers before dropping any transform fields.
+        struct LightmapInput
+        {
+            const EntityRecord* record{};
+            bool geometry{},environment{},light{},position{},rotation{},scale{};
+
+            std::uint64_t Id() const { return record->id; }
+            EditorTransformValue Pose(EditorTransformValue t) const
+            {
+                if(!position)t.translation=Vec3f{0};
+                if(!rotation)t.rotation=Quat{1,0,0,0};
+                // A reflected axis can reverse a Spot or sun direction.
+                if(!scale)t.scale=rotation?glm::sign(t.scale):Vec3f{1};
+                return t;
+            }
+        };
+        // A single contiguous allocation also serves interactive transform previews.
+        using LightmapInputs=std::vector<LightmapInput>;
+        LightmapInput* FindLightmapInput(LightmapInputs& inputs,std::uint64_t id)
+        {
+            auto i=std::ranges::lower_bound(inputs,id,{},&LightmapInput::Id);
+            return i!=inputs.end() && i->Id()==id?&*i:nullptr;
+        }
+        bool CollectLightmapInputs(const SceneContents& src,LightmapInputs& inputs)
+        {
+            using K=Component::RenderLightKind;
+            inputs.reserve(src.entities.size());
+            for(const auto& e:src.entities)inputs.push_back({&e});
+            std::ranges::sort(inputs,{},&LightmapInput::Id);
+            std::uint64_t previous=0;
+            for(auto& row:inputs){
+                const auto& e=*row.record;
+                if(e.id==previous)return false;
+                previous=e.id;
+                if(!e.visibility.enabled || !(e.visibility.layers & src.view.visibleLayers))continue;
+                const bool light=e.light && e.lightEnabled && e.light->intensity>0;
+                if(!light && !e.mesh && !e.model && !e.visual && !e.environment)continue;
+                bool movable=false;
+                size_t depth=0;
+                for(auto p=&e;p;){
+                    if(++depth>inputs.size())return false;
+                    if(p->body && p->body->rigidAttached && p->body->properties.type!=Component::BodyType::Static)
+                        movable=true;
+                    if(!p->parent)break;
+                    const auto ancestor=FindLightmapInput(inputs,p->parent);
+                    if(!ancestor)return false;
+                    p=ancestor->record;
+                }
+                if(movable)continue;
+                row.geometry=e.mesh || e.model || e.visual;
+                row.environment=e.environment.has_value();
+                row.light=light;
+                const bool position=row.geometry || (light && e.light->kind!=K::Directional);
+                const bool rotation=row.geometry || (light && e.light->kind!=K::Point);
+                row.position|=position;
+                row.rotation|=rotation;
+                row.scale|=row.geometry;
+                for(auto parent=e.parent;parent && (position || rotation);){
+                    auto ancestor=FindLightmapInput(inputs,parent);
+                    ancestor->position|=position;
+                    ancestor->rotation=ancestor->scale=true;
+                    parent=ancestor->record->parent;
+                }
+            }
+            return true;
+        }
+        void NormalizeLightmapLight(Component::RenderLightComponent& light)
+        {
+            // The baker uses shadow casting and the sun's angular diameter.
+            // Local emitter radii, filter profiles and spot map tuning are live.
+            const float angle=light.shadow.sourceAngleDegrees;
+            light.shadow={};
+            if(light.kind==Component::RenderLightKind::Directional)light.shadow.sourceAngleDegrees=angle;
+            light.spotShadow={};
+            light.attenuation.angular=Component::AngularFalloff::Current;
+        }
+    }
+    bool SceneDocument::PreviewChangesLightmap(std::span<const EditorTransformEdit> edits) const
+    {
+        LightmapInputs inputs;
+        if(!CollectLightmapInputs(contents_,inputs))return true;
+        for(const auto& edit:edits){
+            const auto live=Scene().RenderData().Resolve(edit.entity);
+            if(!live)return true;
+            const auto input=FindLightmapInput(inputs,_Entity{*live,&Scene()}.GetUUID());
+            if(!input || input->Pose(edit.before)!=input->Pose(edit.after))return true;
+        }
+        return false;
+    }
+    bool SceneDocument::MatchesLightmapScene(std::string_view bytes) const
+    {
+        Wire::Document doc(yyjson_read(bytes.data(),bytes.size(),0),yyjson_doc_free);
+        if(!doc)return false;
+        auto root=Wire::Header(*doc,"GEngineScene",project_.file);
+        if(!root)return false;
+        SceneContents baked;
+        Fields fields{*root,nullptr,nullptr,"lightmap source"};
+        try { SceneFields(fields,baked); } catch(const std::exception&) { return false; }
+        const auto& a=baked.view;
+        const auto& b=contents_.view;
+        if(a.skyDegrees!=b.skyDegrees || a.iblEnabled!=b.iblEnabled || a.iblIntensity!=b.iblIntensity)return false;
+        LightmapInputs source,current;
+        if(!CollectLightmapInputs(baked,source) || !CollectLightmapInputs(contents_,current))return false;
+        // Compare effective transport inputs by ID. Authored defaults may become
+        // explicit on save and unrelated editor revisions can change row order.
+        const auto entities=[](const LightmapInputs& inputs){
+            Wire::MutableDocument normalized(yyjson_mut_doc_new(nullptr),yyjson_mut_doc_free);
+            if(!normalized)throw std::bad_alloc();
+            auto* array=yyjson_mut_arr(normalized.get());
+            yyjson_mut_doc_set_root(normalized.get(),array);
+            for(const auto& input:inputs){
+                if(!input.geometry && !input.environment && !input.light && !input.rotation)continue;
+                EntityRecord e;
+                e.id=input.Id();
+                const auto& record=*input.record;
+                e.parent=record.parent;
+                e.transform=input.Pose(record.transform);
+                if(input.geometry){
+                    e.mesh=record.mesh;
+                    e.model=record.model;
+                    e.visual=record.visual;
+                }
+                if(input.environment)e.environment=record.environment;
+                if(input.light){
+                    e.light=record.light;
+                    NormalizeLightmapLight(*e.light);
+                }
+                auto* row=yyjson_mut_obj(normalized.get());
+                if(!row || !yyjson_mut_arr_append(array,row))throw std::bad_alloc();
+                Fields f{nullptr,normalized.get(),row,"lightmap entity"};
+                EntityFields(f,e);
+            }
+            return normalized;
+        };
+        auto left=entities(source), right=entities(current);
+        return yyjson_mut_equals(yyjson_mut_doc_get_root(left.get()),yyjson_mut_doc_get_root(right.get()));
     }
     Result<std::unique_ptr<SceneDocument>> SceneDocument::Open(const Descriptor& project,EngineContext& context)
     {
@@ -462,13 +645,14 @@ namespace GEngine::Project
         return ReadScene(*file);
     }
 
-    Result<std::unique_ptr<SceneDocument>> SceneDocument::BeginPreview(std::string uri,SceneContents&& saved) const
+    Result<std::unique_ptr<SceneDocument>> SceneDocument::BeginPreview(std::string uri,SceneContents&& saved,
+        std::shared_ptr<PreparedDirectionalLightmap> lightmap) const
     {
         auto project=project_;
         project.startupScene=std::move(uri);
         auto preview=std::unique_ptr<SceneDocument>(new SceneDocument(std::move(project),context_));
         preview->contents_=std::move(saved);
-        if(auto ready=preview->InitializeOpening();!ready)return std::unexpected(ready.error());
+        if(auto ready=preview->InitializeOpening(std::move(lightmap));!ready)return std::unexpected(ready.error());
         return preview;
     }
 
@@ -519,7 +703,8 @@ namespace GEngine::Project
 
     Result<std::uint64_t> SceneDocument::PlaceAssembly(std::string_view name,Vec3f offset)
     {
-        const auto file=project_.Root()/"Scenes"/"Assemblies.json";
+        auto source=RecipeFile(project_);if(!source)return std::unexpected(source.error());
+        const auto& file=*source;
         auto recipes=ReadRecipes(file);if(!recipes)return std::unexpected(recipes.error());
         auto it=std::find_if(recipes->begin(),recipes->end(),[&](const auto& c){return c.assemblies.front().name==name;});
         if(it==recipes->end())return std::unexpected(Error{ErrorCode::InvalidDocument,file,"Unknown assembly recipe."});

@@ -32,6 +32,14 @@
 namespace GEngine
 {
     struct EnvironmentGeneration;
+    struct IrradianceField;
+    struct ReflectionVisibility;
+    struct DirectionalLightmap;
+    struct LightmapDrawRange {
+        EntityRenderId entity;
+        unsigned submesh{},first{},triangles{};
+        bool cells{};
+    };
     struct LocalProbeLighting
     {
         std::shared_ptr<const EnvironmentGeneration> environment;
@@ -189,6 +197,16 @@ namespace GEngine
         std::shared_ptr<const EnvironmentGeneration> environmentLighting;
         float iblIntensity{1.f};
         std::optional<LocalProbeLighting> localProbe;
+        std::shared_ptr<const IrradianceField> irradianceField;
+        std::shared_ptr<const ReflectionVisibility> reflectionVisibility;
+        std::shared_ptr<const DirectionalLightmap> directionalLightmap;
+        float lightmapFallbackSkyScale{1.f};
+        std::span<const LightmapDrawRange> lightmapDraws;
+        std::span<const LocalProbeReceiver> lightmapReceivers;
+        std::span<const LocalProbeReceiver> cellLightmapReceivers;
+        bool reflectionGeometryCurrent=true;
+        std::span<const LocalProbeReceiver> fieldReceivers;
+        bool showUnsupportedIrradiance{};
         const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
@@ -295,6 +313,7 @@ namespace GEngine
         void RetireCameraCaches() noexcept;
         std::uint64_t ReclaimViewportShadowBytes(EntityRenderId view,std::uint64_t requested) noexcept;
         void RetireSceneShadowDepths(std::uint64_t registry) noexcept;
+        void RetireSceneViewCaches(std::uint64_t registry) noexcept;
         void RetireEditorView(EntityRenderId) noexcept;
         static std::size_t NewSpotPageBytes(const Component::RenderLightComponent&) noexcept;
         unsigned AllocatedSpotShadowWidth() const noexcept;
@@ -303,6 +322,8 @@ namespace GEngine
         std::expected<void, SubmissionError> PrepareSpotShadowTarget(const SpotShadowSettings&);
         std::expected<void, SubmissionError> ReserveProjectSpot(EntityRenderId,const Component::RenderLightComponent&,
             std::uint64_t byteBudget,std::uint64_t externalBytes);
+        std::expected<void, SubmissionError> ReserveProjectShadow(EntityRenderId,const Component::RenderLightComponent&,
+            EntityRenderId view,unsigned worldResolution,std::uint64_t byteBudget,std::uint64_t externalBytes);
     private:
         FrameSubmission() = default;
         struct Storage;

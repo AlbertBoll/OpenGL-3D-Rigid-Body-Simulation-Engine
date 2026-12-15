@@ -528,6 +528,10 @@ namespace GEngine::Project
     }
 
     void Wire::MaterialFields(Fields& f,const Descriptor& p,MaterialRecord& m) {AssetFields(f,p,m);}
+    std::optional<MaterialCache::Digest> AssetSourceDigest(const fs::path& path)
+    {
+        return ResidentSourceDigest(path, std::numeric_limits<size_t>::max());
+    }
     Result<TextureRecord> ReadTexture(const Descriptor& p,std::string_view u){
         if(!p.installedView)return ReadRecord<TextureRecord>(p,u,".getexture","GEngineTexture");
         auto t=ReadRecord<TextureRecord>(p,Descriptor::NativeUri(u),".getexture","GEngineTexture");

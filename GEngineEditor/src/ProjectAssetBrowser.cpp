@@ -163,7 +163,7 @@ namespace GEngine::Editor
         bool descending{},listView{};
         std::array<char,128> search{};
         std::vector<std::string> history{"Assets"}, directories;
-        std::map<std::string,std::vector<std::string>,std::less<>> children;
+        std::map<std::string,std::vector<size_t>,std::less<>> children;
         std::uint64_t treeGeneration=~std::uint64_t{};
         enum class JobStage { Draft, Queued, Preparing, Review, Completed, Failed, Cancelled, Included, Verifying };
         enum class EditorPage { Scene, Model, Material, Import };
@@ -547,11 +547,30 @@ namespace GEngine::Editor
                     if(!records || (visited && path==*visited))it.disable_recursion_pending();
                     if(reparse(path)){it.disable_recursion_pending();continue;}
                     const auto name=path.filename();
-                    const auto package=path.parent_path()/path.parent_path().filename();
+                    // Generated Editor stores and internal study inputs have no browser cards.
+                    if(Utf8(name).starts_with(".") || (path.parent_path()==root/"Assets" &&
+                        (name=="Thumbnails-v1" || name=="DerivedTextures-v1" || name=="AssetIndex-v1" ||
+                         name=="Research Artifacts"))){
+                        it.disable_recursion_pending();continue;
+                    }
                     std::error_code probe;
-                    const bool sourceFiles=(name=="Source" || name=="Sources" || name=="Images") &&
-                        (fs::is_regular_file(fs::path(package).concat(L".gemodel"),probe) || fs::is_regular_file(fs::path(package).concat(L".getexture"),probe) || fs::is_regular_file(fs::path(package).concat(L".geenvironment"),probe));
-                    if (sourceFiles || Utf8(name).starts_with(".")) it.disable_recursion_pending();
+                    bool sourceFiles=false;
+                    if(name=="Source" || name=="Sources" || name=="Images"){
+                        // Imported packages often use an ID for the directory and a display
+                        // name for the descriptor. Their raw inputs are private to the package.
+                        for(fs::directory_iterator sibling(path.parent_path(),probe),last;
+                            sibling!=last && !probe;sibling.increment(probe)){
+                            const auto& descriptor=sibling->path();
+                            const auto ext=descriptor.extension();
+                            const bool namedPackage=descriptor.stem()==path.parent_path().filename();
+                            if(((ext==".gemodel" && (name=="Source" || namedPackage)) ||
+                                ((ext==".getexture" || ext==".geenvironment") && namedPackage)) &&
+                                sibling->is_regular_file(probe)){
+                                sourceFiles=true;break;
+                            }
+                        }
+                    }
+                    if (sourceFiles) it.disable_recursion_pending();
                     else if(!fs::is_regular_file(path/fs::path(name).concat(L".geenvironment"),probe))directories.push_back(Utf8(path.lexically_relative(root)));
                     continue;
                 }
@@ -665,6 +684,14 @@ namespace GEngine::Editor
                 if(hasLegacy){
                     listing.directories.emplace_back("Scenes");Collect(project,legacy,listing,&records,stop.get());
                 }
+                std::string catalogUri;
+                if(auto recipes=AssemblyRecipeCatalog(project,&catalogUri);Check(recipes,listing.diagnostic)){
+                    int order=0;
+                    const auto folder=catalogUri.substr(10,catalogUri.rfind('/')-10);
+                    for(auto& recipe:*recipes)
+                        listing.items.push_back({{recipe.id,catalogUri+"#"+FormatId(recipe.id)},Kind::Physics,
+                            std::move(recipe.name),order++,folder,"Assembly recipe"});
+                }
                 tree.set_value({listing.directories,listing.items});
             }
 
@@ -680,11 +707,14 @@ namespace GEngine::Editor
                 }
                 // Release the shared worker between batches so a visible card or explicit
                 // asset open never queues behind the entire project's descriptor inventory.
-                auto batch=std::span<const DescriptorEntry>(records).subspan(cursor);
-                batch=batch.first(std::min(batchSize,batch.size()));
-                ReadEntries(project,listing,batch,&*index,stop.get());
-                if(stop->load(std::memory_order_relaxed))return true;
-                cursor+=batch.size();
+                const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
+                do {
+                    auto batch=std::span<const DescriptorEntry>(records).subspan(cursor);
+                    batch=batch.first(std::min(batchSize,batch.size()));
+                    ReadEntries(project,listing,batch,&*index,stop.get());
+                    if(stop->load(std::memory_order_relaxed))return true;
+                    cursor+=batch.size();
+                } while(cursor<records.size() && std::chrono::steady_clock::now()<deadline);
                 if(cursor<records.size())return false;
                 index->Complete();
                 if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
@@ -761,10 +791,6 @@ namespace GEngine::Editor
             for(int i=0;i<int(GeometryNames.size());++i)builtin(Kind::Geometry,i,GeometryNames[i],"engine://geometry/");
             next.insert(next.end(),installedEnvironments.begin(),installedEnvironments.end());
             for(int i=0;i<int(Lights.size());++i)builtin(Kind::Light,i,Lights[i],"engine://light/");
-            if(auto recipes=AssemblyRecipeCatalog(doc.Project());Check(recipes,diagnostic)){
-                int order=0;for(auto& recipe:*recipes)
-                    next.push_back({{recipe.id,"project://Scenes/Assemblies.json#"+FormatId(recipe.id)},Kind::Physics,std::move(recipe.name),order++,"Scenes","Assembly recipe"});
-            }
             const auto scenePath=PathFromUtf8(doc.Project().startupScene.substr(10));
             if(std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==doc.Project().startupScene;}))
                 next.push_back({{0,doc.Project().startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
@@ -1068,16 +1094,21 @@ namespace GEngine::Editor
         const auto* payload=ImGui::GetDragDropPayload();
         return payload && payload->IsDataType(Payloads[int(Kind::Scene)]);
     }
-    std::string ProjectContent::AcceptSceneDrop() const
+    std::string ProjectContent::AcceptSceneDrop(std::string& message) const
     {
-        const auto* payload=ImGui::AcceptDragDropPayload(Payloads[int(Kind::Scene)]);
-        if(!payload || !payload->IsDelivery() || payload->DataSize<=0)return {};
+        // This target is exclusive to scene cards. A fast release may be the
+        // first frame over it, before ImGui has a previous target ID.
+        const auto* payload=ImGui::AcceptDragDropPayload(Payloads[int(Kind::Scene)],ImGuiDragDropFlags_AcceptBeforeDelivery);
+        if(!payload || !ImGui::IsMouseReleased(ImGuiMouseButton_Left))return {};
+        if(payload->DataSize<=0){message="Invalid scene card. Refresh Project Assets.";return {};}
         const auto owner=FormatId(state->doc.Project().id)+"/";
         std::string_view data(static_cast<const char*>(payload->Data),size_t(payload->DataSize));
-        if(!data.starts_with(owner))return {};
+        if(!data.starts_with(owner)){message="Open the project that owns this scene first.";return {};}
         data.remove_prefix(owner.size());
         const auto card=std::ranges::find_if(state->items,[&](const auto& item){return item.kind==Kind::Scene && item.ref.uri==data;});
-        return card==state->items.end() || card->ref.uri==state->doc.Project().startupScene?std::string{}:card->ref.uri;
+        if(card==state->items.end()){message="Scene no longer listed. Refresh Project Assets.";return {};}
+        if(card->ref.uri==state->doc.Project().startupScene){message="This scene is already open.";return {};}
+        return card->ref.uri;
     }
     void ProjectContent::SceneSaved(){state->thumbs.Invalidate({0,state->doc.Project().startupScene});}
     void ProjectContent::ClearSelection()
@@ -1187,13 +1218,13 @@ namespace GEngine::Editor
         ImGui::PushID(item?item->ref.uri.c_str():folder.data());
         const bool clicked=ImGui::InvisibleButton("##card",{width,height});
         const bool hover=ImGui::IsItemHovered();
-        const bool chosen=item?(selected && selected->ref==item->ref && selected->collection==item->collection):(folder==selectedFolder);
         const bool activate=hover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
         bool openFolder=false;
         if(ImGui::IsItemClicked() && !item)selectedFolder=folder;
         if(item && clicked && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
             Select(*item);
         if(ImGui::IsItemVisible()){
+            const bool chosen=item?(selected && selected->ref==item->ref && selected->collection==item->collection):(folder==selectedFolder);
             auto& draw=*ImGui::GetWindowDrawList();
             draw.AddRectFilled(a,b,hover?D::palette.hover:D::Control,E::Px(2));
             const float imageWidth=listView?picture:width;
@@ -1217,7 +1248,8 @@ namespace GEngine::Editor
         if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f){
             if(item && (item->kind==Kind::Scene || *thumbs.Error(*item))){
                 const char* error=thumbs.Error(*item);
-                ImGui::SetTooltip("%s\n%s",title,*error?error:"Double-click or drag into the viewport to open.");
+                if(item->kind==Kind::Scene && *error)ImGui::SetTooltip("%s\nPreview unavailable. Drag into the viewport or double-click to open.\n%s",title,error);
+                else ImGui::SetTooltip("%s\n%s",title,*error?error:"Double-click or drag into the viewport to open.");
             }else ImGui::SetTooltip("%s\n%s",title,item?(item->folder.empty()?item->semantic.c_str():item->folder.c_str()):"Double-click to open");
         }
         if(item && editing && (!dirty || item->kind==Kind::Scene || (item->kind==Kind::Texture && std::holds_alternative<MaterialRecord>(draft))) && ImGui::BeginDragDropSource()){
@@ -1264,9 +1296,11 @@ namespace GEngine::Editor
             return folder==path || (folder.starts_with(path) && folder.size()>path.size() && folder[path.size()]=='/') ||
                 (project && (folder=="Scenes" || folder.starts_with("Scenes/")));
         };
-        if(!search[0] && typeFilter<0 && subset==related.end())for(size_t n=0;n<directories.size();++n){
-            const size_t i=descending?directories.size()-1-n:n;
-            if(Utf8(PathFromUtf8(directories[i]).parent_path())==path || (project && directories[i]=="Scenes"))listing.push_back({true,i});
+        if(!search[0] && typeFilter<0 && subset==related.end()){
+            if(const auto group=children.find(path);group!=children.end()){
+                for(auto index:group->second)listing.push_back({true,index});
+                if(descending)std::ranges::reverse(listing);
+            }
         }
         for(size_t n=0;n<items.size();++n){
             const size_t i=descending?items.size()-1-n:n;const auto& item=items[i];
@@ -1281,7 +1315,7 @@ namespace GEngine::Editor
             listing.push_back({false,i});
         }
     }
-    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message)
+    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message,bool releasedOnView)
     {
         std::string openScene;
         auto& s=*state;
@@ -1396,8 +1430,16 @@ namespace GEngine::Editor
                     const auto& i=s.items[entry.index];
                     const char* sub=i.kind==Kind::Texture && !i.semantic.empty()?i.semantic.c_str():Types[int(i.kind)];
                     const auto icon=i.kind==Kind::Light && i.provider==0?D::Icon::Sun:i.kind==Kind::Light && i.provider==2?D::Icon::Spotlight:Icons[int(i.kind)];
-                    if(s.Card(&i,{},i.label.c_str(),sub,icon,w,editing) && editing){
-                        if(i.kind==Kind::Scene){if(i.ref.uri!=s.doc.Project().startupScene)openScene=i.ref.uri;}
+                    const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing);
+                    // SDL may queue the entire motion and release together. If
+                    // no drag payload was ever built, only the pressed card can
+                    // complete the gesture, over the unobstructed scene image.
+                    const bool quickDrop=i.kind==Kind::Scene && releasedOnView && ImGui::IsItemDeactivated();
+                    if((activate || quickDrop) && editing){
+                        if(i.kind==Kind::Scene){
+                            if(i.ref.uri!=s.doc.Project().startupScene)openScene=i.ref.uri;
+                            else message="This scene is already open.";
+                        }
                         else if(i.kind==Kind::Material && !s.dirty)s.OpenMaterial(i);
                         else if(i.kind==Kind::Model && !s.dirty)s.OpenModelDoc({i});
                         else if(i.kind==Kind::Environment)s.OpenEnvironment(i);
@@ -1575,6 +1617,16 @@ namespace GEngine::Editor
         D::WorldSubheading("Shared Environment Transform");
         changed|=number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
         if(changed)Check(s.doc.SetViewSettings(settings),message);
+        if(settings.irradianceField){
+            D::WorldSubheading("Baked Irradiance Field");
+            auto& field=*settings.irradianceField;
+            bool edited=E::Check("Enable field",field.enabled,"Use the baked diffuse lighting at each surface.");
+            ImGui::BeginDisabled(!field.enabled);
+            edited|=E::Check("Show unsupported receivers",field.showUnsupported,
+                             "Mark surfaces without a visible fine or coarse probe in magenta.");
+            ImGui::EndDisabled();
+            if(edited)Check(s.doc.SetViewSettings(settings),message);
+        }
         s.DrawProbe(editing,message);
         ImGui::EndDisabled();
     }
@@ -1654,7 +1706,7 @@ namespace GEngine::Editor
             if(D::Button("Retry capture")){thumbs.SupersedeSceneSky(saved->environment);probeError.clear();}
         }else if(saved && saved->Active()){
             const bool stale=doc.EnvironmentProducts(saved->environment) && !doc.LocalProbeProducts(*saved);
-            const bool ready=doc.LocalProbeProducts(*saved) && !doc.Resources().LocalProbeReceivers().empty();
+            const bool ready=doc.LocalProbeProducts(*saved) && !doc.Resources().LocalProbeReceivers(doc.ActiveIndirectReceiver()).empty();
             ImGui::TextDisabled("%s",!doc.ViewSettings().iblEnabled?"Enable IBL to use this capture.":
                 stale?"Using global lighting. Reselect the new capture and apply.":
                 !ready?"Preparing capture and surface shaders":"Capture ready");

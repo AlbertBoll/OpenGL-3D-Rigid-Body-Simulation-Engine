@@ -1793,8 +1793,9 @@ namespace GEngine
             desc.nearPlane = projection.nearPlane;
             desc.farPlane = projection.farPlane;
             desc.visibleLayers = projection.visibleLayers;
-            desc.exposureEV = projection.exposureEV;
-            desc.toneMapping = projection.toneMapping;
+            // Display-only edits keep the sampled pose and lens cache valid.
+            desc.exposureEV = intent.exposureEV;
+            desc.toneMapping = intent.toneMapping;
             desc.viewport = viewport;
             auto snapshot = CameraSnapshot::Create(desc);
             if (!snapshot)

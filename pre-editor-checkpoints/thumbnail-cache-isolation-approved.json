@@ -1,0 +1,82 @@
+{
+  "decision": "Scoped Owner PASS",
+  "date": "2026-12-14",
+  "timeZone": "America/Los_Angeles",
+  "campaign": "Thumbnail Cache & Resource Isolation",
+  "status": "Current development baseline. Phase 43 remains rejected and unpublished. All six visual criteria, performance gates and historical obligations retain their dispositions. Campaign C remains unstarted.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-thumbnail-cache-isolation-approved",
+  "publicationParent": "212717e44bc96b5d8194d03f23a0f9c46986bffc",
+  "review": "docs/pre_editor/THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md",
+  "roadmap": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+  "reviewed": {
+    "configuration": "Visual Studio 2022 Release | x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "bytes": 8775680,
+    "sha256": "aa614934f3990df3a48c5ad694263da4d22592ce2580f771e0702f6a6a239617",
+    "msbuild": "17.14.51",
+    "msvc": "14.44.35207",
+    "archive": "logs/pre_editor/thumbnail-isolation/review.zip",
+    "archiveSHA256": "bda0c451f671afac98cd8993e901d3e7bcbfd2f91bbc1d455bef221ada93cff5",
+    "archiveBytes": 678811563,
+    "members": 298,
+    "memberSetSHA256": "7c002922cb86e9a5defcf625c8d4c720778fe68945b0ff5d3f221acf4732513f",
+    "inventory": "logs/pre_editor/thumbnail-isolation/review.json",
+    "inventorySHA256": "3f1131c1490c06a97d96985193496069630203fbed30d62aefb3a47e4e0fba51",
+    "preservedArchive": "logs/pre_editor/thumbnail-isolation-publication/preserved/review.zip",
+    "preservedArchiveSHA256": "bda0c451f671afac98cd8993e901d3e7bcbfd2f91bbc1d455bef221ada93cff5",
+    "retention": "Retain both complete archives and matching runtime files. Extract the full ZIP into a separate directory for recovery. The ordinary installation differs and is outside this PASS.",
+    "differentInstalledSHA256": "4475a287c3357c35a8f311f26149154376a4bd9dbba3be678e9eadd3bcf54865"
+  },
+  "source": {
+    "comparison": "Sets hash UTF-8 lines sorted by path. Each line contains the lowercase SHA-256 of original working bytes, two spaces, a relative path using forward slashes and LF. Git text blobs may normalize line endings. The source overlay preserves exact working bytes.",
+    "editorFiles": 972,
+    "editorSourceSetSHA256": "904f05e1a67e7a84abab1cdb5deeca23fa408d180f9b36c3f6f2372f463a4041",
+    "changedFiles": 12,
+    "overlay": "logs/pre_editor/thumbnail-isolation/working-source.zip",
+    "overlaySHA256": "652853e86f63412d8782a45b6bf79220486b17c426fc6c2123b258cc001c3e09",
+    "compiledOverlay": "logs/pre_editor/thumbnail-isolation/review-source.zip",
+    "compiledOverlaySHA256": "c16fd60aafde10c4a1051e08ca98715f76914efbf0c27ed4d9ea014ef5db037d",
+    "compiledSourceSetSHA256": "1f070b42cd1e14325725abe663a9cfd39beeebb86356051d509de5437b2bc9df",
+    "recordedInputs": 1312,
+    "compiledInputSetSHA256": "6f0809b669cd7dd13644165154905e31312a48a4b1d1a9c33715633a9ed4579d",
+    "workingInputSetSHA256": "7a77d3c9be46efb6f86830c57247db5fca60e29f719de9b300115ab092a3a55e",
+    "onlyPostBuildChange": {
+      "file": "GEngineEditor/src/SceneThumbnails.inl",
+      "change": "One trailing empty line removed. Verified compiled file is identical to working bytes plus one LF.",
+      "compiled": "60553e77540de72a55cedab7dbe88af725c8e14bea497db317a2e9dc951803fe",
+      "working": "4f1bb92cbfa02425c32fb3e584296055cf030410eb7028c9babd43233f637274"
+    }
+  },
+  "runtime": {
+    "comparison": "Member, DLL and library sets use full paths within the ZIP. The asset set uses paths relative to the staged asset directory.",
+    "stagedPath": "bin/Development/Release/assets",
+    "assetsAndStartupLists": 281,
+    "assetSetSHA256": "d4d78ffaa6f3a8f4bf1a08ef455e45c6cc02fdff3e32a11ed94e972520f00f89",
+    "dlls": 12,
+    "dllSetSHA256": "393f21e9aa864efa2f02e7e5e22237da2fe9d6bdf15843b66c813b9e5e56bbbc",
+    "libraries": 4,
+    "librarySetSHA256": "f0f2ab9da47932eb773352567c833effb05928c04a03907f0f484803aa925a8e"
+  },
+  "dependencies": {
+    "inheritedFrom": "pre-editor-checkpoints/campaign-b-gpu-residency-approved.json",
+    "recordSHA256": "4f5d9a5c1b26c0ed5762058e33e2e48953c7bc7939d77542ec97b3be66eb90ef",
+    "tag": "pre-editor-campaign-b-gpu-residency-approved",
+    "annotatedTagObject": "429dcb9df4b6fb525d02edcbe7c6515ace7b07a1",
+    "unchanged": "Retain Campaign B, the provisional Local Release and their recovery dependencies, including build definitions, Jolt pin and patch, DLLs, runtime assets, external AgX setup, Showcase, backups and evidence."
+  },
+  "localEvidence": {
+    "scope": "The Release package, source overlays, original evidence and project files remain local.",
+    "originalReview": "logs/pre_editor/thumbnail-isolation-publication/preserved/THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md",
+    "originalReviewSHA256": "13150b419c38e19f496a9ab093b84201b3758090a0be997aa46e086c80019576",
+    "handoffRoadmap": "logs/pre_editor/thumbnail-isolation-publication/preserved/handoff-roadmap.md",
+    "handoffRoadmapSHA256": "8fa34a5619ba49835ff9f2a54ec7b877aebf38f50d34c27905397db7fccd1ca4",
+    "campaignInventory": "logs/pre_editor/thumbnail-isolation/SHA256SUMS",
+    "campaignInventorySHA256": "571b294b7279593157059e2ea3f05e7e57997d5739fc6db176310925c5f239a4",
+    "closeout": "logs/pre_editor/thumbnail-isolation/closeout.json",
+    "closeoutSHA256": "fb529e59339edb7f160f015d2d1c5874ce38493532bdae8c44d785e29c68e467",
+    "verification": "logs/pre_editor/thumbnail-isolation-publication/verified.json",
+    "verificationSHA256": "74b80ff9e332ab4e3e57793fa82e1a087f797e51a6bfad0bdbb56d9d3f1aa413"
+  }
+}

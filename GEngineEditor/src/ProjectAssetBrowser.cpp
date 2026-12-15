@@ -158,8 +158,6 @@ namespace GEngine::Editor
         bool dirty{}, refresh{true};
         int importSpace{}, typeFilter{-1};
         float tileWidth=112.f;
-        float previousCardScroll{};
-        double resumeColdSceneCards{};
         bool descending{},listView{};
         std::array<char,128> search{};
         std::vector<std::string> history{"Assets"}, directories;
@@ -764,7 +762,7 @@ namespace GEngine::Editor
             if(!listing.diagnostic.empty())diagnostic=listing.diagnostic;
             for(const auto& item:next){
                 auto before=stamps.find(item.ref.uri),now=listing.stamps.find(item.ref.uri);
-                if(before!=stamps.end() && now!=listing.stamps.end() && before->second!=now->second){thumbs.Invalidate(item.ref);textureInfo.erase(item.ref.uri);}
+                if(before!=stamps.end() && now!=listing.stamps.end() && before->second!=now->second){thumbs.Invalidate(item.ref,false);textureInfo.erase(item.ref.uri);}
             }
             stamps=std::move(listing.stamps);directories=std::move(listing.directories);
             directories.emplace_back("Assets");
@@ -1110,6 +1108,7 @@ namespace GEngine::Editor
         if(card->ref.uri==state->doc.Project().startupScene){message="This scene is already open.";return {};}
         return card->ref.uri;
     }
+    ThumbnailService& ProjectContent::Thumbnails(){return state->thumbs;}
     void ProjectContent::SceneSaved(){state->thumbs.Invalidate({0,state->doc.Project().startupScene});}
     void ProjectContent::ClearSelection()
     {
@@ -1224,6 +1223,8 @@ namespace GEngine::Editor
         if(item && clicked && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
             Select(*item);
         if(ImGui::IsItemVisible()){
+            const bool stale=item && item->kind==Kind::Scene && thumbs.SceneStale(item->ref.uri);
+            if(stale)subtitle="Stale";
             const bool chosen=item?(selected && selected->ref==item->ref && selected->collection==item->collection):(folder==selectedFolder);
             auto& draw=*ImGui::GetWindowDrawList();
             draw.AddRectFilled(a,b,hover?D::palette.hover:D::Control,E::Px(2));
@@ -1238,17 +1239,20 @@ namespace GEngine::Editor
                 D::TextClipped(draw,{hi.x+E::Px(6),a.y+(height-titleHeight)*.5f},{b.x-typeWidth,b.y},
                                title,D::Font(D::Type::Medium),D::Ink);
                 D::TextClipped(draw,{b.x-typeWidth+E::Px(4),a.y+(height-D::LineHeight(D::Font(D::Type::Caption)))*.5f},
-                               b,subtitle,D::Font(D::Type::Caption),D::Muted);
+                               b,subtitle,D::Font(D::Type::Caption),stale?D::Gold:D::Muted);
             }else{
                 D::TextClipped(draw,{a.x+E::Px(6),a.y+picture+E::Px(2)},{b.x-E::Px(4),b.y},title,D::Font(D::Type::Medium),D::Ink);
-                D::TextClipped(draw,{a.x+E::Px(6),a.y+picture+titleHeight+E::Px(3)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),D::Muted);
+                D::TextClipped(draw,{a.x+E::Px(6),a.y+picture+titleHeight+E::Px(3)},{b.x-E::Px(4),b.y},subtitle,D::Font(D::Type::Caption),stale?D::Gold:D::Muted);
             }
             if(chosen)draw.AddRect(a,b,D::Gold,E::Px(2),0,E::Px(1.5f));
         }
         if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f){
             if(item && (item->kind==Kind::Scene || *thumbs.Error(*item))){
                 const char* error=thumbs.Error(*item);
-                if(item->kind==Kind::Scene && *error)ImGui::SetTooltip("%s\nPreview unavailable. Drag into the viewport or double-click to open.\n%s",title,error);
+                if(item->kind==Kind::Scene && thumbs.SceneStale(item->ref.uri))
+                    ImGui::SetTooltip("%s\nStale preview. %s\nDouble-click or drag into the viewport to open.",title,
+                        *error?error:"Refresh from a saved Edit view.");
+                else if(item->kind==Kind::Scene && *error)ImGui::SetTooltip("%s\n%s\nDouble-click or drag into the viewport to open.",title,error);
                 else ImGui::SetTooltip("%s\n%s",title,*error?error:"Double-click or drag into the viewport to open.");
             }else ImGui::SetTooltip("%s\n%s",title,item?(item->folder.empty()?item->semantic.c_str():item->folder.c_str()):"Double-click to open");
         }
@@ -1266,6 +1270,17 @@ namespace GEngine::Editor
         if(D::BeginMenuPopup()){
             if(!item){if(D::MenuItem("Open folder",nullptr,false,true,D::Icon::Open))openFolder=true;}
             else{
+                if(item->kind==Kind::Scene){
+                    const bool current=item->ref.uri==doc.Project().startupScene;
+                    const bool ready=editing && !dirty && !doc.Dirty() && !doc.WorkingPosesDiffer();
+                    if(D::MenuItem(current?"Refresh thumbnail":"Refresh on next open",nullptr,false,!current || ready,D::Icon::Reset))
+                        thumbs.RefreshScene(item->ref.uri);
+                    E::Tooltip(!current?"Keep this image until the scene opens.":!ready?"Save changes and reset working poses first.":
+                        thumbs.PreviewCamera()?"Return to the saved preview camera and capture.":"Capture the active viewport without Editor guides.");
+                    if(current && D::MenuItem("Save preview camera",nullptr,false,ready,D::Icon::Camera))
+                        thumbs.RefreshScene(item->ref.uri,true);
+                    if(current)E::Tooltip("Remember this view with the thumbnail for future refreshes.");
+                }
                 if(item->kind==Kind::Model && D::MenuItem("Open Model Editor",nullptr,false,editing&&!dirty,D::Icon::Models))OpenModelDoc({*item});
                 if(item->kind==Kind::Material && D::MenuItem("Edit Material",nullptr,false,editing&&!dirty,D::Icon::Materials))OpenMaterial(*item);
                 if(item->kind==Kind::Environment && *thumbs.Error(*item) && D::MenuItem("Retry preview",nullptr,false,true,D::Icon::Reset))
@@ -1384,7 +1399,7 @@ namespace GEngine::Editor
             ImGui::BeginDisabled(s.listView);
             {E::PropertyRow row("Thumbnail size");ImGui::SliderFloat("##size",&s.tileWidth,70.f,170.f,"%.0f");}
             ImGui::EndDisabled();
-            if(D::MenuItem("Refresh library",nullptr,false,true,D::Icon::Reset))s.refresh=true;
+            if(D::MenuItem("Refresh library",nullptr,false,true,D::Icon::Reset)){s.refresh=true;s.thumbs.RecheckScenes();}
             ImGui::EndPopup();
         }
         ImGui::Separator();
@@ -1395,16 +1410,6 @@ namespace GEngine::Editor
         ImGui::BeginChild("Sources",{0,0});s.DrawSources();ImGui::EndChild();ImGui::TableNextColumn();
         if(!inlinePath)breadcrumb();
         ImGui::BeginChild("Asset cards",{0,0},false);
-        const auto* cardWindow=ImGui::GetCurrentWindow();
-        const auto& input=*ImGui::GetCurrentContext();
-        const float cardScroll=ImGui::GetScrollY();
-        if(cardScroll!=s.previousCardScroll && (input.WheelingWindow==cardWindow ||
-            input.ActiveId==ImGui::GetWindowScrollbarID(ImGui::GetCurrentWindow(),ImGuiAxis_Y))){
-            // A cold scene submission is indivisible on this context. Let the user finish
-            // scrolling before committing a draw for a card that may already be leaving.
-            s.resumeColdSceneCards=ImGui::GetTime()+.4;
-        }
-        s.previousCardScroll=cardScroll;
         const float gap=E::Px(6),space=std::max(1.f,ImGui::GetContentRegionAvail().x);
         const float w=s.listView?space:std::min(space,E::Px(s.tileWidth));
         const int cols=std::max(1,int((space+gap+.25f)/(w+gap)));
@@ -2058,7 +2063,7 @@ namespace GEngine::Editor
         if(skyVisible && s.requestedView && s.skyViewFrame>=ImGui::GetFrameCount()-1)
             s.thumbs.RenderSky(*s.requestedView,s.skyView,picking,point,sun);
         const bool preparing=s.pendingSky.has_value() || (s.inspectedSky && s.thumbs.EnvironmentPending(s.inspectedSky->ref));
-        s.thumbs.Generate(picking,point,sun,deferThumbnails,ImGui::GetTime()<s.resumeColdSceneCards,preparing);
+        s.thumbs.Generate(picking,point,sun,deferThumbnails,preparing);
         return state->thumbs.Queue();
     }
 }

@@ -2,13 +2,14 @@
 #include "Project/ProjectAsset.h"
 #include "Project/ProjectEnvironment.h"
 #include "Renderer/RenderFrame.h"
+#include "Camera/CameraSnapshot.h"
 #include <imgui/imgui.h>
 #include <memory>
 #include <functional>
 
 namespace GEngine::Project { struct StagedAssetIntake; }
 namespace GEngine::Asset {class AsyncUploadQueue;}
-namespace GEngine {enum class EnvironmentPreview;struct EnvironmentFraming;}
+namespace GEngine {enum class EnvironmentPreview;struct EnvironmentFraming;class RenderTarget;}
 namespace GEngine::Editor
 {
     enum class AssetKind { Model, Material, Texture, Geometry, Environment, Light, Physics, Scene };
@@ -62,9 +63,7 @@ namespace GEngine::Editor
     class ThumbnailService
     {
     public:
-        // A visual-only scene borrows its parent service's worker and publication domain.
-        ThumbnailService(Project::SceneDocument&,const std::filesystem::path& cacheDirectory,
-                         Asset::AsyncUploadQueue* sharedWorker=nullptr,size_t openingImageBytes=0);
+        ThumbnailService(Project::SceneDocument&,const std::filesystem::path& cacheDirectory,size_t openingImageBytes=0);
         ThumbnailService(ThumbnailService&&) noexcept;
         Asset::AsyncUploadQueue* Queue() const;
         ~ThumbnailService();
@@ -113,10 +112,17 @@ namespace GEngine::Editor
         bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
         bool OpeningPrefetchAvailable();
         bool RetireScenePreview();
+        void RecheckScenes();
+        bool NeedsCapture() const;
+        void CaptureScene(const RenderTarget&,const CameraSnapshotDesc&);
+        void RefreshScene(const std::string& uri,bool saveCamera=false);
+        const CameraSnapshotDesc* PreviewCamera() const;
+        bool RecallRequested();
+        bool SceneStale(const std::string& uri) const;
         bool DrainOpeningJobs(bool cancel);
         void FinishOpeningJobs();
-        void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer,bool scrollingCards,bool environmentPreparing);
-        void Invalidate(const Project::SceneAssetRef&);
+        void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer,bool environmentPreparing);
+        void Invalidate(const Project::SceneAssetRef&,bool published=true);
         const Project::ModelCache::Published* Model(const Project::SceneAssetRef&) const;
         void Adopt(const Project::SceneAssetRef&);
         size_t Adoptions() const;

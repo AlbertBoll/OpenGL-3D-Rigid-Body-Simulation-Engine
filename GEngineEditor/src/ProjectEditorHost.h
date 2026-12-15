@@ -62,6 +62,7 @@ namespace GEngine::Editor
         bool SceneDragActive() const;
         std::string AcceptSceneDrop(std::string& message) const;
         void SceneSaved();
+        ThumbnailService& Thumbnails();
         std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView);
         bool DrawProperties(bool editing, std::string& message);
         void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);

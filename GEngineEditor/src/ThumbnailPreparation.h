@@ -1,7 +1,5 @@
 #pragma once
 #include "ThumbnailDiskCache.h"
-#include "SceneTransitionPlan.h"
-#include "../../GEngine/src/Renderer/DirectionalLightmap.h"
 #include "Core/Utf8Path.h"
 #include "Project/AssetIntake.h"
 #include "ThumbnailService.h"
@@ -23,11 +21,6 @@ namespace GEngine::Editor::ThumbnailPreparation
     struct Prepared
     {
         ThumbnailDisk::Entry entry;
-        std::optional<SceneContents> scene;
-        std::shared_ptr<PreparedDirectionalLightmap> lightmap;
-        std::set<InstalledVisual> installedSkies;
-        std::map<std::string,EnvironmentRecord,std::less<>> verifiedSkies;
-        std::map<std::string, MaterialCache::Image> retained;
         ModelCache::Published model;
         std::optional<ModelSettings> sharedModel;
         std::vector<std::pair<std::string,MaterialRecord>> materials;
@@ -61,35 +54,32 @@ namespace GEngine::Editor::ThumbnailPreparation
             return h;
         }();return value;
     }
-    inline std::string SceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
+    inline std::string LegacySceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
     {
         return std::format("scene-v4-pbr-neutral/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
             ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
     }
-    struct PreviewBudget {
-        size_t available{};
-        SceneTransitionPlan::ResidentImages resident;
-    };
+    inline std::string SceneKey(const Descriptor& project,std::string_view uri)
+    {
+        // Keep device and shader versions in the record. A changed recipe can
+        // still display the previous image while waiting for a clean capture.
+        return std::format("scene-v5/{:x}/{:x}/{}",project.id,
+            ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
+    }
+    inline std::string SceneRecipe(std::string_view device)
+    {
+        return std::format("resolved-hdr/512x288/{:x}/{}",ShaderRevision(),device);
+    }
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
         const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
-        std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={},
-        std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={},ThumbnailDisk::SceneSignatures* signatures=nullptr,
-        size_t lightingBudget=0, const PreviewBudget* budget=nullptr)
+        std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={})
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
         const bool rendered=item.kind!=AssetKind::Texture && item.kind!=AssetKind::Environment;
         entry.key=std::format("{}/192x4/{:x}/{}/{:x}/{:x}/{}",rendered?"studio-v3-pbr-neutral":"studio-v2",
             ShaderRevision(),device,project.id,item.ref.id,uri);
-        if(item.kind==AssetKind::Scene)entry.key=SceneKey(project,uri,device);
-        auto restore=[&]{
-            if(!signatures)return ThumbnailDisk::Load(directory,project,entry,stop);
-            auto lease=signatures->Begin(directory);
-            const bool hit=ThumbnailDisk::Load(directory,project,entry,stop,signatures);
-            signatures->Flush();
-            return hit;
-        };
-        if(!requireResources && restore()){
+        if(!requireResources && ThumbnailDisk::Load(directory,project,entry,stop)){
             if(item.kind==AssetKind::Texture){
                 auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}
                 out->sampler=t->Sampling();out->inheritsWorldSampler=t->UsesWorldSampler();
@@ -97,75 +87,6 @@ namespace GEngine::Editor::ThumbnailPreparation
             out->cached=true;return out;
         }
         if(stop.StopRequested())return out;
-        if(item.kind==AssetKind::Scene){
-            entry.w=ThumbnailDisk::SceneWidth;entry.h=ThumbnailDisk::SceneHeight;
-            entry.started=std::filesystem::file_time_type::clock::now();
-            if(!entry.Track(project,uri,&stop)){out->error="The saved scene is unavailable.";return out;}
-            auto scene=SceneDocument::ReadPreview(project,uri);
-            if(!scene){out->error=scene.error().detail;return out;}
-            // Disk hits and live cards bypass this test. An uncached preview
-            // cannot park the active document or borrow an explicit opening's budget.
-            if (budget) {
-                auto saved = InventoryScene(project, scene->entities, scene->view, [&stop] { return stop.StopRequested(); });
-                if (!saved) { out->error = saved.error().detail; return out; }
-                SceneTransitionPlan plan;
-                plan.inventory = std::move(*saved);
-                plan.EstimateImages(budget->resident);
-                out->retained = std::move(plan.retained);
-                for (const auto& [uri, record] : residentSkies) {
-                    auto it = plan.inventory.skies.find(uri);
-                    if (it != plan.inventory.skies.end() && it->second == record) plan.inventory.skies.erase(it);
-                }
-                plan.EstimateSkies(nullptr);
-                const size_t required = plan.inventory.geometry + plan.inventory.lighting + plan.EnvironmentPeak() +
-                                        (plan.optionalRepresentation ? plan.images / 4 : plan.images);
-                if (required > budget->available) {
-                    out->error = "Not enough spare GPU memory for this preview. Open the scene directly or retry after freeing space.";
-                    if (auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
-                        std::ofstream(PathFromUtf8(path), std::ios::app) << "preview-deferred," << required << ','
-                            << budget->available << ',' << uri << '\n';
-                    return out;
-                }
-            }
-            // Hashing a saved map and its full source set can span an entire
-            // drag gesture. Do it in this cancellable job, never in StageScene.
-            if(const auto& ref=scene->view.directionalLightmap){
-                if(stop.StopRequested())return out;
-                auto path=ResolveProjectUri(project.Root(),ref->uri);
-                if(!path){out->error=path.error().detail;return out;}
-                auto prepared=DirectionalLightmap::Prepare(project,*path,ref->sha256,lightingBudget,
-                    [&stop]{return stop.StopRequested();});
-                if(!prepared){out->error=prepared.error().detail;return out;}
-                out->lightmap=std::move(*prepared);
-            }
-            for(auto& entity:scene->entities){
-                if(entity.environment){
-                    auto candidate=residentSkies.extract(entity.environment->uri);
-                    if(candidate && candidate.mapped().id==entity.environment->id){
-                        auto saved=ReadEnvironment(project,candidate.key());
-                        if(saved && *saved==candidate.mapped()){
-                            auto path=ResolveAssetUri(project,saved->panorama.uri);
-                            auto digest=path?ThumbnailDisk::Fingerprint(*path,&stop):std::nullopt;
-                            if(digest){
-                                std::string hex;hex.reserve(64);
-                                for(auto byte:digest->sha256)std::format_to(std::back_inserter(hex),"{:02x}",byte);
-                                if(hex==saved->panorama.revision)out->verifiedSkies.insert(std::move(candidate));
-                            }
-                        }
-                    }
-                }
-                if(entity.light && entity.light->kind==Component::RenderLightKind::Spot && !ValidateSpotShadow(entity.light->spotShadow)){
-                    // This saved-scene copy is used only for card rendering.
-                    auto& size=entity.light->spotShadow.resolution;
-                    size=std::min(size,ThumbnailDisk::SceneWidth);
-                }
-                if(!entity.visual)continue;
-                if(InstalledSkyDirectory(*entity.visual))out->installedSkies.insert(*entity.visual);
-                else entity.visual.reset();
-            }
-            out->scene.emplace(std::move(*scene));
-            return out;
-        }
         bool persist=true;
         auto track=[&](const std::string& key){if(persist)persist=entry.Track(project,key,&stop);};
         track(uri);

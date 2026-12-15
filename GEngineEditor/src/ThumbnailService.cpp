@@ -4,8 +4,6 @@
 #include "../../GEngine/src/Assets/TextureBackend.h"
 #include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
 #include "../../GEngine/src/Renderer/StaticLightingDevice.h"
-#include "DerivedMipTransfer.h"
-#include "SceneOpeningResidency.h"
 #include <fstream>
 #include "Core/Utf8Path.h"
 #include "ThumbnailPreparation.h"
@@ -33,7 +31,6 @@ namespace GEngine::Editor
 {
     using namespace Project;
     namespace D=EditorCore::Design;
-#include "SceneOpening.inl"
     namespace
     {
         const char* LoadingTrace()
@@ -60,7 +57,7 @@ namespace GEngine::Editor
             std::optional<Asset::Texture> image;
             GLuint packedPreview{}; // Raw attachment has blue/red exchanged by the source blit.
             glm::ivec2 size{Pixels,Pixels};
-            bool topLeft{};
+            bool topLeft{},scene{},stale{},recheck{},deferred{};
             std::set<std::uint64_t> dependencies;
             std::string error;
             std::optional<Asset::SamplerDesc> sampler;
@@ -184,9 +181,6 @@ namespace GEngine::Editor
         SceneDocument& doc;
         std::map<std::string,Card,std::less<>> cards;
         std::vector<Job> visible;
-        struct Exposure {std::string uri;int frame;double since;bool missing{};};
-        std::vector<Exposure> sceneExposure;
-        double lastSceneDemand{};
         // The bounded preview caches publish into the document's registries. Adoption
         // moves the cached records without a second mesh upload or texture decode.
         MaterialCache surfaces;
@@ -318,17 +312,6 @@ namespace GEngine::Editor
         std::vector<SceneAssetRef> invalidated;
         std::map<std::string,int,std::less<>> touched;
         std::optional<FrameBuffer> spare;
-        struct ScenePreview {
-            std::unique_ptr<SceneOpening> opening;
-            std::optional<FrameSubmission> submission;
-            std::optional<RenderTarget> color;
-            PointShadowFrameBuffer point;
-            CascadeShadowFrameBuffer sun;
-            bool rendererReady{},sceneReady{},probeReady{},probeFallback{};
-            double lastUse{};
-            std::string failure;
-        } scenePreview;
-        bool StageScene(const Job&,Card&,MousePickFrameBuffer&);
         std::optional<Asset::StagedRgbaUpload> uploading;
         std::map<std::string,ThumbnailDisk::Signature> signatures;
         std::map<Asset::TextureHandle,size_t> ownedImageBytes;
@@ -338,14 +321,30 @@ namespace GEngine::Editor
         std::optional<Job> active;
         std::unique_ptr<const Asset::AssetDecodeJob> waitingCard;
         double retryCardAt{};
-        // Cache reads precede cold generation and share the existing decode queue.
+        // Exactly one scene cache operation on the asset queue. No scene
+        // resource, renderer or publication lease crosses the worker boundary.
         std::optional<Asset::UploadTicket> sceneRead,inventoryTicket;
         std::unique_ptr<ThumbnailPreparation::Prepared> sceneReply;
         std::shared_ptr<ThumbnailDisk::SceneSignatures> sceneSignatures;
         std::string readingScene;
         uint64_t readingRevision{};
-        bool cancelledRead{};
-        void ReadVisibleScenes(bool defer,bool scrollingCards);
+        bool cancelledRead{},sceneWriting{},checkedActive{},captureDue{},saveCamera{},recall{};
+        std::optional<CameraSnapshotDesc> previewCamera;
+        std::string refreshOnOpen;
+        std::filesystem::file_time_type opened=std::filesystem::file_time_type::clock::now();
+        std::map<std::string,std::filesystem::file_time_type> publishedInputs;
+        struct Capture {
+            ThumbnailTransfer transfer;
+            std::optional<RenderTarget> linear;
+            std::optional<FrameBuffer> image;
+            std::shared_ptr<ThumbnailDisk::Entry> ready;
+        };
+        std::unique_ptr<Capture> capture;
+        bool Dependencies(ThumbnailDisk::Entry&) const;
+        void PumpCapture();
+        void CaptureFailed(const char*);
+        bool SceneRoom(const std::string&,bool priority);
+        void ReadVisibleScenes(bool defer);
         void PublishCard(const std::string& uri,Card&& card);
         std::unique_ptr<ThumbnailPreparation::Prepared> pending,reply;
         std::optional<Asset::UploadTicket> ticket,writeTicket,authorTicket,prefetchTicket,environmentWrite;
@@ -357,10 +356,10 @@ namespace GEngine::Editor
         GLuint imageReadFbo{};
         static constexpr size_t Reservation=DefaultModelRequestBytes+1024*1024;
 
-        State(SceneDocument& owner,std::filesystem::path directory,Asset::AsyncUploadQueue* sharedWorker,size_t openingBytes)
-            :doc(owner),cacheDirectory(std::move(directory)),openingImageBytes(openingBytes),queue(sharedWorker),queueChecked(sharedWorker!=nullptr)
+        State(SceneDocument& owner,std::filesystem::path directory,size_t openingBytes)
+            :doc(owner),cacheDirectory(std::move(directory)),openingImageBytes(openingBytes)
         {
-            visible.reserve(MaxPending);sceneExposure.reserve(MaxPending);
+            visible.reserve(MaxPending);
             auto string=[](GLenum field){auto s=glGetString(field);return s?reinterpret_cast<const char*>(s):"";};
             device=std::format("{}|{}|{}",string(GL_VENDOR),string(GL_RENDERER),string(GL_VERSION));
         }
@@ -383,7 +382,6 @@ namespace GEngine::Editor
         }
         ~State(){
             ReleaseOriginal();
-            if(scenePreview.opening)scenePreview.opening->cancelled.store(true,std::memory_order_release);
             if(ownedQueue)ownedQueue->Shutdown();
             Discard();
             if(imageReadFbo)glDeleteFramebuffers(1,&imageReadFbo);
@@ -398,7 +396,6 @@ namespace GEngine::Editor
         void Discard()
         {
             if(pending)for(auto mesh:pending->model.meshes)(void)doc.Resources().RetireProjectMesh(mesh);
-            scenePreview.opening.reset();scenePreview.sceneReady=false;scenePreview.failure.clear();
             waitingCard.reset();retryCardAt=0;uploading.reset();pending.reset();reply.reset();active.reset();obsolete=false;decodingImage=false;
         }
         void RetireModel(const std::string& uri)
@@ -463,6 +460,14 @@ namespace GEngine::Editor
             trim=false;
         }
         void InvalidateNow(const SceneAssetRef&);
+        void Invalidate(const SceneAssetRef& ref,bool published)
+        {
+            invalidated.push_back(ref);
+            // Browser discovery alone cannot certify that an external change
+            // is represented in the active scene.
+            if(published && (publishedInputs.size()<ThumbnailDisk::MaxFiles || publishedInputs.contains(ref.uri)))
+                publishedInputs[ref.uri]=std::filesystem::file_time_type::clock::now();
+        }
         bool Start(ThumbnailPreparation::Work work,std::unique_ptr<ThumbnailPreparation::Prepared>* destination,
             std::optional<Asset::UploadTicket>& slot,size_t bytes)
         {
@@ -489,9 +494,7 @@ namespace GEngine::Editor
             const double now=ImGui::GetTime();
             if(now<retryCardAt)return false;
             // Submit keeps the same job and its source ownership on backpressure.
-            // A scene can also stage its validated lightmap. Stay within the
-            // existing largest single job, including the descriptor envelope.
-            auto result=queue->Submit(waitingCard,active->item.kind==AssetKind::Scene?EnvironmentCacheJobBytes:Reservation);
+            auto result=queue->Submit(waitingCard,Reservation);
             if(result){ticket=*result;return false;}
             if(result.error().code==Asset::UploadCode::Capacity){
                 if(!retryCardAt)LoadingEvent("card","waiting-for-capacity",active->item.ref.uri);
@@ -527,13 +530,11 @@ namespace GEngine::Editor
         void Render(const AssetItem&,Card&,SceneRenderResources&,MaterialCache&,ModelCache&,
             MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&, const MaterialStudioView* interactive=nullptr,const ModelStudioView* modelView=nullptr);
     };
-    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker,size_t openingBytes)
-        :state(std::make_unique<State>(d,directory,sharedWorker,openingBytes)){}
+    ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,size_t openingBytes)
+        :state(std::make_unique<State>(d,directory,openingBytes)){}
     ThumbnailService::ThumbnailService(ThumbnailService&&) noexcept=default;
     Asset::AsyncUploadQueue* ThumbnailService::Queue() const
     {
-        if(const auto& opening=state->scenePreview.opening)
-            if(auto* queue=opening->worker.Queue())return queue;
         if(state->prefetchTicket && !state->Poll(state->prefetchTicket))return state->queue;
         return state->ticket||state->sceneRead||state->writeTicket||state->environmentWrite||
             state->authorTicket||state->inventoryTicket?state->queue:nullptr;
@@ -545,27 +546,23 @@ namespace GEngine::Editor
         if(s.sceneRead){
             (void)s.queue->Cancel(*s.sceneRead);
             if(!s.Poll(s.sceneRead))return false;
-            s.sceneReply.reset();
-            s.readingScene.clear();
         }
+        // The host has crossed the outgoing GPU fence. Release even finished
+        // images before the transition plan samples available storage.
+        s.sceneReply.reset();s.readingScene.clear();s.capture.reset();
+        s.sceneWriting=s.checkedActive=s.captureDue=s.saveCamera=s.recall=false;
+        s.refreshOnOpen.clear();
+        std::erase_if(s.cards,[](const auto& entry){return entry.second.scene;});
         s.visible.clear();
         if (s.environmentExport) {
             s.environmentExport->status->store(State::CacheState::MemoryOnly);
             s.environmentExport.reset();
         }
-        if(s.active && (s.active->item.kind==AssetKind::Scene || !s.active->needResource)){
+        if(s.active && !s.active->needResource){
             s.obsolete=true;
-            if(auto& opening=s.scenePreview.opening){
-                opening->cancelled.store(true,std::memory_order_release);
-                auto& worker=*opening->worker.state;
-                if(!worker.Poll(worker.authorTicket))return false;
-            }
             if(s.ticket){(void)s.queue->Cancel(*s.ticket);if(!s.Poll(s.ticket))return false;}
-            // A partial preview can own a whole lighting generation and
-            // gigabytes of material images. Release it before admission.
             s.Discard();
         }
-        s.scenePreview=State::ScenePreview();
         return true;
     }
     std::optional<Asset::SamplerDesc> ThumbnailService::Sampler(const SceneAssetRef& ref) const
@@ -633,26 +630,28 @@ namespace GEngine::Editor
         if(it!=s.cards.end()) {
             auto& card=it->second;
             if(card.image && card.lastFrame<frame-1)LoadingEvent("card","resident-visible",item.ref.uri);
+            if(card.deferred && card.lastFrame<frame-1){
+                card.recheck=true;card.deferred=false;
+            }
             card.lastFrame=frame;
             if(card.image) {
                 DrawCardImage(card,a,b);
+            }else if(card.scene){
+                D::Glyph(*ImGui::GetWindowDrawList(),D::Icon::Scenes,{(a.x+b.x)*.5f,(a.y+b.y)*.5f},
+                         std::min(b.x-a.x,b.y-a.y)*.58f,D::Muted);
             }else if(!card.error.empty()){
                 auto& draw=*ImGui::GetWindowDrawList();
                 D::TextClipped(draw,a,b,compact?"!":"Preview unavailable",D::Font(D::Type::Caption),D::Muted);
+            }
+            if(item.kind==AssetKind::Scene){
+                if(card.recheck)QueueRequest(item,priority);
+                return;
             }
             if(!priority || item.kind!=AssetKind::Model || Model(item.ref) || !card.error.empty())return;
         }else{
             auto& draw=*ImGui::GetWindowDrawList();
             if(compact)D::Glyph(draw,D::Icon::Environments,{(a.x+b.x)*.5f,(a.y+b.y)*.5f},(b.x-a.x)*.68f,D::Muted);
             else D::TextClipped(draw,a,b,"Loading preview",D::Font(D::Type::Caption),D::Muted);
-        }
-        if(item.kind==AssetKind::Scene){
-            std::erase_if(s.sceneExposure,[&](const auto& e){return e.frame<frame-1;});
-            auto seen=std::ranges::find(s.sceneExposure,item.ref.uri,&State::Exposure::uri);
-            if(seen==s.sceneExposure.end()){
-                if(s.sceneExposure.size()>=MaxPending)return;
-                s.sceneExposure.push_back({item.ref.uri,frame,ImGui::GetTime()});
-            }else seen->frame=frame;
         }
         QueueRequest(item,priority);
     }
@@ -715,16 +714,23 @@ namespace GEngine::Editor
         }
         s.visible.push_back({item,frame,priority,needResource});
     }
-    void ThumbnailService::Invalidate(const SceneAssetRef& ref)
+    void ThumbnailService::Invalidate(const SceneAssetRef& ref,bool published)
     {
-        auto& s=*state;
-        s.invalidated.push_back(ref);
+        state->Invalidate(ref,published);
     }
     void ThumbnailService::State::InvalidateNow(const SceneAssetRef& ref)
     {
-        for(auto& e:sceneExposure)if(e.uri==ref.uri)e.missing=false;
         if(std::ranges::any_of(draft.bindings,[&](const auto& t){return t && t->asset==ref;}))draft.applied=draft.rendered=0;
-        std::erase_if(cards,[&](const auto& x){return x.first==ref.uri||x.second.dependencies.contains(ref.id);});
+        for(auto it=cards.begin();it!=cards.end();){
+            auto& card=it->second;
+            if(it->first==ref.uri || (ref.id && card.dependencies.contains(ref.id))){
+                if(!card.scene){it=cards.erase(it);continue;}
+                card.stale=true;
+                if(it->first==doc.Project().startupScene)captureDue=true;
+            }
+            ++it;
+        }
+        if(ref.uri==doc.Project().startupScene)captureDue=true;
         modelStage.bindings=modelStage.revision=0;
         // A reload can retire a document-owned image borrowed by another
         // preview. Its finished pixels remain valid, but retire stale GPU bindings.
@@ -747,7 +753,7 @@ namespace GEngine::Editor
         }
         for(const auto& uri:stale)RetireImage(uri);
         RetireImage(ref.uri);
-        if(active && (!pending||active->item.kind==AssetKind::Scene||active->item.ref==ref||pending->entry.ids.contains(ref.id)))obsolete=true;
+        if(active && (!pending||active->item.ref==ref||pending->entry.ids.contains(ref.id)))obsolete=true;
         ++revision;
     }
     void ThumbnailService::State::Transfers()
@@ -764,21 +770,7 @@ namespace GEngine::Editor
                 transfer.Read(*it->second.pixels,it->second.packedPreview!=0);return;
             }
             if(transfer.Copy()){
-                auto work=[directory=cacheDirectory,project=doc.Project(),proof=sceneSignatures,entry=std::move(transfer.entry)](const Asset::UploadCancellation& stop) mutable {
-                    if(!entry.pendingFiles.empty()){
-                        if(!proof)return std::unique_ptr<ThumbnailPreparation::Prepared>{};
-                        auto lease=proof->Begin(directory);
-                        for(const auto& uri:entry.pendingFiles){
-                            auto path=ThumbnailDisk::DependencyPath(project,uri);
-                            std::error_code error;
-                            if(stop.StopRequested() || !path || std::filesystem::last_write_time(*path,error)>entry.started ||
-                               error || !entry.ChargeFile(uri.size()))return std::unique_ptr<ThumbnailPreparation::Prepared>{};
-                            auto signature=proof->Get(*path,stop);
-                            if(!signature)return std::unique_ptr<ThumbnailPreparation::Prepared>{};
-                            entry.files.push_back({uri,*signature});
-                        }
-                        proof->Flush();
-                    }
+                auto work=[directory=cacheDirectory,entry=std::move(transfer.entry)](const Asset::UploadCancellation& stop) mutable {
                     if(!stop.StopRequested())ThumbnailDisk::Save(directory,entry);
                     return std::unique_ptr<ThumbnailPreparation::Prepared>{};
                 };
@@ -797,7 +789,7 @@ namespace GEngine::Editor
             else{
                 if(authorTicket)return false;
                 if(waitingCard)return AdmitCard(card);
-                const bool needResources=item.kind==AssetKind::Scene || job.needResource || (job.priority&&item.kind==AssetKind::Model);
+                const bool needResources=job.needResource || (job.priority&&item.kind==AssetKind::Model);
                 std::optional<ModelRecord> imported;
                 auto& candidate=doc.ModelAssets().pendingImport;
                 if(item.kind==AssetKind::Model && item.stageLease && item.stageLease->model){
@@ -812,20 +804,9 @@ namespace GEngine::Editor
                         shareKey=other->second.record.geometryKey;sharedMaterials=other->second.record.materialIds;
                     }
                 }
-                std::map<std::string,EnvironmentRecord,std::less<>> residentSkies;
-                if(item.kind==AssetKind::Scene)for(const auto& [key,atlas]:atlases)
-                    if(atlas.record.IsHdr() && doc.EnvironmentProducts({atlas.record.id,key}))residentSkies.emplace(key,atlas.record);
-                if(!sceneSignatures)sceneSignatures=std::make_shared<ThumbnailDisk::SceneSignatures>();
                 auto task=std::make_unique<ThumbnailPreparation::Task>();
                 task->destination=&reply;
-                constexpr size_t maxLighting=EnvironmentCacheJobBytes-Reservation-16*StaticLighting::MiB;
-                const auto lightingBudget=item.kind==AssetKind::Scene?std::min(maxLighting,StaticLighting::Device().Ceiling()):0;
-                ThumbnailPreparation::PreviewBudget preview;
-                if (item.kind == AssetKind::Scene) {
-                    preview.available = GpuMemoryCharge::Forecast(StaticLighting::Legacy + 1).available;
-                    preview.resident = SceneTransitionPlan::Snapshot(&doc);
-                }
-                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,lightingBudget,preview=std::move(preview),proof=sceneSignatures,residentSkies=std::move(residentSkies),
+                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,
                     imported=std::move(imported),shareKey=std::move(shareKey),sharedMaterials=std::move(sharedMaterials)](const Asset::UploadCancellation& stop) mutable {
                     if(item.kind==AssetKind::Environment){
                         auto p=std::make_unique<ThumbnailPreparation::Prepared>();p->entry.topLeft=true;
@@ -843,7 +824,7 @@ namespace GEngine::Editor
                         LoadingEvent("card",p->cached?"preview-restored":"preview-read-failed",item.ref.uri);
                         return p;
                     }
-                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials),std::move(residentSkies),proof.get(),lightingBudget,&preview);
+                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials));
                     LoadingEvent("card",result && result->cached?"disk-hit":"prepared-source",item.ref.uri);
                     return result;
                 };
@@ -870,7 +851,6 @@ namespace GEngine::Editor
             card.pixels.emplace(std::move(*frame));
             return true;
         }
-        if(item.kind==AssetKind::Scene)return StageScene(job,card,picking);
         if(authorTicket)return false;
         if(work.imageIndex<work.images.size()){
             auto& image=work.images[work.imageIndex];const auto& t=image.record;auto& resources=doc.Resources();
@@ -989,283 +969,9 @@ namespace GEngine::Editor
         }
         return true;
     }
-    bool ThumbnailService::State::StageScene(const Job& job,Card& card,MousePickFrameBuffer& picking)
-    {
-        auto& preview=scenePreview;
-        preview.lastUse=ImGui::GetTime();
-        const auto fail=[&](std::string detail){
-            if(preview.opening){
-                auto& opening=*preview.opening;
-                opening.cancelled.store(true,std::memory_order_release);
-                auto& loader=*opening.worker.state;
-                if(!loader.Poll(loader.authorTicket)){preview.failure=std::move(detail);return false;}
-            }
-            card.error=std::move(detail);return true;
-        };
-        if(!preview.failure.empty())return fail(std::exchange(preview.failure,{}));
-        if(!preview.opening){
-            if(!pending->scene)return fail("The saved scene could not be read.");
-            auto next=doc.BeginPreview(job.item.ref.uri,std::move(*pending->scene),std::move(pending->lightmap));
-            pending->scene.reset();
-            if(!next)return fail(next.error().detail);
-            preview.opening=std::make_unique<SceneOpening>(std::move(*next),cacheDirectory,queue,&doc);
-            preview.opening->plan.retained = std::move(pending->retained);
-            return false;
-        }
-        auto& opening=*preview.opening;
-        if(!pending->installedSkies.empty()){
-            auto& loader=*opening.worker.state;
-            loader.preparingEnvironment=false;
-            std::string status;
-            if(!loader.PrepareInstalledSky(*pending->installedSkies.begin(),status))
-                return loader.preparingEnvironment?false:fail(std::move(status));
-            pending->installedSkies.erase(pending->installedSkies.begin());
-            return false;
-        }
-        if(!preview.sceneReady){
-            opening.Dispatch();
-            auto ready=opening.Advance();
-            if(!ready)return fail(ready.error().detail);
-            preview.sceneReady=*ready;
-            return false;
-        }
-        auto& saved=*opening.doc;
-        auto skies=saved.PendingSkies();
-        if(!skies.empty()){
-            const auto [id,ref]=skies.front();
-            Result<bool> ready=false;
-            auto verified=pending->verifiedSkies.find(ref.uri);
-            const auto atlas=atlases.find(ref.uri);
-            if(verified!=pending->verifiedSkies.end() && atlas!=atlases.end() && verified->second==atlas->second.record)
-                ready=saved.ReusePreviewEnvironment(doc,ref);
-            if(ready && !*ready)ready=opening.worker.PrepareSky(ref);
-            if(!ready)return fail(ready.error().detail);
-            if(!*ready)return false;
-            // The thumbnail document is transient. Retain its completed HDR generation in
-            // the project's admitted cache so another card or an explicit open can reuse it.
-            if(!doc.HasSky(ref)){
-                const auto* record=opening.worker.SkyDetails(ref);
-                if(record && record->IsHdr()){
-                    auto retained=doc.ReusePreviewEnvironment(saved,ref);
-                    if(retained && *retained){
-                        std::erase_if(atlases,[&](const auto& entry){return !doc.HasSky({entry.second.record.id,entry.first});});
-                        auto& atlas=atlases[ref.uri];atlas.record=*record;
-                        const auto cache=saved.EnvironmentProducts(ref)->Restored()?CacheState::Restored:CacheState::MemoryOnly;
-                        atlas.cache=std::make_shared<std::atomic<CacheState>>(cache);
-                        LoadingEvent("environment","retained-thumbnail-generation",ref.uri);
-                    }
-                }
-            }
-            if(auto bound=saved.BindProjectSky(saved.Scene(),id,ref);!bound)return fail(bound.error().detail);
-            saved.FinishSky(id);
-            return false;
-        }
-        auto& loader=*opening.worker.state;
-        if(!loader.Poll(loader.authorTicket))return false;
-        const auto& local=saved.ViewSettings().localProbe;
-        const bool field=saved.ViewSettings().NeedsIndirectReceiver();
-        if(field){
-            auto linked=saved.Resources().PrepareLocalProbeReceivers(saved.ActiveIndirectReceiver());
-            if(!linked)return fail(DescribeSceneResourceError(linked.error()));
-            if(!*linked)return false;
-        }
-        if(local && local->Active() && saved.ViewSettings().iblEnabled && !preview.probeReady){
-            auto ready=loader.LoadSky(local->environment,{},true,this);
-            if(ready && !*ready)return false;
-            if(ready && saved.LocalProbeProducts(*local)){
-                auto linked=saved.Resources().PrepareLocalProbeReceivers(saved.ActiveIndirectReceiver());
-                if(linked && !*linked)return false;
-                preview.probeFallback=!linked;
-            }else preview.probeFallback=true;
-            preview.probeReady=true;
-        }
-        if(!preview.rendererReady){
-            if(!preview.submission){
-                auto created=FrameSubmission::BeginCreate();
-                if(!created)return fail(DescribeSubmissionError(created.error()));
-                preview.submission.emplace(std::move(*created));
-            }
-            auto ready=preview.submission->AdvanceCreation();
-            if(!ready)return fail(DescribeSubmissionError(ready.error()));
-            preview.rendererReady=*ready;return false;
-        }
-        constexpr auto width=ThumbnailDisk::SceneWidth,height=ThumbnailDisk::SceneHeight;
-        if(!preview.color){
-            auto target=PreviewTarget(width,height,saved.ViewSettings().bloom[0]);
-            if(!target)return fail(target.error().message);
-            preview.color.emplace(std::move(*target));return false;
-        }
-        auto transfer=std::ranges::find_if(transfers,[](const auto& t){return !t.fence;});
-        if(transfer==transfers.end())return false;
+#include "SceneThumbnails.inl"
 
-        auto& scene=saved.Scene();
-        auto& resources=saved.Resources();
-        const auto& settings=saved.ViewSettings();
-        auto identity=scene.CreateEditorViewIdentity();
-        if(!identity)return fail("The scene camera is unavailable.");
-        auto access=resources.Publication().BeginFrame();
-        auto bindings=resources.ForFrame(access);
-        CameraSnapshotDesc lens;
-        lens.exposureEV=settings.exposureEV[0];
-        lens.toneMapping=settings.toneMapping[0];
-        lens.viewport.logicalSize={width,height};lens.viewport.pixelSize={width,height};
-        lens.orientation=glm::dquat(glm::dvec3(-.40,.45,0));
-        lens.position=lens.orientation*glm::dvec3(0,0,10);
-        const EntityRecord* primary=nullptr;
-        for(const auto& e:saved.Entities())if(e.camera && e.camera->primary){
-            if(primary){primary=nullptr;break;}
-            primary=&e;
-        }
-        if(primary)if(auto id=saved.Resolve(primary->id))
-            if(auto authored=scene.SnapshotSceneCamera(*id,bindings,lens.viewport))lens=authored->Description();
-        lens.visibleLayers&=settings.visibleLayers;
-        auto snapshot=CameraSnapshot::Create(lens);
-        if(!snapshot)return fail("The saved camera projection is invalid.");
-        auto camera=FrameCamera::FromSnapshot(*identity,*snapshot);
-        auto& submit=*preview.submission;
-        submit.InvalidatePassContents();
-        submit.PrepareProjectLightView(camera);
-        RenderExtractionStats stats;
-        auto frame=ExtractRenderFrame(scene,bindings,stats,{&camera,1});
-        if(!frame){
-            if(auto cause=std::get_if<FrameError>(&frame.error().cause);cause && cause->section==FrameSection::Lights)
-                return fail("The saved view exceeds its light capacity.");
-            return fail("The saved scene could not be rendered.");
-        }
-        const auto splits=EditorCore::CameraCascadeSplits(settings.cascadeSplits,.1,1000,lens.nearPlane,lens.farPlane).value_or(settings.cascadeSplits);
-        FrameSubmissionDesc draw{*preview.color,picking,preview.point,preview.sun,resources.Pipelines(),splits,
-            float(lens.verticalFovRadians),float(width)/height,float(lens.nearPlane),float(lens.farPlane)};
-        // Card-sized shadow maps are private to this renderer. Never overwrite the viewport's cached depths.
-        draw.shadowOwner=&preview;
-        draw.ensureShadows=[](void* owner,bool cascade,bool point)->FramebufferResult{
-            auto& view=*static_cast<ScenePreview*>(owner);
-            if(cascade && !view.sun){
-                auto made=CascadeShadowFrameBuffer::Create(width,width,5);
-                if(!made)return std::unexpected(made.error());
-                view.sun=std::move(*made);
-            }
-            if(point && !view.point){
-                auto made=PointShadowFrameBuffer::Create(width,width);
-                if(!made)return std::unexpected(made.error());
-                view.point=std::move(*made);
-            }
-            return {};
-        };
-        const Vec4f clear(settings.background==BackgroundType::Gradient?settings.gradientBottom:settings.backgroundColor,1);
-        draw.pickingEnabled=false;draw.texelScaledPointShadows=true;draw.smoothPunctualFalloff=true;
-        float skyScale=1.f;draw.projectSkySrgb=saved.UsesProjectSky(&skyScale,settings.iblEnabled?&draw.environmentLighting:nullptr);
-        draw.iblIntensity=settings.iblIntensity;
-        if(settings.localProbe || settings.NeedsIndirectReceiver())saved.ApplyLocalProbe(draw);
-        draw.skyDegrees=settings.skyDegrees;draw.skyIntensity=settings.skyIntensity*skyScale;
-        draw.hideSkybox=settings.background!=BackgroundType::Skybox || !settings.skyVisible;
-        if(draw.hideSkybox)draw.backgroundColor=&clear;
-        if(settings.background==BackgroundType::Gradient)draw.gradientTop=&settings.gradientTop;
-        EntityPickTable picks;
-        if(auto result=submit.Submit(*frame,draw,picks);!result)return fail(DescribeSubmissionError(result.error()));
-        auto out=Buffer(width,height);
-        if(!out)return fail(out.error().message);
-        if(auto copied=preview.color->ResolveForDisplay(*out);!copied)return fail(copied.error().message);
-        card.size={width,height};card.pixels.emplace(std::move(*out));++renders;
-
-        auto& entry=pending->entry;
-        for(const auto& [uri,m]:saved.ModelAssets().models){
-            entry.ids.insert(m.record.id);entry.pendingFiles.insert(uri);
-            const auto folder=uri.substr(0,uri.rfind('/')+1)+"Source/";
-            for(const auto& source:m.record.model.sources)entry.pendingFiles.insert(folder+source.relativePath);
-        }
-        for(const auto& [uri,m]:saved.MaterialAssets().materials)
-            if(m.record.id){entry.ids.insert(m.record.id);entry.pendingFiles.insert(uri);}
-        for(const auto& [uri,t]:saved.MaterialAssets().textures){
-            entry.ids.insert(t.record.id);entry.pendingFiles.insert(uri);entry.pendingFiles.insert(t.record.source);
-        }
-        for(const auto& e:saved.Entities()){
-            if(e.environment){
-                entry.ids.insert(e.environment->id);entry.pendingFiles.insert(e.environment->uri);
-                auto* sky=opening.worker.SkyDetails(*e.environment);
-                if(!sky)if(auto found=pending->verifiedSkies.find(e.environment->uri);found!=pending->verifiedSkies.end())sky=&found->second;
-                if(sky){
-                    if(sky->IsHdr())entry.pendingFiles.insert(sky->panorama.uri);
-                    else for(const auto& face:sky->faces)entry.pendingFiles.insert(face.uri);
-                }
-            }
-            if(e.visual)if(const auto* sky=InstalledSkyDirectory(*e.visual))
-                for(const auto* face:{"posx.png","negx.png","posy.png","negy.png","posz.png","negz.png"})
-                    entry.pendingFiles.insert(std::string("runtime://Images/")+sky+face);
-        }
-        if(local && local->Active() && settings.iblEnabled){
-            entry.ids.insert(local->environment.id);entry.pendingFiles.insert(local->environment.uri);
-            if(auto record=opening.worker.SkyDetails(local->environment);record && record->IsHdr())
-                entry.pendingFiles.insert(record->panorama.uri);
-        }
-        card.dependencies=entry.ids;entry.w=width;entry.h=height;
-        if(!preview.probeFallback && entry.Fits(entry.files.size()+entry.pendingFiles.size(),entry.ids.size()))
-            transfer->Arm(std::move(entry),job.item.ref.uri,card.revision);
-        return true;
-    }
-
-    void ThumbnailService::State::ReadVisibleScenes(bool defer,bool scrollingCards)
-    {
-        const auto now=ImGui::GetTime();
-        const int frame=ImGui::GetFrameCount();
-        std::erase_if(sceneExposure,[&](const auto& e){return e.frame<frame-1;});
-        auto demand=[&](const std::string& uri){return std::ranges::find(sceneExposure,uri,&Exposure::uri);};
-        if(sceneRead){
-            const auto wanted=std::ranges::find_if(visible,[&](const Job& j){return j.item.ref.uri==readingScene;});
-            if(!cancelledRead && (wanted==visible.end() || readingRevision!=revision)){
-                (void)queue->Cancel(*sceneRead);cancelledRead=true;
-            }
-            // Defer the graphics-owner upload during navigation, but drain obsolete work.
-            if((!defer || cancelledRead) && Poll(sceneRead)){
-                if(!cancelledRead && sceneReply && wanted!=visible.end()){
-                    if(sceneReply->cached){
-                        auto& hit=sceneReply->entry;
-                        Card card;card.lastFrame=frame;card.revision=revision;card.size={hit.w,hit.h};
-                        card.dependencies=std::move(hit.ids);card.topLeft=hit.topLeft;
-                        auto buffer=Buffer(hit.w,hit.h);
-                        if(buffer && RestoreThumbnail(*buffer,hit))card.pixels.emplace(std::move(*buffer));
-                        else card.error="Cached preview could not be published.";
-                        PublishCard(readingScene,std::move(card));
-                    }else if(auto e=demand(readingScene);e!=sceneExposure.end())e->missing=true;
-                }
-                sceneReply.reset();readingScene.clear();
-            }
-        }
-        const Job* next=nullptr;
-        for(const auto& j:visible){
-            if(j.item.kind!=AssetKind::Scene || cards.contains(j.item.ref.uri))continue;
-            const auto e=demand(j.item.ref.uri);
-            if(e!=sceneExposure.end() && !e->missing && (!next || (j.priority && !next->priority)))next=&j;
-        }
-        if(next && !sceneRead && !defer && !authorTicket){
-            if(!sceneSignatures)sceneSignatures=std::make_shared<ThumbnailDisk::SceneSignatures>();
-            const auto& project=next->item.collection?*next->item.collection:doc.Project();
-            readingScene=next->item.ref.uri;readingRevision=revision;cancelledRead=false;
-            Start([project,uri=readingScene,directory=cacheDirectory,driver=device,signatures=sceneSignatures](const Asset::UploadCancellation& stop){
-                const auto start=std::chrono::steady_clock::now();
-                auto result=std::make_unique<ThumbnailPreparation::Prepared>();
-                result->entry.key=ThumbnailPreparation::SceneKey(project,uri,driver);
-                auto lease=signatures->Begin(directory);
-                result->cached=ThumbnailDisk::Load(directory,project,result->entry,stop,signatures.get());
-                signatures->Flush();
-                if(const char* path=SDL_getenv("GENGINE_PASS_TIMING_OUTPUT");path && *path){
-                    std::ofstream trace(PathFromUtf8(path)/"scene-card-reads.tsv",std::ios::app);
-                    trace<<uri<<'\t'<<(stop.StopRequested()?"cancelled":result->cached?"hit":"miss")<<'\t'
-                        <<signatures->reused<<'\t'<<signatures->hashed<<'\t'<<signatures->readBytes<<'\t'
-                        <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count()<<'\n';
-                }
-                return result;
-            },&sceneReply,sceneRead,ThumbnailDisk::SceneMetadataBytes+ThumbnailDisk::MaxBytes);
-        }
-        // Only a verified miss becomes a rendering job. A visible active job
-        // keeps its demand across probes so that scrolling cannot restart it.
-        std::erase_if(visible,[&](const Job& j){
-            if(j.item.kind!=AssetKind::Scene)return false;
-            if(active && active->item.ref==j.item.ref)return false;
-            const auto e=demand(j.item.ref.uri);
-            return scrollingCards || cards.contains(j.item.ref.uri) || e==sceneExposure.end() || !e->missing || now-e->since<.15;
-        });
-    }
-    void ThumbnailService::Generate(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun,bool defer,bool scrollingCards,bool environmentPreparing)
+    void ThumbnailService::Generate(MousePickFrameBuffer& picking,PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun,bool defer,bool environmentPreparing)
     {
         auto& s=*state;
         defer|=environmentPreparing;
@@ -1280,41 +986,22 @@ namespace GEngine::Editor
         if(!defer)s.Transfers();
         else s.Poll(s.writeTicket);
         s.Trim();
-        // Cards own their resolved images. Reuse the renderer within a batch, then
-        // release its MSAA, shadows and submission state after the final fenced copy.
-        if(s.scenePreview.submission && !s.scenePreview.opening && ImGui::GetTime()-s.scenePreview.lastUse>.75 &&
-            std::ranges::all_of(s.transfers,[](const auto& transfer){
-                if(transfer.reading)return true; // The earlier resolve fence already signalled.
-                const auto result=transfer.PollFence();
-                return result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED;
-            }))
-            s.scenePreview=State::ScenePreview();
         struct ResetRequests{std::vector<Job>& jobs;~ResetRequests(){jobs.clear();}} reset{s.visible};
-        if(s.sceneRead || !s.sceneExposure.empty())s.ReadVisibleScenes(defer,scrollingCards);
+        s.ReadVisibleScenes(defer);
         const auto eligible=[&](const Job& job){
             return !defer || (!environmentPreparing && job.item.kind==AssetKind::Environment);
         };
         if(s.active){
             const auto match=std::ranges::find_if(s.visible,[&](const auto& j){return j.item.ref==s.active->item.ref;});
             if(match==s.visible.end()){
-                if(!s.obsolete && s.active->item.kind==AssetKind::Scene && ImGui::GetTime()-s.lastSceneDemand<.15)return;
                 s.obsolete=true;
             }else {
-                s.lastSceneDemand=ImGui::GetTime();s.active->frame=match->frame;
+                s.active->frame=match->frame;
                 s.active->priority|=match->priority;s.active->needResource|=match->needResource;
-                if(s.active->item.kind==AssetKind::Scene && !s.active->priority && s.scenePreview.opening &&
-                   std::ranges::any_of(s.visible,[](const auto& job){return job.priority && job.item.kind==AssetKind::Scene;}))
-                    s.obsolete=true;
             }
             // An interactive scene may defer rendered previews indefinitely. A visible
             // published environment image needs only the worker and a small upload.
             if(!eligible(*s.active) && !s.active->needResource && std::ranges::any_of(s.visible,eligible))s.obsolete=true;
-            if(s.obsolete && s.scenePreview.opening){
-                auto& opening=*s.scenePreview.opening;
-                opening.cancelled.store(true,std::memory_order_release);
-                auto& work=*opening.worker.state;
-                if(!work.Poll(work.authorTicket))return; // Drain asynchronously before retiring the document.
-            }
             if(s.obsolete&&s.ticket)(void)s.queue->Cancel(*s.ticket);
             const bool hadTicket=s.ticket.has_value();
             if(!s.Poll(s.ticket))return;
@@ -1323,7 +1010,7 @@ namespace GEngine::Editor
                 Card failed;failed.lastFrame=s.active->frame;failed.error="The thumbnail worker finished without a preview.";
                 s.PublishCard(s.active->item.ref.uri,std::move(failed));s.Discard();return;
             }
-            if(!eligible(*s.active) || (scrollingCards && s.active->item.kind==AssetKind::Scene))return;
+            if(!eligible(*s.active))return;
         }else{
             auto it=std::ranges::find_if(s.visible,[&](const Job& job){return eligible(job) && job.priority;});
             if(it==s.visible.end())it=std::ranges::find_if(s.visible,eligible);
@@ -1331,7 +1018,7 @@ namespace GEngine::Editor
             auto& next=*it;
             if(s.cards.size()>=MaxCards && !next.priority && !s.cards.contains(next.item.ref.uri) &&
                 std::ranges::none_of(s.cards,[&](const auto& c){return c.second.lastFrame<next.frame;}))return;
-            s.active=std::move(next);s.lastSceneDemand=ImGui::GetTime();
+            s.active=std::move(next);
         }
         auto& job=*s.active;const auto& item=job.item;const auto& uri=item.ref.uri;
         auto& doc=s.doc;
@@ -1351,7 +1038,7 @@ namespace GEngine::Editor
             auto oldest=std::ranges::min_element(cards,{},[](const auto& x){return x.second.lastFrame;});
             if(oldest!=cards.end()){
                 oldest->second.image.reset();
-                if(oldest->second.pixels){
+                if(oldest->second.pixels && !oldest->second.scene){
                     if(oldest->second.packedPreview){
                         const GLint identity[]{GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA};
                         glTextureParameteriv(oldest->second.packedPreview,GL_TEXTURE_SWIZZLE_RGBA,identity);
@@ -1369,6 +1056,7 @@ namespace GEngine::Editor
             if(view)resident.image.emplace(Asset::TextureView(std::move(*view)),"Editor thumbnail");
             else resident.error=view.error().message;
         }
+        if(resident.scene && !resident.image)return;
         LoadingEvent("card",resident.error.empty()?"published":"failed",uri);
         if(!resident.error.empty())LoadingEvent("card-error",resident.error.c_str(),uri);
     }

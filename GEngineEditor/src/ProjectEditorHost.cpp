@@ -1845,7 +1845,7 @@ namespace GEngine::Editor
                 auto next = SceneDocument::StageOpen(*pendingDescriptor, GetEngineContext());
                 if (!next) { fail(Describe(next.error())); return; }
                 TraceOpening("document-read");
-                preparing = std::make_unique<SceneOpening>(std::move(*next), preferences / "Thumbnails-v1", nullptr,
+                preparing = std::make_unique<SceneOpening>(std::move(*next), preferences / "Thumbnails-v1",
                                                            session ? session->document.get() : nullptr);
                 const auto& view = preparing->doc->ViewSettings();
                 if (!m_RenderTarget) {
@@ -2041,6 +2041,18 @@ namespace GEngine::Editor
         if (s.pilot && s.pilot->revision!=s.document->Revision()) s.pilot.reset();
         if(!s.openViews)return;
         auto& pane=s.Pane(s.activeView);
+        auto& thumbs=s.content.Thumbnails();
+        if(!s.pilot && s.mode==E::EditorMode::Edit && thumbs.RecallRequested()){
+            if(const auto* lens=thumbs.PreviewCamera()){
+                pane.initialLens.projection=lens->projection;
+                pane.initialLens.orthographicHeight=lens->orthographicHeight;
+                pane.initialLens.verticalFovRadians=lens->verticalFovRadians;
+                pane.initialLens.nearPlane=lens->nearPlane;pane.initialLens.farPlane=lens->farPlane;
+                pane.navigationOffset=SetNavigationPose(pane.camera,*lens);
+                pane.direction=ViewDirection::Free;pane.freeView.reset();
+                pane.imageValid=pane.pickValid=false;
+            }
+        }
         auto& nav=s.pilot ? s.pilot->navigator : pane.camera;
         if (std::exchange(pane.navigationPending,false) || s.viewportFocused || GetInputManager()->PointerCapture()==Manager::InputLayer::View) {
             const float yaw=nav.GetYaw(),pitch=nav.GetPitch(),distance=nav.GetDistance();
@@ -2321,7 +2333,17 @@ namespace GEngine::Editor
             if(auto saved=pane.RecordResolvedImage(*color,drawnStorage,generation);!saved){
                 s.message=saved.error().message;
                 if(s.awaitingOpeningView)s.openingViewError=s.message;
+                return;
             }
+            // Only a resolved image belonging to this published document and
+            // extent can feed the cache. Never sample a trial or recovered frame.
+            if(slot==s.activeView && !progress && !opening && !s.awaitingOpeningView &&
+               s.content.Thumbnails().NeedsCapture() && pane.completedDisplay==drawnStorage &&
+               pane.completedGeneration==generation && generation==pane.extentGeneration &&
+               s.mode==E::EditorMode::Edit && !s.Captured() && !s.pilot &&
+               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightmapFallback &&
+               !s.content.Dirty() && !s.content.SceneDragActive() && targets.pickingEnabled)
+                s.content.Thumbnails().CaptureScene(*color,desc);
         };
         const auto result=[&]()->std::expected<ScheduledFrameStats,ScheduleError>{
             if(frameOwner){

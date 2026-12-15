@@ -124,6 +124,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
         auto product=load.baking->Completed();
         auto persist=[&]()->Result<void>{return load.reimport || load.save?WriteEnvironment(doc.Project(),ref.uri,source.record):Result<void>{};};
         if(auto r=doc.RememberSky(ref,{},product,persist);!r)return fail(r.error().detail);
+        if(load.reimport || load.save)Invalidate(ref,true);
         std::erase_if(atlases,[&](const auto& entry){return !doc.HasSky({entry.second.record.id,entry.first});});
         atlases[ref.uri].record=source.record;
         auto status=std::make_shared<std::atomic<CacheState>>(product->Restored()?CacheState::Restored:CacheState::Unavailable);

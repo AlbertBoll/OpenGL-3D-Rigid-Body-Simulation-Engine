@@ -2,14 +2,27 @@
 
 ## Current development baseline
 
-**Scoped Owner PASS · Campaign B — Transactional GPU Resource Residency · 14 December 2026.** The Owner completed manual review and approved the [Campaign B implementation and standard Visual Studio Release x64 Editor](../GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md#owner-decision) as the current development baseline. The [checkpoint record](../../../pre-editor-checkpoints/campaign-b-gpu-residency-approved.json) identifies `pre-editor-campaign-b-gpu-residency-approved` on `pre-editor/refactor` and its recovery dependencies.
+**Scoped Owner PASS · Thumbnail Cache & Resource Isolation · 14 December 2026.** The Owner completed manual review and approved the [persistent scene thumbnail implementation and standard Release x64 Editor](../THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md#owner-decision) as the current development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/thumbnail-cache-isolation-approved.json) identifies `pre-editor-thumbnail-cache-isolation-approved` on `pre-editor/refactor`.
+
+Capture from a successfully rendered active scene. Reuse validated images across sessions, retain stale images during refresh and support saved preview cameras. Keep image loads asynchronous and bounded. Explicit opens take priority. An uncached scene remains draggable with a placeholder and requires no speculative full-scene residency.
+
+| Approved thumbnail checkpoint | SHA-256 |
+| --- | --- |
+| Standard `GEngineEditor.exe` inside the package | `aa614934f3990df3a48c5ad694263da4d22592ce2580f771e0702f6a6a239617` |
+| [Review ZIP](../../../logs/pre_editor/thumbnail-isolation/review.zip) and [preserved copy](../../../logs/pre_editor/thumbnail-isolation-publication/preserved/review.zip) | `bda0c451f671afac98cd8993e901d3e7bcbfd2f91bbc1d455bef221ada93cff5` |
+
+Keep the exact approved archives and matching dependencies before later builds. The ordinary build directory contained a different executable at publication. This PASS leaves all six [mandatory visual acceptance criteria](#mandatory-open-visual-acceptance-criteria), performance gates and historical qualification requirements in force. Campaign C remains unstarted.
+
+### Previous development and recovery checkpoints
+
+**Scoped Owner PASS · Campaign B — Transactional GPU Resource Residency · 14 December 2026.** The [approved full-residency Editor](../GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md#owner-decision) remains the visual fidelity reference for Campaign C. The [Campaign B checkpoint record](../../../pre-editor-checkpoints/campaign-b-gpu-residency-approved.json) identifies the parent `212717e44bc96b5d8194d03f23a0f9c46986bffc`, its tag `pre-editor-campaign-b-gpu-residency-approved` and its recovery dependencies.
 
 | Approved local artifact | SHA-256 |
 | --- | --- |
 | Standard `GEngineEditor.exe` inside the package | `9f8038ddf761e5ee1d2472c338506b62ce9ab9537fbb79645e0cdff4c31d133a` |
 | `logs/pre_editor/campaign-b/integrated03.zip` | `aa9b07337067ff7fdbf4fa743b7871da51489bb7ca938e3cd813e1338a1e796f` |
 
-Keep the exact package and matching runtime dependencies before any subsequent build. The ordinary output path can contain a different executable. The [provisional Local Release decision](../LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) and its annotated tag `pre-editor-local-release-baseline-provisional` at `2945fa100f80b995c86d8c58fa131df4081fd6db` remain the prior development and recovery checkpoint. Campaign A remains completed investigation evidence.
+Preserve the Campaign B package and matching runtime dependencies. The [provisional Local Release decision](../LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) and its annotated tag `pre-editor-local-release-baseline-provisional` at `2945fa100f80b995c86d8c58fa131df4081fd6db` remain an earlier recovery checkpoint. Campaign A remains completed investigation evidence.
 
 Phase 43 remains **rejected and unpublished**. All historical gates, misses, exceptions, frozen controls and recovery checkpoints retain their dispositions. The interaction PASS below remains scoped to its original candidate. No new qualification or development campaign starts here.
 
@@ -26,6 +39,52 @@ Preserve all frame-time and submission-tail misses. Campaign B passed eight abso
 | Asynchronous Asset Processing | Keep input and progress responsive during preparation. Separate optional thumbnails from scene requests and support cancellation without losing the active scene. |
 | Interactive Lighting Baking and Hot Swap | Provide stable previews and a cancellable Editor build. Install a complete result only when its dependencies still match. |
 | Regional Invalidation and Incremental Baking | Track affected transport dependencies, preserve valid unaffected regions and rebuild affected ones. Restore matching results after Undo. |
+
+## Mandatory open visual acceptance criteria
+
+The Owner requires all six criteria below. Both Campaign B and Thumbnail Cache & Resource Isolation approvals leave them open. Resolve unacceptable visual defects before final Phase 43 qualification. This amendment starts no implementation campaign.
+
+### Campaign C — Demand-driven Texture Residency
+
+Preserve the visual fidelity of the approved Campaign B full-residency build. Retain original texture resolution, material semantics, mip detail, 4× MSAA, 16× anisotropic filtering, High shadows and existing lighting quality. Visible texture blur, mip popping, forced resolution reductions, hidden LOD bias and lossy compression fail acceptance. If safe operation would compromise fidelity, reduce the proposed memory savings or keep full residency.
+
+### Static Lighting & Visibility Fidelity Qualification
+
+Resolve residual light leakage, abnormal bright blocks at corners and surface contacts, and discontinuities in lighting and shadows. Correct contact lighting at walls, columns, stairs and architectural ornaments. Verify that directional illumination conveys architectural form and spatial depth. Investigate how the lighting representation and visibility calculations cause these defects. Fix the underlying mechanisms across scenes.
+
+**Natural shadow appearance remains an open acceptance requirement.** The Owner identified unnaturally dark shadows and insufficient shadow detail in Sponza. Physically plausible multi-bounce light transport must provide natural indirect illumination in shaded areas. Preserve architectural detail, correct directional response and spatial depth in shadow while retaining genuinely dark recesses and natural scene contrast. Require natural transitions between directly lit and shaded surfaces, appropriate contact shadows, and correct occlusion of both diffuse and specular light.
+
+Investigate the underlying causes using matched Cycles references with equivalent lighting, materials, cameras and exposure. Do not mask insufficient light transport with global ambient fill, increased exposure, arbitrary shadow brightening or scene-specific adjustments. Prefer general-purpose corrections that also work in previously unseen complex scenes.
+
+### Surface Detail & PBR Qualification
+
+Restore convincing relief on floors, walls and masonry, including depth in brick joints, carved stone and fine architectural details. Verify normal-map interpretation, tangent-space correctness, material roughness, directional response and microfacet behavior. Preserve high-frequency texture and normal-map detail. Excessive ambient occlusion, artificial contrast, arbitrary normal amplification and material-specific gains are unacceptable ways to simulate depth.
+
+**Optional surface geometry enhancement.** Where existing geometry and normal mapping cannot reproduce the required relief, evaluate parallax occlusion mapping (POM), offline subdivision, displacement mapping and adaptive GPU tessellation. Use authored height or displacement data where available. Select techniques based on demonstrated visual benefit, runtime cost and compatibility with baked lighting, shadows, the depth prepass, selection and collision geometry.
+
+Preserve architectural hard edges, prevent cracks and visible tessellation transitions, and meet all existing visual fidelity and performance requirements. The Owner authorizes adaptive GPU tessellation as an optional technique for qualifying surfaces. Do not enable it globally.
+
+### Generalization and final qualification
+
+Use matched Cycles renders as the technical visual reference. Evaluate complete frames, close-up material details and continuous camera movement in existing and previously unseen complex scenes. Prefer a coherent, general-purpose architecture over corrections specific to Sponza or Bistro. All existing performance gates, GPU memory safety requirements and outstanding reflection requirements remain binding.
+
+### View-dependent Lighting Correctness and Temporal Stability
+
+This criterion applies to Campaign C — Demand-driven Texture Residency, Static Lighting & Visibility Fidelity, Reflection Architecture, Surface Detail & PBR Qualification and final Phase 43 requalification.
+
+Require physically coherent lighting, shadows, reflections and material response at arbitrary camera positions and viewing directions. With geometry, materials and lighting unchanged, keep diffuse illumination consistent in world space. Specular highlights, Fresnel response and reflection parallax must vary correctly with the view. Do not force those effects to remain constant. Preserve architectural volume and surface relief across viewing angles.
+
+Prevent camera-induced light leakage, abnormal brightness changes, shadow swimming, flicker and discontinuities. Retain material detail and lighting quality in close-ups, at grazing angles, during rapid motion and across camera cuts. Texture residency, shadow cascades, visibility selection and resource transitions must introduce no visible regression.
+
+Keep validation minimal and representative. Compare continuous camera paths and previously unseen viewpoints against matched Cycles using equivalent scene inputs, cameras and exposure. Give observed visual behavior priority over isolated numerical scores. Do not tune exclusively for registered review cameras or introduce camera-specific lighting corrections.
+
+### Scene Rendering Generalization
+
+Final Phase 43 qualification requires general-purpose rendering beyond Sponza and Bistro. Within supported formats, rendering features and hardware limits, developers must be able to import, configure, bake and render complex scenes through ordinary Editor workflows without changing engine code for each scene. Normal asset preparation, material configuration and lighting setup are permitted.
+
+Use **UE4 Sun Temple** as the independent benchmark. Record initial results before implementing corrections. Assess representative visual quality, architectural depth, surface relief, lighting, shadows, reflections, free-camera navigation, resource usage and runtime performance. Matched Cycles provides the technical reference. Pixel identity is unnecessary. Keep San Miguel available for subsequent independent qualification if needed.
+
+Use minimal representative checks. Correct demonstrated architectural deficiencies with general solutions. Avoid scene-specific and camera-specific patches, exhaustive scene testing and unnecessary qualification complexity. Prioritize natural visual quality, high runtime performance, stability and maintainable architecture. Preserve existing fidelity and GPU memory safety. Document remaining limitations for Owner review, explicitly flag serious visual or functional defects and obtain explicit Owner approval for any exception to an existing acceptance requirement.
 
 ## Historical decisions and gates
 

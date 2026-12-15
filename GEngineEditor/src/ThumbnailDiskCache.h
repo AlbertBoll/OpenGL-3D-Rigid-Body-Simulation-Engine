@@ -49,7 +49,8 @@ namespace GEngine::Editor::ThumbnailDisk
         std::array<unsigned char,32> sha256{};
         bool operator==(const Signature&) const=default;
     };
-    inline std::optional<Signature> Fingerprint(const std::filesystem::path& path,const Asset::UploadCancellation* stop=nullptr)
+    inline std::optional<Signature> Fingerprint(const std::filesystem::path& path,const Asset::UploadCancellation* stop=nullptr,
+                                                 bool modelRevision=true)
     {
         std::ifstream in(path,std::ios::binary);
         if(!in)return {};
@@ -60,7 +61,7 @@ namespace GEngine::Editor::ThumbnailDisk
         while(in){
             if(stop && stop->StopRequested())return {};
             in.read(block.data(),block.size());const auto n=static_cast<unsigned long>(in.gcount());
-            result.revision=Hash(std::as_bytes(std::span(block.data(),n)),result.revision);
+            if(modelRevision)result.revision=Hash(std::as_bytes(std::span(block.data(),n)),result.revision);
             if(n&&BCryptHashData(hash,reinterpret_cast<unsigned char*>(block.data()),n,0)<0)return {};
         }
         if(!in.eof()||in.bad()||BCryptFinishHash(hash,result.sha256.data(),32,0)<0)return {};
@@ -74,8 +75,15 @@ namespace GEngine::Editor::ThumbnailDisk
         std::vector<Dependency> files;
         std::set<uint64_t> ids;
         // Scene dependencies identified by production admission, fingerprinted by the disk worker.
-        std::set<std::string> pendingFiles;
-        std::filesystem::file_time_type started{};
+        struct Input {
+            std::optional<Project::MaterialCache::Digest> digest;
+            std::filesystem::file_time_type admitted;
+        };
+        std::map<std::string,Input> pendingFiles;
+        std::string recipe;
+        // Explicit camera bookmark, or all zeroes for the ordinary opening view.
+        std::array<double,12> camera{};
+        bool stale{};
         int w=Side,h=Side;
         bool topLeft{};
         size_t fileBytes{};
@@ -91,6 +99,27 @@ namespace GEngine::Editor::ThumbnailDisk
             if(length>8192 || FileCost+length+1>SceneMetadataBytes-fileBytes)return false;
             fileBytes+=FileCost+length+1;
             return Fits(files.size()+1,ids.size());
+        }
+        bool Include(const std::string& uri,uint64_t id=0,std::optional<Project::MaterialCache::Digest> expected={})
+        {
+            if(id)ids.insert(id);
+            auto [p,added]=pendingFiles.try_emplace(uri,Input{expected,{}});
+            if(!added && expected){
+                if(p->second.digest && p->second.digest!=expected)return false;
+                p->second.digest=expected;
+            }
+            return !uri.empty() && (!added || ChargeFile(uri.size())) && Fits(pendingFiles.size(),ids.size());
+        }
+        uint64_t Checksum() const
+        {
+            auto h=Hash(pixels);
+            if(recipe.empty())return h; // Existing studio and v4 records.
+            h=Hash(std::as_bytes(std::span(camera)),h);
+            auto text=[&](const std::string& s){h=Hash(std::as_bytes(std::span(s.c_str(),s.size()+1)),h);};
+            text(key);text(recipe);
+            for(const auto& d:files){text(d.uri);h=Hash(std::as_bytes(std::span(d.hash.sha256)),h);}
+            for(auto id:ids)h=Hash(std::as_bytes(std::span(&id,1)),h);
+            return h;
         }
         bool Append(const Project::Descriptor& project,const std::string& uri,const Asset::UploadCancellation* stop)
         {
@@ -178,14 +207,18 @@ namespace GEngine::Editor::ThumbnailDisk
             reused=hashed=0;readBytes=0;
             return lock;
         }
-        std::optional<Signature> Get(const std::filesystem::path& path,const Asset::UploadCancellation& stop)
+        std::optional<Signature> Get(const std::filesystem::path& path,const Asset::UploadCancellation& stop,
+                                     std::optional<std::filesystem::file_time_type> admitted={})
         {
             if(stop.StopRequested())return {};
             struct Reader {HANDLE file;~Reader(){if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}};
             Reader stable{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
-            const auto version=stable.file!=INVALID_HANDLE_VALUE?Identify(stable.file):std::nullopt;
+            if(stable.file==INVALID_HANDLE_VALUE)return {};
+            std::error_code ec;
+            if(admitted && (std::filesystem::last_write_time(path,ec)>*admitted || ec))return {};
+            const auto version=Identify(stable.file);
             if(version)if(auto it=known.find(*version);it!=known.end()){++reused;return it->second;}
-            auto signature=Fingerprint(path,&stop);
+            auto signature=Fingerprint(path,&stop,false);
             if(!signature)return {};
             ++hashed;if(version)readBytes+=version->bytes;
             if(version){
@@ -197,14 +230,17 @@ namespace GEngine::Editor::ThumbnailDisk
         void Flush()
         {
             if(!dirty || file.empty())return;
-            dirty=false;
+            std::error_code ec;
+            std::filesystem::create_directories(file.parent_path(),ec);
+            if(ec)return;
             std::vector<Row> rows;rows.reserve(known.size());
             for(const auto& [version,signature]:known)rows.push_back({version,signature});
             auto tmp=file;tmp+=std::format(".{}.{}.tmp",GetCurrentProcessId(),GetCurrentThreadId());
             std::ofstream out(tmp,std::ios::binary|std::ios::trunc);if(!out)return;
             Write(out,Hash(std::as_bytes(std::span(rows))));
             out.write(reinterpret_cast<const char*>(rows.data()),rows.size()*sizeof(Row));out.close();
-            if(!out || !MoveFileExW(tmp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING)){std::error_code ec;std::filesystem::remove(tmp,ec);}
+            if(out && MoveFileExW(tmp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING))dirty=false;
+            else std::filesystem::remove(tmp,ec);
         }
     };
     inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst,
@@ -215,38 +251,61 @@ namespace GEngine::Editor::ThumbnailDisk
             Entry e;uint32_t files{},ids{},origin{};uint64_t sum{};
             if(!String(in,e.key)||e.key!=dst.key||!Read(in,e.w)||!Read(in,e.h)||!Read(in,origin)
                 ||!ValidExtent(e.w,e.h)||origin>1||!Read(in,files)||!files||!e.Fits(files,0))continue;
+            if(signatures && (e.w!=SceneWidth || e.h!=SceneHeight || origin))return false;
             e.topLeft=origin!=0;
+            if(!dst.recipe.empty() && (!String(in,e.recipe) || !Read(in,e.camera)))return false;
+            e.stale=signatures && (e.recipe.empty() || e.recipe!=dst.recipe);
             for(uint32_t i=0;i<files;++i){
                 Dependency d;if(!String(in,d.uri)||!e.ChargeFile(d.uri.size())||!Read(in,d.hash))return false;
-                auto path=DependencyPath(project,d.uri);
-                if(!path || (signatures?signatures->Get(*path,stop):Fingerprint(*path,&stop))!=d.hash)return false;
                 e.files.push_back(std::move(d));
             }
             if(!Read(in,ids)||!e.Fits(files,ids))return false;
             for(uint32_t i=0;i<ids;++i){uint64_t id;if(!Read(in,id))return false;e.ids.insert(id);}
             e.pixels.resize(size_t(e.w)*e.h*4);
-            if(!Read(in,sum)||!in.read(reinterpret_cast<char*>(e.pixels.data()),e.pixels.size())||Hash(e.pixels)!=sum)return false;
+            if(!Read(in,sum)||!in.read(reinterpret_cast<char*>(e.pixels.data()),e.pixels.size())||
+                in.peek()!=std::char_traits<char>::eof() || e.Checksum()!=sum)return false;
+            // A changed or missing dependency invalidates freshness, never the
+            // integrity of a previous scene image. Studio cards still require an exact hit.
+            if(!e.stale)for(const auto& d:e.files){
+                if(stop.StopRequested())return false;
+                auto path=DependencyPath(project,d.uri);
+                if(!signatures){
+                    if(!path || Fingerprint(*path,&stop)!=d.hash)return false;
+                }else{
+                    auto current=path?signatures->Get(*path,stop):std::nullopt;
+                    if(!current || current->sha256!=d.hash.sha256){e.stale=true;break;}
+                }
+            }
+            if(stop.StopRequested())return false;
             dst=std::move(e);return true;
         }
         return false;
     }
-    inline void Save(const std::filesystem::path& directory,const Entry& e)
+    inline bool Save(const std::filesystem::path& directory,const Entry& e,const Asset::UploadCancellation* stop=nullptr)
     {
-        if(!ValidExtent(e.w,e.h)||e.files.empty()||!e.Fits(e.files.size(),e.ids.size())||e.pixels.size()!=size_t(e.w)*e.h*4)return;
-        std::error_code ec;std::filesystem::create_directories(directory,ec);if(ec)return;
+        if(!ValidExtent(e.w,e.h)||e.key.empty()||e.key.size()>8192||e.recipe.size()>8192||e.files.empty()||
+           !e.Fits(e.files.size(),e.ids.size())||e.pixels.size()!=size_t(e.w)*e.h*4)return false;
+        std::error_code ec;std::filesystem::create_directories(directory,ec);if(ec)return false;
         auto path=Slot(directory,e.key,0);
         auto oldest=std::filesystem::file_time_type::max();
         for(int i=0;i<2;++i){
             auto slot=Slot(directory,e.key,i);std::ifstream in(slot,std::ios::binary);std::string key;
-            if(!String(in,key)||key==e.key){path=slot;break;}
+            if(!String(in,key)){
+                if(oldest!=std::filesystem::file_time_type::min()){path=slot;oldest=std::filesystem::file_time_type::min();}
+                continue;
+            }
+            if(key==e.key){path=slot;break;}
             auto age=std::filesystem::last_write_time(slot,ec);if(!ec&&age<oldest){oldest=age;path=slot;}
         }
         auto tmp=path;tmp+=std::format(".{}.{}.tmp",GetCurrentProcessId(),GetCurrentThreadId());
-        std::ofstream out(tmp,std::ios::binary|std::ios::trunc);if(!out)return;
+        std::ofstream out(tmp,std::ios::binary|std::ios::trunc);if(!out)return false;
         String(out,e.key);Write(out,e.w);Write(out,e.h);Write(out,uint32_t(e.topLeft));Write(out,uint32_t(e.files.size()));
+        if(!e.recipe.empty()){String(out,e.recipe);Write(out,e.camera);}
         for(const auto& d:e.files){String(out,d.uri);Write(out,d.hash);}
         Write(out,uint32_t(e.ids.size()));for(auto id:e.ids)Write(out,id);
-        Write(out,Hash(e.pixels));out.write(reinterpret_cast<const char*>(e.pixels.data()),e.pixels.size());out.close();
-        if(!out||!MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING))std::filesystem::remove(tmp,ec);
+        Write(out,e.Checksum());out.write(reinterpret_cast<const char*>(e.pixels.data()),e.pixels.size());out.close();
+        if(out && (!stop || !stop->StopRequested()) && MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING))return true;
+        std::filesystem::remove(tmp,ec);
+        return false;
     }
 }

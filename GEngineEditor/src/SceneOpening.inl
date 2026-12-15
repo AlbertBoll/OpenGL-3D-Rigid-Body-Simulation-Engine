@@ -24,7 +24,6 @@ struct SceneOpening
     std::future<Result<std::shared_ptr<PreparedDirectionalLightmap>>> lightmapRead;
     SceneOpeningResidency* residency{};
     bool planned{}, balanced{}, viewReady{}, exhausted{};
-    const bool thumbnail;
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
     std::optional<MaterialRecord> surface;
@@ -53,14 +52,12 @@ struct SceneOpening
     std::atomic_bool cancelled{};
     ThumbnailService worker;
 
-    SceneOpening(std::unique_ptr<SceneDocument> document,const std::filesystem::path& directory,Asset::AsyncUploadQueue* sharedWorker=nullptr,
-        SceneDocument* active=nullptr)
-        : doc(std::move(document)),thumbnail(sharedWorker!=nullptr),
-          libraryRoots(thumbnail?std::vector<std::filesystem::path>{}:ProjectContent::InstalledLibraryRoots()),
+    SceneOpening(std::unique_ptr<SceneDocument> document,const std::filesystem::path& directory,SceneDocument* active=nullptr)
+        : doc(std::move(document)),libraryRoots(ProjectContent::InstalledLibraryRoots()),
           previous(active && active->Project().id==doc->Project().id && active->Project().file==doc->Project().file?active:nullptr),
-          imageBudget(thumbnail?0:OpeningImageBudget()),
-          derivedDirectory(thumbnail || directory.empty()?std::filesystem::path{}:directory.parent_path()/"DerivedTextures-v1"),
-          mipDriver(derivedDirectory.empty()?std::string{}:DerivedMipTransfer::Driver()),worker(*doc,directory,sharedWorker,imageBudget) {}
+          imageBudget(OpeningImageBudget()),
+          derivedDirectory(directory.empty()?std::filesystem::path{}:directory.parent_path()/"DerivedTextures-v1"),
+          mipDriver(derivedDirectory.empty()?std::string{}:DerivedMipTransfer::Driver()),worker(*doc,directory,imageBudget) {}
 
     ~SceneOpening(){cancelled.store(true,std::memory_order_release);}
 
@@ -81,7 +78,7 @@ struct SceneOpening
             queuedWork=[task]{(*task)();};
             Dispatch();
         }
-        if(queuedWork && !thumbnail && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
+        if(queuedWork && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
         return future.wait_for(std::chrono::seconds(0))==std::future_status::ready;
     }
 
@@ -208,7 +205,6 @@ struct SceneOpening
 
     Result<bool> AdmitStorage(size_t bytes)
     {
-        if (thumbnail) return true;
         return EnsureSpace(bytes + plan.AfterUploads(), bytes);
     }
 
@@ -363,9 +359,9 @@ struct SceneOpening
             if(t->id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Texture reference ID mismatch."});
             const MaterialCache empty;
             DerivedTexture::Request derived;
-            if(!thumbnail){derived.directory=derivedDirectory;derived.driver=mipDriver;derived.cancelled=&cancelled;}
+            derived.directory=derivedDirectory;derived.driver=mipDriver;derived.cancelled=&cancelled;
             auto decoded=DerivedTexture::Prepare(project,*t,cache?*cache:empty,prepared,false,old?&*old:nullptr,
-                imageBudget?imageBudget:SIZE_MAX,thumbnail?nullptr:&derived);
+                imageBudget,&derived);
             if(!decoded)return std::unexpected(decoded.error());
             if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
                 derived,decoded->Pixels().size());
@@ -376,7 +372,7 @@ struct SceneOpening
     void PrefetchNext(const SceneAssetRef& current)
     {
         // Embedded importer pixels may be moved by the foreground job. Keep that path serial.
-        if(thumbnail || prefetched.valid() || !surface || (model && !model->record.model.images.empty()) || !worker.OpeningPrefetchAvailable())return;
+        if(prefetched.valid() || !surface || (model && !model->record.model.images.empty()) || !worker.OpeningPrefetchAvailable())return;
         for(size_t i=binding+1;i<surface->bindings.size();++i){
             const auto& slot=surface->bindings[i];
             if(!slot || slot->asset==current || doc->MaterialAssets().textures.contains(slot->asset.uri))continue;
@@ -402,18 +398,18 @@ struct SceneOpening
                 if(prefetched.valid() && prefetchRef==ref)imageRead=std::move(prefetched);
                 else {
                     auto task=ImageTask(ref,false);imageRead=task->get_future();
-                    queuedBytes=thumbnail?DefaultModelRequestBytes:imageBudget;
+                    queuedBytes=imageBudget;
                     queuedWork=[task]{(*task)();};
                 }
             }
             Dispatch();
-            if(queuedWork && !thumbnail && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
+            if(queuedWork && !worker.Queue())return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},"Opening worker unavailable."});
             PrefetchNext(ref);
             if(imageRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
             auto next=imageRead.get();if(!next)return std::unexpected(next.error());
             image.emplace(std::move(*next));
             imageWorkerTime+=image->workerTime;
-            if (!thumbnail) {
+            {
                 auto plannedImage = plan.inventory.images.find(ref.uri);
                 if (plannedImage == plan.inventory.images.end() || plannedImage->second.texture != image->record ||
                     plannedImage->second.source != image->pixels.digest)
@@ -459,7 +455,7 @@ struct SceneOpening
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
             d.format=pixels.format;
             if(image->derived.nativeBlocks){d.width=image->derived.width;d.height=image->derived.height;}
-            if(!thumbnail && !upload && !storedTexture){
+            if(!upload && !storedTexture){
                 const auto channels=d.format==Asset::TextureFormat::PackedMaterialBG8?2u:4u;
                 const auto bytes=image->derived.nativeBlocks?image->derived.mips.size():
                     data.size()+(d.mips==Asset::TextureMipIntent::Generate?DerivedTexture::MipBytes(d.width,d.height,channels):0);
@@ -555,11 +551,6 @@ struct SceneOpening
         try{
             do{
                 if(admittedAssets){
-                    if(thumbnail){
-                        auto done=doc->AdmitOpeningStep(false);
-                        if(!done || *done)return done;
-                        continue;
-                    }
                     auto library=Poll(libraryRead,[this]{return ProjectContent::ReadInstalledLibrary(libraryRoots);});
                     if(!library)return std::unexpected(library.error());
                     auto done=doc->AdmitOpeningStep();

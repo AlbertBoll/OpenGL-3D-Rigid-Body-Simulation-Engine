@@ -168,6 +168,7 @@ void ProjectContent::State::DrawEnvironmentWorkspace()
             const auto* published=thumbs.SkyDetails(item.ref);
             if(published && published->Sizes()==draft.Sizes() && published->panorama==draft.panorama){
                 auto saved=WriteEnvironment(doc.Project(),item.ref.uri,draft);
+                if(saved)thumbs.Invalidate(item.ref);
                 environmentMessage=saved?"Saved":saved.error().detail;
             }else{
                 environmentMessage.clear();thumbs.RequestEnvironmentBake(item.ref,draft,false,true);

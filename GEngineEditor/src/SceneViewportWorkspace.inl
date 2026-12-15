@@ -308,6 +308,13 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
                 if(auto refreshed=target->RefreshDisplay(target->Buffer(RenderTargetSurface::Display));!refreshed){s.message=refreshed.error().message;continue;}
                 v.postDirty=false;
             }
+            // On Demand already has a matching successful draw. Never wake
+            // the scene renderer just because a card needs a copy.
+            if(active && s.content.Thumbnails().NeedsCapture() && was && !progress && !opening &&
+               !s.awaitingOpeningView && s.mode==E::EditorMode::Edit && !s.Captured() && !s.pilot &&
+               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightmapFallback &&
+               !s.content.Dirty() && !s.content.SceneDragActive() && v.pickValid)
+                s.content.Thumbnails().CaptureScene(*target,*was);
             ++v.reuses;++s.cachedViews;continue;
         }
         RenderContext context{*m_Window,*GetWindowManager(),ViewColor(slot),true};
@@ -433,6 +440,16 @@ void ProjectEditorHost::CameraToolbar(unsigned slot)
     }
     E::Tooltip(pilotOwner?"Keep the camera pose. Escape discards changes.":"Navigate the selected scene camera.");
     if(pilotOwner && D::MenuItem("Cancel Camera Changes","Esc"))FinishPilot(false);
+    if(!piloting && slot==s.activeView && s.mode==E::EditorMode::Edit){
+        auto& thumbs=s.content.Thumbnails();
+        const bool ready=!s.document->Dirty() && !s.content.Dirty() && !s.document->WorkingPosesDiffer();
+        if(D::MenuItem("Save preview camera",nullptr,false,ready,D::Icon::Camera))
+            thumbs.RefreshScene(s.document->Project().startupScene,true);
+        E::Tooltip("Capture this view and remember its camera for thumbnail refreshes.");
+        if(D::MenuItem("Refresh thumbnail",nullptr,false,ready,D::Icon::Reset))
+            thumbs.RefreshScene(s.document->Project().startupScene);
+        E::Tooltip(thumbs.PreviewCamera()?"Return to the saved preview camera and capture.":"Capture the active viewport without Editor guides.");
+    }
     ImGui::EndDisabled();
 
     D::MenuSeparator();

@@ -91,7 +91,7 @@ namespace GEngine::Manager
         static std::expected<ShaderManager*, ShaderError> Current();
         // Two opaque receiver kernels and the basic/extended alpha-coverage programs.
         // Scene registries publish their own exact generations of these programs.
-        struct SurfaceProgram { std::string identity; Shader shader; };
+        struct SurfaceProgram { std::shared_ptr<std::string> identity; Shader shader; };
         std::array<SurfaceProgram, 4> m_SurfacePrograms;
 		ShaderHashMap m_ShaderMap;
 	};

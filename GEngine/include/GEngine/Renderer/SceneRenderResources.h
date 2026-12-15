@@ -9,6 +9,7 @@
 namespace GEngine
 {
     class EngineContext;
+    struct SceneShaderRecipe;
     class _Entity;
     class _Scene;
     // Each diffuse provider has three reflection variants, for each direct
@@ -327,7 +328,11 @@ namespace GEngine
             ShaderInterface(const MaterialShaderDescription&, Asset::ShaderVariantKey = {}) const;
         SceneShaderWork ShaderWork() const noexcept { return m_ShaderWork; }
         // Prepare at most one linked variant in this call. Only authored probe scenes request it.
-        std::expected<bool, SceneResourceError> PrepareLocalProbeReceivers(IndirectReceiver kind=IndirectReceiver::LocalProbe);
+        std::expected<bool, SceneResourceError> PrepareMaterialPrograms(const MaterialAuthoringDesc&, bool primary=true);
+        std::expected<bool, SceneResourceError> PrepareMaterialPrograms(const MaterialShaderDescription&,
+                                                                       Asset::ShaderVariantKey);
+        std::expected<bool, SceneResourceError> PrepareLocalProbeReceivers(IndirectReceiver kind=IndirectReceiver::LocalProbe,
+                                                                          bool incremental=false);
         std::span<const LocalProbeReceiver> LocalProbeReceivers(IndirectReceiver kind=IndirectReceiver::LocalProbe) const noexcept
         {
             const auto index=static_cast<size_t>(kind);
@@ -393,7 +398,9 @@ namespace GEngine
         friend class _Scene;
         struct CachedProgram
         {
-            std::string identity;
+            // The renderer's context cache and scene cache share the exact
+            // packed identity of a reloadable built-in program.
+            std::shared_ptr<std::string> identity;
             bool custom = false;
             Asset::ShaderProgramHandle handle;
             std::vector<Asset::ShaderReflection> authored, packed;
@@ -406,10 +413,11 @@ namespace GEngine
         };
         std::expected<CompiledProgram, SceneResourceError> CompileProgram(
             const Asset::ShaderDescription&, Asset::ShaderVariantKey, const MaterialShaderDescription*,
-            std::optional<unsigned> surfaceSlot = {});
+            std::optional<unsigned> surfaceSlot = {}, const SceneShaderRecipe* = nullptr);
         std::expected<Asset::ShaderProgramHandle, SceneResourceError>
             CacheProgram(const Asset::ShaderDescription&, Asset::ShaderVariantKey = {},
-                         const MaterialShaderDescription* = nullptr, std::optional<unsigned> surfaceSlot = {});
+                         const MaterialShaderDescription* = nullptr, std::optional<unsigned> surfaceSlot = {},
+                         const SceneShaderRecipe* = nullptr);
         std::expected<MaterialHandle, SceneResourceError>
             PublishMaterial(const SceneMaterialDesc&, const MaterialShaderDescription*, Asset::ShaderVariantKey);
         std::array<CachedProgram, 64> m_ProgramCache{};
@@ -418,6 +426,7 @@ namespace GEngine
         {
             ShaderReloadTicket ticket;
             Asset::ShaderProgramHandle previousProgram;
+            std::uint64_t sourceGeneration{};
             std::size_t cacheCount = 0;
             bool newProgram = false, changed = false;
             CachedProgram cache;
@@ -440,6 +449,7 @@ namespace GEngine
             bool extendedPbr = false;
         };
         std::expected<void, SceneResourceError> PrepareMaterialTextures(const MaterialAuthoringDesc&);
+        std::expected<bool, SceneResourceError> PrepareReceivers(IndirectReceiver kind, bool incremental, bool primary);
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};

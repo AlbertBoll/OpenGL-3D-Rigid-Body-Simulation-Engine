@@ -26,6 +26,8 @@ int main(int, char**)
     auto** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return StartupError("Could not read the command line.");
     struct Arguments { LPWSTR* value; ~Arguments() { LocalFree(value); } } arguments{argv};
+    if (argc >= 2 && std::wstring_view(argv[1]) == L"--shader-compiler")
+        return SceneShaderReload::RunCompiler(argc, argv);
     std::optional<fs::path> project;
     if (argc == 3 && std::wstring_view(argv[1]) == L"--project" && *argv[2]) project = fs::path(argv[2]);
     else if (argc != 1) return StartupError("Usage: GEngineEditor.exe [--project <descriptor or directory>]");

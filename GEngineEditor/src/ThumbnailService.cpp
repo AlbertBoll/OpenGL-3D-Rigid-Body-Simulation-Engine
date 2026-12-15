@@ -209,6 +209,7 @@ namespace GEngine::Editor
         struct FaceAtlas {EnvironmentRecord record;std::optional<FrameBuffer> buffer;std::optional<Asset::Texture> image;std::shared_ptr<std::atomic<CacheState>> cache;};
         std::map<std::string,FaceAtlas,std::less<>> atlases;
         struct SkyLoad {
+            std::string kernelRecipe;
             SceneAssetRef ref;
             std::future<Result<PreparedEnvironment>> read;
             std::shared_ptr<PreparedEnvironment> prepared;
@@ -234,6 +235,7 @@ namespace GEngine::Editor
             std::optional<FrameBuffer> target;
             std::optional<Asset::Texture> image;
             std::weak_ptr<const EnvironmentGeneration> generation;
+            std::uint64_t lightingRevision{};
             EnvironmentPreview mode{};
             unsigned mip{};
             float exposure{};
@@ -360,6 +362,8 @@ namespace GEngine::Editor
             :doc(owner),cacheDirectory(std::move(directory)),openingImageBytes(openingBytes)
         {
             visible.reserve(MaxPending);
+            // Freeze the base disk identity before any interactive shader edits.
+            (void)ThumbnailPreparation::ShaderRevision();
             auto string=[](GLenum field){auto s=glGetString(field);return s?reinterpret_cast<const char*>(s):"";};
             device=std::format("{}|{}|{}",string(GL_VENDOR),string(GL_RENDERER),string(GL_VERSION));
         }
@@ -933,8 +937,9 @@ namespace GEngine::Editor
             const auto& [key,m]=work.materials[work.materialIndex++];
             if(auto live=doc.MaterialAssets().materials.find(key);live!=doc.MaterialAssets().materials.end())surfaces.materials.try_emplace(key,live->second);
             if(!surfaces.materials.contains(key)){
-                auto published=PublishPreparedMaterial(project,key,m,doc.Resources(),surfaces);
+                auto published=AdvancePreparedMaterial(project,key,m,doc.Resources(),surfaces);
                 if(!published){card.error=published.error().detail;return true;}
+                if(!*published){--work.materialIndex;return false;}
             }
             touched[key]=job.frame;trim=true;return false;
         }
@@ -964,6 +969,9 @@ namespace GEngine::Editor
         Generate(item,card,picking,point,sun);++renders;
         if(card.pixels&&!work.entry.files.empty()){
             card.dependencies.insert(work.entry.ids.begin(),work.entry.ids.end());
+            // A reload may have landed between worker preparation and this draw.
+            // Never persist the new frame under the previous program's key.
+            if(work.shaderRevision!=ThumbnailPreparation::ShaderRevision())return true;
             auto& e=work.entry;e.w=card.size.x;e.h=card.size.y;e.topLeft=card.topLeft;
             for(auto& t:transfers)if(!t.fence){t.Arm(std::move(e),uri,card.revision);break;}
         }
@@ -1150,6 +1158,9 @@ namespace GEngine::Editor
             auto& r=s.doc.Resources();
             auto desc=BindPreparedMaterial(item.collection?*item.collection:s.doc.Project(),record,r,s.surfaces);
             if(!desc){p.status=desc.error().detail;p.rendered=change;p.view=view;return;}
+            auto ready=r.PrepareMaterialPrograms(*desc);
+            if(!ready){p.status=DescribeSceneResourceError(ready.error());p.rendered=change;p.view=view;return;}
+            if(!*ready){p.status="Preparing material shaders...";return;}
             if(p.material){
                 auto edited=r.EditMaterial(p.material,*desc);
                 if(!edited){p.status=DescribeSceneResourceError(edited.error());p.rendered=change;p.view=view;return;}

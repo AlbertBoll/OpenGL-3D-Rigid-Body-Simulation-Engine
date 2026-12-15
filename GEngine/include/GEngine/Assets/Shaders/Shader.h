@@ -70,6 +70,9 @@ namespace GEngine::Asset
         std::span<const ShaderSource> stages;
         std::span<const ShaderBindingDecl> bindings;
         std::span<const ShaderVariant> variants; // Empty means the single default key 0.
+        // Only explicit file recipes bind paths and keys to the identity.
+        // Ordinary in-memory labels remain diagnostic-only.
+        bool fileIdentity{};
     };
     // Owned CPU description; no context work. Only the explicitly admitted variants
     // are canonicalized once. Selection never generates a permutation or source.

@@ -156,6 +156,8 @@ namespace GEngine::Project
     Result<MaterialAuthoringDesc> BindPreparedMaterial(const Descriptor&, const MaterialRecord&, SceneRenderResources&, MaterialCache&);
     Result<MaterialHandle> PublishPreparedMaterial(const Descriptor&, const std::string& uri, const MaterialRecord&,
         SceneRenderResources&, MaterialCache&);
+    Result<bool> AdvancePreparedMaterial(const Descriptor&, const std::string& uri, const MaterialRecord&,
+        SceneRenderResources&, MaterialCache&, bool primary=true);
     struct ModelNode
     {
         std::string name;

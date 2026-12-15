@@ -6,6 +6,8 @@
 #include "FramebufferBackend.h"
 #include "../Assets/ShaderBackend.h"
 #include "Renderer/FrameSubmission.h"
+#include "Renderer/SceneShaderReload.h"
+#include "../Renderer/SceneShaderProgram.h"
 #include "Renderer/PassTiming.h"
 #include <cmath>
 #include <fstream>
@@ -22,30 +24,19 @@ namespace GEngine
         FramebufferError InvalidSize()
         { return {FramebufferErrorCode::InvalidDescription, "Target dimensions or sample count are invalid"}; }
 
-        // A display image is ordinary encoded RGBA8. ImGui and the native blit
-        // consume those same bytes. Scene color and its resolve stay linear.
-        // Coordinates are in source texels, so the footprint stays dyadic even on odd view sizes.
-        // At radius one, pair adjacent linear taps: the four bilinear fetches are exactly
-        // the separable [1,2,1]/4 convolution, including at fractional pixel centers.
-        constexpr std::string_view TentFilter=R"(
-vec3 tent(sampler2D src, vec2 center, float radius) {
-    vec2 texel=1.0/vec2(textureSize(src,0));
-    if(radius==1.0) {
-        vec2 base=floor(center-0.5);
-        vec2 f=center-0.5-base;
-        vec2 a=(3.0-2.0*f)*0.25, b=1.0-a;
-        vec2 left=(base-0.5+(2.0-f)/(4.0*a))*texel;
-        vec2 right=(base+1.5+f/(4.0*b))*texel;
-        return textureLod(src,left,0).rgb*(a.x*a.y) + textureLod(src,vec2(right.x,left.y),0).rgb*(b.x*a.y)
-             + textureLod(src,vec2(left.x,right.y),0).rgb*(a.x*b.y) + textureLod(src,right,0).rgb*(b.x*b.y);
-    }
-    vec3 sum=vec3(0);
-    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
-        sum+=textureLod(src,(center+vec2(x,y)*radius)*texel,0).rgb*
-             (float((2-abs(x))*(2-abs(y)))*(1.0/16.0));
-    return sum;
-}
-)";
+        SceneShaders::Recipe DisplayRecipe(bool inspection, bool bloom)
+        {
+            std::string defines;
+            if (inspection) defines += "#define GE_INSPECTION\n";
+            if (bloom) defines += "#define GE_BLOOM\n";
+            return SceneShaders::Files("HDR display", {{Asset::COMPUTE, "display.comp"}},
+                unsigned(inspection) | (unsigned(bloom)<<1), std::move(defines));
+        }
+        SceneShaders::Recipe BloomRecipe(const char* file, const char* label)
+        {
+            return SceneShaders::Files(label, {{Asset::VERTEX,"bloom.vert"}, {Asset::FRAGMENT,file}});
+        }
+
         std::expected<std::shared_ptr<const Asset::Shader>,FramebufferError> DisplayProgram(bool inspection = false,bool bloom = false)
         {
             struct Entry { SDL_GLContext owner{}; std::weak_ptr<const Asset::Shader> program; };
@@ -53,92 +44,8 @@ vec3 tent(sampler2D src, vec2 center, float radius) {
             auto& entry=cache[bloom?2:unsigned(inspection)];
             const auto context=SDL_GL_GetCurrentContext();
             if (context==entry.owner) if (auto shader=entry.program.lock()) return shader;
-            constexpr std::string_view body=R"(
-layout(local_size_x=16,local_size_y=8) in;
-layout(binding=0,rgba16f) readonly uniform image2D scene;
-layout(binding=1,rgba8) writeonly uniform image2D displayImage;
-layout(binding=2,rgba8) readonly uniform image2D overlay;
-layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
-layout(location=0) uniform vec3 displaySettings; // Overlay samples, linear gain and ToneMapping.
-layout(std430,binding=0) readonly buffer AgxFormation { float agxSamples[]; };
-#ifdef GE_BLOOM
-layout(binding=0) uniform sampler2D reconstruction;
-layout(location=3) uniform float bloomStrength;
-layout(location=4) uniform float bloomRadius;
-#endif
-#ifdef GE_INSPECTION
-layout(location=2) uniform bool simulateSdrClip;
-#endif
-// Khronos PBR Neutral, linear Rec.709 in and out (ToneMapping 180b1a7b).
-vec3 pbrNeutral(vec3 rgb) {
-    float black = min(rgb.r, min(rgb.g, rgb.b));
-    rgb -= black < 0.08 ? black - 6.25 * black * black : 0.04;
-    float peak = max(rgb.r, max(rgb.g, rgb.b));
-    if (peak < 0.76) return rgb;
-    float shoulder = 1.0 - 0.0576 / (peak - 0.52);
-    float saturation = 1.0 / (1.0 + 0.15 * (peak - shoulder));
-    return fma(rgb, vec3((shoulder * saturation) / peak), vec3(shoulder * (1.0 - saturation)));
-}
-vec3 agxCorner(ivec3 p) {
-    int i = 3 * (p.r + 57 * (p.g + 57 * p.b));
-    return vec3(agxSamples[i], agxSamples[i+1], agxSamples[i+2]);
-}
-// Blender 4.5 AgX Base sRGB. The 57-cube expects log2 FilmLight E-Gamut.
-vec3 agxDisplay(vec3 rgb) {
-    const mat3 toEGamut = mat3(.559463047,.076233261,.065537510,
-                               .304775811,.787952395,.164542730,
-                               .135812941,.135774849,.769741528);
-    vec3 logRGB = log2(max(toEGamut * rgb, vec3(1.17549435e-38)));
-    vec3 p = 56.0 * clamp(logRGB * .0400000028 + .498957247, 0.0, 1.0);
-    ivec3 cell = min(ivec3(p), ivec3(55));
-    vec3 f = p - vec3(cell);
-    // Walk the tetrahedron in descending fractional order. Opposite tie
-    // priorities also make the grey axis and exact lattice boundaries stable.
-    const ivec3 R=ivec3(1,0,0), G=ivec3(0,1,0), B=ivec3(0,0,1);
-    ivec3 first = f.r >= max(f.g,f.b) ? R : (f.g >= f.b ? G : B);
-    ivec3 last = f.b <= min(f.r,f.g) ? B : (f.g <= f.r ? G : R);
-    float hi = dot(vec3(first),f), lo = dot(vec3(last),f);
-    float mid = dot(vec3(ivec3(1)-first-last),f);
-    vec3 formed = (1.0-hi)*agxCorner(cell) + (hi-mid)*agxCorner(cell+first)
-                + (mid-lo)*agxCorner(cell+ivec3(1)-last) + lo*agxCorner(cell+ivec3(1));
-    // Blender's OCIO exponent and monCurveRev sRGB display encoding.
-    vec3 c = pow(max(formed,vec3(0.0)),vec3(2.4));
-    return mix(1.055*pow(c,vec3(1.0/2.4))-.055,12.9232101*c,lessThanEqual(c,vec3(.00303993467)));
-}
-void main() {
-    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
-    if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
-    vec4 value=imageLoad(scene,p);
-#ifdef GE_BLOOM
-    vec3 scatter=tent(reconstruction,(vec2(p)+0.5)*0.5,bloomRadius);
-    value.rgb=mix(value.rgb,scatter,bloomStrength);
-#endif
-#ifdef GE_INSPECTION
-    if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
-#endif
-    vec3 exposed=max(value.rgb,vec3(0.0))*displaySettings.y;
-    vec3 encoded;
-    if(displaySettings.z==2.0) encoded=agxDisplay(exposed);
-    else {
-        vec3 c=displaySettings.z==0.0 ? pbrNeutral(exposed) : min(exposed,vec3(1.0));
-        encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
-    }
-    vec4 ink=vec4(0);
-    int overlaySamples=int(displaySettings.x);
-    if(overlaySamples==1) ink=imageLoad(overlay,p);
-    else if(overlaySamples>1) {
-        for(int i=0;i<overlaySamples;++i) ink+=imageLoad(overlayMS,p,i);
-        ink/=float(overlaySamples);
-    }
-    imageStore(displayImage,p,ink+(1.0-ink.a)*vec4(encoded,value.a));
-})";
             try {
-                std::string source="#version 450 core\n";
-                if(inspection) source+="#define GE_INSPECTION\n";
-                if(bloom) {source+="#define GE_BLOOM\n";source+=TentFilter;}
-                source+=body;
-                const Asset::ShaderSource stages[]{{Asset::ShaderStage::Compute,source,"HDR display"}};
-                auto program=Asset::CreateShaderProgram(stages);
+                auto program=SceneShaders::Create(DisplayRecipe(inspection, bloom));
                 if (!program) {
                     Asset::ReportShaderError(program.error());
                     return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,"HDR display program creation failed"});
@@ -216,6 +123,22 @@ void main() {
             }
         };
     }
+    std::expected<bool, std::string> SceneShaderReload::PrepareDisplay()
+    {
+        const std::array requests{DisplayRecipe(false, false)};
+        auto ready = SceneShaders::Prepare(requests);
+        if (!ready) return std::unexpected(ready.error().log);
+        return *ready;
+    }
+
+    void SceneShaders::AppendPostProcessing(std::vector<Recipe>& requests)
+    {
+        requests.push_back(DisplayRecipe(true, false));
+        requests.push_back(BloomRecipe("bloom_down.frag", "Bloom downsample"));
+        requests.push_back(BloomRecipe("bloom_up.frag", "Bloom reconstruction"));
+        requests.push_back(DisplayRecipe(true, true));
+    }
+
     struct RenderTarget::BloomPrograms {
         GLuint vao{};
         Asset::Shader down,up;
@@ -226,40 +149,15 @@ void main() {
             static thread_local std::weak_ptr<const BloomPrograms> cache;
             const auto current=SDL_GL_GetCurrentContext();
             if(current==context)if(auto retained=cache.lock())return retained;
-            constexpr std::string_view vertex=R"(#version 450 core
-void main(){
-    vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
-    gl_Position=vec4(2.0*corner-1.0,0,1);
-})";
-            constexpr std::string_view downsample=R"(#version 450 core
-layout(binding=0) uniform sampler2D src;
-layout(location=0) out vec4 color;
-void main(){
-    vec2 center=2.0*gl_FragCoord.xy, texel=1.0/vec2(textureSize(src,0));
-    #define TAP(x,y) textureLod(src,(center+vec2(x,y))*texel,0).rgb
-    vec3 wide=TAP(-2,-2)+TAP(2,-2)+TAP(-2,2)+TAP(2,2);
-    vec3 crossTaps=TAP(0,-2)+TAP(-2,0)+TAP(2,0)+TAP(0,2);
-    vec3 inner=TAP(-1,-1)+TAP(1,-1)+TAP(-1,1)+TAP(1,1);
-    color=vec4(wide*(1.0/32.0)+crossTaps*(1.0/16.0)+(TAP(0,0)+inner)*(1.0/8.0),1);
-})";
             try {
                 auto result=std::make_shared<BloomPrograms>();
-                std::string upsample="#version 450 core\n";
-                upsample+=TentFilter;
-                upsample+=R"(
-layout(binding=0) uniform sampler2D src;
-layout(location=0) uniform float radius;
-layout(location=1) uniform float weight;
-layout(location=0) out vec4 color;
-void main(){color=vec4(tent(src,gl_FragCoord.xy*0.5,radius),weight);})";
-                auto compile=[&](std::string_view body,const char* label,Asset::Shader& shader)->FramebufferResult{
-                    const Asset::ShaderSource stages[]{{Asset::ShaderStage::Vertex,vertex,label},{Asset::ShaderStage::Fragment,body,label}};
-                    auto made=Asset::CreateShaderProgram(stages);
+                auto compile=[&](const char* file,const char* label,Asset::Shader& shader)->FramebufferResult{
+                    auto made=SceneShaders::Create(BloomRecipe(file,label));
                     if(!made){Asset::ReportShaderError(made.error());return std::unexpected(FramebufferError{FramebufferErrorCode::Storage,label});}
                     shader=std::move(*made);return {};
                 };
-                if(auto r=compile(downsample,"Bloom downsample",result->down);!r)return std::unexpected(r.error());
-                if(auto r=compile(upsample,"Bloom reconstruction",result->up);!r)return std::unexpected(r.error());
+                if(auto r=compile("bloom_down.frag","Bloom downsample",result->down);!r)return std::unexpected(r.error());
+                if(auto r=compile("bloom_up.frag","Bloom reconstruction",result->up);!r)return std::unexpected(r.error());
                 auto display=DisplayProgram(true,true);if(!display)return std::unexpected(display.error());
                 result->compose=std::move(*display);
                 glCreateVertexArrays(1,&result->vao);

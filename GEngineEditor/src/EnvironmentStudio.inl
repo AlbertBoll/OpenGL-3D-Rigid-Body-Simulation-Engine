@@ -23,7 +23,9 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
                 auto i=active->atlases.find(ref.uri);
                 if(i!=active->atlases.end() && active->doc.EnvironmentProducts(ref))resident=i->second.record;
             }
-            auto task=std::make_shared<Task>([project=doc.Project(),ref,stop=load.cancel,desired=load.request,cache=cacheDirectory,useCache,resident=std::move(resident)]()->Result<PreparedEnvironment>{
+            load.kernelRecipe=SceneShaderReload::EnvironmentRecipe();
+            auto task=std::make_shared<Task>([project=doc.Project(),ref,stop=load.cancel,desired=load.request,cache=cacheDirectory,
+                kernelRecipe=load.kernelRecipe,useCache,resident=std::move(resident)]()->Result<PreparedEnvironment>{
                 using Clock=std::chrono::steady_clock;
                 const auto trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE");
                 const auto start=trace?Clock::now():Clock::time_point{};
@@ -35,7 +37,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
                 if(record->id!=ref.id)return std::unexpected(Project::Error{ErrorCode::Conflict,project.file,"The environment identity changed."});
                 LoadingEvent("sky","descriptor-read",ref.uri);
                 if(useCache && record->IsHdr() && !stop->load()){
-                    const auto file=EnvironmentCachePath(cache,*record);
+                    const auto file=EnvironmentCachePath(cache,*record,kernelRecipe);
                     std::error_code ec;
                     const bool matches=resident && *resident==*record;
                     if(matches || std::filesystem::is_regular_file(file,ec)){
@@ -94,9 +96,12 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
             load.prepared.reset();load.skipResident=true;return false;
         }
         if(!load.baking){
+            if(source.cachedProducts && load.kernelRecipe!=SceneShaderReload::EnvironmentRecipe()){
+                load.prepared.reset();return false;
+            }
             if(const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
                 std::ofstream(PathFromUtf8(trace),std::ios::app)<<"environment,"<<(source.cachedProducts?"verified-cache":"source-bake")<<','<<ref.uri<<'\n';
-            auto begin=EnvironmentProcessing::Begin(doc.Resources(),load.prepared);
+            auto begin=EnvironmentProcessing::Begin(doc.Resources(),load.prepared,&doc.Project());
             if(!begin)return fail(begin.error().detail);
             load.baking=std::move(*begin);
         }
@@ -167,7 +172,7 @@ void ThumbnailService::State::PumpEnvironmentExport()
     auto bytes=done?job.processing->CachePayload():nullptr;
     if(bytes){
         const auto reservation=bytes->size();
-        const auto file=EnvironmentCachePath(cacheDirectory,job.record);
+        const auto file=EnvironmentCachePath(cacheDirectory,job.record,SceneShaderReload::EnvironmentRecipe());
         if(!Start([bytes=std::move(bytes),file,record=job.record,peak=job.peak,status=job.status](const Asset::UploadCancellation& stop){
             status->store(WriteEnvironmentCache(file,record,peak,*bytes,&stop)?CacheState::Stored:CacheState::Unavailable);
             return std::unique_ptr<ThumbnailPreparation::Prepared>{};
@@ -257,6 +262,7 @@ const char* ThumbnailService::OriginalPanoramaStatus() const{
 const char* ThumbnailService::EnvironmentCacheStatus(const SceneAssetRef& ref) const{
     const auto i=state->atlases.find(ref.uri);
     if(i==state->atlases.end() || !i->second.cache)return "Pending";
+    if(auto live=state->doc.EnvironmentProducts(ref);live && live->LightingRevision())return "Resident after shader reload";
     switch(i->second.cache->load()){
         case State::CacheState::MemoryOnly:return "Resident in memory";
         case State::CacheState::Writing:return "Writing";
@@ -318,10 +324,12 @@ Result<void> ThumbnailService::DrawEnvironmentProduct(const SceneAssetRef& ref,E
     }
     const auto frame=framing?*framing:EnvironmentFraming{};
     const bool raw=original && full.ready && !strip;
-    if(p.generation.lock()!=generation || p.mode!=mode || p.mip!=mip || p.exposure!=ev || p.framing!=frame || p.raw!=raw){
+    if(p.generation.lock()!=generation || p.lightingRevision!=generation->LightingRevision() ||
+       p.mode!=mode || p.mip!=mip || p.exposure!=ev || p.framing!=frame || p.raw!=raw){
         auto rendered=generation->Preview(*p.target,mode,mip,ev,frame,raw?full.gpu.get():nullptr);if(!rendered)return rendered;
         if(p.generation.lock()!=generation)LoadingEvent("environment-editor",strip?"faces-drawn":"preview-drawn",ref.uri);
-        p.generation=generation;p.mode=mode;p.mip=mip;p.exposure=ev;p.framing=frame;p.raw=raw;
+        p.generation=generation;p.lightingRevision=generation->LightingRevision();
+        p.mode=mode;p.mip=mip;p.exposure=ev;p.framing=frame;p.raw=raw;
     }
     UI::DrawImage(&*p.image,a,b,{0,1},{1,0},{1,1,1,1});return {};
 }

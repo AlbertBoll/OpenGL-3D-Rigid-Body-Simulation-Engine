@@ -14,6 +14,22 @@ namespace GEngine::Asset
     namespace
     {
         thread_local ShaderCreationWork creationWork;
+        SDL_GLContext ShaderContext()
+        {
+            namespace Thread = GLContextThread::Detail;
+            if (!Thread::compilerContext) return SDL_GL_GetCurrentContext();
+            GLContextThread::RequireCurrent("shader compiler");
+            return reinterpret_cast<SDL_GLContext>(Thread::compilerContext);
+        }
+        std::shared_ptr<ShaderStorage> NewProgram()
+        {
+            auto storage = std::make_shared<ShaderStorage>();
+            storage->context = ShaderContext();
+            storage->currentContext = ShaderContext;
+            storage->thread = std::this_thread::get_id();
+            storage->program = glCreateProgram();
+            return storage;
+        }
         bool Identifier(std::string_view name)
         {
             const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; };
@@ -88,6 +104,7 @@ namespace GEngine::Asset
         auto Failure(ShaderErrorCode code, std::optional<ShaderStage> stage, std::string_view source, std::string log)
         { return std::unexpected(ShaderError{code, stage, std::string(source), std::move(log)}); }
     }
+    std::optional<ShaderStage> ShaderBackendAccess::FileType(std::string_view file) { return FileStage(file); }
     ShaderResult Shader::CompileShader(const char* file)
     {
         BuildGuard rollback{*this};
@@ -113,22 +130,23 @@ namespace GEngine::Asset
         return result;
     }
     ShaderResult Shader::CompileShader(const std::string& source, ShaderStage stage, const char* label)
+    { return ShaderBackendAccess::Compile(*this, source, stage, label, false); }
+
+    ShaderResult ShaderBackendAccess::Compile(Shader& owner, const std::string& source, ShaderStage stage,
+                                             const char* label, bool defer)
     {
-        BuildGuard rollback{*this};
+        BuildGuard rollback{owner};
+        auto& m_Storage = owner.m_Storage;
         const std::string_view sourceLabel = label ? label : "";
-        if (IsLinked()) return Failure(ShaderErrorCode::InvalidState, stage, sourceLabel, "Build a new Shader to replace a linked program");
+        if (owner.IsLinked()) return Failure(ShaderErrorCode::InvalidState, stage, sourceLabel, "Build a new Shader to replace a linked program");
         const auto nativeStage = NativeStage(stage);
         if (!nativeStage) return Failure(ShaderErrorCode::InvalidInput, stage, sourceLabel, "Unsupported shader stage");
         if (source.empty() || source.size() > static_cast<std::size_t>((std::numeric_limits<GLint>::max)()))
             return Failure(ShaderErrorCode::InvalidInput, stage, sourceLabel, "Shader source is empty or exceeds the supported length");
-        if (!SDL_GL_GetCurrentContext()) return Failure(ShaderErrorCode::ContextUnavailable, stage, sourceLabel, "No current shader context");
+        if (!ShaderContext()) return Failure(ShaderErrorCode::ContextUnavailable, stage, sourceLabel, "No current shader context");
         if (!m_Storage)
         {
-            m_Storage = std::make_shared<ShaderStorage>();
-            m_Storage->context = SDL_GL_GetCurrentContext();
-            m_Storage->currentContext = SDL_GL_GetCurrentContext;
-            m_Storage->thread = std::this_thread::get_id();
-            m_Storage->program = glCreateProgram();
+            m_Storage = NewProgram();
             if (!m_Storage->program) return Failure(ShaderErrorCode::ProgramAllocation, stage, sourceLabel, "Unable to create shader program");
         }
         m_Storage->RequireOwner();
@@ -139,9 +157,12 @@ namespace GEngine::Asset
         glShaderSource(shader.name, 1, &text, &length);
         ++creationWork.stageCompilations;
         glCompileShader(shader.name);
-        GLint status{};
-        glGetShaderiv(shader.name, GL_COMPILE_STATUS, &status);
-        if (status != GL_TRUE) return Failure(ShaderErrorCode::Compile, stage, sourceLabel, "Shader compilation failed:\n" + CreationLog(shader.name, false));
+        if (!defer)
+        {
+            GLint status{};
+            glGetShaderiv(shader.name, GL_COMPILE_STATUS, &status);
+            if (status != GL_TRUE) return Failure(ShaderErrorCode::Compile, stage, sourceLabel, "Shader compilation failed:\n" + CreationLog(shader.name, false));
+        }
         m_Storage->stages.push_back(shader.name);
         glAttachShader(m_Storage->program, std::exchange(shader.name, 0));
         rollback.committed = true;
@@ -156,14 +177,69 @@ namespace GEngine::Asset
         m_Storage->RequireOwner();
         ++creationWork.links;
         glLinkProgram(m_Storage->program);
+        auto result = ShaderBackendAccess::FinishLink(*this);
+        rollback.committed = result.has_value();
+        return result;
+    }
+    ShaderResult ShaderBackendAccess::FinishLink(Shader& owner)
+    {
+        auto& m_Storage = owner.m_Storage;
         GLint status{};
         glGetProgramiv(m_Storage->program, GL_LINK_STATUS, &status);
         if (status != GL_TRUE) return Failure(ShaderErrorCode::Link, {}, {}, "Program link failed:\n" + CreationLog(m_Storage->program, true));
         m_Storage->RetireStages();
-        FindUniformLocations();
+        owner.FindUniformLocations();
         m_Storage->linked = true;
-        rollback.committed = true;
         return {};
+    }
+    ShaderCreationResult ShaderBackendAccess::LoadBinary(GLenum format, std::span<const std::byte> bytes)
+    {
+        if (!ShaderContext() || bytes.empty() || bytes.size() > INT_MAX)
+            return Failure(ShaderErrorCode::InvalidInput, {}, {}, "Invalid program binary or context");
+        Shader candidate;
+        candidate.m_Storage = NewProgram();
+        if (!Program(candidate)) return Failure(ShaderErrorCode::ProgramAllocation, {}, {}, "Unable to allocate program");
+        glProgramBinary(Program(candidate), format, bytes.data(), static_cast<GLsizei>(bytes.size()));
+        if (auto link = FinishLink(candidate); !link) return std::unexpected(std::move(link.error()));
+        return candidate;
+    }
+    ShaderCreationResult ShaderBackendAccess::Submit(const ShaderVariantSource& source, bool retrievable)
+    {
+        if (source.stages.empty()) return Failure(ShaderErrorCode::InvalidInput, {}, {}, "Missing program stages");
+        Shader candidate;
+        for (const auto& stage : source.stages)
+            if (auto result = Compile(candidate, stage.source, stage.type, stage.label.c_str(), true); !result)
+                return std::unexpected(std::move(result.error()));
+        ++creationWork.links;
+        if (retrievable) glProgramParameteri(Program(candidate), GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        glLinkProgram(Program(candidate));
+        return candidate;
+    }
+    bool ShaderBackendAccess::Complete(const Shader& candidate)
+    {
+        auto& storage = *candidate.m_Storage;
+        storage.RequireOwner();
+        // A status/log/reflection query before completion can serialize all pending work.
+        GLint ready = GL_TRUE;
+        if (GLAD_GL_ARB_parallel_shader_compile || GLAD_GL_KHR_parallel_shader_compile)
+            glGetProgramiv(storage.program, GL_COMPLETION_STATUS_ARB, &ready);
+        return ready == GL_TRUE;
+    }
+    ShaderResult ShaderBackendAccess::CheckLink(Shader& candidate, const ShaderVariantSource& source)
+    {
+        auto& storage = *candidate.m_Storage;
+        storage.RequireOwner();
+        // Successful linking requires every attached stage to have compiled.
+        auto linked = FinishLink(candidate);
+        if (linked) return {};
+        for (size_t i = 0; i < storage.stages.size(); ++i)
+        {
+            GLint ok{};
+            glGetShaderiv(storage.stages[i], GL_COMPILE_STATUS, &ok);
+            if (!ok) return Failure(ShaderErrorCode::Compile, source.stages[i].type, source.stages[i].label,
+                                    CreationLog(storage.stages[i], false));
+        }
+        return linked;
     }
     std::expected<Shader, ShaderError> Shader::Create(const ShaderProgramDesc& desc)
     { return CreateShaderProgram(desc.stages); }
@@ -288,6 +364,12 @@ namespace GEngine::Asset
             }
             ShaderVariantSource selected{variant.key, {}, "GEngine-shader-description-v1;"};
             const auto field = [&](std::string_view value) { selected.identity += std::to_string(value.size()) + ":"; selected.identity += value; };
+            if (desc.fileIdentity)
+            {
+                field("runtime-files");
+                field(std::to_string(variant.key.value));
+                for (const auto& stage : stages) field(stage.label);
+            }
             // Semantic names/types and requirements participate; parameter values and labels do not.
             field(std::to_string(result.m_Bindings.size()));
             for (const auto& binding : result.m_Bindings)
@@ -332,7 +414,7 @@ namespace GEngine::Asset
         if (!IsLinked()) return Failure(ShaderErrorCode::InvalidState, {}, {}, "Reflection requires a linked owner");
         if (m_Storage->thread != std::this_thread::get_id())
             return Failure(ShaderErrorCode::WrongThread, {}, {}, "Reflection requires the owning context thread");
-        if (m_Storage->context != SDL_GL_GetCurrentContext())
+        if (m_Storage->context != ShaderContext())
             return Failure(ShaderErrorCode::ContextUnavailable, {}, {}, "Reflection requires the owning current context");
         ++creationWork.reflectionPasses;
         const auto program = m_Storage->program;
@@ -429,6 +511,10 @@ namespace GEngine::Asset
 namespace GEngine
 {
     std::expected<MaterialShaderDescription, Asset::ShaderError> MaterialShaderDescription::Create(const MaterialShaderDesc& desc)
+    { return Build(desc, false); }
+
+    std::expected<MaterialShaderDescription, Asset::ShaderError> MaterialShaderDescription::Build(
+        const MaterialShaderDesc& desc, bool fileBacked)
     {
         using namespace Asset;
         const auto failure = [](std::string source, std::string log) {
@@ -482,8 +568,10 @@ namespace GEngine
         }
         std::sort(result.m_Parameters.begin(), result.m_Parameters.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
         std::sort(result.m_Textures.begin(), result.m_Textures.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-        auto program = ShaderDescription::Create({desc.stages, bindings, desc.variants});
+        auto program = ShaderDescription::Create({desc.stages, bindings, desc.variants, fileBacked});
         if (!program) return std::unexpected(program.error());
+        result.m_FileBacked = fileBacked;
+        if (fileBacked) result.m_FileVariants.assign(desc.variants.begin(), desc.variants.end());
         result.m_Program = std::move(*program);
         return result;
     }

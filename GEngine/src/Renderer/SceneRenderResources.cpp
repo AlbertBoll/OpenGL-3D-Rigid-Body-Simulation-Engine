@@ -1,7 +1,17 @@
 #include "gepch.h"
 #include "Renderer/SceneRenderResources.h"
+#include "Renderer/SceneShaderReload.h"
+#include "SceneShaderSources.h"
+#include "SceneShaderInterface.h"
+#include "SceneShaderProgram.h"
+#include "ShaderCompilerProcess.h"
+#include "ShaderImportThread.h"
+#include "ShaderGeneration.h"
+#include "EnvironmentProcessing.h"
+#include <future>
 #include "Scene/_Entity.h"
 #include "Core/GEngine.h"
+#include "Core/GpuMemoryBudget.h"
 #include "Core/RuntimeAssets.h"
 #include "Core/Utf8Path.h"
 #include "Managers/ShapeManager.h"
@@ -35,51 +45,42 @@
 
 namespace GEngine
 {
+    struct SceneShaderRecipe
+    {
+        SceneMaterialKind kind;
+        std::vector<MaterialParameterDecl> parameters;
+        std::optional<MaterialKind> authored;
+        bool localProbe;
+        IndirectReceiver receiver;
+        bool objectDraws, radiance;
+
+        SceneShaderRecipe(SceneMaterialKind k, std::span<const MaterialParameterDecl> p,
+                          std::optional<MaterialKind> material = {}, bool local = false,
+                          IndirectReceiver r = IndirectReceiver::LocalProbe)
+            : kind(k), parameters(p.begin(), p.end()), authored(material), localProbe(local), receiver(r),
+              objectDraws(k == SceneMaterialKind::Lit && material && GeometryArena::SupportsObjectDraws()),
+              radiance(ReflectionFor(r) == ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance()) {}
+
+        const char* Vertex() const
+        {
+            return kind == SceneMaterialKind::Sky ? SceneShaders::SkyVertex :
+                   kind == SceneMaterialKind::Helper ? "helper.vert" : "surface.vert";
+        }
+
+        const char* Fragment() const
+        {
+            if (authored && kind == SceneMaterialKind::Unlit) return "unlit.frag";
+            if (authored && kind == SceneMaterialKind::Helper) return "debug_color.frag";
+            return kind == SceneMaterialKind::Lit ? SceneShaders::Surface :
+                   kind == SceneMaterialKind::Helper ? SceneShaders::Helper :
+                   kind == SceneMaterialKind::PointLight ? SceneShaders::Point : SceneShaders::SkyFragment;
+        }
+    };
+
     namespace
     {
-        // The old vertex files use legacy Geometry insertion-order locations.
-        // These bounded stage adapters preserve their equations/varyings while
-        // reading the approved MeshAsset semantic slots (UV=1, normal=2, color=8).
-        constexpr const char* LitVertex = R"(#version 450 core
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec2 aTexCoords;
-layout(location=2) in vec3 aNormal;
-#ifdef GENGINE_EXTENDED_PBR
-layout(location=3) in vec3 aTangent;
-layout(location=4) in vec3 aBitangent;
-#endif
-out VS_OUT { vec3 FragPos; vec3 Normal; vec2 TexCoords;
-#ifdef GENGINE_TYPED_MATERIAL
-vec3 LocalPosition; vec3 LocalNormal; mat3 NormalMatrix;
-#endif
-#ifdef GENGINE_EXTENDED_PBR
-vec3 WorldTangent; vec3 WorldBitangent;
-#endif
-} vs_out;
-uniform mat4 u_projection, u_view, u_model;
-uniform bool reverse_normals;
-void main() {
-vs_out.FragPos = vec3(u_model * vec4(aPos, 1.0));
-vs_out.Normal = transpose(inverse(mat3(u_model))) * aNormal;
-if (reverse_normals) vs_out.Normal = -vs_out.Normal;
-vs_out.TexCoords = aTexCoords;
-#ifdef GENGINE_TYPED_MATERIAL
-vs_out.LocalPosition = aPos; vs_out.LocalNormal = aNormal;
-vs_out.NormalMatrix = transpose(inverse(mat3(u_model)));
-#endif
-#ifdef GENGINE_EXTENDED_PBR
-vs_out.WorldTangent=mat3(u_model)*aTangent;
-vs_out.WorldBitangent=mat3(u_model)*aBitangent;
-#endif
-gl_Position = u_projection * u_view * u_model * vec4(aPos, 1.0);
-})";
-        constexpr const char* HelperVertex = R"(#version 460
-layout(location=0) in vec3 vertexPosition;
-layout(location=8) in vec3 vertexColor;
-uniform mat4 u_model, u_view, u_projection;
-out vec3 color;
-void main() { gl_Position = u_projection * u_view * u_model * vec4(vertexPosition, 1.0); color = vertexColor; }
-)";
+        thread_local SceneShaderReloadState* editorShaders{};
+        const SceneShaders::Sources* PublishedShaders();
 
         void ApplyLitCoverage(std::string& source)
         {
@@ -101,10 +102,10 @@ void main() {
         }
 
         std::expected<Asset::ShaderDescription, SceneResourceError>
-        DescribePackedProgram(const char* vertex, const std::string& source, const char* fragment,
+        DescribePackedProgram(const char* vertex, const char* vertexFile, const std::string& source, const char* fragment,
                             SceneMaterialKind kind,
                             std::span<const MaterialParameterDecl> parameters, bool typed = false,
-                            bool pairedOpaque = false)
+                            bool pairedOpaque = false, bool objectDraws = false)
         {
             std::string vertexSource(vertex), fragmentSource(source);
             if (kind == SceneMaterialKind::Lit)
@@ -129,7 +130,7 @@ void main() {
             auto packedFragment = RenderBackend::PackedStage(fragmentSource, false, parameters);
             if (!packedFragment)
                 return std::unexpected(packedFragment.error());
-            if(kind==SceneMaterialKind::Lit && typed && GeometryArena::SupportsObjectDraws()) {
+            if(objectDraws) {
                 auto& vs=*packedVertex;auto& fs=*packedFragment;
                 const std::string vsInputs=R"BLOCK(#extension GL_ARB_shader_draw_parameters : require
 struct StudyObject {
@@ -162,7 +163,7 @@ flat out uvec2 geSceneSurfaceData;
             }
             const Asset::ShaderSource stages[]{
                 {Asset::ShaderStage::Vertex, *packedVertex,
-                 "semantic vertex / packed frame-material input"},
+                 vertexFile},
                 {Asset::ShaderStage::Fragment, *packedFragment, fragment}};
             // The profile program can omit the finite disk only with the
             // matching view selector. Older hosts keep the complete filter.
@@ -176,55 +177,26 @@ flat out uvec2 geSceneSurfaceData;
         }
 
         std::expected<Asset::ShaderDescription, SceneResourceError>
-        DescribeSceneProgram(SceneMaterialKind kind,
-                           std::span<const MaterialParameterDecl> parameters,
-                           std::optional<MaterialKind> authoredKind = std::nullopt, bool localProbe = false,
-                           IndirectReceiver receiver = IndirectReceiver::LocalProbe)
+        DescribeSceneProgram(const SceneShaderRecipe& recipe, const SceneShaders::Sources* inputs = PublishedShaders())
         {
+            const auto& [kind,parameters,authoredKind,localProbe,receiver,objectDraws,radiance] = recipe;
             const bool typed = authoredKind.has_value();
-            if (typed && (kind == SceneMaterialKind::Unlit || kind == SceneMaterialKind::Helper))
+            const char* fragment = recipe.Fragment();
+            SceneShaders::Sources disk;
+            if (!inputs)
             {
-                const char* unlit = R"(#version 450 core
-in VS_OUT { vec3 FragPos; vec3 Normal; vec2 TexCoords;
-vec3 LocalPosition; vec3 LocalNormal; mat3 NormalMatrix; } fs_in;
-layout(location=0) out vec4 FragColor;
-uniform sampler2D albedoMap;
-uniform vec4 baseColor;
-void main() {
-vec4 texel = frameHasBaseColor ? geSampleSurface(albedoMap, fs_in.TexCoords,
-    fs_in.LocalPosition, fs_in.LocalNormal) : vec4(1.0);
-FragColor = vec4(texel.rgb * baseColor.rgb, 1.0);
-})";
-                const char* debug = R"(#version 450 core
-in vec3 color;
-layout(location=0) out vec4 FragColor;
-uniform vec4 baseColor;
-void main() { FragColor = vec4(baseColor.rgb, 1.0); }
-)";
-                return DescribePackedProgram(kind == SceneMaterialKind::Unlit ? LitVertex : HelperVertex,
-                    kind == SceneMaterialKind::Unlit ? unlit : debug, "typed built-in unlit/debug",
-                    kind, parameters, true);
+                auto path = RuntimeAssets::TryFile("Shaders");
+                if (!path) return std::unexpected(SceneResourceError{"shader path", path.error()});
+                disk.directory = PathFromUtf8(*path);
+                disk.Load(fragment);
+                disk.Load(recipe.Vertex());
+                inputs = &disk;
             }
-            const char* fragment = kind == SceneMaterialKind::Lit      ? "pbr_cascade_shadow.frag"
-                                   : kind == SceneMaterialKind::Helper ? "basic.frag"
-                                   : kind == SceneMaterialKind::PointLight
-                                       ? "point_light_sphere_visual.frag"
-                                       : "skybox_environment.frag";
-            auto path = RuntimeAssets::TryFile(std::string("Shaders/") + fragment);
-            if (!path)
-                return std::unexpected(SceneResourceError{"shader path", path.error()});
-            std::ifstream input(*path, std::ios::binary);
-            if (!input)
-                return std::unexpected(SceneResourceError{
-                    "shader read", Asset::ShaderError{Asset::ShaderErrorCode::FileRead,
-                                                      Asset::ShaderStage::Fragment, *path,
-                                                      "Cannot open shader source"}});
-            std::string source((std::istreambuf_iterator<char>(input)), {});
-            if (input.bad())
-                return std::unexpected(SceneResourceError{
-                    "shader read", Asset::ShaderError{Asset::ShaderErrorCode::FileRead,
-                                                      Asset::ShaderStage::Fragment, *path,
-                                                      "Cannot read shader source"}});
+            const auto& stage = inputs->stages.at(fragment);
+            if (!stage.error.empty())
+                return std::unexpected(SceneResourceError{"shader read", Asset::ShaderError{
+                    Asset::ShaderErrorCode::FileRead, Asset::FRAGMENT, fragment, stage.error}});
+            auto source = stage.text;
             // Standard materials write opaque alpha and never discard. Let depth
             // reject occluded samples before evaluating their textures and lights.
             if (authoredKind == MaterialKind::Standard)
@@ -238,7 +210,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 source.insert(source.find('\n')+1,"#define GENGINE_CORRELATED_DIRECT 1\n");
             if(UsesReflectionDepth(receiver)){
                 source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_VISIBILITY 1\n");
-                if(ReflectionFor(receiver)==ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance())
+                if(radiance)
                     source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_RADIANCE 1\n");
             }
             if(UsesDirectionalLightmap(receiver))
@@ -253,29 +225,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                 source.insert(source.find('\n')+1,"#define GENGINE_IRRADIANCE_FIELD 1\n");
             if(DiffuseReceiver(receiver)==IndirectReceiver::ClassifiedCells)
                 source.insert(source.find('\n')+1,"#define GENGINE_CELL_IRRADIANCE 1\n");
-            std::string sky;
-            const char* vertex = kind == SceneMaterialKind::Helper ? HelperVertex : LitVertex;
-            if (kind == SceneMaterialKind::Sky)
-            {
-                auto skyPath = RuntimeAssets::TryFile("Shaders/skybox_environment.vert");
-                if (!skyPath)
-                    return std::unexpected(SceneResourceError{"sky shader path", skyPath.error()});
-                std::ifstream skyInput(*skyPath, std::ios::binary);
-                if (!skyInput)
-                    return std::unexpected(SceneResourceError{
-                        "sky shader read", Asset::ShaderError{Asset::ShaderErrorCode::FileRead,
-                                                              Asset::ShaderStage::Vertex, *skyPath,
-                                                              "Cannot open shader source"}});
-                sky.assign(std::istreambuf_iterator<char>(skyInput), {});
-                if (skyInput.bad())
-                    return std::unexpected(SceneResourceError{
-                        "sky shader read", Asset::ShaderError{Asset::ShaderErrorCode::FileRead,
-                                                              Asset::ShaderStage::Vertex, *skyPath,
-                                                              "Cannot read shader source"}});
-                vertex = sky.c_str();
-            }
-            return DescribePackedProgram(vertex, source, fragment, kind, parameters, typed,
-                                         authoredKind == MaterialKind::Standard);
+            const auto& vertex = inputs->stages.at(recipe.Vertex());
+            if (!vertex.error.empty())
+                return std::unexpected(SceneResourceError{"vertex shader read", Asset::ShaderError{
+                    Asset::ShaderErrorCode::FileRead, Asset::VERTEX, recipe.Vertex(), vertex.error}});
+            return DescribePackedProgram(vertex.text.c_str(), recipe.Vertex(), source, fragment, kind, parameters, typed,
+                                         authoredKind == MaterialKind::Standard, objectDraws);
         }
 
         PipelineDesc DescribePipeline(const SceneMaterialDesc& desc,
@@ -293,6 +248,110 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             return pipeline;
         }
     }
+
+    // Validate on the context that created the program. A ready material
+    // carries this immutable CPU reflection into the render context. The
+    // synchronous API uses the same checks outside a resumable Editor load.
+    static SceneShaders::PackedInterface InspectPacked(const Asset::Shader& shader, bool custom = false,
+                                                       std::span<const std::string> textures = {})
+    {
+        using namespace Asset;
+        const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
+            return std::unexpected(ShaderError{code, {}, std::move(source), std::move(log)});
+        };
+        auto reflected = shader.Reflect();
+        if (!reflected) return std::unexpected(reflected.error());
+        for (const auto& item : *reflected)
+        {
+            if (item.kind == ShaderResourceKind::UniformBlock &&
+                (item.name != "GEngineFrame" || item.blockBytes > sizeof(RenderBackend::PackedFrame)))
+                return failure(ShaderErrorCode::BindingType, item.name, "Packed frame block does not match the renderer ABI");
+            if (item.kind == ShaderResourceKind::StorageBlock)
+            {
+                if (item.name == "GEngineViewLights" || item.name == "GEngineLightAssignment" ||
+                    (!custom && (item.name == "GEngineIrradianceField" || item.name == "GEngineLightmapUV")))
+                {
+                    const auto program = ShaderBackendAccess::Program(shader);
+                    const auto index = glGetProgramResourceIndex(program, GL_SHADER_STORAGE_BLOCK, item.name.c_str());
+                    constexpr GLenum property = GL_BUFFER_BINDING;
+                    GLint binding = -1;
+                    glGetProgramResourceiv(program, GL_SHADER_STORAGE_BLOCK, index, 1, &property, 1, nullptr, &binding);
+                    const unsigned expected = item.name == "GEngineViewLights" ? RenderBackend::LightRecordBinding :
+                        item.name == "GEngineLightAssignment" ? RenderBackend::LightTileBinding :
+                        item.name == "GEngineLightmapUV" ? DirectionalLightmap::StorageBinding : IrradianceField::StorageBinding;
+                    if (binding != static_cast<GLint>(expected))
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
+                }
+                else if(item.name=="StudyObjects" && !custom) {
+                    const auto program=ShaderBackendAccess::Program(shader);
+                    auto idx=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
+                    constexpr GLenum key=GL_BUFFER_BINDING;GLint binding=-1;
+                    glGetProgramResourceiv(program,GL_SHADER_STORAGE_BLOCK,idx,1,&key,1,nullptr,&binding);
+                    if(binding!=4)return failure(ShaderErrorCode::BindingType,item.name,"Scene object binding differs from renderer ABI");
+                }
+                else if (item.name != "GEngineMaterials" && item.name != "GEngineInstances")
+                    return failure(ShaderErrorCode::Validation, item.name, "Unsupported packed storage block");
+            }
+            if (item.kind == ShaderResourceKind::BlockMember)
+            {
+                if (item.block == "GEngineViewLights" || item.block == "GEngineLightAssignment" || item.block == "GEngineIrradianceField")
+                {
+                    using Record = RenderBackend::PackedLight;
+                    struct Field { std::string_view name; ShaderValueType type; unsigned offset, stride; };
+                    constexpr Field records[]{
+                        {"geLightRecords[0].positionRange", ShaderValueType::Float4, offsetof(Record,positionRange), sizeof(Record)},
+                        {"geLightRecords[0].directionOuterCos", ShaderValueType::Float4, offsetof(Record,directionOuterCos), sizeof(Record)},
+                        {"geLightRecords[0].radianceInnerCos", ShaderValueType::Float4, offsetof(Record,radianceInnerCos), sizeof(Record)},
+                        {"geLightRecords[0].meta", ShaderValueType::UInt4, offsetof(Record,meta), sizeof(Record)}};
+                    constexpr Field assignment[]{
+                        {"geLightViewport", ShaderValueType::UInt4, 0, 0}, {"geLightCounts", ShaderValueType::UInt4, 16, 0},
+                        {"geTileMasks", ShaderValueType::UnsignedInteger, 32, 4}};
+                    constexpr Field irradiance[]{
+                        {"geFieldGrid", ShaderValueType::UInt4, 0, 0}, {"geFieldWorld", ShaderValueType::Float4, 16, 0},
+                        {"geFieldLimits", ShaderValueType::Float4, 32, 0}, {"geFieldWords", ShaderValueType::UnsignedInteger, 48, 4}};
+                    auto members = item.block == "GEngineViewLights" ? std::span<const Field>(records) :
+                        item.block == "GEngineLightAssignment" ? std::span<const Field>(assignment) : std::span<const Field>(irradiance);
+                    std::string_view name = item.name;
+                    if (name.ends_with("[0]")) name.remove_suffix(3);
+                    const auto field = std::ranges::find_if(members,[&](const Field& f){return name.ends_with(f.name);});
+                    if (field == members.end() || field->type != item.type || field->offset != item.byteOffset || field->stride != item.arrayStride)
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage member differs from renderer ABI");
+                }
+                if(item.block=="GEngineLightmapUV" && (item.type!=ShaderValueType::UnsignedInteger ||
+                   item.byteOffset!=0 || item.arrayStride!=4))
+                    return failure(ShaderErrorCode::BindingType,item.name,"Directional lightmap UV2 storage mismatch");
+                if(item.block=="StudyObjects" && (item.arrayStride!=160 ||
+                    (item.name.ends_with(".model") && (item.type!=ShaderValueType::Matrix4 || item.matrixStride!=16 || item.byteOffset!=0)) ||
+                    (item.name.ends_with(".surface") && (item.type!=ShaderValueType::UInt4 || item.byteOffset!=80))))
+                    return failure(ShaderErrorCode::BindingType,item.name,"Scene object layout differs from renderer ABI");
+                if (item.block == "GEngineMaterials" && (item.type != ShaderValueType::UInt4 || item.byteOffset != 0 || item.arrayStride != 16))
+                    return failure(ShaderErrorCode::BindingType, item.name, "Packed material word layout differs from shared material storage");
+                if (item.block == "GEngineInstances" && item.arrayStride != sizeof(RenderBackend::PackedInstance))
+                    return failure(ShaderErrorCode::BindingType, item.name, "Packed instance stride differs from renderer storage");
+                const std::pair<std::string_view, std::size_t> matrices[]{
+                    {"geView", offsetof(RenderBackend::PackedFrame, view)},
+                    {"geProjection", offsetof(RenderBackend::PackedFrame, projection)},
+                    {"geSkyView", offsetof(RenderBackend::PackedFrame, skyView)}};
+                for (const auto& [name, offset] : matrices)
+                    if (item.block == "GEngineFrame" && (item.name == name || item.name.ends_with(std::string(".") + std::string(name))) &&
+                        (item.type != ShaderValueType::Matrix4 || item.byteOffset != offset || item.matrixStride != 16))
+                        return failure(ShaderErrorCode::BindingType, item.name, "Packed frame matrix layout differs from renderer storage");
+            }
+            if (custom && item.kind == ShaderResourceKind::Uniform)
+            {
+                const auto texture = std::ranges::find(textures, item.name);
+                const bool control = item.name == "u_model" || item.name == "geInstanced" || item.name == "geInstanceBase" || item.name == "geMaterialOffset";
+                if (!control && texture == textures.end())
+                    return failure(ShaderErrorCode::Validation, item.name, "Material uniform was not converted to packed storage; use separate scalar/vector/matrix declarations");
+                if (texture != textures.end() && (item.type != ShaderValueType::Sampler2D || item.elements != 1))
+                    return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
+            }
+        }
+        return reflected;
+    }
+
+#include "SceneShaderReload.inl"
+#include "CustomShaderProgram.inl"
 
     std::string DescribeSceneResourceError(const SceneResourceError& error)
     {
@@ -1521,6 +1580,24 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         return {};
     }
 
+    std::expected<bool, SceneResourceError>
+    SceneRenderResources::PrepareMaterialPrograms(const MaterialAuthoringDesc& desc, bool primary)
+    {
+        if (!PublishedShaders()) return true;
+        const bool extended = UsesExtendedPbr(desc);
+        const auto family = desc.kind == MaterialKind::Unlit ? 1u : desc.kind == MaterialKind::Debug ? 2u : 0u;
+        if (desc.kind == MaterialKind::Standard ? m_OpaqueLitProgram : m_BuiltinPrograms[extended ? 3 : family]) return true;
+        const auto kind = family == 1 ? SceneMaterialKind::Unlit : family == 2 ? SceneMaterialKind::Helper : SceneMaterialKind::Lit;
+        const auto defaults = AuthoredParameters(MaterialAuthoringDesc{});
+        SceneShaderRecipe recipe(kind, Schema(defaults, extended), desc.kind);
+        std::vector requests{SceneShaders::SurfaceRecipe(recipe, {})};
+        if (desc.kind == MaterialKind::Standard) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+        for (auto& request : requests) request.primary &= primary;
+        auto ready = SceneShaders::Prepare(requests);
+        if (!ready) return std::unexpected(SceneResourceError{"material program", ready.error()});
+        return *ready;
+    }
+
     std::expected<MaterialInstance, SceneResourceError>
     SceneRenderResources::PrepareMaterial(const MaterialAuthoringDesc& desc)
     {
@@ -1548,12 +1625,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (!program)
             {
                 ++m_MaterialWork.programCreations;
-                auto description = DescribeSceneProgram(kind, parameters, desc.kind);
+                SceneShaderRecipe recipe(kind, parameters, desc.kind);
+                auto description = DescribeSceneProgram(recipe);
                 if (!description) return std::unexpected(description.error());
                 std::optional<unsigned> surfaceSlot;
                 if (kind == SceneMaterialKind::Lit)
                     surfaceSlot = desc.kind == MaterialKind::Standard ? 0u : 1u + 2u * unsigned(extended);
-                auto published = CacheProgram(*description, {}, nullptr, surfaceSlot);
+                auto published = CacheProgram(*description, {}, nullptr, surfaceSlot, &recipe);
                 if (!published) return std::unexpected(published.error());
                 program = *published;
                 if(desc.kind==MaterialKind::Standard)m_OpaqueLitExtended=extended;
@@ -1749,7 +1827,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         return *result;
     }
 
-    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareLocalProbeReceivers(IndirectReceiver kind)
+    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareLocalProbeReceivers(IndirectReceiver kind, bool incremental)
+    {
+        return PrepareReceivers(kind, incremental, true);
+    }
+
+    std::expected<bool,SceneResourceError> SceneRenderResources::PrepareReceivers(IndirectReceiver kind, bool incremental, bool primary)
     {
         const auto field=static_cast<size_t>(kind);
         if(m_LocalProbeReady[field])return true;
@@ -1757,7 +1840,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             // A mixed map needs plain sparse programs for its ordinary draws.
             const auto fallback=WithDirectionalLightmap(kind,UsesLightmapCells(kind),true);
             if(!m_LocalProbeReady[static_cast<size_t>(fallback)]){
-                auto ready=PrepareLocalProbeReceivers(fallback);
+                auto ready=PrepareReceivers(fallback,incremental,false);
                 if(!ready)return std::unexpected(ready.error());
                 return false;
             }
@@ -1783,9 +1866,20 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if(receiver.materialProgram==programs[i] && !needsProfile)continue;
             const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
             const auto parameters=Schema(defaults,opaque?m_OpaqueLitExtended:i==2);
-            auto desc=DescribeSceneProgram(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true,kind);
+            SceneShaderRecipe recipe(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true,kind);
+            if (incremental && PublishedShaders())
+            {
+                std::vector<SceneShaders::Recipe> requests;
+                if (!needsProfile) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {}));
+                if (opaque) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+                for (auto& request : requests) request.primary &= primary;
+                auto ready = SceneShaders::Prepare(requests);
+                if (!ready) return std::unexpected(SceneResourceError{"probe receiver", ready.error()});
+                if (!*ready) return false;
+            }
+            auto desc=DescribeSceneProgram(recipe);
             if(!desc)return std::unexpected(desc.error());
-            auto compiled=CompileProgram(*desc,{needsProfile?1u:0u},nullptr);
+            auto compiled=CompileProgram(*desc,{needsProfile?1u:0u},nullptr,{},&recipe);
             if(!compiled)return std::unexpected(compiled.error());
             if(needsProfile)Asset::ShaderBackendAccess::SetProfileReceiver(receiver.shader,std::move(compiled->shader));
             else receiver={programs[i],std::move(compiled->shader)};
@@ -1798,7 +1892,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     std::expected<SceneRenderResources::CompiledProgram, SceneResourceError>
     SceneRenderResources::CompileProgram(const Asset::ShaderDescription& description,
                                         Asset::ShaderVariantKey variant, const MaterialShaderDescription* material,
-                                        std::optional<unsigned> surfaceSlot)
+                                        std::optional<unsigned> surfaceSlot, const SceneShaderRecipe* recipe)
     {
         using namespace Asset;
         const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
@@ -1808,39 +1902,9 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (!selected) return std::unexpected(SceneResourceError{"shader variant", selected.error()});
         ++m_ShaderWork.cacheMisses;
         CachedProgram entry;
-        entry.custom = material != nullptr; entry.identity = (*selected)->identity;
+        entry.custom = material != nullptr;
+        entry.identity = std::make_shared<std::string>((*selected)->identity);
         entry.bindings.assign(description.Bindings().begin(), description.Bindings().end());
-        std::vector<ShaderSource> stages;
-        for (const auto& stage : (*selected)->stages) stages.push_back({stage.type, stage.source, stage.label});
-        std::vector<std::string> packedSources;
-        if (material)
-        {
-            // This temporary owner proves authored uniform types before the packed
-            // adapter removes them. The two cold links are explicit and counted.
-            auto authored = CreateShaderProgram(stages);
-            if (!authored) return std::unexpected(SceneResourceError{"authored shader", authored.error()});
-            auto reflected = authored->Reflect(description.Bindings());
-            if (!reflected) return std::unexpected(SceneResourceError{"authored reflection", reflected.error()});
-            entry.authored = std::move(*reflected);
-            for (const auto& item : entry.authored)
-            {
-                if (!item.active || item.name.starts_with("gl_")) continue;
-                if (item.kind == ShaderResourceKind::UniformBlock || item.kind == ShaderResourceKind::StorageBlock ||
-                    item.kind == ShaderResourceKind::BlockMember || !item.semantic ||
-                    std::none_of(description.Bindings().begin(), description.Bindings().end(),
-                        [&](const auto& binding) { return binding.name == item.name && binding.semantic == item.semantic; }))
-                    return failure(ShaderErrorCode::Validation, item.name, "Custom material exposes an undeclared or unsupported interface");
-            }
-            packedSources.reserve(stages.size());
-            for (const auto& stage : stages)
-            {
-                ++m_ShaderWork.packingPasses;
-                auto packed = RenderBackend::PackedStage(std::string(stage.source), false, material->Parameters(), stage.type);
-                if (!packed) return std::unexpected(packed.error());
-                packedSources.push_back(std::move(*packed));
-            }
-            for (std::size_t i = 0; i < stages.size(); ++i) stages[i].source = packedSources[i];
-        }
         Manager::ShaderManager::SurfaceProgram* resident = nullptr;
         if (surfaceSlot)
         {
@@ -1848,106 +1912,68 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             if (!manager) return std::unexpected(SceneResourceError{"surface program owner", manager.error()});
             resident = &(*manager)->m_SurfacePrograms.at(*surfaceSlot);
         }
-        const bool reuse = resident && resident->identity == entry.identity;
-        ShaderCreationResult shader = reuse ? ShaderCreationResult{ShaderBackendAccess::ShareLinked(resident->shader)}
-                                            : CreateShaderProgram(stages);
-        if (!shader) return std::unexpected(SceneResourceError{"packed shader", shader.error()});
-        auto reflected = shader->Reflect();
-        if (!reflected) return std::unexpected(SceneResourceError{"packed reflection", reflected.error()});
-        entry.packed = std::move(*reflected);
-        for (const auto& item : entry.packed)
+        const bool reuse = resident && resident->identity && *resident->identity == *entry.identity;
+        if (reuse) entry.identity = resident->identity;
+        const bool tracked = PublishedShaders() && (recipe || material);
+        SceneShaders::Recipe request;
+        if (material) request = SceneShaders::CustomRecipe(*material, **selected);
+        else if (tracked) request = SceneShaders::SurfaceRecipe(*recipe, variant);
+        if (material && material->FileBacked())
         {
-            if (item.kind == ShaderResourceKind::UniformBlock &&
-                (item.name != "GEngineFrame" || item.blockBytes > sizeof(RenderBackend::PackedFrame)))
-                return failure(ShaderErrorCode::BindingType, item.name, "Packed frame block does not match the renderer ABI");
-            if (item.kind == ShaderResourceKind::StorageBlock)
+            try
             {
-                if (item.name == "GEngineViewLights" || item.name == "GEngineLightAssignment" ||
-                    (!material && (item.name == "GEngineIrradianceField" || item.name == "GEngineLightmapUV")))
-                {
-                    const auto program = ShaderBackendAccess::Program(*shader);
-                    const auto index = glGetProgramResourceIndex(program, GL_SHADER_STORAGE_BLOCK, item.name.c_str());
-                    constexpr GLenum property = GL_BUFFER_BINDING;
-                    GLint binding = -1;
-                    glGetProgramResourceiv(program, GL_SHADER_STORAGE_BLOCK, index, 1, &property, 1, nullptr, &binding);
-                    const unsigned expected = item.name == "GEngineViewLights" ? RenderBackend::LightRecordBinding :
-                        item.name == "GEngineLightAssignment" ? RenderBackend::LightTileBinding :
-                        item.name == "GEngineLightmapUV" ? DirectionalLightmap::StorageBinding : IrradianceField::StorageBinding;
-                    if (binding != static_cast<GLint>(expected))
-                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
-                }
-                else if(item.name=="StudyObjects" && !material) {
-                    const auto program=ShaderBackendAccess::Program(*shader);
-                    auto idx=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
-                    constexpr GLenum key=GL_BUFFER_BINDING;GLint binding=-1;
-                    glGetProgramResourceiv(program,GL_SHADER_STORAGE_BLOCK,idx,1,&key,1,nullptr,&binding);
-                    if(binding!=4)return failure(ShaderErrorCode::BindingType,item.name,"Scene object binding differs from renderer ABI");
-                }
-                else if (item.name != "GEngineMaterials" && item.name != "GEngineInstances")
-                    return failure(ShaderErrorCode::Validation, item.name, "Unsupported packed storage block");
+                if (!SceneShaders::CurrentDescription(request, **selected))
+                    return failure(ShaderErrorCode::InvalidState, request.label, "Refresh the custom shader description");
             }
-            if (item.kind == ShaderResourceKind::BlockMember)
-            {
-                if (item.block == "GEngineViewLights" || item.block == "GEngineLightAssignment" || item.block == "GEngineIrradianceField")
-                {
-                    using Record = RenderBackend::PackedLight;
-                    struct Field { std::string_view name; ShaderValueType type; unsigned offset, stride; };
-                    constexpr Field records[]{
-                        {"geLightRecords[0].positionRange", ShaderValueType::Float4, offsetof(Record,positionRange), sizeof(Record)},
-                        {"geLightRecords[0].directionOuterCos", ShaderValueType::Float4, offsetof(Record,directionOuterCos), sizeof(Record)},
-                        {"geLightRecords[0].radianceInnerCos", ShaderValueType::Float4, offsetof(Record,radianceInnerCos), sizeof(Record)},
-                        {"geLightRecords[0].meta", ShaderValueType::UInt4, offsetof(Record,meta), sizeof(Record)}};
-                    constexpr Field assignment[]{
-                        {"geLightViewport", ShaderValueType::UInt4, 0, 0}, {"geLightCounts", ShaderValueType::UInt4, 16, 0},
-                        {"geTileMasks", ShaderValueType::UnsignedInteger, 32, 4}};
-                    constexpr Field irradiance[]{
-                        {"geFieldGrid", ShaderValueType::UInt4, 0, 0}, {"geFieldWorld", ShaderValueType::Float4, 16, 0},
-                        {"geFieldLimits", ShaderValueType::Float4, 32, 0}, {"geFieldWords", ShaderValueType::UnsignedInteger, 48, 4}};
-                    auto members = item.block == "GEngineViewLights" ? std::span<const Field>(records) :
-                        item.block == "GEngineLightAssignment" ? std::span<const Field>(assignment) : std::span<const Field>(irradiance);
-                    std::string_view name = item.name;
-                    if (name.ends_with("[0]")) name.remove_suffix(3);
-                    const auto field = std::ranges::find_if(members,[&](const Field& f){return name.ends_with(f.name);});
-                    if (field == members.end() || field->type != item.type || field->offset != item.byteOffset || field->stride != item.arrayStride)
-                        return failure(ShaderErrorCode::BindingType, item.name, "Packed storage member differs from renderer ABI");
-                }
-                if(item.block=="GEngineLightmapUV" && (item.type!=ShaderValueType::UnsignedInteger ||
-                   item.byteOffset!=0 || item.arrayStride!=4))
-                    return failure(ShaderErrorCode::BindingType,item.name,"Directional lightmap UV2 storage mismatch");
-                if(item.block=="StudyObjects" && (item.arrayStride!=160 ||
-                    (item.name.ends_with(".model") && (item.type!=ShaderValueType::Matrix4 || item.matrixStride!=16 || item.byteOffset!=0)) ||
-                    (item.name.ends_with(".surface") && (item.type!=ShaderValueType::UInt4 || item.byteOffset!=80))))
-                    return failure(ShaderErrorCode::BindingType,item.name,"Scene object layout differs from renderer ABI");
-                if (item.block == "GEngineMaterials" && (item.type != ShaderValueType::UInt4 || item.byteOffset != 0 || item.arrayStride != 16))
-                    return failure(ShaderErrorCode::BindingType, item.name, "Packed material word layout differs from shared material storage");
-                if (item.block == "GEngineInstances" && item.arrayStride != sizeof(RenderBackend::PackedInstance))
-                    return failure(ShaderErrorCode::BindingType, item.name, "Packed instance stride differs from renderer storage");
-                const std::pair<std::string_view, std::size_t> matrices[]{
-                    {"geView", offsetof(RenderBackend::PackedFrame, view)},
-                    {"geProjection", offsetof(RenderBackend::PackedFrame, projection)},
-                    {"geSkyView", offsetof(RenderBackend::PackedFrame, skyView)}};
-                for (const auto& [name, offset] : matrices)
-                    if (item.block == "GEngineFrame" && (item.name == name || item.name.ends_with(std::string(".") + std::string(name))) &&
-                        (item.type != ShaderValueType::Matrix4 || item.byteOffset != offset || item.matrixStride != 16))
-                        return failure(ShaderErrorCode::BindingType, item.name, "Packed frame matrix layout differs from renderer storage");
-            }
-            if (material && item.kind == ShaderResourceKind::Uniform)
-            {
-                const auto texture = std::find_if(material->Textures().begin(), material->Textures().end(),
-                    [&](const auto& slot) { return slot.name == item.name; });
-                const bool control = item.name == "u_model" || item.name == "geInstanced" || item.name == "geInstanceBase" || item.name == "geMaterialOffset";
-                if (!control && texture == material->Textures().end())
-                    return failure(ShaderErrorCode::Validation, item.name, "Material uniform was not converted to packed storage; use separate scalar/vector/matrix declarations");
-                if (texture != material->Textures().end() && (item.type != ShaderValueType::Sampler2D || item.elements != 1))
-                    return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
-            }
+            catch (const std::exception& e) { return failure(ShaderErrorCode::FileRead, request.label, e.what()); }
         }
-        if (!reuse && surfaceSlot == 0u && description.VariantCount() == 2)
+        auto available = tracked ? editorShaders->Take(request, **selected, &entry.identity, &entry.authored, &entry.packed)
+                                 : std::optional<Shader>{};
+        const auto compile = [&](const ShaderVariantSource& source, std::string_view family) -> ShaderCreationResult {
+            if (const auto* inputs = PublishedShaders())
+            {
+                auto dependencies = std::string(family) + SceneShaders::Dependencies(request, *inputs);
+                Log::GetCoreLogger()->info("Shader on demand {} {}", request.label, family);
+                return SceneShaders::Link(source, dependencies, editorShaders->cache, editorShaders->initial);
+            }
+            std::vector<ShaderSource> stages;
+            for (const auto& stage : source.stages) stages.push_back({stage.type, stage.source, stage.label});
+            return CreateShaderProgram(stages);
+        };
+        std::optional<ShaderVariantSource> packed;
+        SceneShaders::AuthoredInterface authored;
+        if (material && !available)
         {
-            auto profile = CompileProgram(description, {1}, nullptr, 2u);
+            // Check the authored types before the adapter removes uniforms.
+            auto source = compile(**selected, "authored");
+            if (!source) return std::unexpected(SceneResourceError{"authored shader", source.error()});
+            auto inspected = SceneShaders::InspectAuthored(*source, **selected, description.Bindings());
+            if (!inspected) return std::unexpected(SceneResourceError{"authored reflection", inspected.error()});
+            authored = std::move(*inspected);
+            entry.authored = authored.resources;
+            packed.emplace(**selected);
+            try { request.materialPack(*packed); }
+            catch (const std::exception& e) { return failure(ShaderErrorCode::Validation, request.label, e.what()); }
+            m_ShaderWork.packingPasses += packed->stages.size();
+        }
+        ShaderCreationResult shader = reuse ? ShaderCreationResult{ShaderBackendAccess::ShareLinked(resident->shader)}
+            : available ? ShaderCreationResult{std::move(*available)} : packed ? compile(*packed, "material") : compile(**selected, "");
+        if (!shader) return std::unexpected(SceneResourceError{"packed shader", shader.error()});
+        if (!available)
+        {
+            auto reflection = request.inspectPacked ? request.inspectPacked(*shader) : InspectPacked(*shader);
+            if (!reflection) return std::unexpected(SceneResourceError{"packed reflection", reflection.error()});
+            entry.packed = std::move(*reflection);
+        }
+        if (!reuse && surfaceSlot == 0u && description.VariantCount() == 2 && !ShaderBackendAccess::ProfileReceiver(*shader))
+        {
+            auto profile = CompileProgram(description, {1}, nullptr, 2u, recipe);
             if (!profile) return std::unexpected(profile.error());
             ShaderBackendAccess::SetProfileReceiver(*shader, std::move(profile->shader));
         }
+        if (tracked && !available && !reuse)
+            editorShaders->Track(std::move(request), packed ? *packed : **selected, *shader, entry.identity,
+                                 std::move(authored), entry.packed);
         if (resident && !reuse)
             *resident = {entry.identity, ShaderBackendAccess::ShareLinked(*shader)};
         return CompiledProgram{std::move(*shader), std::move(entry)};
@@ -1956,21 +1982,21 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
     std::expected<Asset::ShaderProgramHandle, SceneResourceError>
     SceneRenderResources::CacheProgram(const Asset::ShaderDescription& description,
                                       Asset::ShaderVariantKey variant, const MaterialShaderDescription* material,
-                                      std::optional<unsigned> surfaceSlot)
+                                      std::optional<unsigned> surfaceSlot, const SceneShaderRecipe* recipe)
     {
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"shader cache", SceneResourceCode::PublicationBusy});
         auto selected = description.Select(variant);
         if (!selected) return std::unexpected(SceneResourceError{"shader variant", selected.error()});
         for (std::size_t i = 0; i < m_ShaderWork.programs; ++i)
-            if (m_ProgramCache[i].custom == (material != nullptr) && m_ProgramCache[i].identity == (*selected)->identity)
+            if (m_ProgramCache[i].custom == (material != nullptr) && *m_ProgramCache[i].identity == (*selected)->identity)
             {
                 ++m_ShaderWork.cacheHits;
                 return m_ProgramCache[i].handle;
             }
         if (m_ShaderWork.programs == m_ProgramCache.size())
             return std::unexpected(SceneResourceError{"shader cache", Asset::ShaderError{Asset::ShaderErrorCode::Capacity, {}, {}, "Scene shader cache has 64 entries"}});
-        auto compiled = CompileProgram(description, variant, material, surfaceSlot);
+        auto compiled = CompileProgram(description, variant, material, surfaceSlot, recipe);
         if (!compiled) return std::unexpected(compiled.error());
         auto publication = m_Publication.BeginPublication();
         auto handle = m_Programs.Create(publication, std::move(compiled->shader));
@@ -2036,6 +2062,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (m_ReloadSerial == (std::numeric_limits<std::uint64_t>::max)())
             return failure(SceneResourceCode::ReloadStale, "shader reload ticket exhausted");
         candidate->ticket = {target, ++m_ReloadSerial};
+        if (PublishedShaders()) candidate->sourceGeneration = editorShaders->status.generation;
         m_ReloadStatus = {ShaderReloadState::Failed, candidate->ticket};
         auto selected = description.Program().Select(variant);
         if (!selected) return std::unexpected(SceneResourceError{"reload variant", selected.error()});
@@ -2082,13 +2109,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
                     return failure(SceneResourceCode::InvalidMaterial, "reload source bindings are invalid");
             }
         }
-        candidate->changed = previousCache->identity != (*selected)->identity || !defaultsMatch;
+        candidate->changed = *previousCache->identity != (*selected)->identity || !defaultsMatch;
         candidate->cacheCount = m_ShaderWork.programs;
         if (candidate->changed)
         {
             Asset::ShaderProgramHandle program;
             for (std::size_t i = 0; i < m_ShaderWork.programs; ++i)
-                if (m_ProgramCache[i].custom && m_ProgramCache[i].identity == (*selected)->identity)
+                if (m_ProgramCache[i].custom && *m_ProgramCache[i].identity == (*selected)->identity)
                 {
                     program = m_ProgramCache[i].handle;
                     ++m_ShaderWork.cacheHits;
@@ -2183,6 +2210,8 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         } cleanup{*this};
         auto& candidate = *m_Reload;
         m_ReloadStatus.state = ShaderReloadState::Stale;
+        if (PublishedShaders() && editorShaders->status.generation != candidate.sourceGeneration)
+            return std::unexpected(SceneResourceError{"shader sources changed during material preparation", SceneResourceCode::ReloadStale});
         bool matches = true;
         std::size_t count = 0;
         {
@@ -2242,7 +2271,7 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         auto selected = description.Program().Select(variant);
         if (!selected) return std::unexpected(SceneResourceError{"shader variant", selected.error()});
         for (std::size_t i = 0; i < m_ShaderWork.programs; ++i)
-            if (m_ProgramCache[i].custom && m_ProgramCache[i].identity == (*selected)->identity)
+            if (m_ProgramCache[i].custom && *m_ProgramCache[i].identity == (*selected)->identity)
                 return std::span<const Asset::ShaderReflection>(m_ProgramCache[i].authored);
         return std::unexpected(SceneResourceError{"shader interface not created", SceneResourceCode::InvalidMaterial});
     }
@@ -2273,13 +2302,15 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             return std::unexpected(
                 SceneResourceError{"material description", SceneResourceCode::InvalidMaterial});
         std::optional<Asset::ShaderDescription> standard;
+        std::optional<SceneShaderRecipe> recipe;
         if (!custom)
         {
-            auto description = DescribeSceneProgram(desc.kind, desc.parameters);
+            recipe.emplace(desc.kind, desc.parameters);
+            auto description = DescribeSceneProgram(*recipe);
             if (!description) return std::unexpected(description.error());
             standard = std::move(*description);
         }
-        auto program = CacheProgram(custom ? custom->Program() : *standard, variant, custom);
+        auto program = CacheProgram(custom ? custom->Program() : *standard, variant, custom, {}, recipe ? &*recipe : nullptr);
         if (!program) return std::unexpected(program.error());
         // Every failure (including standard container unwinding) retires only this
         // transaction's versions. Dependent local leases end before rollback runs.

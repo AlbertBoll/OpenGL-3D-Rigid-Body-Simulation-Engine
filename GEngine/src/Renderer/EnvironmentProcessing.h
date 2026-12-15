@@ -1,6 +1,7 @@
 #pragma once
 #include "Project/ProjectEnvironment.h"
 #include "Core/FrameBuffer.h"
+#include "Renderer/SceneShaderReload.h"
 #include <functional>
 
 namespace GEngine
@@ -40,6 +41,7 @@ namespace GEngine
         unsigned MipCount() const;
         Project::EnvironmentSizes Sizes() const;
         bool Restored() const;
+        std::uint64_t LightingRevision() const;
         // The caller retains this immutable generation through submission. Linear cube
         // samples use RadianceScale(); the shared integration LUT uses its native scale.
         Project::Result<void> BindLighting(unsigned irradianceUnit,unsigned specularUnit,unsigned brdfUnit) const;
@@ -48,13 +50,14 @@ namespace GEngine
             EnvironmentFraming framing={},const EnvironmentOriginalPanorama* original=nullptr) const;
     private:
         friend class EnvironmentProcessing;
+        friend class EnvironmentShaderRefresh;
         SceneRenderResources* skyOwner_{};
     };
 
     class EnvironmentProcessing {
     public:
         static Project::Result<std::unique_ptr<EnvironmentProcessing>> Begin(SceneRenderResources&,
-            std::shared_ptr<Project::PreparedEnvironment>);
+            std::shared_ptr<Project::PreparedEnvironment>,const Project::Descriptor* project=nullptr);
         ~EnvironmentProcessing();
         Project::Result<bool> Advance();
         Project::Result<bool> AdvanceBudgeted(bool stopAtRenderable=false,const std::function<void(const char*)>& observe={});
@@ -64,11 +67,25 @@ namespace GEngine
         std::shared_ptr<EnvironmentGeneration> Completed() const;
         std::shared_ptr<std::vector<std::byte>> CachePayload() const;
     private:
+        friend class EnvironmentShaderRefresh;
         struct Work;
         explicit EnvironmentProcessing(std::unique_ptr<Work>);
         std::unique_ptr<Work> work_;
     };
-    std::filesystem::path EnvironmentCachePath(const std::filesystem::path&,const Project::EnvironmentRecord&);
+    // The importer parks while these private, frame-budgeted bakes use its
+    // linked programs. No live texture or program changes until Commit.
+    class EnvironmentShaderRefresh {
+    public:
+        EnvironmentShaderRefresh();
+        ~EnvironmentShaderRefresh();
+        bool Advance(const SceneShaderReload::Schedule&,const std::function<unsigned(unsigned)>& replacement);
+        std::size_t Commit();
+    private:
+        struct State;
+        std::unique_ptr<State> state;
+    };
+    std::filesystem::path EnvironmentCachePath(const std::filesystem::path&,const Project::EnvironmentRecord&,
+        std::string_view kernelRecipe={});
     std::shared_ptr<std::vector<std::byte>> ReadEnvironmentCache(const std::filesystem::path&,const Project::EnvironmentRecord&,float& peakRadiance,const std::atomic_bool* cancel=nullptr);
     bool WriteEnvironmentCache(const std::filesystem::path&,const Project::EnvironmentRecord&,float peakRadiance,std::span<const std::byte>,const Asset::UploadCancellation* cancel=nullptr);
 }

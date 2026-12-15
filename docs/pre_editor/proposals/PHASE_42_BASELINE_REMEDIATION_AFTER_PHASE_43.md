@@ -2,7 +2,19 @@
 
 ## Current development baseline
 
-**Scoped Owner PASS · Thumbnail Cache & Resource Isolation · 14 December 2026.** The Owner completed manual review and approved the [persistent scene thumbnail implementation and standard Release x64 Editor](../THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md#owner-decision) as the current development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/thumbnail-cache-isolation-approved.json) identifies `pre-editor-thumbnail-cache-isolation-approved` on `pre-editor/refactor`.
+**Scoped Owner PASS · Shader Infrastructure Completion · 15 December 2026.** The Owner completed manual review using the ordinary Visual Studio Release x64 workflow. The [approved OpenGL infrastructure](../SHADER_INFRASTRUCTURE_COMPLETION_OWNER_REVIEW.md#owner-decision) is the current development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/shader-infrastructure-approved.json) identifies `pre-editor-shader-infrastructure-approved` on `pre-editor/refactor`. Keep the isolated compiler, unified transactional reload, persistent program binary cache, background task interface and progress, diagnostics, cancellation, recovery, dependent lighting replacement and shared technical reference library.
+
+| Shader checkpoint artifact | SHA-256 |
+| --- | --- |
+| Owner-reviewed executable recovered with the [executable overlay](../../../logs/pre_editor/shader-infrastructure-publication/preserved/owner-release-x64-executable.zip) | `fe4b9631ba41791eea79ad8d3afd2c5a8a35ad73c9041ab46b120cfb0b92d878` |
+| Original automated executable in the package | `5d7feb50ead118e740dd86ca8f2e9708510cd8f9c20231c79c12585368dd52d6` |
+| [Original Release x64 package](../../../logs/pre_editor/shader-infrastructure/release.zip) | `194a14ca66efda0d69c9714d0f2f42f4b9ee8ba2844672688e212cceeaa191ce` |
+
+Keep both executable identities. The [323 matching dependencies](../../../logs/pre_editor/shader-infrastructure-publication/reviewed.json) and restored shader files accompany the Owner build. **Native first-use responsiveness remains open.** The ordinary package stalled for 461, 517 and 470 ms during native preparation. Idle deferral still permits presentation and input stalls. The [real-draw warm-up investigation](../SHADER_NATIVE_FIRST_USE_RESPONSIVENESS_FOLLOW_UP.md) closed without adoption. Retain independent UI presentation in a separate process as a deferred option. This PASS grants no blanket performance waiver or final qualification. Phase 43 remains **rejected and unpublished**. No further campaign starts here.
+
+### Previous development and recovery checkpoints
+
+**Scoped Owner PASS · Thumbnail Cache & Resource Isolation · 14 December 2026.** The Owner completed manual review and approved the [persistent scene thumbnail implementation and standard Release x64 Editor](../THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md#owner-decision) as the preceding development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/thumbnail-cache-isolation-approved.json) identifies `pre-editor-thumbnail-cache-isolation-approved` on `pre-editor/refactor`.
 
 Capture from a successfully rendered active scene. Reuse validated images across sessions, retain stale images during refresh and support saved preview cameras. Keep image loads asynchronous and bounded. Explicit opens take priority. An uncached scene remains draggable with a placeholder and requires no speculative full-scene residency.
 
@@ -11,9 +23,9 @@ Capture from a successfully rendered active scene. Reuse validated images across
 | Standard `GEngineEditor.exe` inside the package | `aa614934f3990df3a48c5ad694263da4d22592ce2580f771e0702f6a6a239617` |
 | [Review ZIP](../../../logs/pre_editor/thumbnail-isolation/review.zip) and [preserved copy](../../../logs/pre_editor/thumbnail-isolation-publication/preserved/review.zip) | `bda0c451f671afac98cd8993e901d3e7bcbfd2f91bbc1d455bef221ada93cff5` |
 
-Keep the exact approved archives and matching dependencies before later builds. The ordinary build directory contained a different executable at publication. This PASS leaves all six [mandatory visual acceptance criteria](#mandatory-open-visual-acceptance-criteria), performance gates and historical qualification requirements in force. Campaign C remains unstarted.
+Keep the exact approved archives and matching dependencies before later builds. The ordinary build directory contained a different executable at publication. This PASS leaves all six [mandatory visual acceptance criteria](#mandatory-open-visual-acceptance-criteria), performance gates and historical qualification requirements in force. The approved baseline and recovery checkpoints remain unchanged.
 
-### Previous development and recovery checkpoints
+**Campaign C — research completed, production adoption deferred · 15 December 2026.** The Owner declined the implementation. Releasing one texture saved 21.33 MiB in stationary Bistro and nothing in the sampled Sponza and Warehouse views. The benefit did not justify the added resource management and restoration cost. Production retains full texture residency, Campaign B’s resource architecture and the approved thumbnail implementation. The [closure and restoration report](../DEMAND_DRIVEN_TEXTURE_RESIDENCY_CLOSURE.md) and [research review](../DEMAND_DRIVEN_TEXTURE_RESIDENCY_OWNER_REVIEW.md) preserve the performance misses, visual findings and temporal evidence. No qualification gate is waived.
 
 **Scoped Owner PASS · Campaign B — Transactional GPU Resource Residency · 14 December 2026.** The [approved full-residency Editor](../GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md#owner-decision) remains the visual fidelity reference for Campaign C. The [Campaign B checkpoint record](../../../pre-editor-checkpoints/campaign-b-gpu-residency-approved.json) identifies the parent `212717e44bc96b5d8194d03f23a0f9c46986bffc`, its tag `pre-editor-campaign-b-gpu-residency-approved` and its recovery dependencies.
 
@@ -35,14 +47,14 @@ Preserve all frame-time and submission-tail misses. Campaign B passed eight abso
 | Area | Decision or outstanding requirement |
 | --- | --- |
 | GPU Resource Residency Architecture | Campaign B accepted. Account for active, incoming and retiring allocations together. Protect essential Editor resources, full quality and the device reserve. Keep exact recovery data, wait for readers and GPU completion before reclaiming storage, and publish after presentation. Keep explicit scene requests ahead of speculative previews. |
-| Shader and Asset Hot Reload | Validate replacements before switching readers. Preserve a working generation on failure and retire old resources safely. |
-| Asynchronous Asset Processing | Keep input and progress responsive during preparation. Separate optional thumbnails from scene requests and support cancellation without losing the active scene. |
+| Shader Infrastructure Completion | Accepted for development. Schedule missing variants, reuse compatible programs, report progress and validate complete replacements before switching readers. Preserve a working generation on failure and retire old resources safely. Continuous input and presentation through native first use remain required. Measure the full interval through activation, including warm-up and first presentation. |
+| Asynchronous Asset Processing, Derived Data Cache & Asset Hot Reload | Future dedicated campaign. Extend the task view to imports, texture processing, mesh building, GPU uploads, collision cooking and lighting baking. Reuse existing workers. Track source dependencies and versioned derived products, recover from misses and validate replacements before publication. Keep explicit scene requests ahead of thumbnails. Support cancellation, failure recovery and safe retirement without losing the active scene. This work requires separate authorization. |
 | Interactive Lighting Baking and Hot Swap | Provide stable previews and a cancellable Editor build. Install a complete result only when its dependencies still match. |
 | Regional Invalidation and Incremental Baking | Track affected transport dependencies, preserve valid unaffected regions and rebuild affected ones. Restore matching results after Undo. |
 
 ## Mandatory open visual acceptance criteria
 
-The Owner requires all six criteria below. Both Campaign B and Thumbnail Cache & Resource Isolation approvals leave them open. Resolve unacceptable visual defects before final Phase 43 qualification. This amendment starts no implementation campaign.
+The Owner requires all six criteria below. Campaign B, Thumbnail Cache & Resource Isolation and Shader Infrastructure Completion approvals leave them open. Resolve unacceptable visual defects before final Phase 43 qualification. This amendment starts no implementation campaign.
 
 ### Campaign C — Demand-driven Texture Residency
 
@@ -50,7 +62,9 @@ Preserve the visual fidelity of the approved Campaign B full-residency build. Re
 
 ### Static Lighting & Visibility Fidelity Qualification
 
-Resolve residual light leakage, abnormal bright blocks at corners and surface contacts, and discontinuities in lighting and shadows. Correct contact lighting at walls, columns, stairs and architectural ornaments. Verify that directional illumination conveys architectural form and spatial depth. Investigate how the lighting representation and visibility calculations cause these defects. Fix the underlying mechanisms across scenes.
+**Future architecture decision after independent scene generalization.** Previous static lighting and visibility campaigns fell short of the Owner’s overall visual quality objective. Static Lighting & Visibility Fidelity remains mandatory for visual acceptance. The choice of representation stays open. After [independent scene generalization](#scene-rendering-generalization), evaluate whether to retain, simplify or replace the existing lighting architecture. Continued repair of the current representation is optional. Reuse prior research and evidence from rejected experiments. Avoid repeating unsuccessful strategies or accumulating scene-specific patches. This strategy authorizes no lighting investigation or implementation during Campaign C.
+
+Resolve residual light leakage, abnormal bright blocks at corners and surface contacts, and discontinuities in lighting and shadows. Correct contact lighting at walls, columns, stairs and architectural ornaments. Verify that directional illumination conveys architectural form and spatial depth. Use the generalization evidence to identify the underlying causes and require the chosen architecture to address them across scenes.
 
 **Natural shadow appearance remains an open acceptance requirement.** The Owner identified unnaturally dark shadows and insufficient shadow detail in Sponza. Physically plausible multi-bounce light transport must provide natural indirect illumination in shaded areas. Preserve architectural detail, correct directional response and spatial depth in shadow while retaining genuinely dark recesses and natural scene contrast. Require natural transitions between directly lit and shaded surfaces, appropriate contact shadows, and correct occlusion of both diffuse and specular light.
 

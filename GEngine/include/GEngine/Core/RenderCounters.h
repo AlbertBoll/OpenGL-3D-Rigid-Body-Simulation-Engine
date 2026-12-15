@@ -115,6 +115,18 @@ namespace GEngine::RenderCounters
     }
 #endif
 
+    // Each context keeps one program through a share-group exchange. Change
+    // the diagnostic key without allocating at the publication boundary.
+    inline void ExchangeProgram(GLuint outgoing, GLuint incoming) noexcept
+    {
+#if GENGINE_RENDER_COUNTERS
+        auto& names = Detail::state.names;
+        auto node = names.extract(Detail::KeyFor(Resource::Program, outgoing));
+        if (node.empty()) return;
+        std::get<2>(node.key()) = incoming;
+        names.insert(std::move(node));
+#endif
+    }
     inline Snapshot Current()
     {
 #if GENGINE_RENDER_COUNTERS

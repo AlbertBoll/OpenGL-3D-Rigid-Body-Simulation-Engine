@@ -40,7 +40,7 @@ struct SceneOpening
     std::optional<Image> image;
     std::optional<Asset::StagedRgbaUpload> upload;
     std::optional<FrameSubmission> submission;
-    bool coverageReady{}, selectionMultisample{};
+    bool programsReady{}, coverageReady{}, selectionMultisample{};
     unsigned selectionVariants{};
     std::function<void()> queuedWork;
     const std::filesystem::path derivedDirectory;
@@ -596,8 +596,9 @@ struct SceneOpening
                         }
                         ++binding;continue;
                     }
-                    auto made=PublishPreparedMaterial(doc->Project(),ref.uri,*surface,doc->Resources(),cache);
-                    if(!made)return std::unexpected(made.error());
+                    auto made=AdvancePreparedMaterial(doc->Project(),ref.uri,*surface,doc->Resources(),cache,
+                        !doc->ViewSettings().NeedsIndirectReceiver());
+                    if(!made || !*made)return made;
                     surface.reset();++material;continue;
                 }
                 if(model){

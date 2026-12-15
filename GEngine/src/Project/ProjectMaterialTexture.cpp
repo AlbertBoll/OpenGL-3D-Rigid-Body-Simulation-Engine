@@ -491,15 +491,34 @@ namespace GEngine::Project
         return BindMaterial(project,material,resources,cache);
     }
 
+    static Result<MaterialHandle> PublishBound(const std::string& uri,const MaterialRecord& material,
+        SceneRenderResources& resources,MaterialCache& cache,const MaterialAuthoringDesc& desc)
+    {
+        auto handle=resources.CreateMaterial(desc);
+        if(!handle)return Failure({},DescribeSceneResourceError(handle.error()));
+        cache.materials.emplace(uri,MaterialCache::Material{material,*handle});
+        return *handle;
+    }
+
     Result<MaterialHandle> PublishPreparedMaterial(const Descriptor& project,const std::string& uri,
         const MaterialRecord& material,SceneRenderResources& resources,MaterialCache& cache)
     {
         auto desc=BindPreparedMaterial(project,material,resources,cache);
         if(!desc)return std::unexpected(desc.error());
-        auto handle=resources.CreateMaterial(*desc);
-        if(!handle)return Failure({},DescribeSceneResourceError(handle.error()));
-        cache.materials.emplace(uri,MaterialCache::Material{material,*handle});
-        return *handle;
+        return PublishBound(uri,material,resources,cache,*desc);
+    }
+
+    Result<bool> AdvancePreparedMaterial(const Descriptor& project,const std::string& uri,
+        const MaterialRecord& material,SceneRenderResources& resources,MaterialCache& cache,bool primary)
+    {
+        auto desc=BindPreparedMaterial(project,material,resources,cache);
+        if(!desc)return std::unexpected(desc.error());
+        auto ready=resources.PrepareMaterialPrograms(*desc,primary);
+        if(!ready)return Failure({},DescribeSceneResourceError(ready.error()));
+        if(!*ready)return false;
+        auto result=PublishBound(uri,material,resources,cache,*desc);
+        if(!result)return std::unexpected(result.error());
+        return true;
     }
 
     void Wire::MaterialFields(Fields& f,const Descriptor& p,MaterialRecord& m) {AssetFields(f,p,m);}

@@ -535,6 +535,12 @@ namespace GEngine::Asset
         result.m_State = std::make_shared<AttachmentState>(AttachmentState{std::move(currentName), target, SDL_GL_GetCurrentContext(), units});
         return result;
     }
+    GLuint AssetDetail::TextureBackend::Name(const TextureResource& image)
+    {
+        GLContextThread::RequireCurrent("Private texture access");
+        AssetDetail::RequireInvariant(image.m_Storage && image.m_Storage->context == SDL_GL_GetCurrentContext());
+        return image.m_Storage->name;
+    }
     std::expected<GLuint, TextureError> AssetDetail::TextureBackend::Name(const TextureView& view)
     {
         GLContextThread::RequireCurrent("Texture view access");

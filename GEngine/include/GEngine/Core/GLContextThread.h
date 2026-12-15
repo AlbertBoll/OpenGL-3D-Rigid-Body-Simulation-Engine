@@ -23,6 +23,9 @@ namespace GEngine::GLContextThread
         // Backend diagnostic query; installed with the owning context, never by
         // a resource destructor. Keep SDL symbol references at context creation.
         inline thread_local std::uintptr_t (*currentContextIdentity)() = nullptr;
+        // The window owner creates an unbound shared WGL context. Only its
+        // importer thread binds it. No SDL context migrates between threads.
+        inline thread_local std::uintptr_t compilerContext{};
         struct Owner { std::thread::id thread; };
         struct Registration
         {
@@ -87,6 +90,8 @@ namespace GEngine::GLContextThread
     // Passing this query is not permission to transfer a context or GPU resource.
     inline bool IsCurrentOwner()
     {
+        if (Detail::compilerContext)
+            return Detail::currentContextIdentity && Detail::currentContextIdentity() == Detail::compilerContext;
         const auto context = SDL_GL_GetCurrentContext();
         auto& registry = Detail::Contexts();
         const std::lock_guard lock(registry.mutex);

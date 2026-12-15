@@ -5,6 +5,7 @@
 #include "ThumbnailService.h"
 #include "Assets/AsyncUploadQueue.h"
 #include "Core/RuntimeAssets.h"
+#include "Renderer/SceneShaderReload.h"
 #include <functional>
 
 namespace GEngine::Editor::ThumbnailPreparation
@@ -29,6 +30,7 @@ namespace GEngine::Editor::ThumbnailPreparation
         std::optional<Asset::SamplerDesc> sampler;
         bool inheritsWorldSampler{};
         std::string error;
+        uint64_t shaderRevision{};
         size_t imageIndex{},materialIndex{};
         bool cached{};
     };
@@ -44,15 +46,7 @@ namespace GEngine::Editor::ThumbnailPreparation
     }
     inline uint64_t ShaderRevision()
     {
-        static const auto value=[]{
-            auto h=ThumbnailDisk::Seed;
-            for(auto file:{"Shaders/pbr_cascade_shadow.vert","Shaders/pbr_cascade_shadow.frag","Shaders/skybox_environment.frag","Shaders/basic.vert","Shaders/basic.frag"}){
-                auto p=RuntimeAssets::TryFile(file);
-                if(p)if(auto digest=ThumbnailDisk::Fingerprint(PathFromUtf8(*p)))
-                    h=ThumbnailDisk::Hash(std::as_bytes(std::span(digest->sha256)),h);
-            }
-            return h;
-        }();return value;
+        return SceneShaderReload::PreviewRevision();
     }
     inline std::string LegacySceneKey(const Descriptor& project,std::string_view uri,std::string_view device)
     {
@@ -77,8 +71,9 @@ namespace GEngine::Editor::ThumbnailPreparation
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
         const bool rendered=item.kind!=AssetKind::Texture && item.kind!=AssetKind::Environment;
+        out->shaderRevision=ShaderRevision();
         entry.key=std::format("{}/192x4/{:x}/{}/{:x}/{:x}/{}",rendered?"studio-v3-pbr-neutral":"studio-v2",
-            ShaderRevision(),device,project.id,item.ref.id,uri);
+            out->shaderRevision,device,project.id,item.ref.id,uri);
         if(!requireResources && ThumbnailDisk::Load(directory,project,entry,stop)){
             if(item.kind==AssetKind::Texture){
                 auto t=ReadTexture(project,uri);if(!t){out->error=t.error().detail;return out;}

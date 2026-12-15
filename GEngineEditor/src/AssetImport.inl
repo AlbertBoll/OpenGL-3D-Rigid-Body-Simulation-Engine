@@ -194,7 +194,7 @@ void ProjectContent::PollImports(bool editing)
     if(!s.jobs.empty()){s.PollFolder();s.PollJobs();}
     if(!s.pendingSky){
         if(s.doc.ViewSettings().NeedsIndirectReceiver()){
-            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver());
+            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver(),true);
             if(!linked)s.diagnostic=DescribeSceneResourceError(linked.error());
         }
         if(s.requestedProbe.id || s.doc.ViewSettings().localProbe)s.PrepareProbe();
@@ -228,7 +228,7 @@ Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
     auto& s=*state;auto pending=s.doc.PendingSkies();
     if(pending.empty()){
         if(s.doc.ViewSettings().NeedsIndirectReceiver()){
-            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver());
+            auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver(),true);
             if(!linked)return std::unexpected(Error{ErrorCode::InvalidDocument,s.doc.Project().file,DescribeSceneResourceError(linked.error())});
             if(!*linked)return false;
         }
@@ -262,7 +262,7 @@ bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
         if(!doc.EnvironmentProducts(requestedProbe)){probeError="The capture needs a linear HDR panorama.";return true;}
     }
     if(!doc.LocalProbeProducts(*p))return true;
-    auto linked=doc.Resources().PrepareLocalProbeReceivers(doc.ActiveIndirectReceiver());
+    auto linked=doc.Resources().PrepareLocalProbeReceivers(doc.ActiveIndirectReceiver(),true);
     if(!linked){probeError=DescribeSceneResourceError(linked.error());return true;}
     return *linked;
 }

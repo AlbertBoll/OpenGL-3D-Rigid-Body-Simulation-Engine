@@ -1,8 +1,8 @@
 #include "gepch.h"
 #include "EnvironmentProcessing.h"
+#include "SceneShaderProgram.h"
 #include "Core/GpuMemoryBudget.h"
 #include "Core/GLContextThread.h"
-#include "Core/RuntimeAssets.h"
 #include "../Core/FrameBufferBackend.h"
 #include "../Assets/TextureBackend.h"
 #include "../Assets/ShaderBackend.h"
@@ -10,6 +10,7 @@
 #include <bit>
 #include <fstream>
 #include <format>
+#include <future>
 #include <bcrypt.h>
 
 namespace GEngine
@@ -26,6 +27,7 @@ namespace GEngine
             GLuint name{};
             GpuMemoryCharge charge;
             ~Texture(){if(name)glDeleteTextures(1,&name);}
+            void Swap(Texture& other) noexcept {std::swap(name,other.name);std::swap(charge,other.charge);}
             void Reset(){if(name)glDeleteTextures(1,&name);name=0;charge={};}
             Project::Result<void> Allocate(GLenum target,GLenum format,unsigned w,unsigned h,unsigned levels,GpuMemoryKind kind){
                 const unsigned channels=format==GL_RGB16F?3:4,element=format==GL_RGBA8?1:2;
@@ -47,10 +49,14 @@ namespace GEngine
             }
         };
         struct IntegrationLut {Texture image;unsigned rows{};};
+        struct Kernel {
+            Asset::Shader shader;
+            GLuint borrowed{}; // Private bake only. The generation remains parked.
+        };
         struct Kernels {
             SDL_GLContext context=SDL_GL_GetCurrentContext();
             GLint textureUnits{};
-            std::unique_ptr<Asset::ShaderStorage> convert,filter,integrate;
+            Kernel convert,filter,integrate;
             GLuint vao{},fbo{},readFbo{};
             std::array<std::weak_ptr<IntegrationLut>,3> luts;
             ~Kernels(){
@@ -59,50 +65,27 @@ namespace GEngine
                 if(readFbo)glDeleteFramebuffers(1,&readFbo);
             }
         };
-        Project::Result<std::shared_ptr<Kernels>> GetKernels(){
+        Project::Result<std::shared_ptr<Kernels>> GetKernels(bool isolated=false){
             static thread_local std::weak_ptr<Kernels> shared;
-            if(auto current=shared.lock();current && current->context==SDL_GL_GetCurrentContext())return current;
+            if(auto current=shared.lock();!isolated && current && current->context==SDL_GL_GetCurrentContext())return current;
             auto result=std::make_shared<Kernels>();
             glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,&result->textureUnits);
             glCreateVertexArrays(1,&result->vao);glCreateFramebuffers(1,&result->fbo);glCreateFramebuffers(1,&result->readFbo);
             if(!result->vao || !result->fbo || !result->readFbo)return Failure("Could not create the environment processing target.");
-            shared=result;return result;
+            if(!isolated)shared=result;
+            return result;
         }
-        Project::Result<bool> AdvanceKernel(const char* name,std::unique_ptr<Asset::ShaderStorage>& owner){
-            if(owner && owner->linked)return true;
-            if(!owner){
-                constexpr const char* vertex=R"(#version 460 core
-void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);})";
-                auto path=RuntimeAssets::TryFile(std::string("Shaders/")+name);
-                if(!path)return Failure(std::string("Missing environment shader: ")+name);
-                std::ifstream file(*path,std::ios::binary);
-                const std::string fragment{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
-                if(fragment.empty())return Failure(std::string("Empty environment shader: ")+name);
-                auto candidate=std::make_unique<Asset::ShaderStorage>();
-                candidate->context=SDL_GL_GetCurrentContext();candidate->currentContext=SDL_GL_GetCurrentContext;
-                candidate->thread=std::this_thread::get_id();candidate->stages.reserve(2);
-                candidate->program=glCreateProgram();
-                if(!candidate->program)return Failure("Could not allocate an environment program.");
-                const std::array sources{vertex,fragment.c_str()};
-                for(std::size_t i=0;i<sources.size();++i){
-                    const auto stage=glCreateShader(i==0?GL_VERTEX_SHADER:GL_FRAGMENT_SHADER);
-                    if(!stage)return Failure("Could not allocate an environment shader.");
-                    glAttachShader(candidate->program,stage);candidate->stages.push_back(stage);
-                    glShaderSource(stage,1,&sources[i],nullptr);glCompileShader(stage);
-                }
-                glLinkProgram(candidate->program);
-                owner=std::move(candidate);return false;
-            }
-            GLint ready=GL_TRUE;
-            if(GLAD_GL_ARB_parallel_shader_compile)glGetProgramiv(owner->program,GL_COMPLETION_STATUS_ARB,&ready);
-            else if(GLAD_GL_KHR_parallel_shader_compile)glGetProgramiv(owner->program,GL_COMPLETION_STATUS_KHR,&ready);
-            if(!ready)return false;
-            GLint linked{};glGetProgramiv(owner->program,GL_LINK_STATUS,&linked);
-            if(!linked){
-                std::array<GLchar,1024> log{};glGetProgramInfoLog(owner->program,GLsizei(log.size()),nullptr,log.data());
-                return Failure(std::string(name)+": "+log.data());
-            }
-            owner->linked=true;owner->RetireStages();return true;
+        SceneShaders::Recipe EnvironmentKernel(const char* name){
+            auto recipe=SceneShaders::Files(name,{{Asset::VERTEX,"environment.vert"},{Asset::FRAGMENT,name}});
+            recipe.environment=true;
+            return recipe;
+        }
+        Project::Result<bool> AdvanceKernel(const char* name,Kernel& owner){
+            if(owner.shader.IsLinked())return true;
+            auto program=SceneShaders::Create(EnvironmentKernel(name));
+            if(!program)return Failure(std::string(name)+": "+program.error().log);
+            owner.shader=std::move(*program);
+            return true;
         }
         // Only used by a requested bake slice or a changed inspector image.
         struct PassState {
@@ -145,7 +128,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
                 glBindBuffer(pack?GL_PIXEL_PACK_BUFFER:GL_PIXEL_UNPACK_BUFFER,previous);
             }
         };
-        GLuint Native(const std::unique_ptr<Asset::ShaderStorage>& s){return s->program;}
+        GLuint Native(const Kernel& s){return s.borrowed?s.borrowed:Asset::ShaderBackendAccess::Program(s.shader);}
         void Set(GLuint s,const char* key,int value){glProgramUniform1i(s,glGetUniformLocation(s,key),value);}
         void Set(GLuint s,const char* key,float value){glProgramUniform1f(s,glGetUniformLocation(s,key),value);}
         void Rectangle(const Kernels& kernels,GLuint fbo,GLuint shader,unsigned w,unsigned h,unsigned row,unsigned rows){
@@ -258,12 +241,23 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         if(result && *result){storage_->ready=true;storage_->ring.reset();}
         return result;
     }
+    namespace {
+        // Track leases, never extend a document's lifetime across an update.
+        thread_local std::vector<std::weak_ptr<EnvironmentGeneration>> lighting;
+        void ObserveLighting(const std::shared_ptr<EnvironmentGeneration>& product) {
+            std::erase_if(lighting,[](const auto& weak){return weak.expired();});
+            lighting.emplace_back(product);
+        }
+    }
     struct EnvironmentGeneration::Storage {
         std::shared_ptr<Kernels> kernels;
         std::shared_ptr<IntegrationLut> lut;
         Project::EnvironmentSizes sizes{};
         std::string sourceRevision;
-        bool restored{};
+        std::optional<Project::Descriptor> project;
+        EnvironmentRecord record;
+        std::uint64_t revision{};
+        bool restored{},building{};
         Texture diffuse,specular,sourcePreview;
         Asset::TextureHandle sky;
         unsigned skyEdge{},mips{};
@@ -276,6 +270,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         if(auto r=destination.RetainProjectImage(*skyOwner_,storage->sky);!r)return Failure(DescribeSceneResourceError(r.error()));
         lease->storage=storage;
         lease->skyOwner_=&destination;
+        if(storage->project)ObserveLighting(lease);
         return lease;
     }catch(const std::bad_alloc&){return Failure("Insufficient memory to retain the environment generation.");}
     Asset::TextureHandle EnvironmentGeneration::Sky() const{return storage->sky;}
@@ -284,6 +279,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     unsigned EnvironmentGeneration::MipCount() const{return storage->mips;}
     Project::EnvironmentSizes EnvironmentGeneration::Sizes() const{return storage->sizes;}
     bool EnvironmentGeneration::Restored() const{return storage->restored;}
+    std::uint64_t EnvironmentGeneration::LightingRevision() const{return storage->revision;}
     Project::Result<void> EnvironmentGeneration::BindLighting(unsigned irradiance,unsigned specular,unsigned brdf) const{
         GLContextThread::RequireCurrent("Bind published environment maps");
         const auto& maps=*storage;
@@ -346,6 +342,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         Step processing() const{return cached()?Step::Restore:Step::Bake;}
         std::shared_ptr<Project::PreparedEnvironment> source;
         std::shared_ptr<EnvironmentGeneration> product;
+        Asset::TextureResource privateSky;
         Texture panorama;
         std::unique_ptr<UploadRing> upload;
         std::vector<Slice> slices;
@@ -355,7 +352,12 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         GpuMemoryCharge staging;
         std::size_t readCapacity=TransferSlice;
         std::shared_ptr<std::vector<std::byte>> bytes;
-        ~Work(){if(batchFence)glDeleteSync(batchFence);if(fence)glDeleteSync(fence);if(pbo)glDeleteBuffers(1,&pbo);}
+        ~Work(){
+            if(product)product->storage->building=false;
+            if(batchFence)glDeleteSync(batchFence);
+            if(fence)glDeleteSync(fence);
+            if(pbo)glDeleteBuffers(1,&pbo);
+        }
         GLuint image(const Slice& s)const{
             const auto& g=*product->storage;
             return s.kind==0?skyName:s.kind==1?g.diffuse.name:s.kind==2?g.specular.name:g.sourcePreview.name;
@@ -365,7 +367,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     EnvironmentProcessing::EnvironmentProcessing(std::unique_ptr<Work> w):work_(std::move(w)){}
     EnvironmentProcessing::~EnvironmentProcessing()=default;
     Project::Result<std::unique_ptr<EnvironmentProcessing>> EnvironmentProcessing::Begin(SceneRenderResources& resources,
-        std::shared_ptr<Project::PreparedEnvironment> source) try {
+        std::shared_ptr<Project::PreparedEnvironment> source,const Project::Descriptor* project) try {
         GLContextThread::RequireCurrent("Environment processing");
         if(!source || !source->record.IsHdr() || !source->radiance)return Failure("A verified linear HDR source is required.");
         auto work=std::make_unique<Work>();work->source=std::move(source);work->product=std::make_shared<EnvironmentGeneration>();
@@ -382,6 +384,10 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         const auto high=work->source->radiance->maximum;
         g.scale=high>64000.f?std::exp2(std::ceil(std::log2(high/64000.f))):1.f;
         work->slices=Slices(work->source->record);
+        if(project){
+            g.project=*project;g.record=r;g.building=true;
+            ObserveLighting(work->product);
+        }
         return std::unique_ptr<EnvironmentProcessing>(new EnvironmentProcessing(std::move(work)));
     }catch(const std::bad_alloc&){return Failure("Insufficient memory to start the environment bake.");}
     Project::Result<bool> EnvironmentProcessing::Advance() try {
@@ -400,6 +406,14 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         };
         if(w.step==Step::Sky){
             Asset::TextureDesc d;d.width=d.height=r.edge;d.kind=Asset::TextureKind::Cube;d.format=Asset::TextureFormat::RGB16Float;d.colorSpace=Asset::TextureColorSpace::Linear;
+            if(g.kernels){
+                auto sky=Asset::TextureResource::Create(d,{});
+                if(!sky)return Failure(sky.error().message);
+                w.privateSky=std::move(*sky);
+                w.skyName=Asset::AssetDetail::TextureBackend::Name(w.privateSky);
+                w.step=Step::Lut;
+                return false;
+            }
             auto& resources=*w.product->skyOwner_;
             auto sky=resources.PublishProjectImage(d,{});if(!sky)return Failure(DescribeSceneResourceError(sky.error())+". Close an unused view or choose a smaller environment preset.");
             g.sky=*sky;
@@ -409,6 +423,13 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         }
         if(w.step==Step::Targets){
             auto shared=GetKernels();if(!shared)return std::unexpected(shared.error());
+            if(!(*shared)->integrate.shader.IsLinked()){
+                const std::array recipes{EnvironmentKernel("environment_cube.frag"),
+                    EnvironmentKernel("environment_prefilter.frag"),EnvironmentKernel("environment_brdf.frag")};
+                auto ready=SceneShaders::Prepare(recipes);
+                if(!ready)return Failure(ready.error().log);
+                if(!*ready)return false;
+            }
             g.kernels=*shared;w.step=Step::Convert;return false;
         }
         auto& k=*g.kernels;
@@ -418,7 +439,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
                                   convert?k.convert:filter?k.filter:k.integrate);
             if(!ok)return std::unexpected(ok.error());
             if(!*ok)return false;
-            w.step=convert && !w.cached()?Step::Filter:w.step==Step::Integrate?Step::Lut:Step::Integrate;
+            w.step=convert?Step::Filter:w.step==Step::Integrate?Step::Lut:Step::Integrate;
             return false;
         }
         // A visible selection submits larger contiguous regions to the same shaders. Keep
@@ -617,21 +638,29 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         return Renderable()?work_->product:nullptr;
     }
     std::shared_ptr<std::vector<std::byte>> EnvironmentProcessing::CachePayload() const{return work_->bytes;}
-    std::filesystem::path EnvironmentCachePath(const std::filesystem::path& dir,const EnvironmentRecord& r){
-        return dir/"IBL"/std::format("v4-rgbe-yup-64-128-{}-{}-{}-{}-{}-{}.geibl",r.panorama.revision,r.edge,r.irradianceEdge,r.specularEdge,r.brdfEdge,PreviewWidth(r));
-    }
+    #include "EnvironmentShaderRefresh.inl"
     namespace {
         using Hash=std::array<unsigned char,32>;
         bool Checksum(std::span<const std::byte> bytes,Hash& result){
             return bytes.size()<=ULONG_MAX && BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,
                 reinterpret_cast<PUCHAR>(const_cast<std::byte*>(bytes.data())),static_cast<ULONG>(bytes.size()),result.data(),static_cast<ULONG>(result.size()))>=0;
         }
-        bool CacheSignature(const EnvironmentRecord& r,float peak,std::span<const std::byte> payload,Hash& signature){
+        bool CacheSignature(const std::filesystem::path& file,const EnvironmentRecord& r,float peak,std::span<const std::byte> payload,Hash& signature){
             Hash digest{};if(!std::isfinite(peak) || peak<0 || !Checksum(payload,digest))return false;
-            auto key=std::format("GEIBL4:{}:{}:{}:{}:{}:{}:{}:{}:{}:",r.panorama.revision,r.width,r.height,r.edge,r.irradianceEdge,r.specularEdge,r.brdfEdge,PreviewWidth(r),std::bit_cast<unsigned>(peak));
+            auto key=std::format("GEIBL5:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}:",file.filename().string(),r.panorama.revision,r.width,r.height,r.edge,r.irradianceEdge,r.specularEdge,r.brdfEdge,PreviewWidth(r),std::bit_cast<unsigned>(peak));
             key.append(reinterpret_cast<const char*>(digest.data()),digest.size());
             return Checksum(std::as_bytes(std::span(key)),signature);
         }
+    }
+    std::filesystem::path EnvironmentCachePath(const std::filesystem::path& dir,const EnvironmentRecord& r,
+        std::string_view kernelRecipe){
+        auto key=std::format("v5-rgbe-yup-64-128-{}-{}-{}-{}-{}-{}-{}",kernelRecipe,r.panorama.revision,
+            r.edge,r.irradianceEdge,r.specularEdge,r.brdfEdge,PreviewWidth(r));
+        Hash digest{};
+        if(!Checksum(std::as_bytes(std::span(key)),digest))throw std::runtime_error("IBL cache identity unavailable");
+        std::string id="v5-";
+        for(auto byte:digest)id+=std::format("{:02x}",byte);
+        return dir/"IBL"/(id+".geibl");
     }
     std::shared_ptr<std::vector<std::byte>> ReadEnvironmentCache(const std::filesystem::path& file,const EnvironmentRecord& r,float& peak,const std::atomic_bool* cancel){
         const auto length=PayloadSize(Slices(r));
@@ -645,7 +674,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             if((cancel && cancel->load()) || !in.read(reinterpret_cast<char*>(data->data()+offset),count))return {};
             offset+=count;
         }
-        if(!CacheSignature(r,storedPeak,*data,actual) || actual!=expected || (cancel && cancel->load()))return {};
+        if(!CacheSignature(file,r,storedPeak,*data,actual) || actual!=expected || (cancel && cancel->load()))return {};
         peak=storedPeak;in.close();
         std::error_code ec;std::filesystem::last_write_time(file,std::filesystem::file_time_type::clock::now(),ec);
         return data;
@@ -653,7 +682,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     bool WriteEnvironmentCache(const std::filesystem::path& file,const EnvironmentRecord& r,float peak,std::span<const std::byte> bytes,const Asset::UploadCancellation* cancel){
         constexpr std::uintmax_t cap=512ull*1024*1024;
         if(bytes.size()!=PayloadSize(Slices(r)) || bytes.size()+sizeof(Hash)+sizeof(peak)>cap || (cancel && cancel->StopRequested()))return false;
-        Hash digest{};if(!CacheSignature(r,peak,bytes,digest))return false;
+        Hash digest{};if(!CacheSignature(file,r,peak,bytes,digest))return false;
         static std::mutex writers;const std::lock_guard lock(writers);
         std::error_code ec;std::filesystem::create_directories(file.parent_path(),ec);if(ec)return false;
         struct WriterLock {HANDLE h;~WriterLock(){if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);}};
@@ -663,7 +692,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         std::uintmax_t total=sizeof(Hash)+sizeof(peak)+bytes.size();
         for(const auto& entry:std::filesystem::directory_iterator(file.parent_path(),ec)){
             const auto name=entry.path().filename().string();
-            if((!name.starts_with("v2-rgbe-yup-64-128-") && !name.starts_with("v3-rgbe-yup-64-128-") && !name.starts_with("v4-rgbe-yup-64-128-")) ||
+            if((!name.starts_with("v2-rgbe-yup-64-128-") && !name.starts_with("v3-rgbe-yup-64-128-") && !name.starts_with("v4-rgbe-yup-64-128-") &&
+                !(name.size()==73 && name.starts_with("v5-") && name.find_first_not_of("0123456789abcdef",3)==67)) ||
                entry.path().extension()!=".geibl" || entry.path()==file || entry.is_symlink(ec) || !entry.is_regular_file(ec))continue;
             total+=entry.file_size(ec);if(ec)return false;existing.push_back(entry);
         }

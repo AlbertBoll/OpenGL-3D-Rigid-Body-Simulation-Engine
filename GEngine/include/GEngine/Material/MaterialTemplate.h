@@ -63,10 +63,20 @@ namespace GEngine
     {
     public:
         static std::expected<MaterialShaderDescription, Asset::ShaderError> Create(const MaterialShaderDesc&);
+        // Explicit paths relative to the active Shaders directory. In-memory
+        // descriptions never infer paths from user-facing source labels.
+        static std::expected<MaterialShaderDescription, Asset::ShaderError> FromFiles(
+            std::string vertex, std::string fragment, std::span<const MaterialShaderParameter> parameters = {},
+            std::span<const MaterialTextureSlotDecl> textures = {}, std::span<const Asset::ShaderVariant> variants = {});
+        bool FileBacked() const noexcept { return m_FileBacked; }
+        std::span<const Asset::ShaderVariant> FileVariants() const noexcept { return m_FileVariants; }
         const Asset::ShaderDescription& Program() const noexcept { return m_Program; }
         std::span<const MaterialParameterDecl> Parameters() const noexcept { return m_Parameters; }
         std::span<const MaterialTextureSlotDecl> Textures() const noexcept { return m_Textures; }
     private:
+        static std::expected<MaterialShaderDescription, Asset::ShaderError> Build(const MaterialShaderDesc&, bool fileBacked);
+        bool m_FileBacked{};
+        std::vector<Asset::ShaderVariant> m_FileVariants;
         Asset::ShaderDescription m_Program;
         std::vector<MaterialParameterDecl> m_Parameters;
         std::vector<MaterialTextureSlotDecl> m_Textures;

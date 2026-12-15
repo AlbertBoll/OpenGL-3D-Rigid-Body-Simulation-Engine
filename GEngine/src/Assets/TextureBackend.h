@@ -30,6 +30,8 @@ namespace GEngine::Asset::AssetDetail
         static std::expected<void,TextureError> AppendStoredRows(TextureResource&,int level,int row,int count,std::span<const std::byte>);
         static AttachmentView Borrow(std::function<GLuint()> currentName, GLenum target);
         static std::expected<GLuint, TextureError> Name(const TextureView&);
+        // Only for a private, not-yet-published render target.
+        static GLuint Name(const TextureResource&);
         static GLenum Target(const TextureView&);
         static std::expected<void, TextureError> Bind(const TextureView&, std::uint32_t unit);
     };

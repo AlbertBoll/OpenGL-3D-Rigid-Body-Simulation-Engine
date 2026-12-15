@@ -629,6 +629,7 @@ namespace GEngine::Editor
     }
 
     #include "SceneViewport.inl"
+    #include "BackgroundTasks.inl"
 
     struct ProjectEditorHost::PopupInput {
         ImGuiID clickedHeader{};
@@ -1377,6 +1378,7 @@ namespace GEngine::Editor
     ApplicationInitializationResult ProjectEditorHost::Initialize(const std::initializer_list<WindowProperties>& properties)
     {
         if (auto result = BaseApp::Initialize(properties); !result) return result;
+        shaderReload = std::make_unique<SceneShaderReload>(preferences / "ShaderPrograms");
         const auto path = (preferences / "imgui.ini").u8string();
         iniFilename.assign(path.begin(),path.end());
         ImGui::GetIO().IniFilename = iniFilename.c_str();
@@ -1559,6 +1561,7 @@ namespace GEngine::Editor
 
     void ProjectEditorHost::BeginOpening()
     {
+        if (shaderReload) shaderReload->Cancel();
         ++openingGeneration;
         maxOpeningGap = 0;
         openingTicks = openingGaps = 0;
@@ -1611,6 +1614,24 @@ namespace GEngine::Editor
             return;
         }
         if (std::exchange(closeRequested,false)) CloseProject();
+        const auto& io = ImGui::GetIO();
+        shaderReload->PumpRequired(!progress && (io.MouseDelta.x || io.MouseDelta.y || io.MouseWheel ||
+            ImGui::IsAnyMouseDown() || std::ranges::any_of(io.KeysData, &ImGuiKeyData::Down) ||
+            GetInputManager()->PointerCapture()==Manager::InputLayer::View));
+        // Keep the first-open retry path live after a broken startup shader.
+        // With no project open there are no lighting products to schedule.
+        if (!session && !progress && !opening) shaderReload->Update({});
+        if (session && !progress && !opening && !showingBrowser && !confirmClose &&
+            session->document->Resources().Publication().CanPublish())
+        {
+            if (shaderReload->Update([this](std::function<void()> task, size_t bytes) {
+                return session->content.ScheduleAuthoring(std::move(task), bytes);
+            }))
+            {
+                for (unsigned i = 0; i < 4; ++i)
+                    if (session->openViews & (1u << i)) session->Pane(i).imageValid = false;
+            }
+        }
         if (session) {
             const unsigned closing=std::exchange(session->pendingClose,0u);
             for(unsigned i=0;closing && i<4;++i)if(closing&(1u<<i))CloseViewport(i);
@@ -1712,6 +1733,7 @@ namespace GEngine::Editor
                     << loadingStep << ',' << elapsed << '\n';
         }
         const auto fail = [&](std::string diagnostic) {
+            shaderReload->Cancel();
             if (auto& log = Log::GetCoreLogger()) log->warn("Opening stopped at stage {} for {}: {}", loadingStep,
                 pendingDescriptor ? pendingDescriptor->startupScene : opening->sceneUri, diagnostic);
             if (session && session->awaitingOpeningView) {
@@ -1835,6 +1857,9 @@ namespace GEngine::Editor
             return;
         }
         case 2: {
+            auto programs = shaderReload->PrepareDisplay();
+            if (!programs) { fail(programs.error()); return; }
+            if (!*programs) { --loadingStep; return; }
             if(auto ready=PrepareProjectServices();!ready){fail(ready.error().message);return;}
             TraceOpening("services");
             progress->Enter(E::LoadingWork::Objects);
@@ -1859,6 +1884,13 @@ namespace GEngine::Editor
                     }
                 }
                 preparing->selectionMultisample = view.samples > 1;
+            }
+            if (!preparing->programsReady)
+            {
+                auto ready = shaderReload->PrepareView(
+                    m_RenderTarget->Description().Storage.Depth == FramebufferFormat::Depth24Stencil8);
+                if (!ready) { fail(ready.error()); return; }
+                preparing->programsReady = *ready;
             }
             if (!preparing->viewReady) {
                 const auto& view = preparing->doc->ViewSettings();
@@ -1898,6 +1930,7 @@ namespace GEngine::Editor
                 // Preserve the existing observation boundary with all static lighting charged.
                 TraceOpening("deserialized");
             }
+            if (!preparing->programsReady) { --loadingStep; return; }
             if(!preparing->installedLibrary){
                 auto done=preparing->Advance();if(!done){fail(Describe(done.error()));return;}
             }
@@ -2524,6 +2557,7 @@ namespace GEngine::Editor
 
     void ProjectEditorHost::CloseProject()
     {
+        if (shaderReload) shaderReload->Cancel();
         if(session)SaveViewWorkspace();
         SetTimingActive(false);
         if (session) session->HideGizmo();
@@ -3321,6 +3355,8 @@ namespace GEngine::Editor
                 if (D::MenuItem("Undo","Ctrl+Z",false,historyAvailable,D::Icon::Undo)) replay(false);
                 if (D::MenuItem("Redo","Ctrl+Y",false,historyAvailable,D::Icon::Redo)) replay(true);
                 D::MenuSeparator();
+                if (D::MenuItem("Reload Changed Shaders",nullptr,false,true,D::Icon::Reset)) shaderReload->Request();
+                E::Tooltip("Check live scene shaders and their includes. See Diagnostics for details.");
                 if (D::MenuItem("Reset Layout",nullptr,false,true,D::Icon::Grid)){
                     resetLayout=true;s.dockExtent={};s.maximized=-1;display.bottomCollapsed=false;display.bottomTabSelection={};display.hierarchy=display.properties=display.world=display.content=display.diagnostics=display.profilerOpen=true;
                     SaveDisplay();
@@ -3399,6 +3435,8 @@ namespace GEngine::Editor
             s.feedbackRevision=doc.Revision();
             if(s.displayedMessage!=s.message)s.displayedMessage=s.message;
             const auto& status=s.lightCapacityMessage.empty()?s.message:s.lightCapacityMessage;
+            DrawBackgroundTasks(*shaderReload);
+            ImGui::SameLine();
             if(s.lightmapFallback && (status.empty() || status=="Scene saved.")){
                 ImGui::TextDisabled(s.hasTransformPreview && s.previewChangesLightmap ? "Transform preview uses scene lighting." :
                     "Baked lighting is out of date. Using scene lighting.");
@@ -4515,6 +4553,30 @@ namespace GEngine::Editor
         const bool submitDiagnostics=display.diagnostics && !display.bottomCollapsed;
         s.diagnosticsVisible=submitDiagnostics && ImGui::Begin("Diagnostics",&display.diagnostics);
         if(s.diagnosticsVisible){
+            const auto& reload = shaderReload->Read();
+            if (ImGui::TreeNodeEx("Shader hot reload", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (D::Button("Reload changed shaders", D::ButtonKind::Compact)) shaderReload->Request();
+                E::Tooltip("Recheck the files below, including shared GLSL includes. Retry a failed compile after saving.");
+                if (ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize("Reload automatically").x + ImGui::GetFrameHeight() * 2)
+                    ImGui::SameLine();
+                ImGui::Checkbox("Reload automatically", &shaderReload->automatic);
+                if (!reload.workingDirectory.empty()) {
+                    if (ImGui::Checkbox("Use source tree", &shaderReload->useWorkingDirectory)) shaderReload->Request();
+                    E::Tooltip("Switch between the worktree and the staged Release or Debug shader files.");
+                }
+                ImGui::TextWrapped("%s", reload.message.c_str());
+                if (!reload.diagnostic.empty()) {
+                    if (D::Button("Copy shader error", D::ButtonKind::Compact))
+                        ImGui::SetClipboardText(reload.diagnostic.c_str());
+                    if (!reload.failedStage.empty() && D::Button("Copy compiled source", D::ButtonKind::Compact))
+                        ImGui::SetClipboardText(reload.failedStage.c_str());
+                    ImGui::TextWrapped("%s", reload.diagnostic.c_str());
+                }
+                ImGui::TextWrapped("%s", (shaderReload->useWorkingDirectory ? reload.workingDirectory : reload.directory).c_str());
+                ImGui::TextWrapped("Live files   %s", reload.sources.c_str());
+                ImGui::TextWrapped("%s", reload.driver.c_str());
+                ImGui::TreePop();
+            }
             if(s.openViews && ImGui::TreeNodeEx("Viewport rendering",ImGuiTreeNodeFlags_SpanAvailWidth)){
                 const auto slot=s.SettingsViewport();
                 if(const auto* view=ViewColor(slot);view && *view && view->IsLinearHdr()){
@@ -4889,6 +4951,8 @@ namespace GEngine::Editor
                 else if(preparing)detail=std::format("Textures   {} MiB uploaded   {} MiB saved for rollback",
                     preparing->transferredImageBytes>>20,parked);
                 else detail="Checking scene and baked lighting";
+                if (const auto& work = shaderReload->Read().progress; work.total && restoreDiagnostic.empty())
+                    detail = std::format("Shaders   {} of {} ready   {} from cache", work.completed, work.total, work.reused);
                 auto title=operationLabel;
                 if (restoreDiagnostic.empty()) title += "    Esc to cancel";
                 E::DrawLoadingPresentation(title.c_str(),detail.c_str(),"stages",loadingStep,5,false,percent,progress->Displayed(),

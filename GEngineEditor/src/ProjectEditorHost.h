@@ -2,6 +2,7 @@
 
 #include "Core/BaseApp.h"
 #include "Project/ProjectDescriptor.h"
+#include "Renderer/SceneShaderReload.h"
 #include "GEngineEditorCore/EditorLoading.h"
 #include "GEngineEditorCore/EditorViewport.h"
 #include <sdl2/SDL_events.h>
@@ -173,6 +174,7 @@ namespace GEngine::Editor
         std::array<Asset::AttachmentView,4> submittedViewportImages;
         struct PopupInput;
         std::unique_ptr<PopupInput> popupInput;
+        std::unique_ptr<SceneShaderReload> shaderReload;
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
         std::unique_ptr<Session> outgoingSession;

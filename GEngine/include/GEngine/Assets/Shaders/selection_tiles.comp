@@ -1,0 +1,65 @@
+#version 450 core
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform sampler2D selectedMask;
+layout(binding=1) uniform isampler2D identityImage;
+uniform ivec2 regionSize;
+layout(r8ui,binding=0) writeonly uniform uimage2D occupiedTiles;
+layout(rgba8,binding=1) writeonly uniform image2D ownerEdges;
+layout(std430,binding=5) readonly buffer SelectionOwners { uint owners[]; };
+uniform bool writeOwnerEdges;
+uniform ivec2 imageOrigin;
+uniform vec2 pixelsPerDip;
+// Negative reads the resolved stencil owner, zero reads a rasterized owner,
+// and positive sizes translate a picking ID to its authored owner.
+uniform int lookupSize;
+shared uint occupied;
+uint owner(ivec2 p){
+    if(any(lessThan(p,ivec2(0)))||any(greaterThanEqual(p,regionSize)))return 0u;
+    if(lookupSize<0)return uint(texelFetch(selectedMask,p,0).a);
+    int id=texelFetch(identityImage,imageOrigin+p,0).r;
+    if(lookupSize==0)return uint(max(id,0));
+    if(id<0 || id>=lookupSize)return 0u;
+    return owners[id];
+}
+vec2 boundary(ivec2 p,vec2 center){
+    if(center.x==0.0)return vec2(0);
+    uint own=owner(p);
+    if(own==0u)return vec2(0);
+    // The visible front owner contours onto its selected neighbour. Equal-depth
+    // contacts use the stable authored order and produce a single band.
+    ivec2 radius=ivec2(ceil(3.45*pixelsPerDip));
+    float nearest=4.0;
+    for(int y=-radius.y;y<=radius.y;++y)for(int x=-radius.x;x<=radius.x;++x){
+        ivec2 d=ivec2(x,y),q=p+d;
+        float distance=length(vec2(d)/pixelsPerDip);
+        if(distance>=nearest || distance>3.45)continue;
+        uint other=owner(q);
+        if(other==0u || other==own)continue;
+        vec2 visible=texelFetch(selectedMask,q,0).rg;
+        if(visible.x==0.0 || visible.y>center.y+5.960465e-8 ||
+           (abs(visible.y-center.y)<=5.960465e-8 && other>own))continue;
+        // Avoid bridging an unselected or occluded strip between close silhouettes.
+        bool connected=true;
+        int steps=max(abs(x),abs(y));
+        for(int i=1;i<steps;++i){
+            ivec2 along=p+ivec2(round(vec2(d)*float(i)/float(steps)));
+            uint id=owner(along);
+            if((id!=own && id!=other)||texelFetch(selectedMask,along,0).r==0.0){connected=false;break;}
+        }
+        if(connected)nearest=distance;
+    }
+    return vec2(1.0-smoothstep(1.7,2.7,nearest),0.45*(1.0-smoothstep(2.45,3.45,nearest)));
+}
+void main() {
+    if(gl_LocalInvocationIndex==0u)occupied=0u;
+    barrier();
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(all(lessThan(p,regionSize))){
+        vec4 c=texelFetch(selectedMask,p,0);
+        uint classes=(c.r>0.0?1u:0u)|(c.b>0.0?2u:0u);
+        if(classes!=0u)atomicOr(occupied,classes);
+        if(writeOwnerEdges)imageStore(ownerEdges,p,vec4(boundary(p,c.rg),0,1));
+    }
+    barrier();
+    if(gl_LocalInvocationIndex==0u)imageStore(occupiedTiles,ivec2(gl_WorkGroupID.xy),uvec4(occupied));
+}

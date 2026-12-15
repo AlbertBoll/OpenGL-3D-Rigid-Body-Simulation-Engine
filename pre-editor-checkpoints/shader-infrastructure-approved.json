@@ -1,0 +1,197 @@
+{
+  "checkpoint": "Shader Infrastructure Completion",
+  "decision": "Scoped Owner PASS",
+  "date": "2026-12-15",
+  "scope": "OpenGL development baseline. Owner completed manual review using ordinary Visual Studio Release x64.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-shader-infrastructure-approved",
+  "publicationParent": "c19a2cbf218c03ce18d8b5d5bcf81c448272e7cd",
+  "parentTag": "pre-editor-thumbnail-cache-isolation-approved",
+  "parentRecord": {
+    "path": "pre-editor-checkpoints/thumbnail-cache-isolation-approved.json",
+    "sha256": "561b7318f33c2a7b0d4f2fb57b571068b3a47f03f03e506172f708d66d53b894"
+  },
+  "review": "docs/pre_editor/SHADER_INFRASTRUCTURE_COMPLETION_OWNER_REVIEW.md",
+  "roadmap": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+  "implementation": [
+    "Isolated compiler process and WGL import",
+    "Unified shader recipes, dependencies, variants and lifetime",
+    "Transactional hot reload and safe retirement",
+    "Persistent program binary cache and source fallback",
+    "Scheduling, progress, background tasks, diagnostics, cancellation and recovery",
+    "Environment replacement with dependent lighting products"
+  ],
+  "reviewed": {
+    "configuration": "Visual Studio 2022 Release | x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "bytes": 9008640,
+    "sha256": "fe4b9631ba41791eea79ad8d3afd2c5a8a35ad73c9041ab46b120cfb0b92d878",
+    "linkedUTC": "2026-12-15T21:12:32+00:00",
+    "inventory": {
+      "path": "logs/pre_editor/shader-infrastructure-publication/reviewed.json",
+      "sha256": "995f8ab463e0ac15d396a87c3bd1c009707378d2bedadf07d7f5814da611ea34"
+    },
+    "identity": "Ordinary post-review output at the recorded VS target. The build log and Editor shader directory agree. The code section differs from the original automated binary.",
+    "overlay": {
+      "path": "logs/pre_editor/shader-infrastructure-publication/preserved/owner-release-x64-executable.zip",
+      "sha256": "bf5b61319c49bbe72ce6b207e53ed6e3b1fc16d57906a0672137eb803cbc3c6c"
+    },
+    "members": 324,
+    "memberSetSHA256": "5cd9c02066c12e9bf54a64c8708d99c466671ff6aa946aded240c2a58370bffa",
+    "recovery": "Extract original.archive into a fresh scratch directory and apply the one-file overlay. Compare against reviewed.inventory. Keep both artifacts."
+  },
+  "original": {
+    "configuration": "Release x64",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "5d7feb50ead118e740dd86ca8f2e9708510cd8f9c20231c79c12585368dd52d6",
+    "bytes": 9008640,
+    "archive": {
+      "path": "logs/pre_editor/shader-infrastructure/release.zip",
+      "sha256": "194a14ca66efda0d69c9714d0f2f42f4b9ee8ba2844672688e212cceeaa191ce"
+    },
+    "archiveBytes": 498814434,
+    "inventory": {
+      "path": "logs/pre_editor/shader-infrastructure/release.json",
+      "sha256": "0a542d9956c69428831db86af71ce5879ff346be319e345d376cd92a6a870d12"
+    },
+    "build": {
+      "path": "logs/pre_editor/shader-infrastructure/build10.json",
+      "sha256": "86a548af811769a24080a90ae7101811213dd385e932f281ddf3f92b4b2eb71d"
+    },
+    "verification": {
+      "path": "logs/pre_editor/shader-infrastructure/release-verified.json",
+      "sha256": "3801f03687c1a4b5133ff48a2468c40b004f7da757d743d4029e070ad2b34aaf"
+    },
+    "closure": {
+      "path": "logs/pre_editor/shader-infrastructure/closure.json",
+      "sha256": "11615c9ceed202bfe8933a7bac9001b7f0f50c8061e8396d4234769f999140a0"
+    },
+    "evidence": "Original automated results retain their recorded build identities. No validation was repeated for publication."
+  },
+  "runtime": {
+    "onlyDifferentMember": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "matchingMembers": 323,
+    "matchingSetSHA256": "6cae3230a1980cbb0b64decd9c3dfa0507d1ec3a5a9ec04b84a80f1800ce5341",
+    "dlls": 12,
+    "dllSetSHA256": "393f21e9aa864efa2f02e7e5e22237da2fe9d6bdf15843b66c813b9e5e56bbbc",
+    "libraries": 4,
+    "librarySetSHA256": "d4325d0e5476da532d22d123e39f6eb77c696ab872b384204f88c85f7f3c04b5",
+    "assetsAndLists": 307,
+    "assetSetSHA256": "f7c3130671c6319fdd984205fbec43cb6b84ce3a30ac4bec3a169f9b353d6cba",
+    "shaderFiles": 65,
+    "shaderSourceSetSHA256": "9dd3215f03c2006f15565873875e355bcd2e02a9ccd05f391cea056d776b0c7b",
+    "shaderEdits": "Restored. Source and staged shader directory membership and contents matched the approved release inputs."
+  },
+  "source": {
+    "archive": {
+      "path": "logs/pre_editor/shader-infrastructure/release-source.zip",
+      "sha256": "76da79e08afda44d0ff9f57dd4ff2a8b83dfc83554d4514a86f9055b6e75ba98"
+    },
+    "relativeTo": "c19a2cbf218c03ce18d8b5d5bcf81c448272e7cd",
+    "description": "The pre-decision source archive contains all 69 implementation and asset paths plus the earlier roadmap. Only the roadmap changed within that set for acceptance.",
+    "productionFiles": 69,
+    "productionSetSHA256": "94e94ed2fc7f34a003965edecca729f83bfc3b80cff91e58700ace76bbcf514b",
+    "recordedInputs": 1352,
+    "inputSetSHA256": "f7488ec0d7bf35b3dcc46c500df93119106d260a68cd275432c3121f73548411",
+    "editorSources": 986,
+    "editorSourceSetSHA256": "0bf02e2a141719bdcafe254cf4965d79680e653792fc5795faca5d017b74d944",
+    "jolt": "e77f175595e64cb44218cc9d9d56fc365ad0e36a",
+    "comparison": "Set digests cover sorted UTF-8 lines of lowercase raw file SHA-256, two spaces, forward-slash path and LF. Git may normalize text line endings."
+  },
+  "open": {
+    "firstUseResponsiveness": "OPEN",
+    "ordinaryGapsMs": [
+      461.17,
+      517.22,
+      470.25
+    ],
+    "warmUp": "Closed without adoption. Longest scene gaps in ms were 563.3 for zero vertices, 705.4 for a worker draw and 576.7 for a consumer draw.",
+    "separatePresentation": "Deferred research only. A separate UI process kept native-phase swap intervals within 19.9 ms. Scene observation still lagged by up to 570 ms. Startup and continuous delivery remain unresolved.",
+    "driver": "NVIDIA 610.88 only. Driver specificity remains unknown.",
+    "performanceWaiver": false,
+    "finalQualification": false,
+    "phase43": "Rejected and unpublished",
+    "otherGates": "All previous visual, performance, safety and recovery requirements remain in force. No subsequent campaign authorized."
+  },
+  "campaignC": {
+    "decision": "Research closed. Production adoption deferred. Preserve full texture residency.",
+    "closure": {
+      "path": "logs/pre_editor/campaign-c-closure/closure.json",
+      "sha256": "1cf120883e7e2fa1af2036d3e9ca27f7ea3d7064d5a2e30b8f19b9796c4b7c58"
+    },
+    "research": {
+      "path": "logs/pre_editor/campaign-c-closure/campaign-c-research.zip",
+      "sha256": "fc121200c2d471766ec25f3096898a2f869676fb7dbab2e5e72853b6a0097ede"
+    },
+    "researchInventory": {
+      "path": "logs/pre_editor/campaign-c/SHA256SUMS",
+      "sha256": "c64be6a08d1f94114c56142aca0ee873448754ef301eb8b87a7ce6b384e5e0ab"
+    },
+    "recovery": {
+      "path": "logs/pre_editor/campaign-c-closure/recovery.json",
+      "sha256": "df5cdb6fd858a94cc1c9d5e8cafe5c6d7d2ca58bd81a01e21fcee56bf97892b6"
+    },
+    "restored": {
+      "path": "logs/pre_editor/campaign-c-closure/restored-release.zip",
+      "sha256": "0a76233590b51ed20a55b07da4ab74715a95295389ec7d323ca402a9d377bf12"
+    },
+    "reports": [
+      {
+        "path": "docs/pre_editor/DEMAND_DRIVEN_TEXTURE_RESIDENCY_CLOSURE.md",
+        "sha256": "fb491ed53bb067d66517779987db3af6eeb03f575477203ae098c9742236824b"
+      },
+      {
+        "path": "docs/pre_editor/DEMAND_DRIVEN_TEXTURE_RESIDENCY_OWNER_REVIEW.md",
+        "sha256": "5d1b0b44f8271ee0d9cb5d808f52d5ffa96c02d6b9793897ebe59c6221f3d42a"
+      }
+    ]
+  },
+  "references": {
+    "location": "C:/dev/GEngine-References",
+    "indexSHA256": "093ba74ceb56fe0d2595a313fad5e3e4b49bc9dcbdcfdd836bea34332745fe16",
+    "files": 21,
+    "setSHA256": "cf75fb220fe78793ebff825ea14df923430e4a58426a9d8b86dc3499aa757d0c"
+  },
+  "localRecovery": {
+    "inventory": {
+      "path": "logs/pre_editor/shader-infrastructure-publication/integrity.json",
+      "sha256": "c4fd5b37afb4afff825bae3dad447fbd99fa690a85e5e3d01470c5c32f4b3a1c"
+    },
+    "handoff": [
+      {
+        "path": "logs/pre_editor/shader-infrastructure-publication/preserved/SHADER_INFRASTRUCTURE_COMPLETION_OWNER_REVIEW.md",
+        "sha256": "86bcf41a0460aeda394e7162b7c32e6e8c7ad20caab40be4ae3cdeb6d2cc9395"
+      },
+      {
+        "path": "logs/pre_editor/shader-infrastructure-publication/preserved/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+        "sha256": "fe271e9ae345aa3d52d53b047b3b49280401b0aa782ae82c7aa3719d409872ae"
+      },
+      {
+        "path": "logs/pre_editor/shader-infrastructure-publication/preserved/SHADER_NATIVE_FIRST_USE_RESPONSIVENESS_FOLLOW_UP.md",
+        "sha256": "0c55f18b914b43220accbb90dde3be5d583f32cc61fe71e4150be71f4af6e631"
+      }
+    ],
+    "priorHotReload": {
+      "path": "logs/pre_editor/shader-reload/owner.zip",
+      "sha256": "405728a7e2526da2651957508331aa346320ca7ace5e6430ae7c43d017df3d47"
+    },
+    "priorHotReloadSource": {
+      "path": "logs/pre_editor/shader-reload/owner-source.zip",
+      "sha256": "359a5ba8db299ce1558ee386f0089670289ad354dde44bba2e5279f6e3dc4f4d"
+    },
+    "incoming": {
+      "path": "logs/pre_editor/shader-infrastructure/incoming.json",
+      "sha256": "80e138f379fc38639d554e52c1a641b92ebf781dcba0e463feb398f790dcc80f"
+    },
+    "priorExecutableOverlay": {
+      "path": "logs/pre_editor/shader-infrastructure/incoming-delta.zip",
+      "sha256": "bf4f03641593d8d0d63db1f9c34ac7b554ff6cb27410c3d0016a77cdde4094b9"
+    },
+    "nativeFollowUp": {
+      "path": "logs/pre_editor/shader-native-presentation/evidence.json",
+      "sha256": "f8cba68b9454119e324a47f423235103ff2fda6b2d211faf09335d5623280e2c"
+    },
+    "history": "Keep prior checkpoints, original pending handoffs, experimental hosts, observations, caches needed for recovery, external inputs and the technical library in place. Archives and private evidence remain local."
+  }
+}

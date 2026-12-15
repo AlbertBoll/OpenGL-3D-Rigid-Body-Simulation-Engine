@@ -166,6 +166,7 @@ void ThumbnailService::CaptureScene(const RenderTarget& source,const CameraSnaps
     if(!CanGrowSceneCards((2u<<20)+2*MaxBytes))return s.CaptureFailed("Low GPU headroom. Retry Refresh thumbnail.");
     const auto start=LoadingTrace()?SDL_GetPerformanceCounter():0;
     Entry entry;entry.w=SceneWidth;entry.h=SceneHeight;
+    entry.recipe=ThumbnailPreparation::SceneRecipe(s.device);
     if(!s.Dependencies(entry))return s.CaptureFailed("Preview dependencies are unavailable or exceed the metadata budget.");
     for(auto& [path,input]:entry.pendingFiles){
         const auto edit=s.publishedInputs.find(path);
@@ -215,7 +216,6 @@ void ThumbnailService::State::PumpCapture()
         auto result=std::make_unique<ThumbnailPreparation::Prepared>();
         auto& e=*pixels;
         e.key=ThumbnailPreparation::SceneKey(project,project.startupScene);
-        e.recipe=ThumbnailPreparation::SceneRecipe(driver);
         auto lease=proof->Begin(directory);
         e.files.reserve(e.pendingFiles.size());
         while(!e.pendingFiles.empty()){

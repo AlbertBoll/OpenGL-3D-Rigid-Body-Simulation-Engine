@@ -1,0 +1,83 @@
+#version 450 core
+#ifdef GE_BLOOM
+#include "tent.glsl"
+#endif
+
+layout(local_size_x=16,local_size_y=8) in;
+layout(binding=0,rgba16f) readonly uniform image2D scene;
+layout(binding=1,rgba8) writeonly uniform image2D displayImage;
+layout(binding=2,rgba8) readonly uniform image2D overlay;
+layout(binding=3,rgba8) readonly uniform image2DMS overlayMS;
+layout(location=0) uniform vec3 displaySettings; // Overlay samples, linear gain and ToneMapping.
+layout(std430,binding=0) readonly buffer AgxFormation { float agxSamples[]; };
+#ifdef GE_BLOOM
+layout(binding=0) uniform sampler2D reconstruction;
+layout(location=3) uniform float bloomStrength;
+layout(location=4) uniform float bloomRadius;
+#endif
+#ifdef GE_INSPECTION
+layout(location=2) uniform bool simulateSdrClip;
+#endif
+// Khronos PBR Neutral, linear Rec.709 in and out (ToneMapping 180b1a7b).
+vec3 pbrNeutral(vec3 rgb) {
+    float black = min(rgb.r, min(rgb.g, rgb.b));
+    rgb -= black < 0.08 ? black - 6.25 * black * black : 0.04;
+    float peak = max(rgb.r, max(rgb.g, rgb.b));
+    if (peak < 0.76) return rgb;
+    float shoulder = 1.0 - 0.0576 / (peak - 0.52);
+    float saturation = 1.0 / (1.0 + 0.15 * (peak - shoulder));
+    return fma(rgb, vec3((shoulder * saturation) / peak), vec3(shoulder * (1.0 - saturation)));
+}
+vec3 agxCorner(ivec3 p) {
+    int i = 3 * (p.r + 57 * (p.g + 57 * p.b));
+    return vec3(agxSamples[i], agxSamples[i+1], agxSamples[i+2]);
+}
+// Blender 4.5 AgX Base sRGB. The 57-cube expects log2 FilmLight E-Gamut.
+vec3 agxDisplay(vec3 rgb) {
+    const mat3 toEGamut = mat3(.559463047,.076233261,.065537510,
+                               .304775811,.787952395,.164542730,
+                               .135812941,.135774849,.769741528);
+    vec3 logRGB = log2(max(toEGamut * rgb, vec3(1.17549435e-38)));
+    vec3 p = 56.0 * clamp(logRGB * .0400000028 + .498957247, 0.0, 1.0);
+    ivec3 cell = min(ivec3(p), ivec3(55));
+    vec3 f = p - vec3(cell);
+    // Walk the tetrahedron in descending fractional order. Opposite tie
+    // priorities also make the grey axis and exact lattice boundaries stable.
+    const ivec3 R=ivec3(1,0,0), G=ivec3(0,1,0), B=ivec3(0,0,1);
+    ivec3 first = f.r >= max(f.g,f.b) ? R : (f.g >= f.b ? G : B);
+    ivec3 last = f.b <= min(f.r,f.g) ? B : (f.g <= f.r ? G : R);
+    float hi = dot(vec3(first),f), lo = dot(vec3(last),f);
+    float mid = dot(vec3(ivec3(1)-first-last),f);
+    vec3 formed = (1.0-hi)*agxCorner(cell) + (hi-mid)*agxCorner(cell+first)
+                + (mid-lo)*agxCorner(cell+ivec3(1)-last) + lo*agxCorner(cell+ivec3(1));
+    // Blender's OCIO exponent and monCurveRev sRGB display encoding.
+    vec3 c = pow(max(formed,vec3(0.0)),vec3(2.4));
+    return mix(1.055*pow(c,vec3(1.0/2.4))-.055,12.9232101*c,lessThanEqual(c,vec3(.00303993467)));
+}
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(displayImage)))) return;
+    vec4 value=imageLoad(scene,p);
+#ifdef GE_BLOOM
+    vec3 scatter=tent(reconstruction,(vec2(p)+0.5)*0.5,bloomRadius);
+    value.rgb=mix(value.rgb,scatter,bloomStrength);
+#endif
+#ifdef GE_INSPECTION
+    if(simulateSdrClip) value.rgb=clamp(value.rgb,0.0,1.0);
+#endif
+    vec3 exposed=max(value.rgb,vec3(0.0))*displaySettings.y;
+    vec3 encoded;
+    if(displaySettings.z==2.0) encoded=agxDisplay(exposed);
+    else {
+        vec3 c=displaySettings.z==0.0 ? pbrNeutral(exposed) : min(exposed,vec3(1.0));
+        encoded=mix(1.055*pow(c,vec3(1.0/2.4))-0.055,12.92*c,lessThanEqual(c,vec3(0.0031308)));
+    }
+    vec4 ink=vec4(0);
+    int overlaySamples=int(displaySettings.x);
+    if(overlaySamples==1) ink=imageLoad(overlay,p);
+    else if(overlaySamples>1) {
+        for(int i=0;i<overlaySamples;++i) ink+=imageLoad(overlayMS,p,i);
+        ink/=float(overlaySamples);
+    }
+    imageStore(displayImage,p,ink+(1.0-ink.a)*vec4(encoded,value.a));
+}

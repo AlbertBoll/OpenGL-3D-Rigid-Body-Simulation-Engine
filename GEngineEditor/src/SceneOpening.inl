@@ -15,12 +15,15 @@ struct SceneOpening
     // These accumulated CPU intervals exclude time between Editor frames.
     const bool traceLoading=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")!=nullptr;
     Clock::duration imageWorkerTime{},imageAdmissionTime{};
-    size_t transferredImageBytes{};
+    size_t transferredImageBytes{}, mipCaptureBytes{}, mipCaptures{};
     std::future<ProjectContent::LibraryResult> libraryRead;
     std::optional<ProjectContent::LibraryResult> installedLibrary;
-    using Environments=std::map<std::string,EnvironmentRecord>;
-    std::future<Result<Environments>> environmentRead;
-    std::optional<size_t> environmentBytes;
+    SceneTransitionPlan plan;
+    SceneTransitionPlan::Views plannedViews;
+    std::future<Result<SceneResourceInventory>> inventoryRead;
+    std::future<Result<std::shared_ptr<PreparedDirectionalLightmap>>> lightmapRead;
+    SceneOpeningResidency* residency{};
+    bool planned{}, balanced{}, viewReady{}, exhausted{};
     const bool thumbnail;
     const std::vector<std::filesystem::path> libraryRoots;
     std::vector<SceneAssetRef> materials;
@@ -37,10 +40,6 @@ struct SceneOpening
     size_t imageBudget{},queuedBytes{};
     std::optional<Image> image;
     std::optional<Asset::StagedRgbaUpload> upload;
-    std::function<bool(Asset::TextureHandle)> unavailable;
-    std::function<Result<bool>()> parkOutgoing;
-    std::uint64_t uploadCeiling=UINT64_MAX;
-    bool spotPrepared{};
     std::optional<FrameSubmission> submission;
     bool coverageReady{}, selectionMultisample{};
     unsigned selectionVariants{};
@@ -48,6 +47,7 @@ struct SceneOpening
     const std::filesystem::path derivedDirectory;
     const std::string mipDriver;
     DerivedMipTransfer mipTransfer;
+    SceneTransferBoundary captureBoundary;
     std::array<bool,3> checkedMipFormat{};
     // Destroy/join the queue before releasing anything borrowed by a request.
     std::atomic_bool cancelled{};
@@ -68,15 +68,16 @@ struct SceneOpening
     // Retry its successor at that boundary, before sleeping until the next update.
     void Dispatch()
     {
+        if (cancelled.load()) return;
         if(queuedWork && worker.ScheduleAuthoring(queuedWork,queuedBytes))queuedWork={};
         if(mipTransfer.pending || mipTransfer.writing.valid())mipTransfer.Pump(worker);
     }
-    template<class T,class F> Result<bool> Poll(std::future<Result<T>>& future,F work)
+    template<class T,class F> Result<bool> Poll(std::future<Result<T>>& future,F work, size_t bytes = DefaultModelRequestBytes)
     {
         if(!future.valid()){
             auto task=std::make_shared<std::packaged_task<Result<T>()>>(std::move(work));
             future=task->get_future();
-            queuedBytes=DefaultModelRequestBytes;
+            queuedBytes=bytes;
             queuedWork=[task]{(*task)();};
             Dispatch();
         }
@@ -113,100 +114,133 @@ struct SceneOpening
         if(uploadCalls>=MaxUploads || (uploadCalls && bytes>remainingBytes) || Clock::now()>=deadline)return false;
         remainingBytes-=std::min(bytes,remainingBytes);++uploadCalls;return true;
     }
-    void PlanSwitchUploads(size_t firstShadowPage)
+
+    void TracePlan(std::string_view stage, const GpuGrowthRoom& room) const
     {
-        const auto usage=GpuMemoryCharge::Usage();
-        if(!usage.limit)return;
-        // Keep the initial switch ceiling (including the first Spot page). The
-        // allocator may reserve part of the reported free space for static lighting.
-        GLint freeKiB=-1;
-        if(GLAD_GL_NVX_gpu_memory_info)glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&freeKiB);
-        const auto headroom=GpuMemoryCharge::AvailableForNewStore();
-        const auto available=freeKiB<0?headroom:std::min(headroom,std::uint64_t(freeKiB)*1024);
-        const auto ceiling=usage.live+available;
-        uploadCeiling=ceiling-std::min<std::uint64_t>(firstShadowPage,ceiling);
-        if(traceLoading)if(const char* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
-            std::ofstream trace(PathFromUtf8(path),std::ios::app);
-            trace<<"switch-budget,"<<usage.live<<','<<usage.limit<<','<<freeKiB<<','<<firstShadowPage<<','<<uploadCeiling<<'\n';
+        if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
+            const auto usage = GpuMemoryCharge::Usage();
+            std::ofstream trace(PathFromUtf8(path), std::ios::app);
+            trace << "plan," << stage << ',' << usage.live << ',' << room.logical << ',' << room.device << ','
+                  << room.reserve << ',' << room.available << ',' << plan.images << ',' << plan.expanded << ','
+                  << plan.sharedBytes << ',' << plan.geometry << ',' << plan.lighting << ',' << plan.staging << ','
+                  << plan.products << ',' << plan.environmentScratch << ',' << plan.shadows << ',' << plan.views << ','
+                  << plan.expected << ',' << plan.upper << ',' << plan.floor << '\n';
+            trace << "owners," << stage;
+            for (auto bytes : usage.byKind) trace << ',' << bytes;
+            trace << '\n';
         }
     }
+
+    // Forecast is a target for voluntary reclamation. Only definitive requirements
+    // can refuse admission. Never carry unused credit into the next allocation.
+    Result<bool> EnsureSpace(size_t target, size_t required, size_t lighting = 0)
+    {
+        const auto room = GpuMemoryCharge::Forecast(lighting);
+        if (residency && !exhausted && (target > room.available || residency->InFlight())) {
+            auto released = residency->MakeRoom(*doc);
+            if (released) {
+                if (*released) {
+                    residency->Trace("retired");
+                    if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
+                        const auto usage = GpuMemoryCharge::Usage();
+                        std::ofstream log(PathFromUtf8(path), std::ios::app);
+                        log << "transfer," << usage.live << ',' << usage.peak << ',' << GpuMemoryCharge::Forecast(lighting).available << '\n';
+                    }
+                }
+                return false;
+            }
+            if (released.error().code != Project::ErrorCode::Limit) return std::unexpected(released.error());
+            exhausted = true;
+        }
+        if (required <= room.available) return true;
+        TracePlan("capacity", room);
+        return std::unexpected(Project::Error{Project::ErrorCode::Limit, {}, std::format(
+            "Need {} MiB of GPU space, {} MiB available after reserve and safe retirement. Close unused views or GPU applications.",
+            (required + 1048575) >> 20, room.available >> 20)});
+    }
+
+    Result<bool> PlanOpening(SceneDocument* old, SceneTransitionPlan::Views views,
+                             std::unique_ptr<SceneOpeningResidency>& ticket)
+    {
+        if (!planned) {
+            auto ready = Poll(inventoryRead, [this] {
+                return InventoryScene(doc->Project(), doc->Entities(), doc->ViewSettings(), [this] { return cancelled.load(); });
+            });
+            if (!ready || !*ready) return ready;
+            auto inventory = inventoryRead.get();
+            if (!inventory) return std::unexpected(inventory.error());
+            auto quality = PlanShadowQuality(doc->ViewSettings().shadows);
+            if (!quality) return std::unexpected(Project::Error{Project::ErrorCode::Limit, {}, quality.error().message});
+            plan.inventory = std::move(*inventory);
+            plan.Build(*doc, previous, views, quality->resolution);
+            if (old) {
+                ticket = std::make_unique<SceneOpeningResidency>(*old, derivedDirectory.parent_path(), plan, mipDriver);
+                residency = ticket.get();
+            }
+            planned = true;
+            TracePlan("forecast", GpuMemoryCharge::Forecast(plan.lighting));
+        }
+        if (!balanced) {
+            auto ready = EnsureSpace(plan.expected, plan.floor, plan.lighting);
+            if (!ready || !*ready) return ready;
+            balanced = true;
+            TracePlan("balanced", GpuMemoryCharge::Forecast(plan.lighting));
+        }
+        std::shared_ptr<PreparedDirectionalLightmap> lightmap;
+        if (const auto& ref = doc->ViewSettings().directionalLightmap) {
+            const auto budget = StaticLighting::Device().Ceiling();
+            auto ready = Poll(lightmapRead, [this, budget, ref = *ref]() -> Result<std::shared_ptr<PreparedDirectionalLightmap>> {
+                auto path = ResolveProjectUri(doc->Project().Root(), ref.uri);
+                if (!path) return std::unexpected(path.error());
+                return DirectionalLightmap::Prepare(doc->Project(), *path, ref.sha256, budget, [this] { return cancelled.load(); });
+            }, std::max(size_t{48} << 20, budget + (16u << 20)));
+            if (!ready || !*ready) return ready;
+            auto result = lightmapRead.get();
+            if (!result) return std::unexpected(result.error());
+            lightmap = std::move(*result);
+        }
+        auto admitted = doc->AdmitOpeningView(std::move(lightmap));
+        if (!admitted) return std::unexpected(admitted.error());
+        viewReady = true;
+        TracePlan("lighting", GpuMemoryCharge::Forecast());
+        return true;
+    }
+
     Result<bool> AdmitStorage(size_t bytes)
     {
-        if(!parkOutgoing)return true;
-        const auto fits=[&](std::uint64_t ceiling){
-            const auto m=GpuMemoryCharge::Usage();
-            const auto limit=std::min(m.limit,ceiling);
-            // The outgoing scene and incoming assets can overlap. Recheck
-            // actual growth room before upload and after each retirement. An
-            // unlimited planning ceiling must never skip the allocator's reserve.
-            return (!m.limit || (m.live<=limit && bytes<=limit-m.live)) &&
-                   bytes<=GpuMemoryCharge::AvailableForNewStore();
-        };
-        if(fits(uploadCeiling))return true;
-        auto released=parkOutgoing();
-        if(!released){
-            // A reader, the backing limit or unavailable scratch space can prevent
-            // voluntary retirement. The real allocation still has its own admission.
-            if(released.error().code!=Project::ErrorCode::Limit)return std::unexpected(released.error());
-            if(!fits(UINT64_MAX)){
-                auto reason=std::move(released.error());
-                reason.detail=std::format("Need {} MiB of GPU space, {} MiB available. Close unused GPU applications or free temporary disk space. {}",
-                    (bytes+1048575)>>20,GpuMemoryCharge::AvailableForNewStore()>>20,reason.detail);
-                return std::unexpected(std::move(reason));
-            }
-            uploadCeiling=UINT64_MAX;
-            return true;
-        }
-        return false; // Continue on the next update, including when another full image is needed.
+        if (thumbnail) return true;
+        return EnsureSpace(bytes + plan.AfterUploads(), bytes);
     }
-    Result<bool> AdmitOpeningEnvironments()
+
+    Result<bool> FinishTransfers()
     {
-        // The sky and local probe are created after the worker moves to the new
-        // session. Plan that peak while the outgoing image exchange is still available.
-        if(!parkOutgoing)return true;
-        if(!environmentBytes){
-            std::vector<SceneAssetRef> refs;
-            if(!environmentRead.valid()){
-                for(const auto& [id,ref]:doc->PendingSkies())refs.push_back(ref);
-                const auto& view=doc->ViewSettings();
-                if(view.iblEnabled && view.localProbe && view.localProbe->Active())
-                    refs.push_back(view.localProbe->environment);
-                if(refs.empty())return true;
-            }
-            auto done=Poll(environmentRead,[project=doc->Project(),refs=std::move(refs)]()->Result<Environments>{
-                Environments records;
-                for(const auto& ref:refs){
-                    if(records.contains(ref.uri))continue;
-                    auto record=ReadEnvironment(project,ref.uri);
-                    // The actual loader owns diagnostics and optional probe policy.
-                    if(record && record->id==ref.id)records.emplace(ref.uri,std::move(*record));
-                }
-                return records;
-            });
-            if(!done || !*done)return done;
-            auto records=environmentRead.get();
-            if(!records)return std::unexpected(records.error());
-            size_t products=0,transient=0;
-            for(const auto& [uri,record]:*records){
-                if(!record.IsHdr()){
-                    products+=size_t(record.edge)*record.edge*24;
-                    continue;
-                }
-                if(previous)if(auto resident=previous->EnvironmentProducts({record.id,uri})){
-                    auto sizes=record.Sizes();
-                    sizes.panorama=std::min(sizes.panorama,record.width);
-                    if(resident->SourceRevision()==record.panorama.revision && resident->Sizes()==sizes)continue;
-                }
-                const auto estimate=EstimateEnvironmentMemory(record);
-                // RGB16F textures may occupy four channels on the device. This
-                // estimate only drives retirement. Each actual store is still charged.
-                products+=estimate.products+estimate.products/3+estimate.sharedLut;
-                transient=std::max(transient,estimate.source+estimate.transfer);
-            }
-            environmentBytes=products+transient;
+        if (mipTransfer.pending || mipTransfer.writing.valid()) {
+            mipTransfer.Pump(worker);
+            return false;
         }
-        return !*environmentBytes?Result<bool>{true}:AdmitStorage(*environmentBytes);
+        if (!worker.DrainOpeningJobs(false)) return false;
+        if (mipTransfer.incomplete) {
+            auto safe = captureBoundary.Poll();
+            if (!safe || !*safe) return safe;
+            mipTransfer.incomplete = false;
+        }
+        mipTransfer.ReleaseBuffer();
+        auto ready = EnsureSpace(plan.AfterUploads(), std::max(plan.EnvironmentPeak(), plan.firstSpot));
+        if (ready && *ready && traceLoading) {
+            TracePlan("before-sky", GpuMemoryCharge::Forecast());
+            if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+                std::ofstream(PathFromUtf8(path), std::ios::app)
+                    << "mip-capture," << mipCaptures << ',' << mipCaptureBytes << '\n';
+        }
+        return ready;
     }
+
+    void Cancel()
+    {
+        cancelled.store(true, std::memory_order_release);
+        queuedWork = {};
+    }
+
     Result<void> ListMaterials(const ProjectModelInstance& instance,const ModelCache::Published& source)
     {
         const auto& record=source.record;
@@ -313,10 +347,11 @@ struct SceneOpening
     auto ImageTask(const SceneAssetRef& ref,bool ahead)
     {
         std::optional<MaterialCache::Image> old;
-        if(previous){
-            const auto& textures=previous->MaterialAssets().textures;
-            if(auto it=textures.find(ref.uri);it!=textures.end() && it->second.record.id==ref.id && it->second.digest &&
-               (!unavailable || !unavailable(it->second.handle)))old=it->second;
+        if (previous) {
+            if (auto it = plan.retained.find(ref.uri); it != plan.retained.end()) {
+                auto view = previous->Resources().ProjectImageView(it->second.handle);
+                if (view && view->Revision() == it->second.residentRevision) old = it->second;
+            }
         }
         auto* prepared=!ahead && model?&model->record:nullptr;
         auto* cache=ahead?nullptr:&doc->MaterialAssets();
@@ -378,6 +413,13 @@ struct SceneOpening
             auto next=imageRead.get();if(!next)return std::unexpected(next.error());
             image.emplace(std::move(*next));
             imageWorkerTime+=image->workerTime;
+            if (!thumbnail) {
+                auto plannedImage = plan.inventory.images.find(ref.uri);
+                if (plannedImage == plan.inventory.images.end() || plannedImage->second.texture != image->record ||
+                    plannedImage->second.source != image->pixels.digest)
+                    return std::unexpected(Project::Error{Project::ErrorCode::Conflict, {},
+                        "A texture changed during scene preparation. Reopen the current revision."});
+            }
             // A sibling binding may have published the same bytes while this job ran.
             auto& p=image->pixels;
             if(!p.existing && p.digest)for(const auto& [uri,im]:cache.textures){
@@ -387,9 +429,16 @@ struct SceneOpening
         auto& t=image->record;auto& pixels=image->pixels;
         PrefetchNext(ref);
         auto handle=pixels.existing;
+        std::shared_ptr<const DerivedTexture::Backing> backing = image->derived.backing;
         if(pixels.previousDocument){
-            // An earlier prefetch may have verified this version before it was parked.
-            if(unavailable && unavailable(handle)){image.reset();return false;}
+            // A worker result is not permission to claim a later registry version.
+            auto it = plan.retained.find(ref.uri);
+            auto active = previous->Resources().ProjectImageView(handle);
+            if (it == plan.retained.end() || it->second.handle != handle || !active ||
+                active->Revision() != it->second.residentRevision ||
+                (residency && residency->Unavailable(handle)))
+                return std::unexpected(Project::Error{Project::ErrorCode::Conflict, {}, "The shared image version changed."});
+            backing = it->second.backing;
             auto retained=doc->Resources().RetainProjectImage(previous->Resources(),handle);
             if(!retained)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},DescribeSceneResourceError(retained.error())});
             ++residentImages;
@@ -410,7 +459,7 @@ struct SceneOpening
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
             d.format=pixels.format;
             if(image->derived.nativeBlocks){d.width=image->derived.width;d.height=image->derived.height;}
-            if(parkOutgoing && !upload && !storedTexture){
+            if(!thumbnail && !upload && !storedTexture){
                 const auto channels=d.format==Asset::TextureFormat::PackedMaterialBG8?2u:4u;
                 const auto bytes=image->derived.nativeBlocks?image->derived.mips.size():
                     data.size()+(d.mips==Asset::TextureMipIntent::Generate?DerivedTexture::MipBytes(d.width,d.height,channels):0);
@@ -481,10 +530,21 @@ struct SceneOpening
             const size_t format=saved.channels==2?0:(t.colorSpace==Asset::TextureColorSpace::SRGB?1:2);
             const bool verify=!saved.nativeBlocks && !saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
             if(saved.capture || verify){
-                if(mipTransfer.Start(saved,handle,verify)){if(verify)checkedMipFormat[format]=true;}
+                if (mipTransfer.Start(saved, handle, verify)) {
+                    if (verify) checkedMipFormat[format] = true;
+                    ++mipCaptures;
+                    mipCaptureBytes += mipTransfer.length;
+                }
             }
         }
-        cache.textures.emplace(ref.uri,MaterialCache::Image{std::move(t),std::move(pixels.revision),handle,pixels.digest});
+        auto publishedView = doc->Resources().ProjectImageView(handle);
+        if (!publishedView) return std::unexpected(Project::Error{Project::ErrorCode::Conflict, {},
+            DescribeSceneResourceError(publishedView.error())});
+        const auto revision = publishedView->Revision();
+        if (!backing) for (const auto& [uri, alias] : cache.textures)
+            if (alias.handle == handle && alias.residentRevision == revision) { backing = alias.backing; break; }
+        cache.textures.emplace(ref.uri, MaterialCache::Image{std::move(t), std::move(pixels.revision), handle,
+                                                          pixels.digest, revision, std::move(backing)});
         image.reset();return true;
     }
 

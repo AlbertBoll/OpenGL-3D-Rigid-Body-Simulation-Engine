@@ -1,49 +1,92 @@
 #pragma once
-#include "../../GEngine/src/Assets/TextureBackend.h"
-#include "Project/SceneDocument.h"
-#include "Project/ProjectAsset.h"
-#include "Renderer/SceneRenderResources.h"
+
+#include "SceneTransitionPlan.h"
+#include "Core/Utf8Path.h"
+#include <future>
+#include <fstream>
 #include <Windows.h>
 
 namespace GEngine::Editor
 {
-    // Lives across preparation and publication. The previous document stays intact while the loading UI owns the window.
+    // Put the barrier after the last submission, before releasing any of its
+    // physical stores. Poll only at the next owner-thread publication boundary.
+    class SceneTransferBoundary
+    {
+        GLsync fence{};
+    public:
+        SceneTransferBoundary() = default;
+        SceneTransferBoundary(const SceneTransferBoundary&) = delete;
+        ~SceneTransferBoundary() { if (fence) glDeleteSync(fence); }
+
+        Project::Result<bool> Poll()
+        {
+            if (!fence) {
+                fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                glFlush();
+                if (fence) return false;
+            } else {
+                const auto state = glClientWaitSync(fence, 0, 0);
+                if (state == GL_TIMEOUT_EXPIRED) return false;
+                glDeleteSync(fence);
+                fence = nullptr;
+                if (state != GL_WAIT_FAILED) return true;
+            }
+            return std::unexpected(Project::Error{Project::ErrorCode::Conflict, {},
+                "Could not establish GPU completion for the scene transition."});
+        }
+    };
+
+    // One transaction borrows the suspended document until presentation or exact recovery.
     class SceneOpeningResidency
     {
-        using Backend=Asset::AssetDetail::TextureBackend;
-        static constexpr size_t Slice=2u<<20;
-        static constexpr size_t BackingLimit=size_t{3}<<30;
-        struct CloseFile {void operator()(void* p) const noexcept {CloseHandle(p);}};
+        using Backend = Asset::AssetDetail::TextureBackend;
+        using Mesh = SceneRenderResources::MeshResidency;
+        using Decoded = Project::Result<std::vector<std::byte>>;
+        static constexpr size_t Slice = 2u << 20;
+        static constexpr size_t BackingLimit = size_t{3} << 30;
+        struct CloseFile { void operator()(void* p) const noexcept { CloseHandle(p); } };
         struct Image {
             Asset::TextureHandle handle;
             uint64_t revision;
             Backend::StoredImage layout;
-            std::unique_ptr<void,CloseFile> file;
+            std::shared_ptr<const Project::DerivedTexture::Backing> pin;
+            size_t prefix{};
+            std::optional<Project::SceneAssetRef> sky;
+            std::unique_ptr<void, CloseFile> file;
             std::vector<bool> opaque;
+            size_t Scratch() const { return layout.Bytes() - prefix; }
         };
         struct Cursor {
-            int level{},row{};
-            size_t offset{},slice{};
-            std::pair<int,size_t> SliceRows(const Backend::StoredImage& layout) const {
-                const int remaining=std::max(1,layout.desc.height>>level)-row;
-                const int unit=layout.blocks?4:1;
-                const size_t stride=layout.RowBytes(level);
-                const auto groups=std::min(size_t((remaining+unit-1)/unit),Slice/stride);
-                return {std::min(remaining,int(groups)*unit),groups*stride};
+            int level{}, row{};
+            size_t offset{}, slice{}, decoded{};
+            std::pair<int, size_t> SliceRows(const Backend::StoredImage& layout) const {
+                const int height = std::max(1, layout.desc.height >> level);
+                const int remaining = height - row % height;
+                const int unit = layout.blocks ? 4 : 1;
+                const size_t stride = layout.RowBytes(level);
+                const auto groups = std::min(size_t((remaining + unit - 1) / unit), Slice / stride);
+                return {std::min(remaining, int(groups) * unit), groups * stride};
             }
-            void Advance(const Backend::StoredImage& layout,int rows,size_t bytes){
-                offset+=bytes;row+=rows;++slice;
-                if(row==std::max(1,layout.desc.height>>level)){++level;row=0;}
+            void Advance(const Backend::StoredImage& layout, int rows, size_t bytes, bool pinned = false) {
+                if (pinned) decoded += bytes;
+                else { offset += bytes; ++slice; }
+                row += rows;
+                const int faces = layout.desc.kind == Asset::TextureKind::Cube ? 6 : 1;
+                if (row == faces * std::max(1, layout.desc.height >> level)) { ++level; row = 0; }
             }
         };
+
+        Project::SceneDocument& owner;
         SceneRenderResources& resources;
         std::filesystem::path directory;
-        std::vector<Image> candidates,parked;
+        std::vector<Image> candidates, parked;
+        std::vector<Mesh> meshes, suspended;
         std::optional<Image> copying;
         std::optional<Asset::TextureResource> restoring;
+        std::future<Decoded> decoding;
         Cursor cursor;
-        std::vector<std::byte> transfer,verification;
-        size_t backingBytes{};
+        std::vector<std::byte> transfer, verification, decoded;
+        size_t backingBytes{}, parkedBytes{}, readBytes{}, reusedBytes{}, meshBytes{}, heldBytes{}, recovered{};
         unsigned serial{};
         static auto Failure(std::string detail,Project::ErrorCode code=Project::ErrorCode::Io){
             return std::unexpected(Project::Error{code,{},std::move(detail)});
@@ -83,52 +126,125 @@ namespace GEngine::Editor
                 FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
             return std::unique_ptr<void,CloseFile>(fd==INVALID_HANDLE_VALUE?nullptr:fd);
         }
-    public:
-        SceneOpeningResidency(Project::SceneDocument& old,const std::filesystem::path& path)
-            :resources(old.Resources()),directory(path),transfer(Slice),verification(Slice)
+        bool Exclusive(const Image& image) const
         {
-            for(const auto& [uri,entry]:old.MaterialAssets().textures){
-                if(std::ranges::any_of(candidates,[&](const auto& candidate){return candidate.handle==entry.handle;}))continue;
-                auto view=resources.ProjectImageView(entry.handle);
-                if(!view)continue;
-                if(auto layout=Backend::DescribeStoredImage(*view);layout && layout->RowBytes(0)<=Slice)
-                    candidates.push_back({entry.handle,view->Revision(),*layout,{},{}});
-            }
-            // Pop largest first. Equal sizes retain the deterministic ordering from the URI map.
-            std::ranges::stable_sort(candidates,{},[](const Image& entry){return entry.layout.Bytes();});
+            return resources.CanSuspendImage(image.handle, image.revision) &&
+                   (!image.sky || owner.OwnsPrivateSky(*image.sky));
+        }
+    public:
+        SceneOpeningResidency(Project::SceneDocument& old, const std::filesystem::path& path,
+                              const SceneTransitionPlan& plan, std::string_view driver)
+            : owner(old), resources(old.Resources()), directory(path)
+        {
+            std::set<Asset::TextureHandle> seen = plan.shared;
+            auto add = [&](Asset::TextureHandle handle, const Project::MaterialCache::Image* source,
+                           const Project::SceneAssetRef* sky) {
+                if (!seen.emplace(handle).second) return;
+                auto view = resources.ProjectImageView(handle);
+                if (!view) return;
+                auto layout = Backend::DescribeStoredImage(*view);
+                if (!layout || layout->RowBytes(0) > Slice) return;
+                Image image{handle, view->Revision(), *layout};
+                if (sky) image.sky = *sky;
+                if (source && !layout->blocks) {
+                    const auto prefix = Project::DerivedTexture::VerifiedBytes(*source, image.revision, layout->desc, driver);
+                    if (prefix && prefix <= layout->Bytes() && prefix + (4u << 20) <= EnvironmentCacheJobBytes) {
+                        image.prefix = prefix;
+                        image.pin = source->backing;
+                    }
+                }
+                candidates.push_back(std::move(image));
+            };
+            for (const auto& [uri, entry] : old.MaterialAssets().textures) add(entry.handle, &entry, nullptr);
+            auto sky = [&](const Project::SceneAssetRef& ref) {
+                if (!old.OwnsPrivateSky(ref)) return;
+                if (auto generation = old.EnvironmentProducts(ref)) add(generation->Sky(), nullptr, &ref);
+            };
+            for (const auto& e : old.Entities()) if (e.environment) sky(*e.environment);
+            if (const auto& local = old.ViewSettings().localProbe) sky(local->environment);
+
+            std::set<Asset::MeshHandle> unique;
+            for (const auto& [uri, model] : old.ModelAssets().models)
+                for (auto* list : {&model.meshes, &model.mirrored}) for (auto handle : *list)
+                    if (handle && unique.emplace(handle).second)
+                        if (auto mesh = resources.ReconstructableMesh(handle)) meshes.push_back(*mesh);
+
+            // Avoid transfers first, then prefer the largest verified prefix.
+            // A partially covered image needs only the missing mip tail.
+            std::ranges::stable_sort(candidates, {}, [](const Image& e) {
+                return std::pair{e.Scratch() == 0 ? 2 : e.prefix ? 1 : 0, e.layout.Bytes()};
+            });
+            std::ranges::sort(meshes, {}, &Mesh::bytes);
             parked.reserve(candidates.size());
+            suspended.reserve(meshes.size());
         }
         bool Unavailable(Asset::TextureHandle handle) const {
-            return (copying && copying->handle==handle) || std::ranges::any_of(parked,[&](const auto& e){return e.handle==handle;});
+            return (copying && copying->handle == handle) ||
+                std::ranges::any_of(parked, [&](const auto& e) { return e.handle == handle; });
         }
-        size_t ParkedBytes() const {return backingBytes;}
-        Project::Result<bool> MakeRoom(Project::SceneDocument& incoming){
-            const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
-            for(unsigned slice=0;slice<4;++slice){
-                auto freed=ParkSlice(incoming);
-                if(!freed || *freed || !copying || std::chrono::steady_clock::now()>=deadline)return freed;
+        size_t ParkedBytes() const { return parkedBytes; }
+        bool InFlight() const { return copying.has_value(); }
+        void Trace(std::string_view stage) const
+        {
+            if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
+                std::ofstream out(PathFromUtf8(path), std::ios::app);
+                out << "residency," << stage << ',' << parked.size() << ',' << suspended.size() << ','
+                    << parkedBytes << ',' << reusedBytes << ',' << meshBytes << ',' << readBytes << ','
+                    << backingBytes << ',' << heldBytes << ',' << recovered << '\n';
             }
-            return false;
+        }
+
+        Project::Result<bool> MakeRoom(Project::SceneDocument& incoming)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+            const auto before = parkedBytes;
+            for (unsigned slice = 0; slice < 16; ++slice) {
+                if (!copying && !meshes.empty() && (candidates.empty() || candidates.back().Scratch())) {
+                    const auto next = meshes.back();
+                    meshes.pop_back();
+                    auto done = resources.SuspendMesh(next);
+                    if (!done) return Failure(DescribeSceneResourceError(done.error()));
+                    if (*done) {
+                        meshBytes += next.bytes;
+                        parkedBytes += next.bytes;
+                        suspended.push_back(next);
+                    } else heldBytes += next.bytes;
+                } else {
+                    auto freed = ParkSlice(incoming);
+                    if (!freed || *freed) return freed;
+                    if (copying && slice >= 3) break;
+                }
+                if ((meshes.empty() && candidates.empty() && !copying) ||
+                    std::chrono::steady_clock::now() >= deadline) break;
+            }
+            return parkedBytes != before;
         }
     private:
-        Project::Result<bool> ParkSlice(Project::SceneDocument& incoming){
-            if(!copying){
-                while(!candidates.empty()){
-                    auto entry=std::move(candidates.back());candidates.pop_back();
-                    if(entry.layout.Bytes()>BackingLimit-backingBytes)continue;
-                    const auto& used=incoming.MaterialAssets().textures;
-                    if(std::ranges::any_of(used,[&](const auto& e){return e.second.handle==entry.handle;}))continue;
-                    std::error_code ec;
-                    auto disk=std::filesystem::space(directory,ec);
-                    if(!ec && disk.available>=entry.layout.Bytes()+(32u<<20))entry.file=NewFile();
-                    if(!entry.file){
-                        candidates.push_back(std::move(entry));
-                        return Failure("Private backing storage is unavailable for the previous scene.",Project::ErrorCode::Limit);
-                    }
-                    entry.opaque.clear();
-                    copying.emplace(std::move(entry));cursor={};break;
+        Project::Result<bool> ParkSlice(Project::SceneDocument& incoming)
+        {
+            if (!copying) {
+                if (candidates.empty())
+                    return Failure("No further exclusive stores fit the exact rollback budget.", Project::ErrorCode::Limit);
+                auto entry = std::move(candidates.back());
+                candidates.pop_back();
+                const auto& used = incoming.MaterialAssets().textures;
+                if (!Exclusive(entry) || std::ranges::any_of(used, [&](const auto& e) { return e.second.handle == entry.handle; })) {
+                    heldBytes += entry.layout.Bytes();
+                    return false;
                 }
-                if(!copying)return Failure("The incoming image exceeds the GPU budget and no exclusively owned outgoing image fits the switch reserve.",Project::ErrorCode::Limit);
+                cursor = {};
+                if (entry.Scratch()) {
+                    if (entry.Scratch() > BackingLimit - backingBytes) return false;
+                    std::error_code ec;
+                    const auto disk = std::filesystem::space(directory, ec);
+                    if (!ec && disk.available >= entry.Scratch() + (32u << 20)) entry.file = NewFile();
+                    if (!entry.file) return false;
+                    transfer.resize(Slice);
+                    verification.resize(Slice);
+                    if (entry.prefix) cursor.level = 1;
+                }
+                copying.emplace(std::move(entry));
+                if (!copying->Scratch()) return Suspend();
             }
             auto& e=*copying;
             const auto [rows,size]=cursor.SliceRows(e.layout);
@@ -139,6 +255,7 @@ namespace GEngine::Editor
                 if(!view || view->Revision()!=e.revision){copying.reset();cursor={};return false;}
                 auto read=Backend::ReadStoredRows(*view,e.layout,cursor.level,cursor.row,rows,block);
                 if(!read)return Failure(read.error().message);
+                readBytes += size;
             }
             DWORD done{};
             auto check=std::span(verification).first(size);
@@ -146,60 +263,121 @@ namespace GEngine::Editor
             e.opaque.push_back(rgb);
             const auto stored=rgb?check.first(size/4*3):block;
             if(!Position(e.file.get(),cursor.offset) || !WriteFile(e.file.get(),stored.data(),DWORD(stored.size()),&done,nullptr) || done!=stored.size()){
-                // No exchange has taken place. Discard the partial file and keep
-                // this resident version eligible for a later mandatory admission.
-                e.file.reset();
-                candidates.push_back(std::move(e));
                 copying.reset();cursor={};
-                return Failure("Could not write the private scene-switch backing file.",Project::ErrorCode::Limit);
+                return false; // The resident version has not been exchanged.
             }
             if(!ReadSlice(e,cursor,check) || std::memcmp(block.data(),check.data(),size)!=0)
                 return Failure("Could not verify the exact outgoing texture bytes.");
             cursor.Advance(e.layout,rows,stored.size());
             if(cursor.level<e.layout.Levels())return false;
+            return Suspend();
+        }
+
+        Project::Result<bool> Suspend()
+        {
+            auto& e = *copying;
+            if (!Exclusive(e)) {
+                heldBytes += e.layout.Bytes();
+                copying.reset();
+                return false;
+            }
             Asset::TextureResource released;
-            auto exchanged=resources.ExchangePrivateImage(e.handle,e.revision,released);
-            if(!exchanged)return Failure(DescribeSceneResourceError(exchanged.error()));
-            if(*exchanged){
+            auto exchanged = resources.ExchangePrivateImage(e.handle, e.revision, released);
+            if (!exchanged) return Failure(DescribeSceneResourceError(exchanged.error()));
+            if (*exchanged) {
                 ++e.revision;
-                backingBytes+=cursor.offset;
+                backingBytes += cursor.offset;
+                reusedBytes += e.prefix;
+                parkedBytes += e.layout.Bytes();
                 parked.push_back(std::move(e));
             }
-            copying.reset();cursor={};
+            copying.reset();
+            cursor = {};
             return *exchanged;
         }
     public:
-        void BeginRestore(){copying.reset();cursor={};}
-        Project::Result<bool> Restore(){
-            const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
-            for(unsigned slice=0;slice<4;++slice){
-                auto done=RestoreSlice();
-                if(!done || *done || std::chrono::steady_clock::now()>=deadline)return done;
+        void BeginRestore()
+        {
+            copying.reset();
+            cursor = {};
+            Trace("recover");
+        }
+        template<class Worker> Project::Result<bool> Restore(Worker& worker)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+            for (unsigned slice = 0; slice < 4; ++slice) {
+                auto done = RestoreSlice(worker);
+                if (!done || *done || decoding.valid() || std::chrono::steady_clock::now() >= deadline) return done;
             }
             return false;
         }
     private:
-        Project::Result<bool> RestoreSlice(){
-            if(parked.empty())return true;
-            auto& e=parked.back();
-            if(!restoring){
-                auto made=Backend::BeginStoredLevels(e.layout.desc,e.layout.blocks);
-                if(!made)return Failure(made.error().message);
+        template<class Worker> Project::Result<bool> RestoreSlice(Worker& worker)
+        {
+            if (parked.empty()) {
+                if (suspended.empty()) return true;
+                const auto& mesh = suspended.back();
+                auto result = resources.RestoreMesh(mesh);
+                if (!result) return Failure(DescribeSceneResourceError(result.error()));
+                parkedBytes -= mesh.bytes;
+                recovered += mesh.bytes;
+                suspended.pop_back();
+                return suspended.empty();
+            }
+            auto& e = parked.back();
+            if (e.prefix && decoded.empty()) {
+                if (!decoding.valid()) {
+                    auto job = std::make_shared<std::packaged_task<Decoded()>>([pin = e.pin, size = e.prefix] {
+                        return Project::DerivedTexture::Reconstruct(*pin, size);
+                    });
+                    if (!worker.ScheduleAuthoring([job] { (*job)(); }, e.prefix + (4u << 20))) {
+                        if (auto* queue = worker.PendingUploads(); queue && queue->Stats().reservedPayloads) return false;
+                        return Failure("The restore worker is unavailable. Retry when the pending job has finished.");
+                    }
+                    decoding = job->get_future();
+                }
+                if (decoding.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+                try {
+                    auto bytes = decoding.get();
+                    if (!bytes) return std::unexpected(bytes.error());
+                    decoded = std::move(*bytes);
+                } catch (const std::exception& ex) { return Failure(ex.what()); }
+            }
+            if (!restoring) {
+                auto made = Backend::BeginStoredLevels(e.layout.desc, e.layout.blocks);
+                if (!made) return Failure(made.error().message);
                 restoring.emplace(std::move(*made));
             }
-            if(cursor.level<e.layout.Levels()){
-                const auto [rows,size]=cursor.SliceRows(e.layout);
-                auto block=std::span(transfer).first(size);
-                if(!rows || !ReadSlice(e,cursor,block))return Failure("Could not restore the previous scene's texture bytes.");
-                auto appended=Backend::AppendStoredRows(*restoring,cursor.level,cursor.row,rows,block);
-                if(!appended)return Failure(appended.error().message);
-                cursor.Advance(e.layout,rows,e.opaque[cursor.slice]?size/4*3:size);
-                if(cursor.level<e.layout.Levels())return false;
+            if (cursor.level < e.layout.Levels()) {
+                const auto [rows, size] = cursor.SliceRows(e.layout);
+                if (!rows) return Failure("Invalid restore row count.");
+                const bool pinned = cursor.decoded < e.prefix;
+                std::span<const std::byte> bytes;
+                if (pinned) {
+                    if (size > e.prefix - cursor.decoded) return Failure("Invalid pinned level extent.");
+                    bytes = std::span(decoded).subspan(cursor.decoded, size);
+                } else {
+                    auto block = std::span(transfer).first(size);
+                    if (!ReadSlice(e, cursor, block)) return Failure("Could not restore the previous scene's texture bytes.");
+                    bytes = block;
+                }
+                auto appended = Backend::AppendStoredRows(*restoring, cursor.level, cursor.row, rows, bytes);
+                if (!appended) return Failure(appended.error().message);
+                cursor.Advance(e.layout, rows, !pinned && e.opaque[cursor.slice] ? size / 4 * 3 : size, pinned);
+                if (cursor.level < e.layout.Levels()) return false;
             }
-            auto replaced=resources.ExchangePrivateImage(e.handle,e.revision,*restoring);
-            if(!replaced || !*replaced)return Failure("Could not restore the exclusively owned image version.");
-            backingBytes-=cursor.offset;cursor={};restoring.reset();parked.pop_back();
-            return parked.empty();
+            auto replaced = resources.ExchangePrivateImage(e.handle, e.revision, *restoring);
+            if (!replaced || !*replaced) return Failure("Could not restore the exclusively owned image version.");
+            for (auto& [uri, entry] : owner.MaterialAssets().textures)
+                if (entry.handle == e.handle && entry.residentRevision == e.revision - 1) entry.residentRevision = e.revision + 1;
+            backingBytes -= cursor.offset;
+            parkedBytes -= e.layout.Bytes();
+            recovered += e.layout.Bytes();
+            cursor = {};
+            restoring.reset();
+            std::vector<std::byte>().swap(decoded);
+            parked.pop_back();
+            return parked.empty() && suspended.empty();
         }
     };
 }

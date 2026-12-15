@@ -197,31 +197,6 @@ namespace GEngine::Project
             return digest;
         }
         // Verify a resident image without materializing its entire encoded source again.
-        std::optional<MaterialCache::Digest> ResidentSourceDigest(const fs::path& path,size_t budget)
-        {
-            HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
-                                    FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
-            if(file==INVALID_HANDLE_VALUE)return {};
-            struct FileOwner {HANDLE file;~FileOwner(){CloseHandle(file);}} owner{file};
-            LARGE_INTEGER length{};
-            if(!GetFileSizeEx(file,&length) || length.QuadPart<=0 ||
-               static_cast<std::uint64_t>(length.QuadPart)>budget)return {};
-            BCRYPT_HASH_HANDLE hash{};
-            if(BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE,&hash,nullptr,0,nullptr,0,0)<0)return {};
-            struct HashOwner {BCRYPT_HASH_HANDLE hash;~HashOwner(){BCryptDestroyHash(hash);}} hashOwner{hash};
-            std::array<unsigned char,64*1024> block;
-            auto remaining=static_cast<std::uint64_t>(length.QuadPart);
-            while(remaining){
-                const auto count=static_cast<DWORD>(std::min<std::uint64_t>(remaining,block.size()));
-                DWORD read{};
-                if(!ReadFile(file,block.data(),count,&read,nullptr) || read!=count ||
-                   BCryptHashData(hash,block.data(),read,0)<0)return {};
-                remaining-=read;
-            }
-            MaterialCache::Digest result{};
-            if(BCryptFinishHash(hash,result.data(),static_cast<ULONG>(result.size()),0)<0)return {};
-            return result;
-        }
         bool ExactBytes(const fs::path& path,std::span<const std::byte> expected)
         {
             std::ifstream input(path,std::ios::binary);
@@ -398,7 +373,7 @@ namespace GEngine::Project
         const MeshImportControl control{std::min(budget,OpeningImageBudget()),request,
             [](const void* p) noexcept {return p && static_cast<const Request*>(p)->Stopped();}};
         if(!imported && previous && previous->digest && SamePixels(previous->record,t) &&
-           ResidentSourceDigest(*path,control.maxEngineBytes)==previous->digest){
+           SourceDigest(*path, control.maxEngineBytes, [&] { return control.Stopped(); }) == previous->digest) {
             OpeningImage retained{{},previous->revision,previous->handle,previous->digest};
             retained.previousDocument=true;
             return retained;
@@ -528,9 +503,36 @@ namespace GEngine::Project
     }
 
     void Wire::MaterialFields(Fields& f,const Descriptor& p,MaterialRecord& m) {AssetFields(f,p,m);}
+    std::optional<MaterialCache::Digest> DerivedTexture::SourceDigest(const fs::path& path, size_t budget,
+        const std::function<bool()>& cancelled)
+    {
+        HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+        if(file==INVALID_HANDLE_VALUE)return {};
+        struct FileOwner {HANDLE file;~FileOwner(){CloseHandle(file);}} owner{file};
+        LARGE_INTEGER length{};
+        if(!GetFileSizeEx(file,&length) || length.QuadPart<=0 ||
+           static_cast<std::uint64_t>(length.QuadPart)>budget)return {};
+        BCRYPT_HASH_HANDLE hash{};
+        if(BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE,&hash,nullptr,0,nullptr,0,0)<0)return {};
+        struct HashOwner {BCRYPT_HASH_HANDLE hash;~HashOwner(){BCryptDestroyHash(hash);}} hashOwner{hash};
+        std::array<unsigned char,64*1024> block;
+        auto remaining=static_cast<std::uint64_t>(length.QuadPart);
+        while(remaining){
+            if (cancelled && cancelled()) return {};
+            const auto count=static_cast<DWORD>(std::min<std::uint64_t>(remaining,block.size()));
+            DWORD read{};
+            if(!ReadFile(file,block.data(),count,&read,nullptr) || read!=count ||
+               BCryptHashData(hash,block.data(),read,0)<0)return {};
+            remaining-=read;
+        }
+        MaterialCache::Digest result{};
+        if(BCryptFinishHash(hash,result.data(),static_cast<ULONG>(result.size()),0)<0)return {};
+        return result;
+    }
     std::optional<MaterialCache::Digest> AssetSourceDigest(const fs::path& path)
     {
-        return ResidentSourceDigest(path, std::numeric_limits<size_t>::max());
+        return DerivedTexture::SourceDigest(path, std::numeric_limits<size_t>::max(), {});
     }
     Result<TextureRecord> ReadTexture(const Descriptor& p,std::string_view u){
         if(!p.installedView)return ReadRecord<TextureRecord>(p,u,".getexture","GEngineTexture");

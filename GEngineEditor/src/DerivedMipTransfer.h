@@ -2,6 +2,7 @@
 #include "../../GEngine/src/Project/DerivedTextureCache.h"
 #include <bit>
 #include "Managers/AssetsManager.h"
+#include "Core/GpuMemoryBudget.h"
 #include "../../GEngine/src/Assets/TextureBackend.h"
 #include <future>
 
@@ -12,16 +13,26 @@ namespace GEngine::Editor
     struct DerivedMipTransfer
     {
         using Request=Project::DerivedTexture::Request;
+        GpuMemoryCharge staging;
         GLuint buffer{};
         GLsync fence{};
         std::byte* mapped{};
         size_t capacity{},length{};
         Request request;
         std::future<void> writing;
-        bool verify{},pending{};
-        ~DerivedMipTransfer(){
-            if(fence)glDeleteSync(fence);
-            if(buffer)glDeleteBuffers(1,&buffer);
+        bool verify{}, pending{}, incomplete{};
+        void ReleaseBuffer()
+        {
+            if (buffer) glDeleteBuffers(1, &buffer);
+            buffer = 0;
+            capacity = 0;
+            mapped = nullptr;
+            staging = {};
+        }
+        ~DerivedMipTransfer()
+        {
+            if (fence) glDeleteSync(fence);
+            ReleaseBuffer();
         }
         static std::string Driver()
         {
@@ -36,19 +47,30 @@ namespace GEngine::Editor
         bool Start(Request& r,Asset::TextureHandle handle,bool check)
         {
             const auto bytes=Project::DerivedTexture::MipBytes(r.width,r.height,r.channels);
-            if(pending || writing.valid() || !bytes || bytes>(32u<<20) || r.Stopped() || r.driver.empty())return false;
+            if(incomplete || pending || writing.valid() || !bytes || bytes>(32u<<20) || r.Stopped() || r.driver.empty())return false;
             auto view=Manager::AssetsManager::ResolveTexture(handle);
             if(!view)return false;
             auto name=Asset::AssetDetail::TextureBackend::Name(*view);
             if(!name)return false;
             if(capacity<bytes){
-                if(buffer)glDeleteBuffers(1,&buffer);
-                buffer=0;capacity=0;mapped=nullptr;
-                glCreateBuffers(1,&buffer);if(!buffer)return false;
+                ReleaseBuffer();
+                if (bytes > GpuMemoryCharge::AvailableForNewStore() ||
+                    !staging.Resize(GpuMemoryKind::Transfer, bytes)) return false;
+                glCreateBuffers(1, &buffer);
+                if (!buffer)
+                {
+                    staging = {};
+                    return false;
+                }
                 constexpr GLbitfield flags=GL_MAP_READ_BIT|GL_MAP_PERSISTENT_BIT|GL_MAP_COHERENT_BIT;
                 glNamedBufferStorage(buffer,bytes,nullptr,flags|GL_CLIENT_STORAGE_BIT);
                 mapped=static_cast<std::byte*>(glMapNamedBufferRange(buffer,0,bytes,flags));
-                if(!mapped){glDeleteBuffers(1,&buffer);buffer=0;glGetError();return false;}
+                if (!mapped)
+                {
+                    ReleaseBuffer();
+                    glGetError();
+                    return false;
+                }
                 capacity=bytes;
             }
             struct PackState {
@@ -72,9 +94,10 @@ namespace GEngine::Editor
                 offset+=size;
             }
             fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
-            if(glGetError()!=GL_NO_ERROR || !fence){
-                if(fence)glDeleteSync(fence);fence=nullptr;
-                glDeleteBuffers(1,&buffer);buffer=0;mapped=nullptr;capacity=0;
+            if (glGetError() != GL_NO_ERROR || !fence) {
+                // A failed optional capture can still have queued commands. Hold
+                // the charge until the transaction's completion boundary.
+                incomplete = true;
                 return false;
             }
             std::vector<std::byte>().swap(r.mips);
@@ -92,7 +115,7 @@ namespace GEngine::Editor
                 const auto state=glClientWaitSync(fence,0,0);
                 if(state==GL_TIMEOUT_EXPIRED)return;
                 glDeleteSync(fence);fence=nullptr;
-                if(state==GL_WAIT_FAILED){pending=false;return;}
+                if (state == GL_WAIT_FAILED) { pending = false; incomplete = true; return; }
             }
             if(!worker.OpeningPrefetchAvailable())return;
             auto job=std::make_shared<std::packaged_task<void()>>([this]{

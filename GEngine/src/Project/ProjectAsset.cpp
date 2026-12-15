@@ -1,6 +1,8 @@
 #include "gepch.h"
 #include "Core/Utf8Path.h"
 #include "ProjectJson.h"
+#include "SceneResourceInventory.h"
+#include "DerivedTextureCache.h"
 #include "Project/ProjectAsset.h"
 #include "Project/AssetIntake.h"
 #include <algorithm>
@@ -767,5 +769,6 @@ namespace GEngine::Project
     }
 
 #include "ProjectEnvironment.inl"
+#include "SceneResourceInventory.inl"
 #include "AssetIntake.inl"
 }

@@ -219,6 +219,7 @@ void ProjectContent::PollImports(bool editing)
     }
 }
 Asset::AsyncUploadQueue* ProjectContent::PendingUploads() const {return state->thumbs.Queue();}
+bool ProjectContent::CancelOpeningJobs() { return state->thumbs.DrainOpeningJobs(true); }
 bool ProjectContent::RetireScenePreview(){
     return state->thumbs.RetireScenePreview();
 }

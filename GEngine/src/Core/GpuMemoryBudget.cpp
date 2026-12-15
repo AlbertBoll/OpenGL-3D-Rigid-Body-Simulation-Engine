@@ -2,6 +2,7 @@
 #include "Core/GpuMemoryBudget.h"
 #include "../Renderer/StaticLightingStorage.h"
 #include "Core/GLContextThread.h"
+#include "Core/Utf8Path.h"
 #include <algorithm>
 #include <fstream>
 
@@ -14,9 +15,12 @@ namespace GEngine
             decltype(usage.byKind) refusedByKind{};
             ~PeakCapture(){
                 const auto* output=SDL_getenv("GENGINE_PASS_TIMING_OUTPUT");
-                if(!output || !*output || !usage.peak)return;
+                const auto* opening = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE");
+                if (!usage.peak || ((!output || !*output) && (!opening || !*opening))) return;
                 try{
-                    std::ofstream stream(std::filesystem::path(output)/"gpu-memory.csv");
+                    const auto directory = output && *output ? std::filesystem::path(output) :
+                        PathFromUtf8(opening).parent_path();
+                    std::ofstream stream(directory / "gpu-memory.csv");
                     stream<<"limit,peak,liveAtExit,refusals,texture,mesh,shadow,viewport,thumbnail,submission,transfer,environment"
                           <<",refusedTexture,refusedMesh,refusedShadow,refusedViewport,refusedThumbnail,refusedSubmission,refusedTransfer,refusedEnvironment,lastRequest,lastAvailable\n"
                           <<usage.limit<<','<<usage.peak<<','<<usage.live<<','<<usage.refused;
@@ -45,28 +49,40 @@ namespace GEngine
                 usage.limit = ram > 0 ? std::clamp(std::uint64_t(ram)*MiB/4,512*MiB,8192*MiB) : 3072*MiB;
             }
         }
-        std::uint64_t GrowthRoom(bool sampleDevice) noexcept {
+        GpuGrowthRoom GrowthRoom(bool sampleDevice, std::uint64_t incomingLighting = 0,
+                                 bool planning = false) noexcept
+        {
             if (!usage.limit) InitializeLimit();
-            auto available = usage.limit - usage.live;
-            if (StaticLighting::liveBytes.load(std::memory_order_relaxed) <= StaticLighting::Legacy)
-                return available;
-            const auto headroom = usage.limit / 8;
-            available -= std::min(available, headroom);
-            if (sampleDevice && GLAD_GL_NVX_gpu_memory_info) {
+            const auto lighting = StaticLighting::liveBytes.load(std::memory_order_relaxed);
+            const bool protect = lighting > StaticLighting::Legacy ||
+                incomingLighting > StaticLighting::Legacy - std::min(lighting, StaticLighting::Legacy);
+            GpuGrowthRoom room;
+            room.reserve = protect ? usage.limit / 8 : 0;
+            const auto remaining = usage.limit - usage.live;
+            room.logical = remaining - std::min(remaining, room.reserve);
+            room.available = room.logical;
+            if (sampleDevice && (protect || planning) && GLAD_GL_NVX_gpu_memory_info)
+            {
                 GLint current{};
                 glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &current);
-                const auto free = std::uint64_t(std::max(0, current)) * 1024;
-                available = std::min(available, free - std::min(free, headroom));
+                room.sampled = current >= 0;
+                room.device = std::uint64_t(std::max(0, current)) * 1024;
+                if (protect || room.sampled)
+                    room.available = std::min(room.logical, room.device - std::min(room.device, room.reserve));
             }
-            return available;
+            return room;
         }
     }
     GpuMemoryUsage GpuMemoryCharge::Usage() noexcept { return usage; }
-    std::uint64_t GpuMemoryCharge::AvailableForNewStore() noexcept { return GrowthRoom(true); }
+    std::uint64_t GpuMemoryCharge::AvailableForNewStore() noexcept { return GrowthRoom(true).available; }
+    GpuGrowthRoom GpuMemoryCharge::Forecast(std::uint64_t incomingLighting) noexcept
+    {
+        return GrowthRoom(true, incomingLighting, true);
+    }
     bool GpuMemoryCharge::Resize(GpuMemoryKind kind,std::uint64_t bytes) noexcept {
         if (kind >= GpuMemoryKind::Count || (bytes_ && kind != kind_)) return false;
         if (bytes == bytes_) return true;
-        const auto available = bytes_ + (bytes > bytes_ ? GrowthRoom(bytes - bytes_ >= 4 * StaticLighting::MiB) : 0);
+        const auto available = bytes_ + (bytes > bytes_ ? GrowthRoom(bytes - bytes_ >= 4 * StaticLighting::MiB).available : 0);
         if (bytes > available) {
             ++usage.refused;
             ++capture.refusedByKind[static_cast<std::size_t>(kind)];

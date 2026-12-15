@@ -2,17 +2,26 @@
 
 ## Current development baseline
 
-**Scoped Provisional Owner PASS · 14 December 2026.** The [integrated ordinary source tree and standard Visual Studio Release | x64 Editor](../LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) are the development baseline. The Owner identified the reviewed executable by SHA-256 `1396fdba8062d3f79883827c30eb28cb6063036f62bd10b28535ca1a63de39e3` and authorized the provisional Git checkpoint `pre-editor-local-release-baseline-provisional`. The decision covers that build and its source. Subsequent builds have their own identities.
+**Scoped Owner PASS · Campaign B — Transactional GPU Resource Residency · 14 December 2026.** The Owner completed manual review and approved the [Campaign B implementation and standard Visual Studio Release x64 Editor](../GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md#owner-decision) as the current development baseline. The [checkpoint record](../../../pre-editor-checkpoints/campaign-b-gpu-residency-approved.json) identifies `pre-editor-campaign-b-gpu-residency-approved` on `pre-editor/refactor` and its recovery dependencies.
+
+| Approved local artifact | SHA-256 |
+| --- | --- |
+| Standard `GEngineEditor.exe` inside the package | `9f8038ddf761e5ee1d2472c338506b62ce9ab9537fbb79645e0cdff4c31d133a` |
+| `logs/pre_editor/campaign-b/integrated03.zip` | `aa9b07337067ff7fdbf4fa743b7871da51489bb7ca938e3cd813e1338a1e796f` |
+
+Keep the exact package and matching runtime dependencies before any subsequent build. The ordinary output path can contain a different executable. The [provisional Local Release decision](../LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#owner-decision) and its annotated tag `pre-editor-local-release-baseline-provisional` at `2945fa100f80b995c86d8c58fa131df4081fd6db` remain the prior development and recovery checkpoint. Campaign A remains completed investigation evidence.
 
 Phase 43 remains **rejected and unpublished**. All historical gates, misses, exceptions, frozen controls and recovery checkpoints retain their dispositions. The interaction PASS below remains scoped to its original candidate. No new qualification or development campaign starts here.
 
-Carry forward the strict frame-time and submission-tail misses, expensive selection, upper Entry reflection gap, remaining light leaks and [large-scene collision requirements](#editor-interaction-regression). Four successful scene switches took 64–79 seconds and used up to 2.73 GiB of temporary disk space. GPU pressure can still prevent previews or additional shadows. Retain full-quality rendering, truthful refusal and cancellation, and the [mandatory lighting requirements](#lighting-production-integration).
+Two full-quality Sponza → Bistro → Sponza round trips completed with the device reserve intact. At environment admission, the Editor had 723.72 MiB available for a 378 MiB operation, up from 340 MiB on the failed return. The four handoffs still took 41.02–59.24 s. Cold Sponza grew from 62.51 to 67.16 s, cold opening gaps reached 2.21 s and late diagnostic restoration took 28.65 s. Large thumbnails can still defer under pressure, existing sky preview images can be unreadable and extra shadow allocations can still fail.
 
-### Proposed future architecture requirements
+Preserve all frame-time and submission-tail misses. Campaign B passed eight absolute and seven Recovery-relative submission windows. Moving Frontage P99 measured 11.3232 ms against 11.09493 ms. Campaign A's stationary Frontage miss remains recorded. Display mapping remains unqualified. Retain expensive selection, the upper Entry reflection gap, other reflection defects, residual light leaks, [large-scene collision requirements](#editor-interaction-regression) and [mandatory lighting requirements](#lighting-production-integration). The earlier four 64–79 s switches and 2.73 GiB temporary-storage observation remain historical evidence.
 
-| Area | Required outcome for future work |
+### Architecture decisions and remaining work
+
+| Area | Decision or outstanding requirement |
 | --- | --- |
-| GPU Resource Residency Architecture | Account for active, incoming and retiring allocations together. Protect essential Editor resources and bound peak memory during scene handoff and rollback. |
+| GPU Resource Residency Architecture | Campaign B accepted. Account for active, incoming and retiring allocations together. Protect essential Editor resources, full quality and the device reserve. Keep exact recovery data, wait for readers and GPU completion before reclaiming storage, and publish after presentation. Keep explicit scene requests ahead of speculative previews. |
 | Shader and Asset Hot Reload | Validate replacements before switching readers. Preserve a working generation on failure and retire old resources safely. |
 | Asynchronous Asset Processing | Keep input and progress responsive during preparation. Separate optional thumbnails from scene requests and support cancellation without losing the active scene. |
 | Interactive Lighting Baking and Hot Swap | Provide stable previews and a cancellable Editor build. Install a complete result only when its dependencies still match. |

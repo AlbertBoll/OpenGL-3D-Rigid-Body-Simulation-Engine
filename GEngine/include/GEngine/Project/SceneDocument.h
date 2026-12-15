@@ -232,6 +232,10 @@ namespace GEngine::Project
         static Result<std::unique_ptr<SceneDocument>> Open(const Descriptor&, EngineContext&);
         // The caller owns the unpublished candidate until admission completes.
         static Result<std::unique_ptr<SceneDocument>> BeginOpen(const Descriptor&, EngineContext&);
+        // Stage only saved contents and empty resource registries. The Editor
+        // inventories this document before preparing the first GPU payload.
+        static Result<std::unique_ptr<SceneDocument>> StageOpen(const Descriptor&, EngineContext&);
+        Result<void> AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap = {});
         // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
         Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved,
@@ -250,6 +254,7 @@ namespace GEngine::Project
         std::shared_ptr<const EnvironmentGeneration> EnvironmentProducts(const SceneAssetRef&) const;
         Result<bool> ReusePreviewEnvironment(const SceneDocument& owner,const SceneAssetRef&);
         std::shared_ptr<void> SkyLease(const SceneAssetRef&) const;
+        bool OwnsPrivateSky(const SceneAssetRef&) const;
         bool HasSky(const SceneAssetRef& ref) const {return bool(SkyLease(ref));}
         bool UsesProjectSky(float* radianceScale=nullptr,
             std::shared_ptr<const EnvironmentGeneration>* lighting=nullptr) const;
@@ -364,7 +369,7 @@ namespace GEngine::Project
         enum class Edit { Name, Transform, Visibility, Geometry, MakeUnique, Bake, MeshFlags, Material, Model, Light, Camera, Body, Collider, PhysicsDraft, Environment };
         SceneDocument(Descriptor, EngineContext&);
         Result<void> BuildScene(const SceneContents&);
-        Result<void> InitializeOpening(std::shared_ptr<PreparedDirectionalLightmap> lightmap={});
+        Result<void> InitializeOpening();
         std::size_t openingCursor_{};
         Result<void> CommitContents(SceneContents, std::uint64_t changedId = 0);
         Result<void> PublishStructure(const SceneContents&, std::uint64_t changedId);

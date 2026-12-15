@@ -37,6 +37,7 @@ namespace GEngine::Editor
         void PollImports(bool editing);
         Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active);
         bool RetireScenePreview();
+        bool CancelOpeningJobs();
         Asset::AsyncUploadQueue* PendingUploads() const;
         void ExternalDrop(const char* utf8,int x,int y);
         bool HasUnsavedAssets() const;
@@ -104,6 +105,7 @@ namespace GEngine::Editor
     };
 
     class SceneOpeningResidency;
+    class SceneTransferBoundary;
     struct SceneOpening;
     class ProjectEditorHost final : public BaseApp
     {
@@ -172,11 +174,16 @@ namespace GEngine::Editor
         std::unique_ptr<PopupInput> popupInput;
         std::unique_ptr<Session> session;
         std::unique_ptr<Session> pendingSession;
+        std::unique_ptr<Session> outgoingSession;
+        std::unique_ptr<SceneTransferBoundary> transferBoundary;
         std::unique_ptr<SceneOpening> preparing;
         std::unique_ptr<SceneOpeningResidency> switchResidency;
-        std::optional<unsigned> openingPreviousSamples;
+        bool restoreViews{}, unwinding{}, closeAfterRecovery{};
+        std::uint64_t openingGeneration{};
+        std::chrono::steady_clock::time_point previousOpeningTick;
+        double maxOpeningGap{};
+        size_t openingTicks{}, openingGaps{};
         std::string restoreDiagnostic,restoreError;
-        std::string firstFrameRecoveryMessage;
         bool cancelOpening{};
         Subscription viewInput, fileDrops;
         ProjectBrowser browser;

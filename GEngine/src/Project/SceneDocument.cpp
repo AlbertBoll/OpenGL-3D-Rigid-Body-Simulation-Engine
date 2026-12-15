@@ -617,7 +617,15 @@ namespace GEngine::Project
         }
     }
 
-    Result<std::unique_ptr<SceneDocument>> SceneDocument::BeginOpen(const Descriptor& project,EngineContext& context)
+    Result<std::unique_ptr<SceneDocument>> SceneDocument::BeginOpen(const Descriptor& project, EngineContext& context)
+    {
+        auto result = StageOpen(project, context);
+        if (!result) return result;
+        if (auto ready = (*result)->AdmitOpeningView(); !ready) return std::unexpected(ready.error());
+        return result;
+    }
+
+    Result<std::unique_ptr<SceneDocument>> SceneDocument::StageOpen(const Descriptor& project, EngineContext& context)
     {
         auto path=ResolveProjectUri(project.Root(),project.startupScene);
         if(!path)return std::unexpected(path.error());
@@ -652,7 +660,8 @@ namespace GEngine::Project
         project.startupScene=std::move(uri);
         auto preview=std::unique_ptr<SceneDocument>(new SceneDocument(std::move(project),context_));
         preview->contents_=std::move(saved);
-        if(auto ready=preview->InitializeOpening(std::move(lightmap));!ready)return std::unexpected(ready.error());
+        if (auto ready = preview->InitializeOpening(); !ready) return std::unexpected(ready.error());
+        if (auto ready = preview->AdmitOpeningView(std::move(lightmap)); !ready) return std::unexpected(ready.error());
         return preview;
     }
 

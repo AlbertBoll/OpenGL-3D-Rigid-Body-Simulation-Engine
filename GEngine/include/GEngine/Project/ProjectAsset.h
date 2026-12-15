@@ -67,10 +67,22 @@ namespace GEngine::Project
         std::array<std::optional<TextureReference>, 6> bindings;
         bool operator==(const MaterialRecord&) const = default;
     };
+    namespace DerivedTexture { struct Backing; }
+
     struct MaterialCache
     {
         using Digest=std::array<unsigned char,32>;
-        struct Image { TextureRecord record; std::string revision; Asset::TextureHandle handle; std::optional<Digest> digest{}; };
+        struct Image
+        {
+            TextureRecord record;
+            std::string revision;
+            Asset::TextureHandle handle;
+            std::optional<Digest> digest{};
+            // A content digest identifies the source. Only this exact registry
+            // revision may use its verified stored pixels for reconstruction.
+            std::uint64_t residentRevision{};
+            std::shared_ptr<const DerivedTexture::Backing> backing;
+        };
         struct Material { MaterialRecord record; MaterialHandle handle; };
         std::map<std::string, Image> textures;
         std::map<std::string, Material> materials;

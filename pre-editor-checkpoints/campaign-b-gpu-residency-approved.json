@@ -1,0 +1,68 @@
+{
+  "decision": "Scoped Owner PASS",
+  "date": "2026-12-14",
+  "timeZone": "America/Los_Angeles",
+  "campaign": "B — Transactional GPU Resource Residency",
+  "status": "Current development baseline. Phase 43 remains rejected and unpublished. Historical gates, misses and exceptions retain their dispositions. No follow-on campaign is authorized.",
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-campaign-b-gpu-residency-approved",
+  "publicationParent": "2945fa100f80b995c86d8c58fa131df4081fd6db",
+  "review": "docs/pre_editor/GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md",
+  "roadmap": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+  "reviewed": {
+    "configuration": "Visual Studio 2022 Release | x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "bytes": 8785408,
+    "sha256": "9f8038ddf761e5ee1d2472c338506b62ce9ab9537fbb79645e0cdff4c31d133a",
+    "msbuild": "17.14.51",
+    "msvc": "14.44.35207",
+    "archive": "logs/pre_editor/campaign-b/integrated03.zip",
+    "archiveSHA256": "aa9b07337067ff7fdbf4fa743b7871da51489bb7ca938e3cd813e1338a1e796f",
+    "archiveBytes": 678821291,
+    "members": 298,
+    "memberSetSHA256": "aaac6d4f626a4408f2a562dcfca4736dd865b0ec0ba740afc92e8c08b46c9382",
+    "inventory": "logs/pre_editor/campaign-b/integrated03.json",
+    "inventorySHA256": "bef9af1aeb4839d88d0cc1436778959aec5337de6f295a35d60f500361c5945a",
+    "retention": "Preserve the exact local ZIP with all dependencies before any subsequent build. Use the complete package in a separate directory for recovery. The installed output at publication differs and is outside the PASS.",
+    "differentInstalledSHA256": "9309c2a673eb3624dc3a3eb2ad39b543ac6fc432caa56e19ce16fe91c8c1578a"
+  },
+  "source": {
+    "comparison": "Sets hash UTF-8 lines sorted by path. Each line contains the lowercase SHA-256 of original working bytes, two spaces, a relative path using forward slashes and LF. Git text blobs may normalize line endings. The source overlay preserves exact working bytes.",
+    "editorFiles": 971,
+    "editorSourceSetSHA256": "d0b8246ffdad157e76fe10b7125794d7c28aac3e495007fadec8309ab2e4bb9b",
+    "changedFiles": 32,
+    "overlay": "logs/pre_editor/campaign-b/integrated03-source.zip",
+    "overlaySHA256": "aba6f8371bf2672437ed27550b654dd750878ea74c40795c18ee9b92efc6b404",
+    "overlayInventory": "logs/pre_editor/campaign-b/integrated03-source.json",
+    "overlayInventorySHA256": "014ca6f3df23ba8caac801fb30dcb68c9153852e96f10bfff22711a73c936763"
+  },
+  "runtime": {
+    "comparison": "Member, DLL and library sets use full paths within the ZIP. The asset set uses paths relative to the staged asset directory.",
+    "stagedPath": "bin/Development/Release/assets",
+    "assetsAndStartupLists": 281,
+    "assetSetSHA256": "d4d78ffaa6f3a8f4bf1a08ef455e45c6cc02fdff3e32a11ed94e972520f00f89",
+    "dlls": 12,
+    "dllSetSHA256": "393f21e9aa864efa2f02e7e5e22237da2fe9d6bdf15843b66c813b9e5e56bbbc",
+    "libraries": 4,
+    "librarySetSHA256": "f0f2ab9da47932eb773352567c833effb05928c04a03907f0f484803aa925a8e"
+  },
+  "dependencies": {
+    "inheritedFrom": "pre-editor-checkpoints/local-release-baseline-provisional.json",
+    "recordSHA256": "1f1e8d0a6632b6896bf1b0bbdabfa660717b51d80ea1e9d0c026175695b6cba2",
+    "tag": "pre-editor-local-release-baseline-provisional",
+    "annotatedTagObject": "d854d3df1950146c5f8bd939d34f4dbf3295e2e0",
+    "unchanged": "Retain the existing build definitions, Jolt pin and patch, DLL prerequisites, runtime asset sources and external AgX setup. Preserve the independently held Showcase, installation backups, historical packages and local evidence listed in the provisional record."
+  },
+  "localEvidence": {
+    "scope": "Evidence and recovery archives remain local. No executable, project content, third-party payload or redistribution rights are included in this checkpoint.",
+    "originalReview": "logs/pre_editor/campaign-b-publication/preserved/GPU_RESOURCE_RESIDENCY_ARCHITECTURE_OWNER_REVIEW.md",
+    "originalReviewSHA256": "d2660a3914cce92dec10f39fdf9958d59b4b04d4bd2c048bdbb1b36a8e6a96db",
+    "campaignInventory": "logs/pre_editor/campaign-b/SHA256SUMS",
+    "campaignInventorySHA256": "d37954ab165cdf2e25845966b150ea7163c6553d9dc709b67f24a29225f25deb",
+    "closeout": "logs/pre_editor/campaign-b/closeout.json",
+    "closeoutSHA256": "34dcc4fdf56ac8f17065eae912c5bd814367982b93aefdec14d843cd10b67159",
+    "campaignAReport": "docs/pre_editor/SYSTEMATIC_PERFORMANCE_INVESTIGATION_OWNER_REVIEW.md",
+    "campaignAReportSHA256": "7e8e5be8ca3b5b45f1278441cee16233786fff67494dcc87acf04a0ae0485076"
+  }
+}

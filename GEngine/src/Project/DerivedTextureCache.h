@@ -1,10 +1,13 @@
 #pragma once
 #include "Project/ProjectAsset.h"
 #include <atomic>
+#include <functional>
 
 namespace GEngine::Project::DerivedTexture
 {
     bool SamePixels(const TextureRecord&,const TextureRecord&);
+    std::optional<MaterialCache::Digest> SourceDigest(const std::filesystem::path&, size_t budget,
+                                                      const std::function<bool()>& cancelled);
     struct Request
     {
         std::filesystem::path directory;
@@ -13,6 +16,7 @@ namespace GEngine::Project::DerivedTexture
         int width{}, height{}, channels{};
         bool baseHit{}, baseStored{}, capture{}, nativeBlocks{};
         MaterialCache::Digest mipDigest{};
+        std::shared_ptr<Backing> backing;
         std::vector<std::byte> mips;
         bool Stopped() const { return cancelled && cancelled->load(std::memory_order_relaxed); }
     };
@@ -25,6 +29,11 @@ namespace GEngine::Project::DerivedTexture
         }
         return count;
     }
+    // Returns the exact contiguous prefix (base alone or the entire chain).
+    // The returned pin is owned by the published image and any rollback ticket.
+    size_t VerifiedBytes(const MaterialCache::Image&, std::uint64_t revision,
+                         const Asset::TextureDesc&, std::string_view driver);
+    Result<std::vector<std::byte>> Reconstruct(const Backing&, size_t bytes);
     bool StoreMips(const Request&,std::span<const std::byte>);
     bool MatchesStoredMips(const Request&,std::span<const std::byte>);
     void Trace(const char* action,const Request&,size_t bytes);

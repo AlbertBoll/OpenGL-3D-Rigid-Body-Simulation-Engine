@@ -71,6 +71,9 @@ namespace GEngine
             std::size_t instances, MeshPrimitive = MeshPrimitive::Triangles) const;
 
     private:
+        friend class SceneRenderResources;
+        std::uint64_t DedicatedBytes() const noexcept;
+        static std::expected<GpuMesh, GpuMeshError> CreateStorage(const MeshAsset&, bool allowPage);
         struct Storage;
         std::unique_ptr<Storage> m_Storage;
         MeshAuthoringMetadata m_AuthoringMetadata;

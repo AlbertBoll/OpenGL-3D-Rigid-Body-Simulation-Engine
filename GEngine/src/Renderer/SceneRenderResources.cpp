@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <map>
 #include "IrradianceField.inl"
 #include "ReflectionVisibility.inl"
 #include "DirectionalLightmap.inl"
@@ -386,6 +387,37 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         return result;
     }
 
+    bool SceneRenderResources::PrepareRetirement() try
+    {
+        if (!m_Publication.CanPublish() || m_Reload) return false;
+        // An image lease may have outlived an earlier document. Only Collect
+        // decides whether its last reader and all recorded fences are done.
+        {
+            auto publication = m_Publication.BeginPublication();
+            m_ProjectImageRegistry.Collect(publication);
+        }
+        auto frame = m_Publication.BeginFrame();
+        const auto independent = [](const auto&) { return 0L; };
+        if (!m_Meshes.ReadersComplete(frame, independent) || !m_Programs.ReadersComplete(frame, independent))
+            return false;
+
+        // An instance owns one exact template, which in turn owns one exact
+        // pipeline. Count current AND retired nodes by object, not by handle:
+        // a reload may retain more than one version of the same logical asset.
+        std::map<const MaterialTemplate*, long> declarations;
+        std::map<const PipelineState*, long> pipelines;
+        return m_Materials.ReadersComplete(frame, [&](const MaterialInstance& instance) {
+            ++declarations[instance.Declaration().Get()];
+            return 0L;
+        }) && m_Templates.ReadersComplete(frame, [&](const MaterialTemplate& declaration) {
+            ++pipelines[&declaration.State()];
+            return declarations[&declaration];
+        }) && m_Pipelines.ReadersComplete(frame, [&](const PipelineState& pipeline) {
+            return pipelines[&pipeline];
+        });
+    }
+    catch (const std::bad_alloc&) { return false; }
+
     SceneRenderResources::~SceneRenderResources()
     {
         (void)m_Publication.CanPublish(); // Existing owner-thread lifetime requirement.
@@ -444,6 +476,13 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if(!image)return std::unexpected(SceneResourceError{"inspect project image",image.error()});
         return Asset::TextureView(std::move(*image));
     }
+    bool SceneRenderResources::CanSuspendImage(Asset::TextureHandle handle, std::uint64_t revision) const
+    {
+        const auto token = std::ranges::find_if(m_ProjectImages, [&](const auto& image) { return *image == handle; });
+        return token != m_ProjectImages.end() && token->use_count() == 1 &&
+               m_ProjectImageRegistry.CanUpdate(handle, revision, 2);
+    }
+
     std::expected<bool,SceneResourceError> SceneRenderResources::ExchangePrivateImage(Asset::TextureHandle handle,
         std::uint64_t revision,Asset::TextureResource& replacement)
     {
@@ -472,6 +511,12 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         const auto matches=[handle](const auto& image){return *image==handle;};
         const auto found=std::ranges::find_if(source.m_ProjectImages,matches);
         if(found==source.m_ProjectImages.end())return std::unexpected(SceneResourceError{"share project image",Asset::RegistryError::InvalidHandle});
+        {
+            auto frame = m_Publication.BeginFrame();
+            auto current = m_ProjectImageRegistry.Acquire(frame, handle);
+            if (!current || !current->Get() || !*current->Get())
+                return std::unexpected(SceneResourceError{"share suspended project image", Asset::RegistryError::Busy});
+        }
         if(!std::ranges::any_of(m_ProjectImages,matches)){
             try {m_ProjectImages.push_back(*found);}
             catch(const std::bad_alloc&){return std::unexpected(SceneResourceError{"share project image",SceneResourceCode::Allocation});}
@@ -488,6 +533,11 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
             auto lease=m_ProjectImageRegistry.Acquire(read,handle);
             if(!lease)return std::unexpected(SceneResourceError{"material border",lease.error()});
             if((*lease)->Description().format!=Asset::TextureFormat::PackedMaterialBG8)return {};
+            // A changed sampler must not replace storage still shared with a
+            // different document. Opening plans group all such aliases first.
+            const auto shared = std::ranges::find_if(m_ProjectImages, [&](const auto& token) { return *token == handle; });
+            if (shared != m_ProjectImages.end() && shared->use_count() != 1)
+                return std::unexpected(SceneResourceError{"expand shared material border", Asset::RegistryError::Busy});
             expanded=(*lease)->ExpandPackedMaterial();
         }
         if(!expanded)return std::unexpected(SceneResourceError{"material border",expanded.error()});
@@ -750,6 +800,60 @@ void main() { FragColor = vec4(baseColor.rgb, 1.0); }
         if (!m_Publication.CanPublish())
             return std::unexpected(SceneResourceError{"project mesh upload", SceneResourceCode::PublicationBusy});
         return PublishAuthored(std::move(mesh), SourceKind::Imported);
+    }
+
+    std::optional<SceneRenderResources::MeshResidency>
+    SceneRenderResources::ReconstructableMesh(Asset::MeshHandle handle)
+    {
+        const auto* source = FindSource(handle);
+        if (!source || source->kind != SourceKind::Imported ||
+            source->source->UpdateIntent() != MeshUpdateIntent::Static ||
+            !m_Meshes.CanUpdate(handle, source->revision, 2)) return {};
+
+        auto frame = m_Publication.BeginFrame();
+        auto mesh = m_Meshes.Acquire(frame, handle);
+        if (!mesh || !(*mesh)->DedicatedBytes()) return {};
+        return MeshResidency{handle, source->revision, (*mesh)->DedicatedBytes()};
+    }
+
+    std::expected<bool, SceneResourceError> SceneRenderResources::SuspendMesh(const MeshResidency& version)
+    {
+        auto exact = ReconstructableMesh(version.handle);
+        if (!exact || exact->revision != version.revision || exact->bytes != version.bytes) return false;
+        auto access = m_Publication.BeginPublication();
+        auto result = m_Meshes.Update<Asset::RegistryError>(access, version.handle,
+            [](GpuMesh& current) -> std::expected<void, Asset::RegistryError>
+            {
+                current = {};
+                return {};
+            });
+        if (!result) return std::unexpected(SceneResourceError{"suspend project mesh", result.error()});
+        return true;
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::RestoreMesh(const MeshResidency& version)
+    {
+        auto* source = FindSource(version.handle);
+        if (!source || source->kind != SourceKind::Imported || source->revision != version.revision ||
+            !m_Meshes.CanUpdate(version.handle, version.revision + 1))
+            return std::unexpected(SceneResourceError{"restore project mesh", GeometryAuthoringCode::SourceVersionMismatch});
+
+        // A new arena page could cost more than the original dedicated allocation.
+        auto restored = GpuMesh::CreateStorage(*source->source, false);
+        if (!restored) return std::unexpected(SceneResourceError{"restore project mesh", restored.error()});
+        auto access = m_Publication.BeginPublication();
+        auto result = m_Meshes.Update<Asset::RegistryError>(access, version.handle,
+            [&](GpuMesh& current) -> std::expected<void, Asset::RegistryError>
+            {
+                if (current) return std::unexpected(Asset::RegistryError::Busy);
+                current = std::move(*restored);
+                return {};
+            });
+        if (!result || !*result)
+            return std::unexpected(SceneResourceError{"restore project mesh", result ? result->error() : result.error()});
+        source->revision += 2;
+        ++m_AuthoredMeshUploads;
+        return {};
     }
 
     std::expected<void, SceneResourceError> SceneRenderResources::RetireProjectMesh(Asset::MeshHandle mesh)

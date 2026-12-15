@@ -205,11 +205,12 @@ namespace GEngine::Asset
 
     int AssetDetail::TextureBackend::StoredImage::Levels() const
     {
-        return std::bit_width(unsigned(std::max(desc.width,desc.height)));
+        return desc.mips == TextureMipIntent::None ? 1 : std::bit_width(unsigned(std::max(desc.width, desc.height)));
     }
     size_t AssetDetail::TextureBackend::StoredImage::RowBytes(int level) const
     {
         const size_t w=std::max(1,desc.width>>level);
+        if (desc.format == TextureFormat::RGB16Float) return w * 6;
         return blocks?(w+3)/4*16:w*(desc.format==TextureFormat::PackedMaterialBG8?2:4);
     }
     size_t AssetDetail::TextureBackend::StoredImage::Bytes() const
@@ -217,7 +218,7 @@ namespace GEngine::Asset
         size_t total{};
         for(int level=0;level<Levels();++level){
             const size_t h=std::max(1,desc.height>>level);
-            total+=RowBytes(level)*(blocks?(h+3)/4:h);
+            total += RowBytes(level) * (blocks ? (h + 3) / 4 : h) * (desc.kind == TextureKind::Cube ? 6 : 1);
         }
         return total;
     }
@@ -226,8 +227,11 @@ namespace GEngine::Asset
         if(!view.m_Image || !*view.m_Image)return {};
         const auto& image=*view.m_Image;
         const auto& d=image.Description();
-        if(d.kind!=TextureKind::Image2D || d.usage!=TextureUsage::Sampled || d.mips!=TextureMipIntent::Generate ||
-           (d.format!=TextureFormat::RGBA8 && d.format!=TextureFormat::PackedMaterialBG8))return {};
+        const bool sky = d.kind == TextureKind::Cube && d.format == TextureFormat::RGB16Float;
+        const bool image2D = d.kind == TextureKind::Image2D &&
+            (d.format == TextureFormat::RGBA8 || d.format == TextureFormat::PackedMaterialBG8);
+        if ((!sky && !image2D) || d.usage != TextureUsage::Sampled || (sky && d.mips != TextureMipIntent::Generate))
+            return {};
         const bool blocks=image.m_Storage->blockFormat!=0;
         if(!glGetTextureSubImage || (blocks && !glGetCompressedTextureSubImage))return {};
         return StoredImage{d,blocks};
@@ -241,7 +245,9 @@ namespace GEngine::Asset
            view.m_Image->m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 || level>=layout.Levels())
             return std::unexpected(TextureError{TextureErrorCode::InvalidView,{},"Scene switch image version changed."});
         const int h=std::max(1,layout.desc.height>>level),w=std::max(1,layout.desc.width>>level);
-        if(row<0 || count<=0 || count>h || row>h-count || destination.size()>INT_MAX ||
+        const bool sky = layout.desc.kind == TextureKind::Cube;
+        if (row < 0 || count <= 0 || count > h || row / h >= (sky ? 6 : 1) || row % h > h - count ||
+           destination.size()>INT_MAX ||
            (layout.blocks && ((row%4)!=0 || (count%4!=0 && row+count!=h))) ||
            destination.size()!=layout.RowBytes(level)*(layout.blocks?(count+3)/4:count))
             return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid scene switch image rows."});
@@ -253,6 +259,8 @@ namespace GEngine::Asset
         for(size_t i=0;i<keys.size();++i){glGetIntegerv(keys[i],&previous[i]);glPixelStorei(keys[i],i?0:1);}
         const auto name=view.m_Image->m_Storage->name;
         if(layout.blocks)glGetCompressedTextureSubImage(name,level,0,row,0,w,count,1,GLsizei(destination.size()),destination.data());
+        else if (sky) glGetTextureSubImage(name, level, 0, row % h, row / h, w, count, 1, GL_RGB,
+            GL_HALF_FLOAT, GLsizei(destination.size()), destination.data());
         else glGetTextureSubImage(name,level,0,row,0,w,count,1,layout.desc.format==TextureFormat::PackedMaterialBG8?GL_RG:GL_RGBA,
             GL_UNSIGNED_BYTE,GLsizei(destination.size()),destination.data());
         for(size_t i=0;i<keys.size();++i)glPixelStorei(keys[i],previous[i]);
@@ -263,6 +271,13 @@ namespace GEngine::Asset
     std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc,bool nativeBlocks)
     {
         GLContextThread::RequireCurrent("Stored texture mip allocation");
+        if (!nativeBlocks && desc.usage == TextureUsage::Sampled) {
+            const bool sky = desc.kind == TextureKind::Cube && desc.format == TextureFormat::RGB16Float &&
+                             desc.mips == TextureMipIntent::Generate;
+            const bool base = desc.kind == TextureKind::Image2D && desc.mips == TextureMipIntent::None &&
+                (desc.format == TextureFormat::PackedMaterialBG8 || desc.format == TextureFormat::RGBA8);
+            if (sky || base) return TextureResource::Create(desc);
+        }
         if(desc.kind!=TextureKind::Image2D || desc.usage!=TextureUsage::Sampled || desc.mips!=TextureMipIntent::Generate ||
            (desc.format!=TextureFormat::PackedMaterialBG8 && desc.format!=TextureFormat::RGBA8))
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid stored mip texture."});
@@ -313,15 +328,21 @@ namespace GEngine::Asset
         GLContextThread::RequireCurrent("Stored texture mip upload");
         const auto& d=texture.m_Desc;
         if(!texture || texture.m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 ||
-           level>=int(std::bit_width(unsigned(std::max(d.width,d.height)))))
+           level >= StoredImage{d}.Levels())
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid stored mip level."});
         const auto format=Convert(d);
         const int w=std::max(1,d.width>>level),h=std::max(1,d.height>>level);
-        if(!format || row<0 || count<1 || count>h || row>h-count)
+        const bool sky = d.kind == TextureKind::Cube && d.format == TextureFormat::RGB16Float;
+        if (!format || row < 0 || count < 1 || count > h || row / h >= (sky ? 6 : 1) || row % h > h - count)
             return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip rows."});
-        UploadState unpack(GL_TEXTURE_2D);
+        UploadState unpack(sky ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D);
         const auto name=texture.m_Storage->name;
-        if(const auto block=texture.m_Storage->blockFormat){
+        if (sky) {
+            if (bytes.size() != size_t(w) * count * 6)
+                return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored cube rows."});
+            glTextureSubImage3D(name, level, 0, row % h, row / h, w, count, 1, GL_RGB, GL_HALF_FLOAT, bytes.data());
+        }
+        else if(const auto block=texture.m_Storage->blockFormat){
             if(row%4 || (count%4 && row+count!=h) || bytes.size()!=size_t((w+3)/4)*((count+3)/4)*16 || bytes.size()>INT_MAX)
                 return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid native block rows."});
             glCompressedTextureSubImage2D(name,level,0,row,w,count,block,static_cast<GLsizei>(bytes.size()),bytes.data());

@@ -274,6 +274,23 @@ namespace GEngine
         std::uint64_t AuthoredMeshUploads() const {return m_AuthoredMeshUploads;}
         std::expected<GeometryIdentity, SceneResourceError> PublishProjectMesh(MeshAsset);
         std::expected<void, SceneResourceError> RetireProjectMesh(Asset::MeshHandle);
+
+        // Project images use the shared registry and may retire with a reader.
+        // A registry owned by the scene itself must first be quiescent.
+        // At the GPU boundary, collect previously retired shared versions and
+        // verify the remaining scene-local registry graph before teardown.
+        bool PrepareRetirement();
+
+        // Suspended meshes retain their exact CPU source and logical handle.
+        // Shared arena pages and externally revised meshes stay charged.
+        struct MeshResidency
+        {
+            Asset::MeshHandle handle;
+            std::uint64_t revision{}, bytes{};
+        };
+        std::optional<MeshResidency> ReconstructableMesh(Asset::MeshHandle);
+        std::expected<bool, SceneResourceError> SuspendMesh(const MeshResidency&);
+        std::expected<void, SceneResourceError> RestoreMesh(const MeshResidency&);
         std::expected<GeometrySourceView, SceneResourceError> GeometrySource(Asset::MeshHandle) const;
         std::expected<GeometryOwnership, SceneResourceError> GeometryOwners(Asset::MeshHandle) const;
         std::expected<GeometryIdentity, SceneResourceError> CloneGeometry(Asset::MeshHandle);
@@ -297,6 +314,7 @@ namespace GEngine
             const Asset::TextureDesc&, std::span<const std::byte> pixels);
         std::expected<void, SceneResourceError> RetireProjectImage(Asset::TextureHandle);
         std::expected<Asset::TextureView,SceneResourceError> ProjectImageView(Asset::TextureHandle);
+        bool CanSuspendImage(Asset::TextureHandle, std::uint64_t revision) const;
         // Exchange only a private version with no other document owner, reader or GPU fence.
         std::expected<bool,SceneResourceError> ExchangePrivateImage(Asset::TextureHandle,std::uint64_t revision,Asset::TextureResource&);
         std::expected<void, SceneResourceError> RetainProjectImage(const SceneRenderResources&, Asset::TextureHandle);

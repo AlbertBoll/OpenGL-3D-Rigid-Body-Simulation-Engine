@@ -252,7 +252,17 @@ namespace GEngine
     std::uint32_t GpuMesh::MaterialSlotCount() const noexcept { return m_Storage ? m_Storage->materialSlots : 0; }
     LocalBounds GpuMesh::Bounds() const noexcept { return m_Storage ? m_Storage->bounds : LocalBounds{}; }
 
+    std::uint64_t GpuMesh::DedicatedBytes() const noexcept
+    {
+        return m_Storage ? m_Storage->dedicatedStorage.Bytes() : 0;
+    }
+
     std::expected<GpuMesh, GpuMeshError> GpuMesh::Create(const MeshAsset& source)
+    {
+        return CreateStorage(source, true);
+    }
+
+    std::expected<GpuMesh, GpuMeshError> GpuMesh::CreateStorage(const MeshAsset& source, bool allowPage)
     {
         GLContextThread::RequireCurrent("GpuMesh creation");
         const auto layout = source.Layout();
@@ -289,7 +299,8 @@ namespace GEngine
         s.vertices = source.VertexCount(); s.indices = source.IndexCount();
         s.indexFormat = source.IndexFormat(); s.intent = source.UpdateIntent();
         s.bounds = source.Bounds();
-        auto allocation=StaticRangePage(source);
+        std::expected<std::shared_ptr<StaticPage>, GpuMeshError> allocation;
+        if (allowPage) allocation = StaticRangePage(source);
         if(!allocation)return std::unexpected(allocation.error());
         if(auto page=std::move(*allocation)) {
             const bool small=s.indexFormat==MeshIndexFormat::UInt16;

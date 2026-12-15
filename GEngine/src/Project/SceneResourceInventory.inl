@@ -1,0 +1,191 @@
+// Included by ProjectAsset.cpp to share its model schema and budgeted image reader.
+namespace
+{
+    struct ModelForecast
+    {
+        std::map<ModelSlotKey, SceneAssetRef> slots;
+        std::string geometry;
+        size_t indices{}, sourceBytes{};
+    };
+
+    Result<ModelForecast> InventoryModel(const Descriptor& project, const SceneAssetRef& ref)
+    {
+        auto path = ResolveAssetUri(project, ref.uri);
+        if (!path) return std::unexpected(path.error());
+        auto file = Wire::Read(*path);
+        if (!file) return std::unexpected(file.error());
+        auto header = Wire::Header(**file, "GEngineModel", *path);
+        if (!header) return std::unexpected(header.error());
+        auto* root = *header;
+        auto settings = DecodeSettings(project, ref.uri, root);
+        if (!settings) return std::unexpected(settings.error());
+        auto invalid = [&] { return Fail(ErrorCode::InvalidDocument, *path, "Invalid model resource inventory."); };
+        if (settings->asset.id != ref.id) return invalid();
+
+        ModelForecast out;
+        out.geometry = std::move(settings->geometryKey);
+        ModelRecord model;
+        model.uri = ref.uri;
+        auto* materials = yyjson_obj_get(root, "materials");
+        for (size_t i = 0; i < yyjson_arr_size(materials); ++i) {
+            auto id = ParseId(Wire::String(yyjson_obj_get(yyjson_arr_get(materials, i), "id")), *path);
+            if (!id) return std::unexpected(id.error());
+            model.materialIds.push_back(*id);
+        }
+        auto* sources = yyjson_obj_get(root, "sources");
+        for (size_t i = 0; i < yyjson_arr_size(sources); ++i) {
+            auto* source = yyjson_arr_get(sources, i);
+            const auto name = Wire::String(yyjson_obj_get(source, "path"));
+            if (i && !name.ends_with(".bin")) continue; // Image sidecars have their own stores.
+            const auto bytes = yyjson_get_uint(yyjson_obj_get(source, "bytes"));
+            if (bytes > DefaultModelRequestBytes - out.sourceBytes) return invalid();
+            out.sourceBytes += bytes;
+        }
+        auto* meshes = yyjson_obj_get(root, "meshes");
+        for (size_t i = 0; i < yyjson_arr_size(meshes); ++i) {
+            auto* parts = yyjson_obj_get(yyjson_arr_get(meshes, i), "primitives");
+            for (size_t p = 0; p < yyjson_arr_size(parts); ++p) {
+                std::uint32_t count{};
+                if (!Wire::Fields::number(yyjson_obj_get(yyjson_arr_get(parts, p), "indexCount"), count)) return invalid();
+                out.indices += count;
+            }
+        }
+        auto* nodes = yyjson_obj_get(root, "nodes");
+        for (std::uint32_t n = 0; n < yyjson_arr_size(nodes); ++n) {
+            auto* list = yyjson_obj_get(yyjson_arr_get(nodes, n), "meshes");
+            for (size_t i = 0; i < yyjson_arr_size(list); ++i) {
+                std::uint32_t m{};
+                if (!Wire::Fields::number(yyjson_arr_get(list, i), m) || m >= yyjson_arr_size(meshes)) return invalid();
+                auto* parts = yyjson_obj_get(yyjson_arr_get(meshes, m), "primitives");
+                for (std::uint32_t p = 0; p < yyjson_arr_size(parts); ++p) {
+                    std::uint32_t slot{};
+                    if (!Wire::Fields::number(yyjson_obj_get(yyjson_arr_get(parts, p), "slot"), slot) ||
+                        slot >= model.materialIds.size()) return invalid();
+                    ModelSlotKey key{n, m, p};
+                    auto it = settings->defaults.find(key);
+                    auto asset = it == settings->defaults.end() ? ImportedMaterial(model, slot) : it->second;
+                    if (it != settings->defaults.end() && project.installedView)
+                        asset.uri = Descriptor::CollectionUri(asset.uri);
+                    out.slots.emplace(key, std::move(asset));
+                }
+            }
+        }
+        return out;
+    }
+
+    Result<SceneResourceInventory::Image> InventoryImage(const Descriptor& project, const SceneAssetRef& ref,
+        bool border, const std::function<bool()>& cancelled)
+    {
+        auto t = ReadTexture(project, ref.uri);
+        if (!t) return std::unexpected(t.error());
+        if (t->id != ref.id) return Fail(ErrorCode::Conflict, project.file, "Texture reference ID mismatch.");
+        auto path = ResolveAssetUri(project, t->source);
+        if (!path) return std::unexpected(path.error());
+
+        PreparedModel scratch;
+        MeshImportControl control{DefaultModelRequestBytes};
+        ImportDetail::Context context{path->parent_path(), scratch, control, control.maxEngineBytes};
+        ImportDetail::ImageBudgetScope scope(context);
+        std::ifstream input(*path, std::ios::binary);
+        stbi_io_callbacks io{
+            [](void* p, char* dst, int count) {
+                auto& stream = *static_cast<std::ifstream*>(p);
+                stream.read(dst, count);
+                return int(stream.gcount());
+            },
+            [](void* p, int count) { static_cast<std::ifstream*>(p)->seekg(count, std::ios::cur); },
+            [](void* p) { return int(!*static_cast<std::ifstream*>(p)); }
+        };
+        int width{}, height{}, channels{};
+        if (!input || !stbi_info_from_callbacks(&io, &input, &width, &height, &channels) || width < 1 || height < 1 ||
+            size_t(width) * height > OpeningImageBudget() / 4)
+            return Fail(ErrorCode::InvalidDocument, *path, "Unreadable or oversized project texture header.");
+        const size_t texels = size_t(width) * height +
+            (t->mips == Asset::TextureMipIntent::Generate ? DerivedTexture::MipBytes(width, height, 1) : 0);
+        border |= t->Sampling().UsesBorder2D();
+        // Packed ORM is provisional until the decoder proves the omitted channels constant.
+        const bool compact = t->role == TextureRole::PackedORM && t->colorSpace == Asset::TextureColorSpace::Linear && !border;
+        auto source = DerivedTexture::SourceDigest(*path, OpeningImageBudget(), cancelled);
+        if (!source) return Fail(ErrorCode::Conflict, *path, "Cannot verify the project texture within the opening budget.");
+        return SceneResourceInventory::Image{std::move(*t), *source, texels * (compact ? 2 : 4), texels * 4, border};
+    }
+}
+
+Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::span<const EntityRecord> entities,
+    const SceneViewSettings& view, const std::function<bool()>& cancelled) try
+{
+    auto stopped = [&] { return Fail(ErrorCode::Conflict, project.file, "Scene inventory cancelled."); };
+    SceneResourceInventory out;
+    std::map<std::string, std::vector<const ProjectModelInstance*>> models;
+    std::map<std::string, std::uint64_t> materials;
+    std::set<std::string> geometry;
+    auto addMaterial = [&](const SceneAssetRef& ref) { if (ref.id) materials.emplace(ref.uri, ref.id); };
+    auto sky = [&](const SceneAssetRef& ref) {
+        if (out.skies.contains(ref.uri)) return;
+        auto record = ReadEnvironment(project, ref.uri);
+        // The ordinary loader decides whether a missing optional probe is usable.
+        if (record && record->id == ref.id) out.skies.emplace(ref.uri, std::move(*record));
+    };
+    for (const auto& e : entities) {
+        if (cancelled()) return stopped();
+        if (e.model) models[e.model->asset.uri].push_back(&*e.model);
+        if (e.mesh) { addMaterial(e.mesh->material); ++out.procedural; }
+        if (e.environment) sky(*e.environment);
+    }
+    if (view.iblEnabled && view.localProbe && view.localProbe->Active()) sky(view.localProbe->environment);
+
+    for (const auto& [uri, instances] : models) {
+        if (cancelled()) return stopped();
+        auto model = InventoryModel(project, instances.front()->asset);
+        if (!model) return std::unexpected(model.error());
+        if (geometry.emplace(model->geometry).second) {
+            // Saved packages record indices and source sizes, not decoded vertex strides or arena occupancy.
+            // Use a working estimate here and reconcile each real mesh before publication.
+            out.geometry += std::max(model->indices * 2, model->sourceBytes + model->indices * 3);
+        }
+        for (const auto* instance : instances) {
+            std::map<ModelSlotKey, SceneAssetRef> overrides;
+            for (const auto& edit : instance->overrides)
+                overrides.emplace(ModelSlotKey{edit.node, edit.mesh, edit.primitive}, edit.material);
+            for (const auto& [key, ref] : model->slots) {
+                auto it = overrides.find(key);
+                addMaterial(it == overrides.end() ? ref : it->second);
+            }
+        }
+    }
+    struct Binding { std::uint64_t id{}; bool border{}; };
+    std::map<std::string, Binding> bindings;
+    for (const auto& [uri, id] : materials) {
+        if (cancelled()) return stopped();
+        auto m = ReadMaterial(project, uri);
+        if (!m) return std::unexpected(m.error());
+        if (m->id != id) return Fail(ErrorCode::Conflict, project.file, "Material reference ID mismatch.");
+        for (const auto& binding : m->bindings) if (binding) {
+            auto& entry = bindings[binding->asset.uri];
+            entry.id = binding->asset.id;
+            entry.border |= binding->sampler && binding->sampler->UsesBorder2D();
+        }
+    }
+    for (const auto& [uri, binding] : bindings) {
+        if (cancelled()) return stopped();
+        auto image = InventoryImage(project, {binding.id, uri}, binding.border, cancelled);
+        if (!image) return std::unexpected(image.error());
+        out.images.emplace(uri, std::move(*image));
+    }
+    auto addLighting = [&](const auto& ref) {
+        if (!ref) return;
+        auto path = ResolveProjectUri(project.Root(), ref->uri);
+        std::error_code ec;
+        if (!path) return;
+        auto bytes = std::filesystem::file_size(*path, ec);
+        if (!ec && bytes <= (size_t{1} << 32)) {
+            out.lighting += bytes;
+            out.largestLighting = std::max(out.largestLighting, size_t(bytes));
+        }
+    };
+    addLighting(view.directionalLightmap);
+    addLighting(view.reflectionVisibility);
+    if (view.UsesIrradianceField()) addLighting(view.irradianceField);
+    return out;
+}
+catch (const std::exception& e) { return Fail(ErrorCode::InvalidDocument, project.file, e.what()); }

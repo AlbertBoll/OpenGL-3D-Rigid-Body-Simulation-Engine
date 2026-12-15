@@ -113,6 +113,7 @@ namespace GEngine::Editor
         bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
         bool OpeningPrefetchAvailable();
         bool RetireScenePreview();
+        bool DrainOpeningJobs(bool cancel);
         void FinishOpeningJobs();
         void Generate(MousePickFrameBuffer&,PointShadowFrameBuffer&,CascadeShadowFrameBuffer&,bool defer,bool scrollingCards,bool environmentPreparing);
         void Invalidate(const Project::SceneAssetRef&);

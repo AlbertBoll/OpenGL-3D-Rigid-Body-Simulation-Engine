@@ -316,6 +316,7 @@ namespace GEngine
         void RetireSceneViewCaches(std::uint64_t registry) noexcept;
         void RetireEditorView(EntityRenderId) noexcept;
         static std::size_t NewSpotPageBytes(const Component::RenderLightComponent&) noexcept;
+        static std::size_t ProjectShadowBytes(const Component::RenderLightComponent&, unsigned worldResolution) noexcept;
         unsigned AllocatedSpotShadowWidth() const noexcept;
         std::expected<void, SubmissionError> PrepareSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);
         std::expected<bool, SubmissionError> AdvanceSelectionPrograms(bool multisample,bool sharedDepth,bool multiple);

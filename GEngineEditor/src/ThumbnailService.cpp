@@ -5,6 +5,7 @@
 #include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
 #include "../../GEngine/src/Renderer/StaticLightingDevice.h"
 #include "DerivedMipTransfer.h"
+#include "SceneOpeningResidency.h"
 #include <fstream>
 #include "Core/Utf8Path.h"
 #include "ThumbnailPreparation.h"
@@ -372,7 +373,9 @@ namespace GEngine::Editor
             if(openingImageBytes){
                 limits.workers=2;
                 limits.decodedBytes=std::max(limits.decodedBytes,2*openingImageBytes);
-                limits.queuedBytes=limits.frameBytes=std::max(limits.queuedBytes,openingImageBytes);
+                const auto openingLimit = std::max(openingImageBytes, StaticLighting::Maximum + (16u << 20));
+                limits.queuedBytes=limits.frameBytes=std::max(limits.queuedBytes,openingLimit);
+                limits.decodedBytes=std::max(limits.decodedBytes,openingLimit);
             }
             auto created=Asset::AsyncUploadQueue::Create(doc.Resources().Publication(),limits);
             if(created){ownedQueue=std::move(*created);queue=ownedQueue.get();}
@@ -545,7 +548,12 @@ namespace GEngine::Editor
             s.sceneReply.reset();
             s.readingScene.clear();
         }
-        if(s.active && s.active->item.kind==AssetKind::Scene){
+        s.visible.clear();
+        if (s.environmentExport) {
+            s.environmentExport->status->store(State::CacheState::MemoryOnly);
+            s.environmentExport.reset();
+        }
+        if(s.active && (s.active->item.kind==AssetKind::Scene || !s.active->needResource)){
             s.obsolete=true;
             if(auto& opening=s.scenePreview.opening){
                 opening->cancelled.store(true,std::memory_order_release);
@@ -669,6 +677,18 @@ namespace GEngine::Editor
         },nullptr,s.prefetchTicket,reservation);
     }
     bool ThumbnailService::OpeningPrefetchAvailable(){return state->openingImageBytes && state->Poll(state->prefetchTicket);}
+    bool ThumbnailService::DrainOpeningJobs(bool cancel)
+    {
+        auto& s = *state;
+        if (cancel && s.skyLoad.cancel) s.skyLoad.cancel->store(true);
+        bool drained = true;
+        for (auto* ticket : {&s.authorTicket, &s.prefetchTicket, &s.inventoryTicket, &s.environmentWrite, &s.ticket, &s.sceneRead}) {
+            if (!*ticket) continue;
+            if (cancel) (void)s.queue->Cancel(**ticket);
+            drained &= s.Poll(*ticket);
+        }
+        return drained;
+    }
     void ThumbnailService::FinishOpeningJobs()
     {
         auto& s=*state;
@@ -800,7 +820,12 @@ namespace GEngine::Editor
                 task->destination=&reply;
                 constexpr size_t maxLighting=EnvironmentCacheJobBytes-Reservation-16*StaticLighting::MiB;
                 const auto lightingBudget=item.kind==AssetKind::Scene?std::min(maxLighting,StaticLighting::Device().Ceiling()):0;
-                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,lightingBudget,proof=sceneSignatures,residentSkies=std::move(residentSkies),
+                ThumbnailPreparation::PreviewBudget preview;
+                if (item.kind == AssetKind::Scene) {
+                    preview.available = GpuMemoryCharge::Forecast(StaticLighting::Legacy + 1).available;
+                    preview.resident = SceneTransitionPlan::Snapshot(&doc);
+                }
+                task->work=[project,item,needResources,directory=cacheDirectory,driver=device,lightingBudget,preview=std::move(preview),proof=sceneSignatures,residentSkies=std::move(residentSkies),
                     imported=std::move(imported),shareKey=std::move(shareKey),sharedMaterials=std::move(sharedMaterials)](const Asset::UploadCancellation& stop) mutable {
                     if(item.kind==AssetKind::Environment){
                         auto p=std::make_unique<ThumbnailPreparation::Prepared>();p->entry.topLeft=true;
@@ -818,7 +843,7 @@ namespace GEngine::Editor
                         LoadingEvent("card",p->cached?"preview-restored":"preview-read-failed",item.ref.uri);
                         return p;
                     }
-                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials),std::move(residentSkies),proof.get(),lightingBudget);
+                    auto result=ThumbnailPreparation::Prepare(project,item,needResources,directory,driver,stop,std::move(imported),std::move(shareKey),std::move(sharedMaterials),std::move(residentSkies),proof.get(),lightingBudget,&preview);
                     LoadingEvent("card",result && result->cached?"disk-hit":"prepared-source",item.ref.uri);
                     return result;
                 };
@@ -984,6 +1009,7 @@ namespace GEngine::Editor
             pending->scene.reset();
             if(!next)return fail(next.error().detail);
             preview.opening=std::make_unique<SceneOpening>(std::move(*next),cacheDirectory,queue,&doc);
+            preview.opening->plan.retained = std::move(pending->retained);
             return false;
         }
         auto& opening=*preview.opening;

@@ -1,0 +1,165 @@
+#pragma once
+
+#include "../../GEngine/src/Assets/TextureBackend.h"
+#include "../../GEngine/src/Project/SceneResourceInventory.h"
+#include "../../GEngine/src/Project/DerivedTextureCache.h"
+#include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
+#include "../../GEngine/src/Renderer/StaticLightingDevice.h"
+#include "../../GEngine/src/Renderer/DirectionalLightmap.h"
+#include "Renderer/FrameSubmission.h"
+#include "Renderer/ShadowQuality.h"
+#include <set>
+
+namespace GEngine::Editor
+{
+    // Additional physical stores over the live ledger, never a second allowance.
+    // The active document, caches, shared claims, outstanding readers and retiring
+    // generations stay in Usage().live until their actual storage owners release them.
+    struct SceneTransitionPlan
+    {
+        struct Views { size_t bytes{}; unsigned count{}; };
+        Project::SceneResourceInventory inventory;
+        std::map<std::string, Project::MaterialCache::Image> retained;
+        std::set<Asset::TextureHandle> shared;
+        size_t images{}, expanded{}, sharedBytes{}, lighting{}, geometry{}, staging{};
+        size_t products{}, environmentScratch{}, shadows{}, views{}, firstSpot{};
+        size_t expected{}, upper{}, floor{};
+        bool optionalRepresentation{};
+
+        size_t EnvironmentPeak() const { return products + environmentScratch; }
+        size_t FirstFramePeak() const { return products + shadows + views; }
+        size_t AfterUploads() const { return std::max(EnvironmentPeak(), FirstFramePeak()); }
+
+        void EstimateSkies(Project::SceneDocument* owner)
+        {
+            std::set<unsigned> luts;
+            for (const auto& [uri, record] : inventory.skies) {
+                if (!record.IsHdr()) {
+                    products += size_t(record.edge) * record.edge * 24;
+                    continue;
+                }
+                if (owner) if (auto live = owner->EnvironmentProducts({record.id, uri})) {
+                    auto sizes = record.Sizes();
+                    sizes.panorama = std::min(sizes.panorama, record.width);
+                    if (live->SourceRevision() == record.panorama.revision && live->Sizes() == sizes) {
+                        shared.emplace(live->Sky());
+                        continue;
+                    }
+                }
+                const auto estimate = EstimateEnvironmentMemory(record);
+                // RGB16F can consume four channels. Each serialized bake has its own source and upload ring.
+                products += estimate.products + estimate.products / 3;
+                if (luts.emplace(record.brdfEdge).second) products += estimate.sharedLut;
+                environmentScratch = std::max(environmentScratch, estimate.source + estimate.transfer);
+            }
+        }
+
+        static size_t EstimateShadows(std::span<const Project::EntityRecord> entities,
+                                      unsigned resolution, unsigned views, size_t& firstSpot)
+        {
+            using Kind = Component::RenderLightKind;
+            size_t total{};
+            std::map<size_t, unsigned> used;
+            for (const auto& e : entities) {
+                if (!e.light || !e.lightEnabled || !e.light->castShadows || e.light->intensity <= 0) continue;
+                const auto bytes = FrameSubmission::ProjectShadowBytes(*e.light, resolution);
+                if (e.light->kind == Kind::Spot) {
+                    if (!firstSpot) firstSpot = bytes;
+                    if (used[bytes]++ % SpotShadowPageLayers) continue;
+                }
+                total += bytes * (e.light->kind == Kind::Directional ? views : 1);
+            }
+            return total;
+        }
+
+        using Digest = Project::MaterialCache::Digest;
+        using Image = Project::SceneResourceInventory::Image;
+        struct Resident {
+            Project::MaterialCache::Image image;
+            size_t bytes{};
+            bool packed{};
+        };
+        using ResidentImages = std::multimap<Digest, Resident>;
+
+        // Snapshot only stable identity and format data for worker-side preview
+        // planning. The GL owner verifies the live revision again before sharing.
+        static ResidentImages Snapshot(Project::SceneDocument* owner)
+        {
+            ResidentImages candidates;
+            if (owner) for (const auto& [uri, old] : owner->MaterialAssets().textures) {
+                if (!old.digest || !old.residentRevision) continue;
+                auto view = owner->Resources().ProjectImageView(old.handle);
+                if (!view || view->Revision() != old.residentRevision) continue;
+                auto layout = Asset::AssetDetail::TextureBackend::DescribeStoredImage(*view);
+                if (layout) candidates.emplace(*old.digest, Resident{old, layout->Bytes(),
+                    layout->desc.format == Asset::TextureFormat::PackedMaterialBG8});
+            }
+            return candidates;
+        }
+
+        void EstimateImages(const ResidentImages& candidates)
+        {
+            // One physical store can serve multiple URI, role and sampler aliases.
+            // Resolve the strictest border requirement before retaining any alias.
+            using Entry = decltype(inventory.images)::value_type;
+            struct Group {
+                std::vector<const Entry*> aliases;
+                bool border{};
+            };
+            std::multimap<Digest, Group> groups;
+            optionalRepresentation = SDL_getenv("GENGINE_MATERIAL_COOK_CACHE") != nullptr;
+            for (const auto& entry : inventory.images) {
+                const auto& next = entry.second;
+                auto [it, end] = groups.equal_range(next.source);
+                while (it != end && !Project::DerivedTexture::SamePixels(
+                    it->second.aliases.front()->second.texture, next.texture)) ++it;
+                if (it == end) it = groups.emplace(next.source, Group{});
+                it->second.aliases.push_back(&entry);
+                it->second.border |= next.border;
+            }
+            for (const auto& [key, group] : groups) {
+                const auto& image = group.aliases.front()->second;
+                auto [first, last] = candidates.equal_range(key);
+                const auto found = std::find_if(first, last, [&](const auto& candidate) {
+                    const auto& prior = candidate.second;
+                    return (!group.border || !prior.packed) &&
+                           Project::DerivedTexture::SamePixels(prior.image.record, image.texture);
+                });
+                if (found != last) {
+                    const auto& prior = found->second;
+                    for (const auto* alias : group.aliases) retained.emplace(alias->first, prior.image);
+                    if (shared.emplace(prior.image.handle).second) sharedBytes += prior.bytes;
+                    continue;
+                }
+                size_t minimum = image.bytes, forecast = image.bytes;
+                for (const auto* alias : group.aliases) {
+                    minimum = std::min(minimum, alias->second.bytes);
+                    forecast = std::max(forecast, alias->second.bytes);
+                }
+                images += group.border ? image.expandedBytes : forecast;
+                expanded += image.expandedBytes;
+                if (!optionalRepresentation) floor += minimum;
+                if (image.texture.mips == Asset::TextureMipIntent::Generate)
+                    staging = std::max(staging, std::min(image.expandedBytes / 4, size_t{32} << 20));
+            }
+        }
+
+        void Build(Project::SceneDocument& incoming, Project::SceneDocument* owner, Views workspace, unsigned resolution)
+        {
+            EstimateImages(Snapshot(owner));
+            geometry = inventory.geometry + inventory.procedural * 65536;
+            lighting = inventory.lighting;
+            views = workspace.bytes;
+            shadows = EstimateShadows(incoming.Entities(), resolution, workspace.count, firstSpot);
+            EstimateSkies(owner);
+            // Lighting uploads precede materials. The optional mip capture buffer is
+            // drained before sky processing. Shadows follow the environment transient.
+            const auto peak = [&](size_t textures, size_t mesh) {
+                return lighting + std::max(inventory.largestLighting,
+                    textures + mesh + std::max(staging, AfterUploads()));
+            };
+            expected = peak(images, geometry);
+            upper = peak(expanded, geometry + (size_t{8} * 6 << 20)); // Includes the entire small-mesh arena.
+        }
+    };
+}

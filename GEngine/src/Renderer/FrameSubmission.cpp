@@ -2018,6 +2018,15 @@ void main(){ color=lineColor; }
         return m_Storage && m_Storage->spotTarget ? m_Storage->spotTarget.Description().Width : 0u;
     }
 
+    std::size_t FrameSubmission::ProjectShadowBytes(const Component::RenderLightComponent& lamp,
+                                                     unsigned worldResolution) noexcept
+    {
+        using Kind = Component::RenderLightKind;
+        if (lamp.kind == Kind::Spot) return NewSpotPageBytes(lamp);
+        const auto edge = std::size_t(ShadowResolution(lamp.shadow.quality, worldResolution));
+        return edge * edge * (lamp.kind == Kind::Point ? 6 : 5) * sizeof(float);
+    }
+
     std::size_t FrameSubmission::NewSpotPageBytes(const Component::RenderLightComponent& lamp) noexcept
     {
         const auto edge=std::size_t(ShadowResolution(lamp.shadow.quality,static_cast<unsigned>(lamp.spotShadow.resolution)));

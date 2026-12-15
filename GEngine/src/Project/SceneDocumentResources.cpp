@@ -343,6 +343,13 @@ namespace GEngine::Project
         if(record.visual || record.environment)return BindVisual(scene,record);
         return {};
     }
+    bool SceneDocument::OwnsPrivateSky(const SceneAssetRef& ref) const
+    {
+        auto it = providers_->skies.find(ref.uri);
+        return it != providers_->skies.end() && it->second->ref == ref && it->second.use_count() == 1 &&
+               it->second->processed.use_count() == 1 && it->second->processed->storage.use_count() == 1;
+    }
+
     std::shared_ptr<void> SceneDocument::SkyLease(const SceneAssetRef& ref) const
     {
         auto i=providers_->skies.find(ref.uri);
@@ -646,21 +653,29 @@ namespace GEngine::Project
         if(!result)return std::unexpected(result.error());
         runtime.models.emplace(record.id,std::move(*result));return {};
     }
-    Result<void> SceneDocument::InitializeOpening(std::shared_ptr<PreparedDirectionalLightmap> lightmap)
+    Result<void> SceneDocument::InitializeOpening()
     {
         if(auto valid=CheckContents(project_,contents_);!valid)return valid;
         auto created=SceneRenderResources::Create(context_);
         if(!created)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,created.error().operation});
         resources_=std::move(*created);
         maximumAnisotropy_=Asset::GpuSampler::MaximumAnisotropy();
-        if(auto applied=ApplyViewResources(contents_.view,true,std::move(lightmap));!applied)return applied;
-        runtime_=std::make_unique<Runtime>();
+        return {};
+    }
+
+    Result<void> SceneDocument::AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap)
+    {
+        if (!resources_ || runtime_)
+            return std::unexpected(Error{ErrorCode::Conflict, project_.file, "No staged scene view."});
+        if (auto applied = ApplyViewResources(contents_.view, true, std::move(lightmap)); !applied) return applied;
+        runtime_ = std::make_unique<Runtime>();
         return {};
     }
 
     Result<bool> SceneDocument::AdmitOpeningStep(bool includePhysics)
     {
         try {
+            if (!runtime_) return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Scene view not admitted."});
             const auto n=contents_.entities.size();
             const auto index=openingCursor_;
             if(index>3*n)return true;

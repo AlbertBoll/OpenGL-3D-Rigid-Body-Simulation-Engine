@@ -340,6 +340,35 @@ namespace GEngine::Asset
             return {};
         }
 
+        // Read-only preflight for registries with internal version dependencies.
+        // The caller identifies the references owned by the same retiring graph.
+        // This cannot change a lease, complete a fence, or bypass Update/Close.
+        template<class Dependencies>
+        [[nodiscard]] bool ReadersComplete(const AssetPublication::FrameAccess& access, Dependencies dependencies) const
+        {
+            m_Publication.Require(access);
+            if (m_Mutating) return false;
+            const auto complete = [&](const std::shared_ptr<Version>& version) {
+                if (!version) return true;
+                const long owned = dependencies(std::as_const(version->resource));
+                return owned >= 0 && version.use_count() - 1 == owned &&
+                    std::all_of(version->fences.begin(), version->fences.end(),
+                                [](const auto& fence) { return fence->IsComplete(); });
+            };
+            return std::all_of(m_Slots.begin(), m_Slots.end(), [&](const auto& slot) { return complete(slot.current); })
+                && std::all_of(m_Retired.begin(), m_Retired.end(), complete);
+        }
+
+        // Advisory owner-thread test. Count both publication steps before
+        // suspending a store. Update still checks all readers at the mutation.
+        [[nodiscard]] bool CanUpdate(Handle handle, std::uint64_t revision, unsigned steps = 1) const
+        {
+            if (!m_Publication.CanPublish() || m_Closed || m_Mutating) return false;
+            const auto* slot = Find(handle);
+            return slot && slot->current->revision == revision && revision <= m_Limits.maxRevision &&
+                   steps <= m_Limits.maxRevision - revision && Unused(slot->current);
+        }
+
         // Update only an exclusively owned version at the publication boundary.
         // The callback must preserve the resource on failure; it cannot escape a
         // mutable reference. Existing leases/fences keep a version immutable.

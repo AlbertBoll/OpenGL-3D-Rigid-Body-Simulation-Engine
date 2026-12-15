@@ -13,6 +13,12 @@ namespace GEngine
         bool dedicatedCapacityKnown{};
     };
 
+    struct GpuGrowthRoom
+    {
+        std::uint64_t logical{}, device{}, reserve{}, available{};
+        bool sampled{};
+    };
+
     // One reservation per physical store. Registry leases, aliases and published handles
     // share the store. Unpublished and still-referenced old generations remain charged.
     class GpuMemoryCharge {
@@ -30,6 +36,9 @@ namespace GEngine
         // Advisory only. Includes device pressure even for a small new store.
         // Resize must still admit each reservation on the owning context.
         [[nodiscard]] static std::uint64_t AvailableForNewStore() noexcept;
+        // Sample the same limits for a future transaction, including lighting
+        // that has not yet been admitted. Does not grant allocation credit.
+        [[nodiscard]] static GpuGrowthRoom Forecast(std::uint64_t incomingLighting = 0) noexcept;
     private:
         void Release() noexcept;
         std::uint64_t bytes_{};

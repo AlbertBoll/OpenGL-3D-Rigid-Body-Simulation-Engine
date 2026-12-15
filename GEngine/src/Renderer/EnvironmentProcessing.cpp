@@ -266,7 +266,6 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         bool restored{};
         Texture diffuse,specular,sourcePreview;
         Asset::TextureHandle sky;
-        GLuint skyName{};
         unsigned skyEdge{},mips{};
         float scale=1.f;
     };
@@ -319,7 +318,12 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         PassState state;
         const auto shader=Native(k.convert);
         const bool lut=mode==EnvironmentPreview::Brdf;
-        const auto image=mode==EnvironmentPreview::Irradiance?s.diffuse.name:mode==EnvironmentPreview::Prefiltered?s.specular.name:s.skyName;
+        // The handle survives a residency exchange. Native storage does not.
+        auto view = skyOwner_->ProjectImageView(s.sky);
+        if (!view) return Failure(DescribeSceneResourceError(view.error()));
+        auto sky = Asset::AssetDetail::TextureBackend::Name(*view);
+        if (!sky) return Failure(sky.error().message);
+        const auto image=mode==EnvironmentPreview::Irradiance?s.diffuse.name:mode==EnvironmentPreview::Prefiltered?s.specular.name:*sky;
         const bool raw=mode==EnvironmentPreview::Panorama && original && original->storage_->ready;
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,raw?original->storage_->texture.name:s.sourcePreview.name);
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,image);
@@ -334,6 +338,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
     }
     struct EnvironmentProcessing::Work {
         enum class Step { Sky,Targets,Convert,Filter,Integrate,Lut,Diffuse,Specular,Preview,Source,Upload,Brdf,Bake,Restore,Mips,DrainRestore,Readback,Copy,Done } step=Step::Sky;
+        GLuint skyName{}; // Private to the in-flight bake or export.
         unsigned mip=1,face{},transferRows{};
         bool batchedTransfers{},interactive{};
         std::size_t restoreSlice=TransferSlice;
@@ -353,7 +358,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
         ~Work(){if(batchFence)glDeleteSync(batchFence);if(fence)glDeleteSync(fence);if(pbo)glDeleteBuffers(1,&pbo);}
         GLuint image(const Slice& s)const{
             const auto& g=*product->storage;
-            return s.kind==0?g.skyName:s.kind==1?g.diffuse.name:s.kind==2?g.specular.name:g.sourcePreview.name;
+            return s.kind==0?skyName:s.kind==1?g.diffuse.name:s.kind==2?g.specular.name:g.sourcePreview.name;
         }
         void nextSlice(){row=0;++slice;}
     };
@@ -400,7 +405,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             g.sky=*sky;
             auto view=resources.ProjectImageView(g.sky);if(!view)return Failure(DescribeSceneResourceError(view.error()));
             auto name=Asset::AssetDetail::TextureBackend::Name(*view);if(!name)return Failure(name.error().message);
-            g.skyName=*name;w.step=Step::Targets;return false;
+            w.skyName=*name;w.step=Step::Targets;return false;
         }
         if(w.step==Step::Targets){
             auto shared=GetKernels();if(!shared)return std::unexpected(shared.error());
@@ -468,8 +473,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
             const auto rows=std::min(side-w.row,std::max(1u,regionScale*32768u/side));
             // Read and draw attachments address disjoint levels of immutable storage.
             const bool scissor=glIsEnabled(GL_SCISSOR_TEST);glDisable(GL_SCISSOR_TEST);
-            glNamedFramebufferTextureLayer(k.readFbo,GL_COLOR_ATTACHMENT0,g.skyName,w.mip-1,w.face);
-            glNamedFramebufferTextureLayer(k.fbo,GL_COLOR_ATTACHMENT0,g.skyName,w.mip,w.face);
+            glNamedFramebufferTextureLayer(k.readFbo,GL_COLOR_ATTACHMENT0,w.skyName,w.mip-1,w.face);
+            glNamedFramebufferTextureLayer(k.fbo,GL_COLOR_ATTACHMENT0,w.skyName,w.mip,w.face);
             glBlitNamedFramebuffer(k.readFbo,k.fbo,0,2*w.row,2*side,2*(w.row+rows),0,w.row,side,w.row+rows,GL_COLOR_BUFFER_BIT,GL_LINEAR);
             glNamedFramebufferTexture(k.readFbo,GL_COLOR_ATTACHMENT0,0,0);glNamedFramebufferTexture(k.fbo,GL_COLOR_ATTACHMENT0,0,0);
             if(scissor)glEnable(GL_SCISSOR_TEST);
@@ -515,7 +520,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0
                 const bool convolution=s.kind==1 || s.kind==2;
                 const auto shader=Native(convolution?k.filter:k.convert);
                 glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,w.panorama.name);
-                glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,convolution?g.skyName:0);
+                glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,convolution?w.skyName:0);
                 Set(shader,"face",int(s.face));Set(shader,"mode",s.kind==3?5:s.kind==2?1:0);
                 if(convolution)Set(shader,"roughness",float(s.mip)/float(g.mips-1));else Set(shader,"gain",1.f/g.scale);
                 const auto rows=std::min(s.height()-w.row,std::max(1u,regionScale*(convolution?2048u:32768u)/s.edge));

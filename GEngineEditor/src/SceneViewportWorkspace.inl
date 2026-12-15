@@ -98,14 +98,18 @@ FramebufferResult ProjectEditorHost::SetPrimaryViewSamples(unsigned samples)
 {
     return Session::ConfigureViews(*this,samples);
 }
-FramebufferResult ProjectEditorHost::Session::ConfigureViews(ProjectEditorHost& host,unsigned samples,const SceneViewSettings* settings)
+FramebufferResult ProjectEditorHost::Session::ConfigureViews(ProjectEditorHost& host,unsigned samples,const SceneViewSettings* settings,
+                                                               bool primaryOnly)
 {
     // All views prepare before any commits. Equal-size display and picking images stay resident.
     std::array<RenderTarget*,4> views{};std::size_t count=0;
     std::array<BloomSettings,4> post{};
     std::array<bool,4> invalidate{},recompose{};
     std::uint64_t pending=0;
-    for(unsigned i=0;i<4;++i){
+    // Only slot zero follows the host across a handoff. Other targets belong
+    // to their original session and must stay unchanged during a trial.
+    const unsigned slots = primaryOnly ? 1 : 4;
+    for(unsigned i=0;i<slots;++i){
         if(i && (!host.session || !host.session->auxiliary[i-1]))continue;
         auto* target=host.ViewColor(i);
         if(!target)continue;
@@ -126,7 +130,7 @@ FramebufferResult ProjectEditorHost::Session::ConfigureViews(ProjectEditorHost& 
     if(!count)return {};
     if(pending)if(auto admitted=host.CheckViewAllocation(pending);!admitted)return admitted;
     auto result=RenderTarget::SetViewSamples(std::span(views).first(count),samples,std::span(post).first(count));
-    if(result && host.session)for(unsigned i=0;i<4;++i){
+    if(result && host.session)for(unsigned i=0;i<slots;++i){
         if(i && !host.session->auxiliary[i-1])continue;
         auto& pane=host.session->Pane(i);
         if(invalidate[i]){pane.imageValid=pane.pickValid=false;pane.sizePending=true;}
@@ -465,13 +469,23 @@ void ProjectEditorHost::SaveViewWorkspace()
     }
     s.preferencesDirty=false;
 }
-void ProjectEditorHost::LoadViewWorkspace()
+struct SavedWorkspace
 {
-    auto& s=*session;std::ifstream file(preferences/"scene-views.txt");
-    int version,layout,mode;unsigned mask,active;std::string project,scene;
+    struct Pane { int dir{}; bool free{}; CameraBookmark pose{}, previous{}; ViewResolution resolution; };
+    int layout{}, mode{};
+    unsigned mask{1}, active{};
+    std::string project, scene;
+    std::array<Pane, 4> saved;
+};
+
+static std::optional<SavedWorkspace> ReadWorkspace(const std::filesystem::path& preferences)
+{
+    SavedWorkspace result;
+    auto& [layout, mode, mask, active, project, scene, saved] = result;
+    int version;
+    std::ifstream file(preferences / "scene-views.txt");
     if(!(file>>version>>layout>>mask>>active>>mode>>std::quoted(project)>>std::quoted(scene)) || (version!=1 && version!=2) ||
-        layout<0 || layout>4 || mask>15 || active>3 || (mask && !(mask&(1u<<active))) || mode<0 || mode>2)return;
-    const bool same=project==s.document->Project().file.generic_string() && scene==s.document->Project().startupScene;
+        layout<0 || layout>4 || mask>15 || active>3 || (mask && !(mask&(1u<<active))) || mode<0 || mode>2)return {};
     auto read=[&](CameraBookmark& p){
         int ortho;
         if(!(file>>p.position.x>>p.position.y>>p.position.z>>p.pivot.x>>p.pivot.y>>p.pivot.z>>
@@ -480,18 +494,27 @@ void ProjectEditorHost::LoadViewWorkspace()
         return (ortho==0 || ortho==1) && std::isfinite(glm::length(p.position)+glm::length(p.pivot)+p.pitch+p.yaw) &&
             std::abs(glm::length(p.offset)-1.f)<.0001f && p.distance>0 && p.distance<1.e8 && p.height>0 && p.height<1.e8;
     };
-    struct Saved {int dir{};bool free{};CameraBookmark pose{},previous{};ViewResolution resolution;};std::array<Saved,4> saved;
     for(unsigned i=0;i<4;++i)if(mask&(1u<<i)){
         unsigned index;auto& v=saved[i];
-        if(!(file>>index>>v.dir>>v.free) || index!=i || v.dir<0 || v.dir>=int(directionNames.size()))return;
+        if(!(file>>index>>v.dir>>v.free) || index!=i || v.dir<0 || v.dir>=int(directionNames.size()))return {};
         if(version==2){
             int choice;auto& r=v.resolution;
-            if(!(file>>choice>>r.percent>>r.fixedPreset>>r.width>>r.height))return;
+            if(!(file>>choice>>r.percent>>r.fixedPreset>>r.width>>r.height))return {};
             r.mode=ResolutionMode(choice);
             if(!r.Valid())r={};
         }
-        if(!read(v.pose) || (v.free && !read(v.previous)))return;
+        if(!read(v.pose) || (v.free && !read(v.previous)))return {};
     }
+    return result;
+}
+
+void ProjectEditorHost::LoadViewWorkspace()
+{
+    auto workspace = ReadWorkspace(preferences);
+    if (!workspace) return;
+    auto& [layout, mode, mask, active, project, scene, saved] = *workspace;
+    auto& s = *session;
+    const bool same=project==s.document->Project().file.generic_string() && scene==s.document->Project().startupScene;
     for(unsigned i=0;i<4;++i)if(mask&(1u<<i)){
         if(i){s.auxiliary[i-1]=std::make_unique<SceneViewport>();s.Pane(i).initialLens=s.initialLens;s.Pane(i).SetPose(s.Bookmark());}
         auto& v=s.Pane(i);const auto& record=saved[i];

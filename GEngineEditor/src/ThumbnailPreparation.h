@@ -1,5 +1,6 @@
 #pragma once
 #include "ThumbnailDiskCache.h"
+#include "SceneTransitionPlan.h"
 #include "../../GEngine/src/Renderer/DirectionalLightmap.h"
 #include "Core/Utf8Path.h"
 #include "Project/AssetIntake.h"
@@ -26,6 +27,7 @@ namespace GEngine::Editor::ThumbnailPreparation
         std::shared_ptr<PreparedDirectionalLightmap> lightmap;
         std::set<InstalledVisual> installedSkies;
         std::map<std::string,EnvironmentRecord,std::less<>> verifiedSkies;
+        std::map<std::string, MaterialCache::Image> retained;
         ModelCache::Published model;
         std::optional<ModelSettings> sharedModel;
         std::vector<std::pair<std::string,MaterialRecord>> materials;
@@ -64,11 +66,15 @@ namespace GEngine::Editor::ThumbnailPreparation
         return std::format("scene-v4-pbr-neutral/512x288/{:x}/{}/{:x}/{:x}/{}",ShaderRevision(),device,project.id,
             ThumbnailDisk::Hash(std::as_bytes(std::span(project.file.native()))),uri);
     }
+    struct PreviewBudget {
+        size_t available{};
+        SceneTransitionPlan::ResidentImages resident;
+    };
     inline std::unique_ptr<Prepared> Prepare(const Descriptor& project,const AssetItem& item,bool requireResources,
         const std::filesystem::path& directory,std::string_view device,const Asset::UploadCancellation& stop,
         std::optional<ModelRecord> imported={},std::string shareKey={},std::vector<std::uint64_t> sharedMaterials={},
         std::map<std::string,EnvironmentRecord,std::less<>> residentSkies={},ThumbnailDisk::SceneSignatures* signatures=nullptr,
-        size_t lightingBudget=0)
+        size_t lightingBudget=0, const PreviewBudget* budget=nullptr)
     {
         auto out=std::make_unique<Prepared>();auto& entry=out->entry;
         const auto& uri=item.ref.uri;
@@ -97,6 +103,30 @@ namespace GEngine::Editor::ThumbnailPreparation
             if(!entry.Track(project,uri,&stop)){out->error="The saved scene is unavailable.";return out;}
             auto scene=SceneDocument::ReadPreview(project,uri);
             if(!scene){out->error=scene.error().detail;return out;}
+            // Disk hits and live cards bypass this test. An uncached preview
+            // cannot park the active document or borrow an explicit opening's budget.
+            if (budget) {
+                auto saved = InventoryScene(project, scene->entities, scene->view, [&stop] { return stop.StopRequested(); });
+                if (!saved) { out->error = saved.error().detail; return out; }
+                SceneTransitionPlan plan;
+                plan.inventory = std::move(*saved);
+                plan.EstimateImages(budget->resident);
+                out->retained = std::move(plan.retained);
+                for (const auto& [uri, record] : residentSkies) {
+                    auto it = plan.inventory.skies.find(uri);
+                    if (it != plan.inventory.skies.end() && it->second == record) plan.inventory.skies.erase(it);
+                }
+                plan.EstimateSkies(nullptr);
+                const size_t required = plan.inventory.geometry + plan.inventory.lighting + plan.EnvironmentPeak() +
+                                        (plan.optionalRepresentation ? plan.images / 4 : plan.images);
+                if (required > budget->available) {
+                    out->error = "Not enough spare GPU memory for this preview. Open the scene directly or retry after freeing space.";
+                    if (auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+                        std::ofstream(PathFromUtf8(path), std::ios::app) << "preview-deferred," << required << ','
+                            << budget->available << ',' << uri << '\n';
+                    return out;
+                }
+            }
             // Hashing a saved map and its full source set can span an entire
             // drag gesture. Do it in this cancellable job, never in StageScene.
             if(const auto& ref=scene->view.directionalLightmap){

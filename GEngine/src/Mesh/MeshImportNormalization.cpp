@@ -4,6 +4,8 @@
 #include <cmath>
 #include <limits>
 #include <new>
+#include <fstream>
+#include "../Assets/LocalDerivedData.h"
 
 namespace GEngine
 {
@@ -48,6 +50,8 @@ namespace GEngine
         }
     }
 
+#include "DerivedMesh.inl"
+
     std::expected<MeshAsset, MeshImportError> NormalizeImportedMesh(
         std::span<const MeshImportPart> parts, std::uint32_t materialSlotCount,
         const MeshImportOptions& options, const MeshImportControl& control) noexcept
@@ -84,16 +88,29 @@ namespace GEngine
             !reserve(parts.size(), 2 * sizeof(SubmeshRange)) || !reserve(1, sizeof(MeshAsset)))
             return Error(Code::MemoryBudgetExceeded);
         std::unique_ptr<Vertex[]> vertices(new(std::nothrow) Vertex[vertexCount]{});
-        std::unique_ptr<Frame[]> frames(new(std::nothrow) Frame[vertexCount]{});
+        std::unique_ptr<Frame[]> frames;
         std::unique_ptr<std::uint32_t[]> indices(new(std::nothrow) std::uint32_t[indexCount]);
         std::unique_ptr<SubmeshRange[]> ranges(new(std::nothrow) SubmeshRange[parts.size()]);
-        if (!vertices || !frames || !indices || !ranges) return Error(Code::AllocationFailed);
+        if (!vertices || !indices || !ranges) return Error(Code::AllocationFailed);
+        DerivedMesh derived{control, std::as_writable_bytes(std::span(vertices.get(), vertexCount)),
+            std::as_writable_bytes(std::span(indices.get(), indexCount))};
+        const bool restored = derived.Read(parts, materialSlotCount, options);
+        if (!restored)
+        {
+            if (control.Stopped()) return Error(Code::Cancelled);
+            // A truncated cache read can leave a partially written array.
+            if (!derived.file.empty()) std::fill_n(vertices.get(), vertexCount, Vertex{});
+            frames.reset(new(std::nothrow) Frame[vertexCount]{});
+            if (!frames) return Error(Code::AllocationFailed);
+        }
         std::size_t base=0, first=0;
         for (std::size_t p=0;p<parts.size();++p)
         {
             if (control.Stopped()) return Error(Code::Cancelled,p);
             const auto& part=parts[p];
             const auto count=part.positions.size();
+            ranges[p]={first,part.indices.size(),part.materialSlot};
+            if (restored) { first += part.indices.size(); continue; }
             const bool normals=!part.normals.empty(), uvs=!part.uvs.empty(), tangents=!part.tangents.empty();
             const std::array<std::pair<std::size_t,Field>,4> sizes{{{part.normals.size(),Field::Normal},
                 {part.uvs.size(),Field::UV},{part.tangents.size(),Field::Tangent},{part.bitangents.size(),Field::Bitangent}}};
@@ -187,7 +204,6 @@ namespace GEngine
                 f.bitangent=Scale(Cross(f.normal,f.tangent),sign<0?-1:1);
                 Store(f.normal,out.normal); Store(f.tangent,out.tangent); Store(f.bitangent,out.bitangent);
             }
-            ranges[p]={first,part.indices.size(),part.materialSlot};
             base+=count; first+=part.indices.size();
         }
         const std::array<VertexAttribute,5> attributes{{
@@ -202,6 +218,8 @@ namespace GEngine
         if (control.Stopped()) return Error(Code::Cancelled);
         auto asset=MeshAsset::Create(source);
         if (!asset) return std::unexpected(MeshImportError{Code::MeshValidationFailed,0,0,Field::None,asset.error()});
+        if (!restored) derived.Store();
+        if (control.Stopped()) return Error(Code::Cancelled);
         return std::move(*asset);
     }
 }

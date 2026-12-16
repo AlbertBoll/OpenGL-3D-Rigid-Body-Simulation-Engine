@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/BaseApp.h"
+#include "Core/BackgroundTask.h"
 #include "Project/ProjectDescriptor.h"
 #include "Renderer/SceneShaderReload.h"
 #include "GEngineEditorCore/EditorLoading.h"
@@ -36,7 +37,12 @@ namespace GEngine::Editor
         ~ProjectContent();
         bool Dirty() const;
         void PollImports(bool editing);
-        Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active);
+        bool PollAssetChanges(bool editing);
+        bool OpeningAssetsChanged();
+        void CancelAssetChanges();
+        void DrawAssetDiagnostics();
+        std::vector<BackgroundTask> AssetTasks();
+        Project::Result<bool> PrepareOpeningSkies(const ProjectContent* active, bool& receiversReady);
         bool RetireScenePreview();
         bool CancelOpeningJobs();
         Asset::AsyncUploadQueue* PendingUploads() const;
@@ -64,7 +70,7 @@ namespace GEngine::Editor
         std::string AcceptSceneDrop(std::string& message) const;
         void SceneSaved();
         ThumbnailService& Thumbnails();
-        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView);
+        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView, bool frozen=false);
         bool DrawProperties(bool editing, std::string& message);
         void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);
         void MaterialAssignment(std::uint64_t entityId, bool editing, std::string& message);
@@ -194,7 +200,19 @@ namespace GEngine::Editor
         std::string iniFilename;
         std::optional<OpenRequest> opening;
         std::optional<Project::Descriptor> pendingDescriptor;
-        std::optional<EditorCore::LoadingProgress> progress;
+        struct OpeningViewport;
+        std::unique_ptr<OpeningViewport> progress;
+        std::optional<BackgroundTask> openingFailure;
+        void RenderOpeningViewport();
+        void PrepareProjectPanels(bool editing);
+        void PrepareHierarchy(Project::SceneDocument&);
+        void DrawWorldSettings(bool editing);
+        void DrawOpeningSettings(const Project::SceneDocument*);
+        void DrawOpeningImage(unsigned slot);
+        void DrawOpeningStatus();
+        void UpdateOpeningTasks();
+        void DrawOpeningOverlay();
+        void TraceOpeningPresentation();
         std::chrono::steady_clock::time_point operationStart, lastLoadingFrame;
         std::string operationLabel;
         unsigned loadingStep{};

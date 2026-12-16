@@ -101,6 +101,20 @@ void ProjectContent::State::DrawImportStudio(ImportJob& j)
         const auto& status=model?thumbs.ModelStatus():thumbs.DraftStatus();
         ImGui::TextWrapped("%s",status.empty()?"Drag to orbit  /  Wheel to zoom":status.c_str());
     }else ImGui::TextDisabled("Prepare the model to preview it.");
+    if(model && (j.stage==JobStage::Queued || j.stage==JobStage::Preparing || j.stage==JobStage::Review)){
+        auto tasks=j.renderItem ? thumbs.ImportPreviewTasks(*j.renderItem) :
+            std::vector{PreparationStep("Geometry",j.stage==JobStage::Queued ? TaskState::Queued : TaskState::Running)};
+        const auto* error=j.renderItem?thumbs.Error(*j.renderItem):"";
+        if(!tasks.empty() || *error){
+            auto progress=PreparationStep(j.request.name.c_str(),*error ? TaskState::Failed : TaskState::Running);
+            progress.progress.cancelable=true;
+            progress.cancel=[&j]{j.cancelPreview=true;};
+            progress.detail=*error ? "Edit settings to prepare again." :
+                j.stage==JobStage::Review ? "Unpublished model" : "Reading the source model";
+            progress.diagnostic=*error ? error : std::format("Mesh cache   {} / {}\nDrag to orbit, wheel to zoom.",j.meshHits,j.meshRequests);
+            DrawPreparationOverlay(a,b,progress,tasks,j.previewDetails);
+        }
+    }
 }
 void ProjectContent::State::DrawTextureInspector(ImportJob& j)
 {

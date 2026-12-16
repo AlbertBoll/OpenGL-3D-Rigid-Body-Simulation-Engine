@@ -4,6 +4,7 @@
 #include "ProjectJson.h"
 #include "Core/Utf8Path.h"
 #include "DerivedTextureCache.h"
+#include "../Assets/LocalDerivedData.h"
 #include <bit>
 #include <sdl2/SDL.h>
 #include "Managers/AssetsManager.h"
@@ -20,7 +21,9 @@ namespace GEngine::Project
     bool DerivedTexture::SamePixels(const TextureRecord& a,const TextureRecord& b)
     {
         const auto color=[](TextureRole role){return role==TextureRole::BaseColor || role==TextureRole::Emissive;};
-        return a.colorSpace==b.colorSpace && a.mips==b.mips && a.orientation==b.orientation &&
+        const auto packed=[](const TextureRecord& r){return r.role==TextureRole::PackedORM &&
+            r.colorSpace==Asset::TextureColorSpace::Linear && !r.Sampling().UsesBorder2D();};
+        return packed(a)==packed(b) && a.colorSpace==b.colorSpace && a.mips==b.mips && a.orientation==b.orientation &&
             (a.role==b.role || (color(a.role) && color(b.role)) || !SDL_getenv("GENGINE_MATERIAL_COOK_CACHE"));
     }
     static Result<MaterialTextureValue> ResolveTextureBinding(const Descriptor&,std::uint64_t,std::string_view,
@@ -360,6 +363,11 @@ namespace GEngine::Project
     }
 
 #include "DerivedTextureCache.inl"
+
+    std::optional<MaterialCache::Digest> DerivedTexture::DigestBytes(std::span<const std::byte> bytes)
+    {
+        return CapturedDigest(bytes);
+    }
 
     Result<OpeningImage> DerivedTexture::Prepare(const Descriptor& project,const TextureRecord& t,
         const MaterialCache& cache,ModelRecord* prepared,bool reload,const MaterialCache::Image* previous,size_t budget,

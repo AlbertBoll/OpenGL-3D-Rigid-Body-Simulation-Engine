@@ -309,6 +309,9 @@ namespace GEngine
         // This submitter owns cached target contents. External writes (including
         // another submitter) must notify it before reuse. Resizes detect themselves.
         void InvalidatePassContents() noexcept;
+        // Forget the previous camera's lighting decisions at a view cut.
+        // Keep depth allocations and all their current ownership charges.
+        void ResetViewHistory() noexcept;
         // Release only value caches for retired secondary directional targets.
         void RetireCameraCaches() noexcept;
         std::uint64_t ReclaimViewportShadowBytes(EntityRenderId view,std::uint64_t requested) noexcept;

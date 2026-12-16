@@ -223,7 +223,7 @@ bool ProjectContent::CancelOpeningJobs() { return state->thumbs.DrainOpeningJobs
 bool ProjectContent::RetireScenePreview(){
     return state->thumbs.RetireScenePreview();
 }
-Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
+Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active, bool& receiversReady)
 {
     auto& s=*state;auto pending=s.doc.PendingSkies();
     if(pending.empty()){
@@ -232,6 +232,7 @@ Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active)
             if(!linked)return std::unexpected(Error{ErrorCode::InvalidDocument,s.doc.Project().file,DescribeSceneResourceError(linked.error())});
             if(!*linked)return false;
         }
+        receiversReady=true;
         if(s.doc.ViewSettings().localProbe && !s.PrepareProbe(active?&active->state->thumbs:nullptr))return false;
         s.Refresh();return true;
     }
@@ -269,6 +270,9 @@ bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
 void ProjectContent::State::PollJobs()
 {
     for(auto& j:jobs)if(j.stage==JobStage::Verifying){
+        // Review no longer requests the studio job. Let the existing queue
+        // drain that lease before checking and renaming the captured sources.
+        if(thumbs.ImportPreviewActive(*j.prepared))return;
         if(!j.verification.valid()){
             auto task=std::make_shared<std::packaged_task<Result<void>()>>([group=j.prepared,stop=j.cancel]{return VerifyIntakeSources(*group,*stop);});
             if(thumbs.ScheduleAuthoring([task]{(*task)();},128*1024))j.verification=task->get_future();
@@ -291,6 +295,8 @@ void ProjectContent::State::PollJobs()
             else if(!result){j.stage=JobStage::Failed;j.detail=result.error().detail;if(j.request.type!=IntakeType::Environment)j.detail+="  "+Utf8(result.error().path);}
             else{
                 j.prepared=std::move(*result);j.stage=JobStage::Review;
+                j.meshRequests=j.prepared->meshWork.requests;
+                j.meshHits=j.prepared->meshWork.hits;
                 const auto exceeds=[&](const ModelImage& im){return im.width>imageLimit || im.height>imageLimit;};
                 if((j.request.type!=IntakeType::Environment && (j.prepared->width>imageLimit || j.prepared->height>imageLimit)) ||
                    (j.prepared->model && std::ranges::any_of(j.prepared->model->model.images,exceeds))){
@@ -339,12 +345,19 @@ void ProjectContent::State::PollJobs()
     });held!=jobs.end()){
         next->stage=JobStage::Failed;next->detail="A pending group uses this destination. Change the name or folder.";return;
     }
+    if (!next->pending) {
+        next->request.derivedMeshes = thumbs.DerivedDirectory("DerivedMeshes-v1");
+        next->meshRequests=next->meshHits=0;
+    }
     if(!next->pending)next->pending=std::make_shared<ImportJob::Task>(
         [owner=doc.Project(),request=next->request,stop=next->cancel]{return PrepareIntake(owner,request,*stop);});
     if(thumbs.ScheduleAuthoring([task=next->pending]{(*task)();},DefaultModelRequestBytes)){
         if(next->request.type==IntakeType::Model)
             for(auto& row:jobs)if(row.prepared)row.prepared->model.reset();
         next->future=next->pending->get_future();next->pending.reset();next->stage=JobStage::Preparing;
+        if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+            std::ofstream(PathFromUtf8(path),std::ios::app)<<"import-start,"<<next->serial<<','<<SDL_GetPerformanceCounter()
+                <<','<<SDL_GetPerformanceFrequency()<<','<<next->request.name<<'\n';
     }
 }
 void ProjectContent::State::Publish(ImportJob& j)
@@ -750,6 +763,11 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
         }
     });
     ImGui::Separator();
+    if(std::exchange(j.cancelPreview,false)){
+        CancelImport(j);
+        FinishImport(j);
+        return;
+    }
     if(draft){
         ImGui::BeginDisabled(!editing || (!j.candidates.empty() && std::ranges::any_of(j.ambiguous,[](bool b){return b;})));
         if(D::Button("Prepare preview",D::ButtonKind::Primary)){r.textureCandidates=j.candidates;j.stage=JobStage::Queued;j.detail.clear();j.cancel->store(false);}
@@ -767,7 +785,7 @@ void ProjectContent::State::DrawAssetImportForm(ImportJob& j,bool editing)
     }else ImGui::TextDisabled("%s",JobNames[int(j.stage)]);
     if(!IsTerminal(unsigned(j.stage))){
         NextImportControl("Cancel job");if(D::Button("Cancel job")){
-            ReleaseDependencies(j);j.cancel->store(true);if(j.stage!=JobStage::Preparing && j.stage!=JobStage::Verifying){ResetReview(j);j.stage=JobStage::Cancelled;}
+            CancelImport(j);
             FinishImport(j);
         }
     }else if(j.stage!=JobStage::Completed){NextImportControl("Return");if(D::Button("Return"))RestoreWorkspace(j.returnTo);}

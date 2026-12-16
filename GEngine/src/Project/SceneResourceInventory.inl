@@ -3,7 +3,7 @@ namespace
 {
     struct ModelForecast
     {
-        std::map<ModelSlotKey, SceneAssetRef> slots;
+        std::vector<std::pair<ModelSlotKey, SceneAssetRef>> slots;
         std::string geometry;
         size_t indices{}, sourceBytes{};
     };
@@ -66,7 +66,7 @@ namespace
                     auto asset = it == settings->defaults.end() ? ImportedMaterial(model, slot) : it->second;
                     if (it != settings->defaults.end() && project.installedView)
                         asset.uri = Descriptor::CollectionUri(asset.uri);
-                    out.slots.emplace(key, std::move(asset));
+                    out.slots.emplace_back(key, std::move(asset));
                 }
             }
         }
@@ -116,10 +116,32 @@ Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::sp
 {
     auto stopped = [&] { return Fail(ErrorCode::Conflict, project.file, "Scene inventory cancelled."); };
     SceneResourceInventory out;
-    std::map<std::string, std::vector<const ProjectModelInstance*>> models;
-    std::map<std::string, std::uint64_t> materials;
+    std::map<std::string, ModelForecast> models;
     std::set<std::string> geometry;
-    auto addMaterial = [&](const SceneAssetRef& ref) { if (ref.id) materials.emplace(ref.uri, ref.id); };
+    struct Binding { std::uint64_t id{}; bool border{}; };
+    std::map<std::string, Binding> bindings;
+    auto addMaterial = [&](const SceneAssetRef& ref) -> Result<void> {
+        if (!ref.id) return {};
+        const auto& uri = ref.uri;
+        const auto id = ref.id;
+        if (auto found = out.materials.find(uri); found != out.materials.end()) {
+            if (found->second.id != id) return Fail(ErrorCode::Conflict, project.file, "Conflicting material identities.");
+            return {};
+        }
+        if (cancelled()) return stopped();
+        auto m = ReadMaterial(project, uri);
+        if (!m) return std::unexpected(m.error());
+        if (m->id != id) return Fail(ErrorCode::Conflict, project.file, "Material reference ID mismatch.");
+        for (const auto& binding : m->bindings) if (binding) {
+            auto& entry = bindings[binding->asset.uri];
+            if (!entry.id) out.imageOrder.push_back(binding->asset);
+            else if (entry.id != binding->asset.id) return Fail(ErrorCode::Conflict, project.file, "Conflicting texture identities.");
+            entry.id = binding->asset.id;
+            entry.border |= binding->sampler && binding->sampler->UsesBorder2D();
+        }
+        out.materials.emplace(uri, std::move(*m));
+        return {};
+    };
     auto sky = [&](const SceneAssetRef& ref) {
         if (out.skies.contains(ref.uri)) return;
         auto record = ReadEnvironment(project, ref.uri);
@@ -128,44 +150,35 @@ Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::sp
     };
     for (const auto& e : entities) {
         if (cancelled()) return stopped();
-        if (e.model) models[e.model->asset.uri].push_back(&*e.model);
-        if (e.mesh) { addMaterial(e.mesh->material); ++out.procedural; }
+        if (e.mesh) {
+            if (auto added = addMaterial(e.mesh->material); !added) return std::unexpected(added.error());
+            ++out.procedural;
+        }
         if (e.environment) sky(*e.environment);
+        if (!e.model) continue;
+        const auto& instance = *e.model;
+        auto [it, first] = models.try_emplace(instance.asset.uri);
+        auto& model = it->second;
+        if (first) {
+            auto forecast = InventoryModel(project, instance.asset);
+            if (!forecast) return std::unexpected(forecast.error());
+            model = std::move(*forecast);
+            if (geometry.emplace(model.geometry).second) {
+                // Saved packages do not include decoded vertex strides or arena occupancy.
+                out.geometry += std::max(model.indices * 2, model.sourceBytes + model.indices * 3);
+            }
+        }
+        std::map<ModelSlotKey, SceneAssetRef> overrides;
+        for (const auto& edit : instance.overrides)
+            overrides.emplace(ModelSlotKey{edit.node, edit.mesh, edit.primitive}, edit.material);
+        for (const auto& [key, ref] : model.slots) {
+            auto change = overrides.find(key);
+            if (auto added = addMaterial(change == overrides.end() ? ref : change->second); !added)
+                return std::unexpected(added.error());
+        }
     }
     if (view.iblEnabled && view.localProbe && view.localProbe->Active()) sky(view.localProbe->environment);
 
-    for (const auto& [uri, instances] : models) {
-        if (cancelled()) return stopped();
-        auto model = InventoryModel(project, instances.front()->asset);
-        if (!model) return std::unexpected(model.error());
-        if (geometry.emplace(model->geometry).second) {
-            // Saved packages record indices and source sizes, not decoded vertex strides or arena occupancy.
-            // Use a working estimate here and reconcile each real mesh before publication.
-            out.geometry += std::max(model->indices * 2, model->sourceBytes + model->indices * 3);
-        }
-        for (const auto* instance : instances) {
-            std::map<ModelSlotKey, SceneAssetRef> overrides;
-            for (const auto& edit : instance->overrides)
-                overrides.emplace(ModelSlotKey{edit.node, edit.mesh, edit.primitive}, edit.material);
-            for (const auto& [key, ref] : model->slots) {
-                auto it = overrides.find(key);
-                addMaterial(it == overrides.end() ? ref : it->second);
-            }
-        }
-    }
-    struct Binding { std::uint64_t id{}; bool border{}; };
-    std::map<std::string, Binding> bindings;
-    for (const auto& [uri, id] : materials) {
-        if (cancelled()) return stopped();
-        auto m = ReadMaterial(project, uri);
-        if (!m) return std::unexpected(m.error());
-        if (m->id != id) return Fail(ErrorCode::Conflict, project.file, "Material reference ID mismatch.");
-        for (const auto& binding : m->bindings) if (binding) {
-            auto& entry = bindings[binding->asset.uri];
-            entry.id = binding->asset.id;
-            entry.border |= binding->sampler && binding->sampler->UsesBorder2D();
-        }
-    }
     for (const auto& [uri, binding] : bindings) {
         if (cancelled()) return stopped();
         auto image = InventoryImage(project, {binding.id, uri}, binding.border, cancelled);

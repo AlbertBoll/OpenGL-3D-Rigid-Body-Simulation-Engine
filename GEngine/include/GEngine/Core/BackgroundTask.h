@@ -8,7 +8,7 @@ namespace GEngine
 {
     // A presentation snapshot of work owned by a subsystem. The producer
     // retains its own scheduling, lifetime, cancellation and publication rules.
-    enum class TaskState { Queued, Running, Completed, Failed, Canceled };
+    enum class TaskState { Queued, Running, Completed, Failed, Canceled, Waiting };
 
     struct TaskProgress
     {

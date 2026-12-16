@@ -21,22 +21,12 @@ namespace DerivedTexture
         {
             return CapturedDigest(std::as_bytes(std::span(&h,1)).first(offsetof(Header,headerDigest)))==h.headerDigest;
         }
-        std::string Hex(const Digest& bytes)
-        {
-            static constexpr char alphabet[]="0123456789abcdef";
-            std::string s;s.reserve(64);
-            for(auto b:bytes){s+=alphabet[b>>4];s+=alphabet[b&15];}
-            return s;
-        }
+        using LocalDerivedData::Hex;
+        using LocalDerivedData::Ordinary;
         std::string HashKey(const std::string& text)
         {
             const auto h=CapturedDigest(std::as_bytes(std::span(text)));
             return h?Hex(*h):std::string{};
-        }
-        bool Ordinary(const fs::path& p)
-        {
-            const auto a=GetFileAttributesW(p.c_str());
-            return a!=INVALID_FILE_ATTRIBUTES && !(a&FILE_ATTRIBUTE_REPARSE_POINT);
         }
         struct Codec {
             COMPRESSOR_HANDLE writer{};
@@ -188,46 +178,6 @@ namespace DerivedTexture
             result = std::move(output);
             return true;
         }
-        // All writers and eviction use this mutex. Reads use immutable final names.
-        struct WriterLock {
-            HANDLE handle=CreateMutexW(nullptr,FALSE,L"Local\\GEngine.DerivedTextures.v1");
-            bool owned{};
-            bool Acquire(const Request& r)
-            {
-                // Optional worker I/O gets one bounded opportunity. Contention
-                // may lose a cache fill, never an upload or a publication.
-                if (!handle || r.Stopped()) return false;
-                const auto result = WaitForSingleObject(handle, 250);
-                owned = result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
-                return owned && !r.Stopped();
-            }
-            ~WriterLock(){if(owned)ReleaseMutex(handle);if(handle)CloseHandle(handle);}
-        };
-        bool ReserveDisk(const fs::path& root,uint64_t worst)
-        {
-            struct Entry {fs::path path;fs::file_time_type time;uint64_t bytes;};
-            std::vector<Entry> entries;
-            uint64_t used{};
-            for(const auto& item:fs::directory_iterator(root)){
-                const auto name=item.path().filename().wstring();
-                if(name.size()!=68 || !name.ends_with(L".gdt") ||
-                   name.find_first_not_of(L"0123456789abcdef")!=64 || !Ordinary(item.path()) || !item.is_regular_file())continue;
-                const auto bytes=item.file_size();
-                entries.push_back({item.path(),item.last_write_time(),bytes});
-                used+=bytes;
-            }
-            const uint64_t available=fs::space(root).available;
-            std::ranges::sort(entries,{},&Entry::time);
-            size_t count=entries.size();
-            uint64_t freed{};
-            const auto fits=[&]{return used+worst<=DiskLimit && count<EntryLimit && available+freed>=FreeReserve+worst;};
-            for(const auto& e:entries){
-                if(fits())break;
-                std::error_code ec;
-                if(fs::remove(e.path,ec)){used-=e.bytes;freed+=e.bytes;--count;}
-            }
-            return fits();
-        }
         bool Store(const Request& r,bool tail,std::span<const std::byte> input)
         {
             if(input.empty() || input.size()>PayloadLimit || r.Stopped())return false;
@@ -244,21 +194,15 @@ namespace DerivedTexture
             h.headerDigest=*check;
             Codec codec;
             if(!CreateCompressor(COMPRESS_ALGORITHM_XPRESS,nullptr,&codec.writer))return false;
-            WriterLock lock;
+            LocalDerivedData::WriterLock lock(L"Local\\GEngine.DerivedTextures.v1");
             if(!lock.Acquire(r))return false;
             fs::create_directories(r.directory);
             if(!Ordinary(r.directory))return false;
             const auto temp=r.directory/"write-v1.tmp";
             if(fs::exists(temp) && (!Ordinary(temp) || !fs::remove(temp)))return false;
-            if(!ReserveDisk(r.directory,sizeof(h)+input.size()+4*((input.size()+BlockBytes-1)/BlockBytes)))return false;
-            struct Temporary {
-                fs::path path;
-                ~Temporary() {
-                    if (path.empty()) return;
-                    std::error_code ec;
-                    fs::remove(path, ec);
-                }
-            } cleanup{temp};
+            if(!LocalDerivedData::ReserveDisk(r.directory,sizeof(h)+input.size()+4*((input.size()+BlockBytes-1)/BlockBytes),
+                L".gdt",DiskLimit,EntryLimit,FreeReserve))return false;
+            LocalDerivedData::Temporary cleanup{temp};
             std::ofstream out(temp,std::ios::binary|std::ios::trunc);
             if(!out.write(reinterpret_cast<const char*>(&h),sizeof(h)))return false;
             std::vector<std::byte> plane(BlockBytes),packed(BlockBytes);
@@ -277,10 +221,7 @@ namespace DerivedTexture
             out.close();
             const auto path = r.directory / (key + ".gdt");
             if (out.fail() || r.Stopped() || !r.backing ||
-                !MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return false;
-            // Once the mutex is released another writer can reuse this name.
-            // Never allow the old cleanup to remove its successor's file.
-            cleanup.path.clear();
+                !cleanup.Install(path)) return false;
             auto pin = Pin(path);
             if (!pin || pin->header.headerDigest != h.headerDigest) return false;
             // The final handle already excludes eviction. Other jobs can write

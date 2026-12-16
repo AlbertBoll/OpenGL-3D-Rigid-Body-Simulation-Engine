@@ -22,7 +22,9 @@ namespace GEngine::Editor::ThumbnailPreparation
     struct Prepared
     {
         ThumbnailDisk::Entry entry;
-        ModelCache::Published model;
+        // A single unpublished model. Use the normal instance binder here,
+        // then transfer the same node after every surface has been validated.
+        ModelCache staging;
         std::optional<ModelSettings> sharedModel;
         std::vector<std::pair<std::string,MaterialRecord>> materials;
         std::vector<Image> images;
@@ -137,7 +139,9 @@ namespace GEngine::Editor::ThumbnailPreparation
                 std::vector<std::byte>().swap(source.bytes);
             }
             for(auto& im:record->model.images)std::vector<std::byte>().swap(im.rgba);
-            out->model.mirrored.resize(record->model.meshes.size());out->model.record=std::move(*record);
+            auto& model=out->staging.models[uri];
+            model.mirrored.resize(record->model.meshes.size());
+            model.record=std::move(*record);
         }else if(item.kind==AssetKind::Material){if(!material(item.ref))return out;}
         else if(item.kind==AssetKind::Texture){
             if(!image(item.ref))return out;

@@ -1703,6 +1703,24 @@ flat out uvec2 geSceneSurfaceData;
         return std::move(*instance);
     }
 
+    std::expected<MaterialHandle, SceneResourceError> SceneRenderResources::NeutralPreviewMaterial()
+    {
+        if (!m_NeutralPreview) {
+            MaterialAuthoringDesc paint;
+            paint.baseColor = {.38f, .38f, .38f, 1.f};
+            paint.roughness = .78f;
+            paint.normalStrength = 0.f; // Flat tangent-space normal. Keep the original mesh normals.
+            paint.doubleSided = true;
+            auto ready = PrepareMaterialPrograms(paint);
+            if (!ready) return std::unexpected(ready.error());
+            if (!*ready) return MaterialHandle{};
+            auto handle = CreateMaterial(paint);
+            if (!handle) return std::unexpected(handle.error());
+            m_NeutralPreview = *handle;
+        }
+        return m_NeutralPreview;
+    }
+
     std::expected<MaterialHandle, SceneResourceError>
     SceneRenderResources::CreateMaterial(const MaterialAuthoringDesc& desc)
     {
@@ -1762,6 +1780,19 @@ flat out uvec2 geSceneSurfaceData;
         if (!previous) return std::unexpected(previous.error());
         if (auto valid = PrepareMaterialTextures(desc); !valid) return std::unexpected(valid.error());
         if (*previous == desc) return false;
+        auto candidate = PrepareMaterialEdit(handle, desc);
+        if (!candidate) return std::unexpected(candidate.error());
+        auto publication = m_Publication.BeginPublication();
+        auto result = m_Materials.Replace(publication, handle, std::move(*candidate));
+        if (!result) return std::unexpected(SceneResourceError{"material edit publication", result.error()});
+        m_Materials.Collect(publication);
+        ++m_MaterialWork.publications;
+        return true;
+    }
+
+    std::expected<MaterialInstance, SceneResourceError>
+    SceneRenderResources::PrepareMaterialEdit(MaterialHandle handle, const MaterialAuthoringDesc& desc)
+    {
         auto candidate = PrepareMaterial(desc);
         if (!candidate) return std::unexpected(candidate.error());
         // Keep the existing authored revision counter for same-template edits.
@@ -1787,12 +1818,41 @@ flat out uvec2 geSceneSurfaceData;
                 *candidate = std::move(revised);
             }
         }
+        return candidate;
+    }
+
+    std::expected<void, SceneResourceError> SceneRenderResources::ReplaceProjectMaterials(
+        std::span<const std::pair<MaterialHandle, MaterialAuthoringDesc>> changes)
+    {
+        if (!m_Publication.CanPublish())
+            return std::unexpected(SceneResourceError{"asset reload", SceneResourceCode::PublicationBusy});
+        std::vector<MaterialInstanceRegistry::PreparedVersion> pending;
+        pending.reserve(changes.size());
+        for (const auto& [handle, desc] : changes)
+        {
+            if (std::ranges::any_of(pending, [&](const auto& p) { return p.View().Identity() == handle; }))
+                return std::unexpected(SceneResourceError{"duplicate material replacement", Asset::RegistryError::InvalidHandle});
+            auto previous = DescribeMaterial(handle);
+            if (!previous) return std::unexpected(previous.error());
+            if (auto valid = PrepareMaterialTextures(desc); !valid) return std::unexpected(valid.error());
+            if (*previous == desc) continue;
+            auto candidate = PrepareMaterialEdit(handle, desc);
+            if (!candidate) return std::unexpected(candidate.error());
+            auto publication = m_Publication.BeginPublication();
+            auto prepared = m_Materials.PrepareReplace(publication, handle, std::move(*candidate));
+            if (!prepared) return std::unexpected(SceneResourceError{"prepare asset reload", prepared.error()});
+            pending.push_back(std::move(*prepared));
+        }
+        // The same version and retirement contract as shader replacement.
+        // All allocation and validation precede the first visible change.
         auto publication = m_Publication.BeginPublication();
-        auto result = m_Materials.Replace(publication, handle, std::move(*candidate));
-        if (!result) return std::unexpected(SceneResourceError{"material edit publication", result.error()});
+        for (const auto& item : pending)
+            if (!m_Materials.CanCommit(publication, item))
+                return std::unexpected(SceneResourceError{"stale material replacement", Asset::RegistryError::Busy});
+        for (auto& item : pending) m_Materials.CommitPrepared(publication, std::move(item));
         m_Materials.Collect(publication);
-        ++m_MaterialWork.publications;
-        return true;
+        m_MaterialWork.publications += pending.size();
+        return {};
     }
 
     std::expected<bool, SceneResourceError> SceneRenderResources::SetMaterialTexture(

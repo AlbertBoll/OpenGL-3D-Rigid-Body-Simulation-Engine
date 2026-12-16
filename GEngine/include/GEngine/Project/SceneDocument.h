@@ -27,8 +27,11 @@ namespace GEngine { struct EnvironmentGeneration; struct FrameSubmissionDesc; st
 namespace GEngine::Project
 {
     struct MaterialRecord;
+    struct PreviewBindings;
     struct TextureRecord;
     struct ModelInstanceBinding;
+    struct ModelRecord;
+    struct ModelReimport;
     struct ModelCache;
     struct MaterialCache;
     struct SceneAssetRef
@@ -240,7 +243,11 @@ namespace GEngine::Project
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
         Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved,
             std::shared_ptr<PreparedDirectionalLightmap> lightmap={}) const;
-        Result<bool> AdmitOpeningStep(bool includePhysics=true);
+        // Staged callers finish the hierarchy first, then admit one entity
+        // per step in saved order. The final step rejects unresolved previews.
+        Result<bool> AdmitOpeningHierarchyStep(PreviewBindings&);
+        Result<void> AdmitOpeningLights();
+        Result<bool> AdmitOpeningStep(bool includePhysics=true, PreviewBindings* preview=nullptr);
         ~SceneDocument();
         SceneDocument(const SceneDocument&) = delete;
         SceneDocument& operator=(const SceneDocument&) = delete;
@@ -310,6 +317,11 @@ namespace GEngine::Project
         Result<void> ApplyTexture(std::string_view uri, const TextureRecord&);
         Result<void> ReplaceTextureSource(std::string_view uri, const std::filesystem::path& source);
         Result<void> ReloadTexture(std::string_view uri);
+        Result<void> ReloadModel(ModelRecord&, ModelReimport&);
+        // The worker receives file identities only. It never borrows lighting storage.
+        using BakeInputs = std::vector<std::pair<std::filesystem::path, std::array<unsigned char, 32>>>;
+        BakeInputs AssetBakeInputs() const;
+        void SetAssetInputsCurrent(bool current);
         Result<std::uint64_t> PlaceEnvironment(EntityRecord, bool useSkyboxBackground=true);
         Result<void> SetEnvironment(std::uint64_t id,InstalledVisual);
         Result<void> SetLight(std::uint64_t id, const Component::RenderLightComponent&, std::optional<bool> enabled = std::nullopt);
@@ -380,12 +392,12 @@ namespace GEngine::Project
         Result<void> PublishEdit(const EntityRecord&, const EntityRecord&, Edit);
         Result<void> EnsureEditable(std::uint64_t id) const;
         Result<void> InitializePhysics(_Scene&, const SceneContents&) const;
-        Result<void> InstantiateEntity(Runtime&, const EntityRecord&);
-        Result<void> BindModel(Runtime&, const EntityRecord&);
+        Result<void> InstantiateEntity(Runtime&, const EntityRecord&, PreviewBindings* = nullptr);
+        Result<void> BindModel(Runtime&, const EntityRecord&, PreviewBindings* = nullptr);
         void NameNewEntities(std::span<EntityRecord>) const;
         Result<std::uint64_t> DuplicateVisual(const EntityRecord&);
         Result<void> BindVisual(_Scene&,const EntityRecord&);
-        Result<void> BindMesh(_Scene&, const EntityRecord&);
+        Result<void> BindMesh(_Scene&, const EntityRecord&, PreviewBindings* = nullptr);
         Result<void> PublishModelEdit(const EntityRecord&, const EntityRecord&);
         Result<void> ApplyRuntimeTransform(EntityRenderId, const EditorTransformValue&);
         Result<void> EnsurePaused() const;

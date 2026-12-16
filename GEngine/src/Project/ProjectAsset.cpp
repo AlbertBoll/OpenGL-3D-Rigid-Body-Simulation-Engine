@@ -657,8 +657,14 @@ namespace GEngine::Project
         return result;
     }
 
-    Result<ModelRecord> OpenModel(const Descriptor& project,std::string_view uri,const MeshImportControl& control)
+    Result<ModelRecord> OpenModel(const Descriptor& project,std::string_view uri,const MeshImportControl& control, ModelReimport* reimport)
     {
+        if (reimport) {
+            reimport->save = {};
+            reimport->emitted.clear();
+            if (project.installedView || !uri.starts_with("project://Assets/"))
+                return Fail(ErrorCode::Conflict,project.file,"Only editable project models can be reimported.");
+        }
         if(project.installedView){
             auto source=project;source.installedView=false;
             auto record=OpenModel(source,Descriptor::NativeUri(uri),control);
@@ -672,7 +678,8 @@ namespace GEngine::Project
         auto file=ResolveProjectUri(project.Root(),uri);
         if (!file) return std::unexpected(file.error());
         if (file->extension()!=".gemodel") return Fail(ErrorCode::InvalidPath,*file,"Expected .gemodel.");
-        auto doc=Wire::Read(*file); if (!doc) return std::unexpected(doc.error());
+        std::string original;
+        auto doc=Wire::Read(*file,reimport ? &original : nullptr); if (!doc) return std::unexpected(doc.error());
         auto header=Wire::Header(**doc,"GEngineModel",*file); if (!header) return std::unexpected(header.error());
         auto* root=*header;
         auto id=ParseId(Wire::String(yyjson_obj_get(root,"id")),*file); if (!id) return std::unexpected(id.error());
@@ -686,11 +693,17 @@ namespace GEngine::Project
             return Fail(ErrorCode::InvalidDocument,*file,"Model decoder or source name changed.");
         auto* sources=yyjson_obj_get(root,"sources");
         if (yyjson_arr_size(sources)!=model->sources.size()) return Fail(ErrorCode::InvalidDocument,*file,"Model dependency membership changed.");
+        bool changed = false;
         for (std::size_t i=0;i<model->sources.size();++i) {
             auto* row=yyjson_arr_get(sources,i); const auto& s=model->sources[i];
-            if (Wire::String(yyjson_obj_get(row,"path"))!=s.relativePath || Wire::String(yyjson_obj_get(row,"revision"))!=Revision(s) ||
-                yyjson_get_uint(yyjson_obj_get(row,"bytes"))!=s.bytes.size())
-                return Fail(ErrorCode::InvalidDocument,*file,"Model source revision changed: "+s.relativePath);
+            if (Wire::String(yyjson_obj_get(row,"path"))!=s.relativePath)
+                return Fail(ErrorCode::InvalidDocument,*file,"Model dependency membership changed.");
+            if (Wire::String(yyjson_obj_get(row,"revision"))!=Revision(s) ||
+                yyjson_get_uint(yyjson_obj_get(row,"bytes"))!=s.bytes.size()) {
+                if (!reimport) return Fail(ErrorCode::InvalidDocument,*file,"Model source revision changed: "+s.relativePath+
+                    ". Use Reimport source on the project model.");
+                changed = true;
+            }
         }
         ModelRecord record{*id,std::string(uri),{}, {},std::move(*model)};
         if(auto* scale=yyjson_obj_get(root,"importScale")){
@@ -764,6 +777,36 @@ namespace GEngine::Project
             auto* row=yyjson_arr_get(yyjson_obj_get(root,"images"),i);
             if (Wire::String(yyjson_obj_get(row,"key"))!=record.model.images[i].sourceKey ||
                 (assets && !textureIds.contains(record.imageIds[i]))) return mismatch("image");
+        }
+        if (changed) {
+            // Preserve names, IDs, optional metadata, artist settings and mappings.
+            // Never update just one of several descriptors sharing a source directory.
+            std::error_code ec;
+            for (const auto& item : fs::directory_iterator(file->parent_path(), ec)) {
+                if (item.path() != *file && !_wcsicmp(item.path().extension().c_str(), L".gemodel"))
+                    return Fail(ErrorCode::Conflict,*file,"Multiple models share this package. Reimport as a new asset.");
+            }
+            if (ec) return Fail(ErrorCode::Io,*file,"Cannot verify model package ownership.");
+            std::shared_ptr<yyjson_mut_doc> copy(yyjson_doc_mut_copy(doc->get(),nullptr),yyjson_mut_doc_free);
+            if (!copy) return Fail(ErrorCode::Limit,*file,"Cannot prepare new source revisions.");
+            auto* rows = yyjson_mut_obj_get(yyjson_mut_doc_get_root(copy.get()), "sources");
+            size_t index = 0;
+            for (const auto& source : record.model.sources) {
+                auto* row = yyjson_mut_arr_get(rows, index++);
+                yyjson_mut_obj_remove_key(row, "bytes");
+                yyjson_mut_obj_remove_key(row, "revision");
+                if (!AddString(copy.get(),row,"revision",Revision(source)) ||
+                    !yyjson_mut_obj_add_uint(copy.get(),row,"bytes",source.bytes.size()))
+                    return Fail(ErrorCode::Limit,*file,"Cannot record new source revisions.");
+            }
+            Wire::Document check(yyjson_mut_doc_imut_copy(copy.get(),nullptr),yyjson_doc_free);
+            if (!check) return Fail(ErrorCode::Limit,*file,"Cannot validate model revisions.");
+            auto revised = DecodeSettings(project,uri,yyjson_doc_get_root(check.get()));
+            if (!revised) return std::unexpected(revised.error());
+            record.geometryKey = std::move(revised->geometryKey);
+            reimport->save = [path=*file, original=std::move(original), copy=std::move(copy)](std::string& emitted) -> Result<void> {
+                return Wire::Write(path,*copy,&emitted,&original);
+            };
         }
         return record;
     }

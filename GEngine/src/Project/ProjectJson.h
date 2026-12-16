@@ -19,7 +19,8 @@ namespace GEngine::Project::Wire
 
     Result<Document> Read(const std::filesystem::path& file, std::string* exactBytes = nullptr);
     Result<yyjson_val*> Header(yyjson_doc& doc, std::string_view format, const std::filesystem::path& file);
-    Result<void> Write(const std::filesystem::path& file, yyjson_mut_doc& document, std::string* emittedBytes = nullptr);
+    Result<void> Write(const std::filesystem::path& file, yyjson_mut_doc& document, std::string* emittedBytes = nullptr,
+                       const std::string* expectedBytes = nullptr);
     inline std::string_view String(yyjson_val* value)
     {
         return yyjson_is_str(value) ? std::string_view(yyjson_get_str(value), yyjson_get_len(value)) : std::string_view{};

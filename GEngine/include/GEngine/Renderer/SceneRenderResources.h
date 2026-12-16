@@ -309,6 +309,9 @@ namespace GEngine
         std::expected<Asset::MaterialInstanceHandle, SceneResourceError>
         PublishMaterial(const SceneMaterialDesc&);
         std::expected<MaterialHandle, SceneResourceError> CreateMaterial(const MaterialAuthoringDesc&);
+        // A null handle means the required standard program is still preparing.
+        // This resource belongs to the registry, never to a project asset cache.
+        std::expected<MaterialHandle, SceneResourceError> NeutralPreviewMaterial();
         static std::expected<void, SceneResourceError> ValidateMaterialFactors(const MaterialAuthoringDesc&);
         std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(Asset::TextureResource&&);
         std::expected<Asset::TextureHandle, SceneResourceError> PublishProjectImage(
@@ -353,6 +356,8 @@ namespace GEngine
             MaterialHandle, std::string_view, MaterialParameterValue);
         std::expected<MaterialAuthoringDesc, SceneResourceError> DescribeMaterial(MaterialHandle) const;
         std::expected<bool, SceneResourceError> EditMaterial(MaterialHandle, const MaterialAuthoringDesc&);
+        std::expected<void, SceneResourceError> ReplaceProjectMaterials(
+            std::span<const std::pair<MaterialHandle, MaterialAuthoringDesc>>);
         std::expected<MaterialHandle, SceneResourceError> CloneMaterial(MaterialHandle);
         std::expected<bool, SceneResourceError> SetMaterialTexture(
             MaterialHandle, MaterialTextureSemantic, std::optional<MaterialTextureValue>);
@@ -451,6 +456,7 @@ namespace GEngine
         std::expected<void, SceneResourceError> PrepareMaterialTextures(const MaterialAuthoringDesc&);
         std::expected<bool, SceneResourceError> PrepareReceivers(IndirectReceiver kind, bool incremental, bool primary);
         std::expected<MaterialInstance, SceneResourceError> PrepareMaterial(const MaterialAuthoringDesc&);
+        std::expected<MaterialInstance, SceneResourceError> PrepareMaterialEdit(MaterialHandle, const MaterialAuthoringDesc&);
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
         bool m_OpaqueLitExtended{};
@@ -458,6 +464,7 @@ namespace GEngine
         std::array<std::unique_ptr<std::array<LocalProbeReceiver,3>>,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReceivers;
         std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};
         MaterialAuthoringWork m_MaterialWork;
+        MaterialHandle m_NeutralPreview{};
         enum class SourceKind { Template, Legacy, Independent, Imported };
         struct SourceRecord
         {

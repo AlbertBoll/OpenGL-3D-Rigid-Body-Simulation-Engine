@@ -1,10 +1,14 @@
 #include "ProjectEditorHost.h"
+#include "PreparationOverlay.h"
 #include "Core/Utf8Path.h"
 #include "Project/AssetIntake.h"
 #include "Core/RuntimeAssets.h"
 #include "ThumbnailService.h"
 #include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
 #include "BrowserMetadataIndex.h"
+#include "AssetReload.h"
+#include "Core/Log.h"
+#include "Core/GpuMemoryBudget.h"
 #include "Physics/PhysicsSystem.h"
 #include "GEngineEditorCore/EditorDesign.h"
 #include <imgui/imgui_internal.h>
@@ -193,6 +197,7 @@ namespace GEngine::Editor
             AssetIntakeRequest request;
             JobStage stage=JobStage::Draft;
             std::string origin,detail;
+            unsigned meshRequests{},meshHits{};
             std::shared_ptr<std::atomic_bool> cancel=std::make_shared<std::atomic_bool>(false);
             using Task=std::packaged_task<Result<std::unique_ptr<StagedAssetIntake>>()>;
             std::shared_ptr<Task> pending;
@@ -205,7 +210,7 @@ namespace GEngine::Editor
             std::uint64_t batch{};
             size_t batchIndex{};
             ModelStudioView modelView;
-            bool mappingConfirmed{},includeBounds=true,imageFailed{};
+            bool mappingConfirmed{},includeBounds=true,imageFailed{},previewDetails{},cancelPreview{};
             int imageChannel{},viewFrame=-2;
             float imageZoom{};
             ImVec2 imagePan{};
@@ -261,7 +266,11 @@ namespace GEngine::Editor
         void DrawEnvironmentDraft(ImportJob&,const EnvironmentRecord*);
         void DrawEnvironmentSettings(ImportJob&,const EnvironmentRecord*,bool);
         ImVec2 dropMin{},dropMax{};
-        ~State(){if(inventoryStop)inventoryStop->store(true);for(auto& j:jobs)j.cancel->store(true);}
+        ~State(){
+            if (reload) FinishReload(TaskState::Canceled,"Project closed.");
+            if(inventoryStop)inventoryStop->store(true);
+            for(auto& j:jobs)j.cancel->store(true);
+        }
         bool Writable() const {return history[historyAt]=="Assets" || history[historyAt].starts_with("Assets/");}
         std::string Destination(IntakeType type) const;
         void QueueFiles(const std::vector<fs::path>&);
@@ -338,6 +347,43 @@ namespace GEngine::Editor
         std::optional<StarterCollection> collection;
         std::map<std::string,size_t> installed;
         ThumbnailService thumbs;
+        ProjectAssetWatch watch{doc.Project()};
+        bool autoReload = true, reloadRedraw{};
+        std::map<std::string, SceneAssetRef> changedAssets, unresolvedAssets;
+        std::chrono::steady_clock::time_point quietUntil{};
+        BackgroundTask reloadTask;
+        std::vector<SceneAssetRef> retryAssets;
+        bool retrySource{};
+        std::optional<AssetReload::Source> ownModelSave;
+        struct Reload {
+            enum class Step { Read, Decode, Upload, Mesh, Bind, Programs, Verify, Commit };
+            Step step = Step::Read;
+            std::shared_ptr<AssetReload> work = std::make_shared<AssetReload>();
+            std::future<Result<void>> result;
+            std::optional<Asset::StagedRgbaUpload> upload;
+            MaterialCache original, next;
+            std::vector<Asset::TextureHandle> created;
+            std::vector<std::pair<MaterialHandle,MaterialAuthoringDesc>> bindings;
+            std::vector<SceneAssetRef> touched;
+            std::set<std::string> detached;
+            std::vector<Asset::TextureHandle> retire;
+            size_t image{}, mesh{}, shader{}, transferred{}, hits{}, writes{};
+            bool previewOnly{}, published{};
+            unsigned retirementErrors{};
+            uint64_t revision{};
+            std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        };
+        std::unique_ptr<Reload> reload;
+        void BeginReload(std::vector<SceneAssetRef>, bool manual);
+        void ReloadChanges();
+        void FinishReload(TaskState,std::string);
+        void PollReload(bool editing);
+        Result<bool> AdvanceReload();
+        Result<bool> UploadImage();
+        Result<void> PlanBindings();
+        Result<void> BindReload();
+        Result<void> CommitReload();
+        void CancelImport(ImportJob&);
         Item installedUse;
         static SceneAssetRef PortableRef(const Item& item){return item.collection?SceneAssetRef{item.ref.id,Descriptor::NativeUri(item.ref.uri)}:item.ref;}
         bool Use(const Item& item)
@@ -396,7 +442,7 @@ namespace GEngine::Editor
         void IncludeModelDependencies();
         void Actions(bool editing);
         float CardHeight(float width) const;
-        bool Card(const Item*,std::string_view folder,const char* title,const char* subtitle,D::Icon icon,float w,bool editing);
+        bool Card(const Item*,std::string_view folder,const char* title,const char* subtitle,D::Icon icon,float w,bool editing,bool frozen);
         DropResult Place(const Item&,Vec3f,std::uint64_t&,bool dropped=false,const AssetPlacement& fit={});
         enum class ModelPage { Model, Materials, Collision, Dependencies };
         struct ModelRequest {Item item;std::vector<std::uint64_t> targets;bool instances{};ModelPage page=ModelPage::Model;bool quickFit{};};
@@ -1115,6 +1161,7 @@ namespace GEngine::Editor
         if (!state->dirty) state->selected.reset();
     }
 #include "AssetImport.inl"
+#include "AssetReload.inl"
 #include "EnvironmentImport.inl"
 
     ProjectContent::DropResult ProjectContent::State::Place(const Item& item,Vec3f pos,std::uint64_t& active,bool dropped,const AssetPlacement& fit)
@@ -1207,7 +1254,7 @@ namespace GEngine::Editor
         return std::min(width*.55f,room)+captions;
     }
     bool ProjectContent::State::Card(const Item* item,std::string_view folder,const char* title,const char* subtitle,
-        D::Icon icon,float width,bool editing)
+        D::Icon icon,float width,bool editing,bool frozen)
     {
         const ImVec2 a=ImGui::GetCursorScreenPos();
         const float titleHeight=D::LineHeight(D::Font(D::Type::Medium));
@@ -1219,11 +1266,11 @@ namespace GEngine::Editor
         const bool hover=ImGui::IsItemHovered();
         const bool activate=hover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
         bool openFolder=false;
-        if(ImGui::IsItemClicked() && !item)selectedFolder=folder;
-        if(item && clicked && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
+        if(!frozen && ImGui::IsItemClicked() && !item)selectedFolder=folder;
+        if(!frozen && item && clicked && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
             Select(*item);
         if(ImGui::IsItemVisible()){
-            const bool stale=item && item->kind==Kind::Scene && thumbs.SceneStale(item->ref.uri);
+            const bool stale=!frozen && item && item->kind==Kind::Scene && thumbs.SceneStale(item->ref.uri);
             if(stale)subtitle="Stale";
             const bool chosen=item?(selected && selected->ref==item->ref && selected->collection==item->collection):(folder==selectedFolder);
             auto& draw=*ImGui::GetWindowDrawList();
@@ -1231,7 +1278,7 @@ namespace GEngine::Editor
             const float imageWidth=listView?picture:width;
             ImVec2 lo{a.x+E::Px(2),a.y+E::Px(2)},hi{a.x+imageWidth-E::Px(2),a.y+picture-E::Px(2)};
             if(!item)D::FolderArt(draw,lo,hi,icon);
-            else if(item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene)
+            else if(!frozen && (item->kind<=Kind::Geometry || item->kind==Kind::Environment || item->kind==Kind::Scene))
                 thumbs.Draw(*item,lo,hi,chosen || (item->kind==Kind::Scene && hover && ImGui::GetCurrentContext()->HoveredIdTimer>.25f));
             else D::Glyph(draw,icon,{(lo.x+hi.x)*.5f,a.y+picture*.5f},picture*.54f,D::Muted);
             if(listView){
@@ -1246,6 +1293,7 @@ namespace GEngine::Editor
             }
             if(chosen)draw.AddRect(a,b,D::Gold,E::Px(2),0,E::Px(1.5f));
         }
+        if(frozen){ImGui::PopID();return false;}
         if(hover && ImGui::GetCurrentContext()->HoveredIdTimer>.5f){
             if(item && (item->kind==Kind::Scene || *thumbs.Error(*item))){
                 const char* error=thumbs.Error(*item);
@@ -1281,6 +1329,11 @@ namespace GEngine::Editor
                         thumbs.RefreshScene(item->ref.uri,true);
                     if(current)E::Tooltip("Remember this view with the thumbnail for future refreshes.");
                 }
+                if (!item->collection && item->ref.id && item->ref.uri.starts_with("project://Assets/") &&
+                    (item->kind==Kind::Model || item->kind==Kind::Material || item->kind==Kind::Texture) &&
+                    D::MenuItem(item->kind==Kind::Model ? "Reimport source" : "Reload asset",nullptr,false,
+                        editing && !dirty && !reload,D::Icon::Reset))
+                    BeginReload({item->ref},true);
                 if(item->kind==Kind::Model && D::MenuItem("Open Model Editor",nullptr,false,editing&&!dirty,D::Icon::Models))OpenModelDoc({*item});
                 if(item->kind==Kind::Material && D::MenuItem("Edit Material",nullptr,false,editing&&!dirty,D::Icon::Materials))OpenMaterial(*item);
                 if(item->kind==Kind::Environment && *thumbs.Error(*item) && D::MenuItem("Retry preview",nullptr,false,true,D::Icon::Reset))
@@ -1330,11 +1383,13 @@ namespace GEngine::Editor
             listing.push_back({false,i});
         }
     }
-    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message,bool releasedOnView)
+    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message,bool releasedOnView,bool frozen)
     {
         std::string openScene;
         auto& s=*state;
-        s.Refresh();
+        // Reuse the current listing without touching retired previews, scheduling
+        // thumbnail work or changing the document selection during a switch.
+        if(!frozen)s.Refresh();
         s.dropFrame=ImGui::GetFrameCount();s.dropMin=ImGui::GetWindowPos();const auto browserSize=ImGui::GetWindowSize();s.dropMax={s.dropMin.x+browserSize.x,s.dropMin.y+browserSize.y};
         s.Actions(editing);
         if(!s.jobs.empty()){
@@ -1423,19 +1478,24 @@ namespace GEngine::Editor
                 if(D::Button("Import assets...",D::ButtonKind::Compact))s.QueueFiles(BrowseAssetFiles(PickerKind::Assets,s.doc.Project().Root(),s.diagnostic));
                 ImGui::EndDisabled();
             }
-            s.List(path);count=int(s.listing.size());
+            if(!frozen)s.List(path);
+            count=int(s.listing.size());
             ImGuiListClipper clip;clip.Begin((count+cols-1)/cols,s.CardHeight(w)+ImGui::GetStyle().ItemSpacing.y);
             while(clip.Step())for(int row=clip.DisplayStart;row<clip.DisplayEnd;++row)for(int col=0;col<cols;++col){
                 const int n=row*cols+col;if(n>=count)break;if(col)ImGui::SameLine(0,gap);
                 const auto entry=s.listing[n];
+                if (frozen && entry.index >= (entry.folder ? s.directories.size() : s.items.size())) {
+                    ImGui::Dummy({w,s.CardHeight(w)});
+                    continue;
+                }
                 if(entry.folder){
                     const auto& d=s.directories[entry.index];auto name=Utf8(PathFromUtf8(d).filename());
-                    if(s.Card(nullptr,d,name.c_str(),installed?"Collection folder":engine?"Engine folder":"Folder",D::Icon::Folder,w,editing))s.Navigate(d);
+                    if(s.Card(nullptr,d,name.c_str(),installed?"Collection folder":engine?"Engine folder":"Folder",D::Icon::Folder,w,editing,frozen))s.Navigate(d);
                 }else{
                     const auto& i=s.items[entry.index];
                     const char* sub=i.kind==Kind::Texture && !i.semantic.empty()?i.semantic.c_str():Types[int(i.kind)];
                     const auto icon=i.kind==Kind::Light && i.provider==0?D::Icon::Sun:i.kind==Kind::Light && i.provider==2?D::Icon::Spotlight:Icons[int(i.kind)];
-                    const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing);
+                    const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing,frozen);
                     // SDL may queue the entire motion and release together. If
                     // no drag payload was ever built, only the pressed card can
                     // complete the gesture, over the unobstructed scene image.
@@ -1460,6 +1520,7 @@ namespace GEngine::Editor
         }else if(!count) D::EmptyState("No matching assets","Try another search or folder.",D::Icon::Search);
         ImGui::EndChild();ImGui::EndTable();
         }
+        if(frozen)return {};
         if(s.selected)active=0;
         if(!s.diagnostic.empty()){message=std::exchange(s.diagnostic,{});}
         return openScene;
@@ -1974,10 +2035,7 @@ namespace GEngine::Editor
         }
         }
         ImGui::BeginDisabled(dirty);
-        if (D::Button("Reload")) {
-            thumbs.Adopt(selected->ref);
-            if (Check(doc.ReloadTexture(selected->ref.uri),diagnostic)) thumbs.Invalidate(selected->ref);
-        }
+        if (D::Button("Reload")) BeginReload({selected->ref},true);
         ImGui::SameLine();
         if (D::Button("Replace source")) if (auto file=BrowsePath(PickerKind::Texture,diagnostic)) {
             thumbs.Adopt(selected->ref);

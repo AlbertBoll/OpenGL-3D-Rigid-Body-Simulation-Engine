@@ -1679,13 +1679,22 @@ namespace GEngine
         }
         s.rectangleSerial=0;return std::optional<RectangleSelectionResult>{std::move(result)};
     }
+    void FrameSubmission::ResetViewHistory() noexcept
+    {
+        if(!m_Storage)return;
+        GLContextThread::RequireOwner(m_Storage->owner,"reset view history");
+        m_Storage->pool.fits={};
+        m_Storage->recentLightViews={};
+        m_Storage->residentLights.reset();
+        m_Storage->nextLightView=0;
+    }
     void FrameSubmission::RetireCameraCaches() noexcept
     {
         if(!m_Storage)return;
         GLContextThread::RequireOwner(m_Storage->owner,"retire camera caches");
         m_Storage->cameraDepths.clear();m_Storage->activeCameraDepth={};m_Storage->inputs[0]={};
         m_Storage->pool.RetireViews();
-        m_Storage->recentLightViews={};m_Storage->residentLights.reset();
+        ResetViewHistory();
     }
     void FrameSubmission::RetireEditorView(EntityRenderId id) noexcept
     {

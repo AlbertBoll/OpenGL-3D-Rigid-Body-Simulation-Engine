@@ -82,11 +82,17 @@ namespace GEngine::Project
             // revision may use its verified stored pixels for reconstruction.
             std::uint64_t residentRevision{};
             std::shared_ptr<const DerivedTexture::Backing> backing;
+            bool operator==(const Image&) const = default;
         };
-        struct Material { MaterialRecord record; MaterialHandle handle; };
+        struct Material {
+            MaterialRecord record;
+            MaterialHandle handle;
+            bool operator==(const Material&) const = default;
+        };
         std::map<std::string, Image> textures;
         std::map<std::string, Material> materials;
         size_t uploads = 0;
+        bool operator==(const MaterialCache&) const = default;
     };
     std::optional<MaterialCache::Digest> AssetSourceDigest(const std::filesystem::path&);
     Result<TextureRecord> ReadTexture(const Descriptor&, std::string_view uri);
@@ -216,8 +222,16 @@ namespace GEngine::Project
         const MeshImportControl& control = {DefaultModelRequestBytes});
     Result<ModelRecord> ImportModel(const Descriptor& project, const std::filesystem::path& source,
         const MeshImportControl& control = {DefaultModelRequestBytes});
+    // Only an explicit source reimport can update a captured revision. The
+    // worker prepares a metadata edit, the document commits it after admission.
+    struct ModelReimport
+    {
+        std::function<Result<void>(std::string&)> save;
+        std::string emitted;
+        std::vector<Asset::MeshHandle> replacements;
+    };
     Result<ModelRecord> OpenModel(const Descriptor& project, std::string_view modelUri,
-        const MeshImportControl& control = {DefaultModelRequestBytes});
+        const MeshImportControl& control = {DefaultModelRequestBytes}, ModelReimport* reimport = nullptr);
 
     struct ModelCache
     {
@@ -241,6 +255,19 @@ namespace GEngine::Project
         std::vector<EditorTransformValue> defaults;
         std::vector<ModelDrawBinding> draws;
     };
+    // Only an unpublished scene or an isolated studio can own this table.
+    // Every outstanding draw keeps its original material reference, including
+    // instance overrides. No temporary handle is inserted into MaterialCache.
+    struct PreviewBindings
+    {
+        MaterialHandle neutral{};
+        struct Draw { std::uint64_t entity, material; };
+        std::map<std::string, std::vector<Draw>> pending;
+        Result<MaterialHandle> Resolve(const Descriptor&, const SceneAssetRef&, std::uint64_t entity,
+            SceneRenderResources&, MaterialCache&);
+        Result<void> Install(const Descriptor&, _Scene&, SceneRenderResources&, const MaterialCache&, const std::string& uri);
+    };
     Result<ModelInstanceBinding> InstantiateModel(const Descriptor&, _Scene&, _Entity root,
-        const ProjectModelInstance&, const Component::VisibilityComponent&, SceneRenderResources&, MaterialCache&, ModelCache&);
+        const ProjectModelInstance&, const Component::VisibilityComponent&, SceneRenderResources&, MaterialCache&, ModelCache&,
+        PreviewBindings* preview = nullptr);
 }

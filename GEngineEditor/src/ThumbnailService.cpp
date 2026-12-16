@@ -1,4 +1,5 @@
 #include "ThumbnailService.h"
+#include "PreparationOverlay.h"
 #include "ProjectEditorHost.h"
 #include <deque>
 #include "../../GEngine/src/Assets/TextureBackend.h"
@@ -276,6 +277,7 @@ namespace GEngine::Editor
             SceneAssetRef asset;
             _Entity root;
             ModelInstanceBinding binding;
+            PreviewBindings preview;
             std::vector<EntityRenderId> highlight,hidden;
             std::vector<MaterialHandle> assigned;
             std::set<std::string,std::less<>> retainedMaterials;
@@ -399,7 +401,15 @@ namespace GEngine::Editor
         }
         void Discard()
         {
-            if(pending)for(auto mesh:pending->model.meshes)(void)doc.Resources().RetireProjectMesh(mesh);
+            if(pending)for(auto& [uri,model]:pending->staging.models){
+                // A cancelled draft can have real draws before its last image.
+                if(modelStage.asset.uri==uri && modelStage.preview.neutral){
+                    if(modelStage.root)(void)studio.DestroyEntity(modelStage.root);
+                    modelStage={};
+                }
+                for(auto mesh:model.meshes)(void)doc.Resources().RetireProjectMesh(mesh);
+                for(auto mesh:model.mirrored)if(mesh)(void)doc.Resources().RetireProjectMesh(mesh);
+            }
             waitingCard.reset();retryCardAt=0;uploading.reset();pending.reset();reply.reset();active.reset();obsolete=false;decodingImage=false;
         }
         void RetireModel(const std::string& uri)
@@ -537,6 +547,12 @@ namespace GEngine::Editor
     ThumbnailService::ThumbnailService(SceneDocument& d,const std::filesystem::path& directory,size_t openingBytes)
         :state(std::make_unique<State>(d,directory,openingBytes)){}
     ThumbnailService::ThumbnailService(ThumbnailService&&) noexcept=default;
+    std::filesystem::path ThumbnailService::DerivedDirectory(const char* product) const
+    {
+        const auto& cards = state->cacheDirectory;
+        return cards.empty() ? std::filesystem::path{} : cards.parent_path() / product;
+    }
+
     Asset::AsyncUploadQueue* ThumbnailService::Queue() const
     {
         if(state->prefetchTicket && !state->Poll(state->prefetchTicket))return state->queue;
@@ -602,6 +618,10 @@ namespace GEngine::Editor
         return nullptr;
     }
     size_t ThumbnailService::Adoptions() const{return state->adoptions;}
+    bool ThumbnailService::ImportPreviewActive(const StagedAssetIntake& group) const
+    {
+        return state->active && state->active->item.stageLease.get()==&group;
+    }
     void ThumbnailService::Adopt(const SceneAssetRef& ref)
     {
         auto& s=*state;
@@ -680,6 +700,15 @@ namespace GEngine::Editor
         },nullptr,s.prefetchTicket,reservation);
     }
     bool ThumbnailService::OpeningPrefetchAvailable(){return state->openingImageBytes && state->Poll(state->prefetchTicket);}
+    bool ThumbnailService::PromoteOpeningPrefetch()
+    {
+        auto& s=*state;
+        // Both tickets belong to the same queue. The request retains its
+        // cancellation state and byte reservation when it becomes required.
+        if (!s.openingImageBytes || !s.prefetchTicket || !s.Poll(s.authorTicket)) return false;
+        s.authorTicket.swap(s.prefetchTicket);
+        return true;
+    }
     bool ThumbnailService::DrainOpeningJobs(bool cancel)
     {
         auto& s = *state;
@@ -856,6 +885,67 @@ namespace GEngine::Editor
             return true;
         }
         if(authorTicket)return false;
+        const bool studioImport = item.stageLease && item.kind==AssetKind::Model;
+        auto staged=work.staging.models.find(uri);
+        const auto uploadMesh=[&](){
+            if(staged==work.staging.models.end() || models.models.contains(uri))return false;
+            auto& built=staged->second;
+            if(built.meshes.size()==built.record.model.meshes.size())return false;
+            auto& mesh=built.record.model.meshes[built.meshes.size()];
+            auto h=doc.Resources().PublishProjectMesh(std::move(*mesh.geometry));
+            mesh.geometry.reset();
+            if(!h)card.error=DescribeSceneResourceError(h.error());
+            else built.meshes.push_back(h->handle);
+            return true;
+        };
+        if(studioImport){
+            const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
+            size_t bytes{};
+            for(unsigned n=0;staged!=work.staging.models.end() && n<4;++n){
+                const auto& built=staged->second;
+                if(built.meshes.size()==built.record.model.meshes.size())break;
+                const auto& part=*built.record.model.meshes[built.meshes.size()].geometry;
+                const auto size=part.Vertices().size_bytes()+part.Indices().size_bytes();
+                if(n && (bytes+size>4u*1024*1024 || std::chrono::steady_clock::now()>=end))return false;
+                if(!uploadMesh())break;
+                if(!card.error.empty())return true;
+                bytes+=size;
+            }
+            if(bytes)return false;
+        }
+
+        // Prioritize any surface whose exact dependencies are already present.
+        // Other imports and background cards keep their existing admission order.
+        if(work.materialIndex<work.materials.size() && (studioImport || work.imageIndex==work.images.size())){
+            auto first=work.materials.begin()+work.materialIndex;
+            auto ready=first;
+            if(work.imageIndex<work.images.size())
+                ready=std::find_if(first,work.materials.end(),[&](const auto& entry){
+                    return std::ranges::all_of(entry.second.bindings,[&](const auto& slot){
+                        return !slot || surfaces.textures.contains(slot->asset.uri);
+                    });
+                });
+            if(ready!=work.materials.end()){
+                if(ready!=first)std::iter_swap(ready,first);
+                const auto& [key,m]=*first;
+                if(auto live=doc.MaterialAssets().materials.find(key);live!=doc.MaterialAssets().materials.end())
+                    surfaces.materials.try_emplace(key,live->second);
+                if(!surfaces.materials.contains(key)){
+                    auto published=AdvancePreparedMaterial(project,key,m,doc.Resources(),surfaces);
+                    if(!published){card.error=published.error().detail;return true;}
+                    if(!*published && work.imageIndex==work.images.size())return false;
+                }
+                if(surfaces.materials.contains(key)){
+                    if(studioImport && modelStage.asset==item.ref && modelStage.preview.pending.contains(key)){
+                        auto installed=modelStage.preview.Install(project,studio,doc.Resources(),surfaces,key);
+                        if(!installed){card.error=installed.error().detail;return true;}
+                        modelStage.revision=0;
+                    }
+                    ++work.materialIndex;
+                    touched[key]=job.frame;trim=true;return false;
+                }
+            }
+        }
         if(work.imageIndex<work.images.size()){
             auto& image=work.images[work.imageIndex];const auto& t=image.record;auto& resources=doc.Resources();
             BorrowImage({t.id,image.uri});
@@ -933,16 +1023,6 @@ namespace GEngine::Editor
             image.decoded.reset();reply.reset();decodingImage=false;uploading.reset();
             touched[image.uri]=job.frame;++work.imageIndex;trim=true;return false;
         }
-        if(work.materialIndex<work.materials.size()){
-            const auto& [key,m]=work.materials[work.materialIndex++];
-            if(auto live=doc.MaterialAssets().materials.find(key);live!=doc.MaterialAssets().materials.end())surfaces.materials.try_emplace(key,live->second);
-            if(!surfaces.materials.contains(key)){
-                auto published=AdvancePreparedMaterial(project,key,m,doc.Resources(),surfaces);
-                if(!published){card.error=published.error().detail;return true;}
-                if(!*published){--work.materialIndex;return false;}
-            }
-            touched[key]=job.frame;trim=true;return false;
-        }
         if(work.sharedModel){
             auto& live=doc.ModelAssets();
             bool shared=false;
@@ -950,16 +1030,13 @@ namespace GEngine::Editor
             if(!shared){card.error="Shared source geometry has retired. Reopen the model.";return true;}
             for(auto& [key,mat]:work.materials)AdoptMaterial(key);
         }
-        if(work.model.record.id){
-            auto& built=work.model;auto& meshes=built.record.model.meshes;
-            if(!models.models.contains(uri) && built.meshes.size()<meshes.size()){
-                auto& mesh=meshes[built.meshes.size()];
-                auto h=doc.Resources().PublishProjectMesh(std::move(*mesh.geometry));
-                mesh.geometry.reset();
-                if(!h){card.error=DescribeSceneResourceError(h.error());return true;}
-                built.meshes.push_back(h->handle);return false;
+        if(staged!=work.staging.models.end()){
+            if(uploadMesh())return !card.error.empty();
+            if(studioImport && modelStage.asset==item.ref && !modelStage.preview.pending.empty()){
+                card.error="The preview has unresolved material bindings.";
+                return true;
             }
-            if(!models.models.contains(uri)){models.models.emplace(uri,std::move(built));built.meshes.clear();}
+            if(!models.models.contains(uri))models.models.insert(work.staging.models.extract(staged));
             touched[uri]=job.frame;trim=true;
         }
         if(auto prior=cards.find(uri);prior!=cards.end()&&prior->second.image){

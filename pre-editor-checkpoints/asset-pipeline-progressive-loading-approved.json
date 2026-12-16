@@ -1,0 +1,253 @@
+{
+  "checkpoint": "Asset Pipeline and Progressive Scene Loading",
+  "dateUTC": "2026-12-16",
+  "decision": "Scoped Owner PASS for Progressive Scene Loading Build 8",
+  "owner": {
+    "manualReview": "Completed. Owner confirmed the installed Visual Studio Release x64 Editor with SHA-256 prefix a11b5efb.",
+    "scope": "Integrated development checkpoint. No separate Asset Processing manual PASS was recorded.",
+    "publication": "Explicit Owner authorization for this commit and annotated tag only."
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-asset-pipeline-progressive-loading-approved",
+  "publicationParent": "222905b5e1d75c5d8cabc8c0cdc6544001229bff",
+  "parentTag": "pre-editor-shader-infrastructure-approved",
+  "parentRecord": {
+    "path": "pre-editor-checkpoints/shader-infrastructure-approved.json",
+    "sha256": "5c7aa95ee4a90a98b5dbc1b1f32c24d051d96bcc668d9596e0c154863eb99951"
+  },
+  "implementation": [
+    "Asynchronous asset processing, local DDC and transactional hot reload",
+    "Progressive scene opening and import",
+    "Shared neutral PBR default preview material and reversible draw bindings",
+    "Upper-right viewport progress overlay and continuous Editor workspace visibility",
+    "Transactional publication, cancellation, exact rollback and resource lifetime"
+  ],
+  "review": "docs/pre_editor/PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md",
+  "roadmap": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+  "documents": [
+    {
+      "path": "docs/pre_editor/PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md",
+      "sha256": "2a19632ba9ece7dc501f23152c4b046f2386b18826688f4ae4cf3b144fefe660"
+    },
+    {
+      "path": "docs/pre_editor/ASYNCHRONOUS_ASSET_PROCESSING_DDC_HOT_RELOAD_OWNER_REVIEW.md",
+      "sha256": "36eb6b1a6ac8f945d28128b46541bc6df2350f86ecf590f45d70af045e069e56"
+    },
+    {
+      "path": "docs/pre_editor/DISK_SPACE_RECLAMATION_REPORT.md",
+      "sha256": "0c4fc24bfdf004ea9caaf3ed19fddf206a7f2110f59b38ff7d6dc4a229a8957a"
+    },
+    {
+      "path": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+      "sha256": "00a4bcec3a59389796458a9039eb35ab30ff97df54e5f6556970ab84709d9958"
+    }
+  ],
+  "reviewed": {
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "configuration": "Release x64",
+    "executable": "a11b5efbf5ff284e059b71c6d572e692087379f8bcff99b554b475800df85bb2",
+    "bytes": 9182720,
+    "inventory": {
+      "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/runtime.json",
+      "sha256": "0655a681c80bd4a416e4d93df0c473df5cf22df8c4a2549b59e2df7ae5ca118c"
+    },
+    "overlay": {
+      "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/installed-release-x64-executable.zip",
+      "sha256": "5c2b3bd6d916b846269d59c1376ce445c91ebd8c715780efc3b579fedc9cfcc3"
+    },
+    "recovery": "Extract the original Progressive Build 8 package into a fresh directory and apply this overlay at the extraction root. Only the executable differs. The automated comparisons retain their original executable identities."
+  },
+  "runtime": {
+    "onlyDifferentMember": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "matchingMembers": 323,
+    "matchingSetSHA256": "9471e0c6792ca2adfe45491f59da1908da549b9f17c0b1229b7d30a69b2ec1a1",
+    "dlls": 12,
+    "dllSetSHA256": "393f21e9aa864efa2f02e7e5e22237da2fe9d6bdf15843b66c813b9e5e56bbbc",
+    "libraries": 4,
+    "librarySetSHA256": "3256706b94bced4afac4c048a4ac031e1baab5190540a0b5dbaf29b4b38d0e9b",
+    "assetsAndLists": 307,
+    "assetSetSHA256": "f7c3130671c6319fdd984205fbec43cb6b84ce3a30ac4bec3a169f9b353d6cba",
+    "unchangedAssetManifest": {
+      "path": "tools/runtime_assets.json",
+      "sha256": "bc148a21ab129093b992febf1d638123d2e8c2baf0d7fd322b57079a0a984b5b"
+    },
+    "trackedAssets": 302,
+    "shaderFiles": 65,
+    "localAgX": {
+      "path": "GEngine/include/GEngine/Assets/Textures/AgX_Base_sRGB.rgb32f",
+      "sha256": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8"
+    },
+    "agXRecipe": {
+      "path": "tools/pack_agx.py",
+      "sha256": "cf8f5afef58688b6e4251db57d916cead540d42acf434845b9c4f8513f25de41"
+    }
+  },
+  "original": {
+    "build": "build8",
+    "identity": "Progressive Build 8 automated candidate. Preserve these exact bytes.",
+    "executable": "c5e91c1cbb7563de8a8aa46b648ae9d037bb7cb7052a36730ce216525abd8af0",
+    "bytes": 9183232,
+    "package": {
+      "path": "logs/pre_editor/progressive-loading/workspace/release.zip",
+      "sha256": "f4c8afbb7d42d6d96ade758312aa045838af34f0cfbc0092b1b6a12293685e46"
+    },
+    "source": {
+      "path": "logs/pre_editor/progressive-loading/workspace/source.zip",
+      "sha256": "5f693d95a22abbfa36770d0d202a2c230df35d01df3d04e2bbde1031040f138a"
+    },
+    "manifest": {
+      "path": "logs/pre_editor/progressive-loading/workspace/release.json",
+      "sha256": "04232f9f6be3c121e84da3216205cffe1fb54dcb3ac69e6ae6297c6608aff4d4"
+    },
+    "verification": {
+      "path": "logs/pre_editor/progressive-loading/workspace/verified.json",
+      "sha256": "cf7109a9d85d6c895e43a538f0c441e757e8486085e2738f551df41a0d6b1623"
+    },
+    "closure": {
+      "path": "logs/pre_editor/progressive-loading/workspace/closure.json",
+      "sha256": "79db0421c160d565d8372bde67bf2aee69e69b18689dddda01cbbfb3b9919bf6"
+    }
+  },
+  "rejected": {
+    "build": "build5",
+    "identity": "Progressive Build 5 failed Owner review because the Editor UI disappeared during loading.",
+    "executable": "f7dcccee1dd0217c960131d5292cbf4266677d8054fc6a876be79c0e55482837",
+    "bytes": 9177088,
+    "package": {
+      "path": "logs/pre_editor/progressive-loading/owner-release.zip",
+      "sha256": "ede4909d62e89fe27da0f40165c94c6ec8caef16da6cc131329303c1ff19e7e5"
+    },
+    "source": {
+      "path": "logs/pre_editor/progressive-loading/owner-source.zip",
+      "sha256": "62de04f4172d5b0494d25036143ee7d9a00cbd6a02bcecfe22b0d4bee8059d39"
+    },
+    "manifest": {
+      "path": "logs/pre_editor/progressive-loading/owner-release.json",
+      "sha256": "025b28784bf74bef6267fa99ed92ba4305ce4a25cfa0fb0118371887e151e3e7"
+    },
+    "verification": {
+      "path": "logs/pre_editor/progressive-loading/owner-verified.json",
+      "sha256": "481de37a87dae08ca842b9b1ae7b7194f22fa79cb09d5f4ea7c2be1a579a8c45"
+    },
+    "closure": {
+      "path": "logs/pre_editor/progressive-loading/closure.json",
+      "sha256": "52f9bf38d0df9131d2f419fb2cf5bef20d58bb5efcc99adc35e16182f83293e0"
+    }
+  },
+  "assetProcessing": {
+    "build": "build9",
+    "identity": "Standalone Asset Processing Build 9 recovery, with its original evidence boundaries.",
+    "executable": "36d76479f582eb84a00d83e9ab6443731f70920d64f0ea9dd0d2bc8e528942aa",
+    "bytes": 9133568,
+    "package": {
+      "path": "logs/pre_editor/asset-pipeline/handoff.zip",
+      "sha256": "4a624b12251d51024da050abc7c9d07a16f06e273bce08dc5ad84ae000a45c72"
+    },
+    "source": {
+      "path": "logs/pre_editor/asset-pipeline/handoff-source.zip",
+      "sha256": "71a374e48e18a73bbd354f3e1ef7743170cc51e8a3e542d99f5223bdd5f87a9d"
+    },
+    "manifest": {
+      "path": "logs/pre_editor/asset-pipeline/handoff.json",
+      "sha256": "bb1125bc40e558d363d51527486ae8ecfdc237807d6f4a4bbe2adb5cf0341573"
+    },
+    "verification": {
+      "path": "logs/pre_editor/asset-pipeline/handoff-verified.json",
+      "sha256": "ef0bd69b78ca40e3eeaab1a9d62affbe6ed0f9375f0a1330585433f24e08e482"
+    },
+    "closure": {
+      "path": "logs/pre_editor/asset-pipeline/closure.json",
+      "sha256": "7d26c62673ed77134cbd450e34c9b849adf02f0c8a7c5b8e4524a65ad62ddf10"
+    }
+  },
+  "source": {
+    "relativeTo": "222905b5e1d75c5d8cabc8c0cdc6544001229bff",
+    "productionFiles": 40,
+    "productionSetSHA256": "941c38d19a591794d32e2840cf80c011c85dc589bff047aec6e60b4dc6d27e91",
+    "recordedInputs": 1359,
+    "inputSetSHA256": "0d17b2c555a36ad13b9563c372e7dce94ffa783b40be755beacc0c719455cc53",
+    "editorSources": 993,
+    "editorSourceSetSHA256": "65b420daa92db2de88d1342444fe0ad085da025e522753ca5585af547a4276ca",
+    "jolt": "e77f175595e64cb44218cc9d9d56fc365ad0e36a",
+    "comparison": "Set digests cover sorted UTF-8 lines of raw file SHA-256, two spaces, forward-slash path and LF. Git may normalize text line endings."
+  },
+  "evidence": {
+    "comparison": {
+      "path": "logs/pre_editor/progressive-loading/matched/closure.json",
+      "sha256": "572e6c92e73ab07dbc40c02696ed636ba2511ec7a384adb54095327c7593d8ff"
+    },
+    "frontage": {
+      "path": "logs/pre_editor/progressive-loading/matched/frontage.json",
+      "sha256": "8928011ab2241217e0666588ee35bd4c64e1f0d8e8c56840231714b2764e1f73"
+    },
+    "sponza": {
+      "path": "logs/pre_editor/progressive-loading/matched/sponza.json",
+      "sha256": "3a067ab0bad99a64171d57d889b8e5ec59d4ef73d826185da3c4f660c68a0a6e"
+    },
+    "cancellation": {
+      "path": "logs/pre_editor/progressive-loading/matched/cancelled.json",
+      "sha256": "55d108562cbdca72f8a5a43b3efc3f4a298e31ef92bab79175b20095e4849c22"
+    },
+    "memory": {
+      "path": "logs/pre_editor/progressive-loading/matched/ledgers.json",
+      "sha256": "dced1fe5cc3295c9d8bbedb9128457749c76f61195c3bf210072366752be12c8"
+    },
+    "reclamation": {
+      "path": "logs/pre_editor/progressive-loading/matched/storage-checks.json",
+      "sha256": "cb000646565bc796244afeac109786ac093dc58bb9786c3d90115dd2107b41ac"
+    },
+    "handoff": [
+      {
+        "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md",
+        "sha256": "a27aee349582763ee04a6bf4ccc195d731945026aa3f5c1fc7e7f96f26915500"
+      },
+      {
+        "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/ASYNCHRONOUS_ASSET_PROCESSING_DDC_HOT_RELOAD_OWNER_REVIEW.md",
+        "sha256": "47f7cfbbb57d85ebad7e71031b898e44d9a8c27688f29aba7584cefbfdf779f4"
+      },
+      {
+        "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/DISK_SPACE_RECLAMATION_REPORT.md",
+        "sha256": "0c4fc24bfdf004ea9caaf3ed19fddf206a7f2110f59b38ff7d6dc4a229a8957a"
+      },
+      {
+        "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+        "sha256": "1e711ff5d119e7d627a733aaf7f52004b9588c6d330323a025d61dccb239996a"
+      }
+    ],
+    "build5Handoff": {
+      "path": "logs/pre_editor/progressive-loading/workspace/incoming.zip",
+      "sha256": "f109722ff862e9d40963a095ba27c1e17781397b269401cf061389aa89f8faba"
+    },
+    "build8Handoff": {
+      "path": "logs/pre_editor/progressive-loading/matched/entry.zip",
+      "sha256": "9c6b63bec57cef35a4bc8ecdc1867aa05afc77d97e1180799de9462deb32d06a"
+    },
+    "build9Incoming": {
+      "path": "logs/pre_editor/progressive-loading/incoming-executable.zip",
+      "sha256": "45d26b426622095d1c2b8b2434eb69c78c106747e560edd1c134927a216f5290"
+    },
+    "sourceDelta": {
+      "path": "logs/pre_editor/progressive-loading/workspace/build5-to-8.diff",
+      "sha256": "3d2664443d6935b3658168d6da10769bc0b2a83e8b14510dfa8401872d5ac1bb"
+    }
+  },
+  "qualification": {
+    "fullPerformanceQualification": false,
+    "performanceWaiver": false,
+    "finalVisualQualification": false,
+    "stationaryAndMotion": "All four direct Build 5 comparisons met the submission thresholds. UNQUALIFIED_MAPPING remains in effect. Bistro missed historical Recovery P95 and P99 in both modes. Loading times were mixed.",
+    "nativeFirstUse": "Open. Preserve the native driver stalls and responsiveness requirements.",
+    "visual": "All six mandatory visual criteria remain open. Preserve full-resolution quality, frozen workloads, all prior misses, exceptions, thresholds and qualification gates.",
+    "phase43": "Rejected and unpublished",
+    "nextCampaignStarted": false
+  },
+  "localRecovery": {
+    "inventory": {
+      "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/integrity.json",
+      "sha256": "ae7ecf77e217bc053e4927f6f2ca085ca45237759d54aad0e58381bfe99e30d5"
+    },
+    "recoverySetSHA256": "b3178b9fe178354067428f41882f9f5bccae45d3a9b02e4079aa6c622f65da25",
+    "entries": 1141,
+    "note": "Keep the original review handoffs, exact Release and source packages, performance evidence, storage ledgers, private dependencies and technical library outside Git. No accepted tests were repeated and no additional disk reclamation was performed."
+  }
+}

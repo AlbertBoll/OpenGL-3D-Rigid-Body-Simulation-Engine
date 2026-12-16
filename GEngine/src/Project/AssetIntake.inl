@@ -27,7 +27,9 @@ namespace
         std::map<std::uint64_t,std::string> identities;
         uintmax_t bytes{};
         MeshImportControl Control() const {
-            return {DefaultModelRequestBytes,&cancelled,[](const void* p) noexcept{return static_cast<const std::atomic_bool*>(p)->load();}};
+            return {DefaultModelRequestBytes,&cancelled,[](const void* p) noexcept {
+                return static_cast<const std::atomic_bool*>(p)->load();
+            }, &out.meshWork};
         }
         Result<void> Count(uintmax_t size){
             if(cancelled.load())return Fail(ErrorCode::Conflict,{},"Import cancelled.");
@@ -340,6 +342,7 @@ Result<std::unique_ptr<StagedAssetIntake>> StageAssetIntake(const Descriptor& p,
     out->asset={id,uri+"/"+request.name+(request.type==IntakeType::Model?".gemodel":request.type==IntakeType::Texture?".getexture":request.type==IntakeType::Environment?".geenvironment":".gematerial")};
     auto stage=p;stage.file=temp/p.file.filename();
     out->previewProject=stage;
+    out->meshWork.directory=request.derivedMeshes;
     IntakeWriter write{request,*out,stop,std::move(stage)};
     auto result=request.type==IntakeType::Model?write.Model():request.type==IntakeType::Texture?write.Texture():request.type==IntakeType::Environment?write.Environment():write.Material();
     if(!result)return std::unexpected(result.error());

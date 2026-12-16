@@ -87,8 +87,42 @@ namespace GEngine::Project
         return found==models.models.end()?nullptr:&found->second;
     }
 
+    Result<MaterialHandle> PreviewBindings::Resolve(const Descriptor& project, const SceneAssetRef& ref,
+        std::uint64_t entity, SceneRenderResources& resources, MaterialCache& cache)
+    {
+        if (!ref.id || cache.materials.contains(ref.uri))
+            return ResolveMaterial(project, ref.id, ref.uri, resources, cache);
+        if (!neutral) return Failed(project, "The preview material is unavailable.");
+        pending[ref.uri].push_back({entity, ref.id});
+        return neutral;
+    }
+
+    Result<void> PreviewBindings::Install(const Descriptor& project, _Scene& scene, SceneRenderResources& resources,
+        const MaterialCache& cache, const std::string& uri)
+    {
+        auto work = pending.find(uri);
+        if (work == pending.end()) return {};
+        auto ready = cache.materials.find(uri);
+        if (ready == cache.materials.end()) return Failed(project, "Missing prepared material " + uri);
+        for (const auto& draw : work->second) {
+            if (ready->second.record.id != draw.material) return Failed(project, "Material identity changed at " + uri);
+            auto entity = scene.GetEntityByUUID(draw.entity);
+            if (!entity) return Failed(project, "Preview entity retired at " + uri);
+            auto id = scene.RenderData().Identify(static_cast<entt::entity>(entity));
+            if (!id) return Failed(project, "Preview identity retired at " + uri);
+            auto renderer = scene.RenderData().Get<Component::MeshRendererComponent>(*id);
+            if (!renderer || renderer->material != neutral) return Failed(project, "Preview binding changed at " + uri);
+            renderer->material = ready->second.handle;
+            auto assigned = resources.AssignRenderable(entity, *renderer);
+            if (!assigned) return Failed(project, DescribeSceneResourceError(assigned.error()));
+        }
+        pending.erase(work);
+        return {};
+    }
+
     Result<ModelInstanceBinding> InstantiateModel(const Descriptor& project,_Scene& scene,_Entity root,const ProjectModelInstance& instance,
-        const Component::VisibilityComponent& visibility,SceneRenderResources& resources,MaterialCache& materials,ModelCache& models)
+        const Component::VisibilityComponent& visibility,SceneRenderResources& resources,MaterialCache& materials,ModelCache& models,
+        PreviewBindings* preview)
     {
         if (!root || !resources.Publication().CanPublish()) return Failed(project,"Model instantiation requires a live root and a publication safe point.");
         InstanceTransaction tx{scene,resources};
@@ -176,11 +210,11 @@ namespace GEngine::Project
                     if (auto it=overrides.find({n,static_cast<std::uint32_t>(meshIndex),k}); it!=overrides.end()) {
                         material=it->second;overrides.erase(it);
                     }
-                    auto bound=ResolveMaterial(project,material.id,material.uri,resources,materials,
-                        model==&candidate?&candidate.record:nullptr);
-                    if (!bound) return std::unexpected(bound.error());
                     auto draw=create(cpu.meshes[meshIndex].name+" / "+std::to_string(k),*entity);
                     if (!draw) return std::unexpected(draw.error());
+                    auto bound=preview ? preview->Resolve(project,material,draw->GetUUID(),resources,materials) :
+                        ResolveMaterial(project,material.id,material.uri,resources,materials,model==&candidate?&candidate.record:nullptr);
+                    if (!bound) return std::unexpected(bound.error());
                     auto assigned=resources.AssignRenderable(*draw,{mesh,*bound,k});
                     if (!assigned) return Failed(project,node.name+": "+DescribeSceneResourceError(assigned.error()));
                     result.draws.push_back({n,static_cast<std::uint32_t>(meshIndex),k,draw->GetUUID(),base.id,std::move(base.uri)});

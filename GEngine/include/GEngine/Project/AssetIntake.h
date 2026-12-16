@@ -22,6 +22,7 @@ namespace GEngine::Project
         struct SourceBinding { std::filesystem::path file; ModelTextureChannel channel{}; };
         std::array<std::optional<SourceBinding>,6> sourceBindings{};
         std::vector<std::filesystem::path> textureCandidates;
+        std::filesystem::path derivedMeshes; // Editor-local, never serialized into an imported asset.
     };
     struct IntakeEntry {
         SceneAssetRef ref;
@@ -45,6 +46,7 @@ namespace GEngine::Project
         std::vector<std::filesystem::path> sourceFiles;
         std::vector<std::pair<std::filesystem::path,std::filesystem::path>> capturedFiles;
         std::optional<ModelRecord> model;
+        MeshDerivedData meshWork;
         std::shared_ptr<PreparedEnvironment> environment;
         size_t vertices{},triangles{},meshes{},materials{};
         int width{},height{};

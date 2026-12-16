@@ -119,6 +119,26 @@ namespace
         FramebufferStorageHandle completedDisplay{},tracedDisplay{};
         Asset::AttachmentView completedColor;
 
+        void InitializeCamera(SceneDocument& document, std::string& message) {
+            camera.m_FocalPoint={0,0,0};camera.m_Pitch=.40f;camera.m_Yaw=-.45f;
+            camera.SetDistance(defaultOrbitDistance);camera.m_Position=camera.m_FocalPoint-camera.GetForwardDirection()*defaultOrbitDistance;
+            camera.UpdateView();
+            const EntityRecord* primary=nullptr;
+            for (const auto& entity:document.Entities()) if (entity.camera && entity.camera->primary) {
+                if (primary) {message="Several cameras are marked primary. Using the Editor's default view.";return;}
+                primary=&entity;
+            }
+            if (primary) {
+                auto access=document.Resources().Publication().BeginFrame();
+                auto authored=document.Scene().SnapshotSceneCamera(*document.Resolve(primary->id),document.Resources().ForFrame(access),{});
+                if (authored) {
+                    initialLens=authored->Description();
+                    navigationOffset=SetNavigationPose(camera,initialLens);
+                    pendingAuthoredFocus=initialLens.projection==Projection::Perspective;
+                } else message="The primary camera has no usable projection. Using the Editor's default view.";
+            }
+        }
+
         void RequestExtent(EditorViewportPixelSize requested){
             if(requested!=requestedPixels){requestedPixels=requested;++extentGeneration;}
         }

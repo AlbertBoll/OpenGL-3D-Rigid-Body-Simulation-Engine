@@ -4,13 +4,27 @@ struct SceneOpening
 {
     using Clock=std::chrono::steady_clock;
     std::unique_ptr<SceneDocument> doc;
-    size_t entity{}, mesh{}, material{}, binding{};
-    bool selected{}, admittedAssets{};
+    ProjectAssetWatch watch{doc->Project()};
+    size_t entity{}, mesh{}, geometryCount{}, geometryTotal{}, imagesReady{};
+    bool selected{}, hierarchyReady{}, admittedAssets{}, boundScene{};
+    PreviewBindings preview;
+    // Image order is fixed by the inventory. Each surface becomes eligible at
+    // its last dependency, even if an earlier surface is waiting on a shader.
+    std::vector<std::vector<std::string>> surfacesAfter;
+    std::deque<std::string> readySurfaces;
+    EntityRenderId editorView{};
     std::optional<ModelCache::Published> model;
-    struct ModelBatch {ModelRecord first;std::deque<ModelRecord> next;};
+    struct ModelBatch {
+        ModelRecord first;
+        std::deque<ModelRecord> next;
+        MeshDerivedData derived;
+        Clock::duration elapsed{};
+    };
     std::future<Result<ModelBatch>> modelRead;
     std::deque<ModelRecord> readyModels;
-    size_t workerReads{},batchHits{},residentImages{};
+    size_t workerReads{},batchHits{},residentImages{},prefetchHits{},baseHits{},baseWrites{},mipHits{};
+    size_t meshRequests{},meshHits{},meshWrites{},nextImage{},promoted{};
+    Clock::duration meshWorkerTime{};
     Clock::duration rendererPrepareTime{};
     // These accumulated CPU intervals exclude time between Editor frames.
     const bool traceLoading=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")!=nullptr;
@@ -23,10 +37,9 @@ struct SceneOpening
     std::future<Result<SceneResourceInventory>> inventoryRead;
     std::future<Result<std::shared_ptr<PreparedDirectionalLightmap>>> lightmapRead;
     SceneOpeningResidency* residency{};
+    size_t initialLive{};
     bool planned{}, balanced{}, viewReady{}, exhausted{};
     const std::vector<std::filesystem::path> libraryRoots;
-    std::vector<SceneAssetRef> materials;
-    std::optional<MaterialRecord> surface;
     struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; };
     std::optional<Asset::TextureResource> storedTexture;
     unsigned storedLevel{};
@@ -174,14 +187,33 @@ struct SceneOpening
                 ticket = std::make_unique<SceneOpeningResidency>(*old, derivedDirectory.parent_path(), plan, mipDriver);
                 residency = ticket.get();
             }
+            for (const auto& e : doc->Entities()) geometryTotal += bool(e.model) + bool(e.mesh);
+            std::map<std::string, size_t> order;
+            for (const auto& ref : plan.inventory.imageOrder) order.emplace(ref.uri, order.size() + 1);
+            surfacesAfter.resize(order.size() + 1);
+            for (const auto& [uri, record] : plan.inventory.materials) {
+                size_t last{};
+                for (const auto& slot : record.bindings) if (slot) last = std::max(last, order.at(slot->asset.uri));
+                surfacesAfter[last].push_back(uri);
+            }
+            QueueSurfaces();
+            initialLive = GpuMemoryCharge::Usage().live;
             planned = true;
             TracePlan("forecast", GpuMemoryCharge::Forecast(plan.lighting));
         }
-        if (!balanced) {
+        // A switch can start drawing in the current viewport before all
+        // outgoing images are parked. Admit static lighting and one arena
+        // first. The full image floor still gates every incoming texture.
+        const auto room = GpuMemoryCharge::Forecast(plan.lighting);
+        if (!residency || room.available >= plan.expected || exhausted) {
             auto ready = EnsureSpace(plan.expected, plan.floor, plan.lighting);
             if (!ready || !*ready) return ready;
-            balanced = true;
-            TracePlan("balanced", GpuMemoryCharge::Forecast(plan.lighting));
+            if (!std::exchange(balanced, true)) TracePlan("balanced", room);
+        } else {
+            const auto early = plan.lighting + std::max(plan.inventory.largestLighting, plan.views + (size_t{6} << 20));
+            auto ready = EnsureSpace(std::min(plan.expected, early), 0, plan.lighting);
+            if (!ready || !*ready) return ready;
+            if (exhausted) return false;
         }
         std::shared_ptr<PreparedDirectionalLightmap> lightmap;
         if (const auto& ref = doc->ViewSettings().directionalLightmap) {
@@ -205,6 +237,7 @@ struct SceneOpening
 
     Result<bool> AdmitStorage(size_t bytes)
     {
+        if (!balanced) return bytes <= GpuMemoryCharge::Forecast().available;
         return EnsureSpace(bytes + plan.AfterUploads(), bytes);
     }
 
@@ -237,37 +270,16 @@ struct SceneOpening
         queuedWork = {};
     }
 
-    Result<void> ListMaterials(const ProjectModelInstance& instance,const ModelCache::Published& source)
+    void QueueSurfaces()
     {
-        const auto& record=source.record;
-        std::map<ModelSlotKey,SceneAssetRef> overrides;
-        for(const auto& edit:instance.overrides)overrides.emplace(ModelSlotKey{edit.node,edit.mesh,edit.primitive},edit.material);
-        for(std::uint32_t n=0;n<record.model.nodes.size();++n)for(auto m:record.model.nodes[n].meshes){
-            const auto& imported=record.model.meshes.at(m).geometry;
-            auto list=[&](const MeshAsset& geometry){
-                const auto parts=geometry.Submeshes();
-                for(std::uint32_t p=0;p<parts.size();++p){
-                    const ModelSlotKey key{n,static_cast<std::uint32_t>(m),p};
-                    auto ref=ImportedMaterial(record,parts[p].materialSlot);
-                    if(auto i=record.defaults.find(key);i!=record.defaults.end())ref=i->second;
-                    if(auto i=overrides.find(key);i!=overrides.end())ref=i->second;
-                    materials.push_back(std::move(ref));
-                }
-            };
-            if(imported)list(*imported);
-            else{
-                auto geometry=doc->Resources().GeometrySource(source.meshes.at(m));
-                if(!geometry)return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,{},DescribeSceneResourceError(geometry.error())});
-                list(*geometry->source);
-            }
-        }
-        return {};
+        for (auto& uri : surfacesAfter[imagesReady]) readySurfaces.push_back(std::move(uri));
     }
 
     std::vector<SceneAssetRef> FollowingModels(const SceneAssetRef& first) const
     {
         std::vector<SceneAssetRef> next;
-        if(prefetched.valid())return next;
+        // Speculative siblings share the same 64 MiB model reservation.
+        // A pending image uses the other existing opening reservation.
         const auto package=[](const std::string& uri){return std::string_view(uri).substr(0,uri.rfind('/')+1);};
         const auto& known=doc->ModelAssets().models;
         for(size_t n=entity+1;n<doc->Entities().size() && next.size()<7;++n){
@@ -285,9 +297,12 @@ struct SceneOpening
 
     Result<ModelBatch> ReadModels(const SceneAssetRef& first,const std::vector<SceneAssetRef>& following)
     {
+        const auto start = Clock::now();
+        MeshDerivedData derived;
+        if (!derivedDirectory.empty()) derived.directory = derivedDirectory.parent_path() / "DerivedMeshes-v1";
         MeshImportControl control{DefaultModelRequestBytes,&cancelled,[](const void* flag) noexcept {
             return static_cast<const std::atomic_bool*>(flag)->load(std::memory_order_acquire);
-        }};
+        }, &derived};
         const auto& project=doc->Project();
         auto required=OpenModel(project,first.uri,control);
         if(!required)return std::unexpected(required.error());
@@ -303,12 +318,14 @@ struct SceneOpening
             remaining-=next->model.peakRequestBytes;
             batch.next.push_back(std::move(*next));
         }
+        batch.derived = std::move(derived);
+        batch.elapsed = Clock::now() - start;
         return batch;
     }
 
     Result<bool> Select(const EntityRecord& e)
     {
-        if(!e.model){if(e.mesh)materials.push_back(e.mesh->material);return true;}
+        if(!e.model)return true;
         const auto& ref=e.model->asset;
         auto& cache=doc->ModelAssets();
         ModelCache::Published* existing=nullptr;
@@ -323,20 +340,26 @@ struct SceneOpening
             }else{
                 if(!modelRead.valid()){
                     readyModels.clear();
-                    auto ready=Poll(modelRead,[this,ref,following=FollowingModels(ref)]{return ReadModels(ref,following);});
-                    if(!ready || !*ready)return ready;
+                    // Inventory has finished. Its ticket can now run geometry
+                    // beside the foreground image on the same bounded queue.
+                    auto job=std::make_shared<std::packaged_task<Result<ModelBatch>()>>(
+                        [this,ref,following=FollowingModels(ref)]{return ReadModels(ref,following);});
+                    if(worker.ScheduleAuthoring([job]{(*job)();},DefaultModelRequestBytes,true))
+                        modelRead=job->get_future();
+                    return false;
                 }else if(modelRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
                 auto batch=modelRead.get();
                 if(!batch)return std::unexpected(batch.error());
                 if(batch->first.id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Model asset ID mismatch."});
                 model.emplace();model->record=std::move(batch->first);++workerReads;
+                meshRequests += batch->derived.requests;
+                meshHits += batch->derived.hits;
+                meshWrites += batch->derived.writes;
+                meshWorkerTime += batch->elapsed;
                 readyModels=std::move(batch->next);
             }
             model->mirrored.resize(model->record.model.meshes.size());
         }
-        if(e.mesh)materials.push_back(e.mesh->material);
-        auto result=ListMaterials(*e.model,model?*model:*existing);
-        if(!result)return std::unexpected(result.error());
         return true;
     }
 
@@ -349,9 +372,11 @@ struct SceneOpening
                 if (view && view->Revision() == it->second.residentRevision) old = it->second;
             }
         }
-        auto* prepared=!ahead && model?&model->record:nullptr;
+        // Model imports can retire their transient bytes independently. Read
+        // the captured project image checked by the inventory, never a moving
+        // ModelRecord. Only the foreground task borrows the stable image map.
         auto* cache=ahead?nullptr:&doc->MaterialAssets();
-        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),prepared,cache]()->Result<Image>{
+        return std::make_shared<std::packaged_task<Result<Image>()>>([this,ref,old=std::move(old),cache]()->Result<Image>{
             const auto start=traceLoading?Clock::now():Clock::time_point{};
             const auto& project=doc->Project();
             auto t=ReadTexture(project,ref.uri);
@@ -360,7 +385,7 @@ struct SceneOpening
             const MaterialCache empty;
             DerivedTexture::Request derived;
             derived.directory=derivedDirectory;derived.driver=mipDriver;derived.cancelled=&cancelled;
-            auto decoded=DerivedTexture::Prepare(project,*t,cache?*cache:empty,prepared,false,old?&*old:nullptr,
+            auto decoded=DerivedTexture::Prepare(project,*t,cache?*cache:empty,nullptr,false,old?&*old:nullptr,
                 imageBudget,&derived);
             if(!decoded)return std::unexpected(decoded.error());
             if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
@@ -371,16 +396,20 @@ struct SceneOpening
 
     void PrefetchNext(const SceneAssetRef& current)
     {
-        // Embedded importer pixels may be moved by the foreground job. Keep that path serial.
-        if(prefetched.valid() || !surface || (model && !model->record.model.images.empty()) || !worker.OpeningPrefetchAvailable())return;
-        for(size_t i=binding+1;i<surface->bindings.size();++i){
-            const auto& slot=surface->bindings[i];
-            if(!slot || slot->asset==current || doc->MaterialAssets().textures.contains(slot->asset.uri))continue;
-            auto task=ImageTask(slot->asset,true);
-            if(worker.ScheduleOpeningPrefetch([task]{(*task)();},imageBudget)){
-                prefetched=task->get_future();prefetchRef=slot->asset;
-            }
-            break;
+        // While geometry is in flight it owns the other worker reservation.
+        if(prefetched.valid() || entity<doc->Entities().size() || !worker.OpeningPrefetchAvailable())return;
+        // A single lookahead can span material boundaries. A job samples no
+        // mutable cache and cannot publish. It still has to match the plan,
+        // source digest, handle version and the normal upload admission.
+        const auto& order = plan.inventory.imageOrder;
+        while (nextImage < order.size() && (order[nextImage] == current ||
+               doc->MaterialAssets().textures.contains(order[nextImage].uri))) ++nextImage;
+        if (nextImage == order.size()) return;
+        const auto& ref = order[nextImage];
+        auto task = ImageTask(ref, true);
+        if (worker.ScheduleOpeningPrefetch([task]{ (*task)(); }, imageBudget)) {
+            prefetched = task->get_future();
+            prefetchRef = ref;
         }
     }
 
@@ -393,9 +422,18 @@ struct SceneOpening
         }
         if(!image){
             if(!imageRead.valid()){
-                // Give texture jobs their full original reservation.
-                readyModels.clear();
-                if(prefetched.valid() && prefetchRef==ref)imageRead=std::move(prefetched);
+                if(prefetched.valid() && prefetchRef==ref){
+                    imageRead=std::move(prefetched);
+                    ++prefetchHits;
+                    // An unfinished prefetch is now the foreground request.
+                    // Let the next decode use the idle slot before optional
+                    // mip storage. Never move a later writer's ticket.
+                    if (imageRead.wait_for(std::chrono::seconds(0))!=std::future_status::ready &&
+                        worker.PromoteOpeningPrefetch()) {
+                        ++promoted;
+                        PrefetchNext(ref);
+                    }
+                }
                 else {
                     auto task=ImageTask(ref,false);imageRead=task->get_future();
                     queuedBytes=imageBudget;
@@ -409,6 +447,9 @@ struct SceneOpening
             auto next=imageRead.get();if(!next)return std::unexpected(next.error());
             image.emplace(std::move(*next));
             imageWorkerTime+=image->workerTime;
+            baseHits += image->derived.baseHit;
+            baseWrites += image->derived.baseStored;
+            mipHits += image->derived.baseHit && !image->derived.mips.empty();
             {
                 auto plannedImage = plan.inventory.images.find(ref.uri);
                 if (plannedImage == plan.inventory.images.end() || plannedImage->second.texture != image->record ||
@@ -423,6 +464,7 @@ struct SceneOpening
             }
         }
         auto& t=image->record;auto& pixels=image->pixels;
+        if (!balanced) return false;
         PrefetchNext(ref);
         auto handle=pixels.existing;
         std::shared_ptr<const DerivedTexture::Backing> backing = image->derived.backing;
@@ -544,83 +586,142 @@ struct SceneOpening
         image.reset();return true;
     }
 
+    Result<bool> AdvanceGeometry()
+    {
+        if (!hierarchyReady) {
+            if (!programsReady) return false;
+            if (geometryTotal && !preview.neutral) {
+                auto handle = doc->Resources().NeutralPreviewMaterial();
+                if (!handle) return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,{},DescribeSceneResourceError(handle.error())});
+                if (!*handle) return false;
+                preview.neutral = *handle;
+            }
+            do {
+                auto step = doc->AdmitOpeningHierarchyStep(preview);
+                if (!step) return step;
+                hierarchyReady = *step;
+            } while (!hierarchyReady && Clock::now() < deadline);
+            if (!hierarchyReady) return false;
+            geometryCount = plan.inventory.procedural;
+            auto view = doc->Scene().CreateEditorViewIdentity();
+            if (!view) return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,{},"Could not create the Editor camera identity."});
+            editorView = *view;
+        }
+        while (entity < doc->Entities().size() && Clock::now() < deadline) {
+            const auto& e = doc->Entities()[entity];
+            if (!selected) {
+                auto done = Select(e);
+                if (!done || !*done) return done;
+                selected = true;
+            }
+            if(model){
+                auto& cpu=model->record.model;
+                if(mesh<cpu.meshes.size()){
+                    auto& part=cpu.meshes[mesh];
+                    const size_t bytes=part.geometry->Vertices().size_bytes()+part.geometry->Indices().size_bytes();
+                    // An eligible small mesh can open a 4 MiB vertex + 2 MiB index arena page.
+                    auto ready=AdmitStorage(std::max(bytes,size_t{6}<<20));if(!ready || !*ready)return ready;
+                    if(!AdmitUpload(bytes))return false;
+                    ++mesh;
+                    auto made=doc->Resources().PublishProjectMesh(std::move(*part.geometry));part.geometry.reset();
+                    if(!made)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(made.error())});
+                    model->meshes.push_back(made->handle);continue;
+                }
+                for(auto& im:cpu.images)std::vector<std::byte>().swap(im.rgba);
+                for(auto& src:cpu.sources)std::vector<std::byte>().swap(src.bytes);
+                doc->ModelAssets().models.emplace(e.model->asset.uri,std::move(*model));model.reset();
+            }
+            auto bound = doc->AdmitOpeningStep(true, &preview);
+            if (!bound) return bound;
+            if (e.model) ++geometryCount;
+            mesh = 0;
+            selected = false;
+            ++entity;
+        }
+        return entity == doc->Entities().size();
+    }
+
+    Result<bool> AdvanceSurfaces()
+    {
+        auto& cache = doc->MaterialAssets();
+        // Never wait on a particular program to start an independent upload.
+        // Visit a pending surface at most once per pass through the queue.
+        size_t attempts = readySurfaces.size();
+        while (Clock::now() < deadline) {
+            if (attempts && programsReady) {
+                --attempts;
+                auto uri = std::move(readySurfaces.front());
+                readySurfaces.pop_front();
+                const auto& record = plan.inventory.materials.at(uri);
+                auto made = AdvancePreparedMaterial(doc->Project(), uri, record, doc->Resources(), cache,
+                    !doc->ViewSettings().NeedsIndirectReceiver());
+                if (!made) return made;
+                if (!*made) readySurfaces.push_back(std::move(uri));
+                else {
+                    auto installed = preview.Install(doc->Project(), doc->Scene(), doc->Resources(), cache, uri);
+                    if (!installed) return std::unexpected(installed.error());
+                }
+                continue;
+            }
+            if (imagesReady == plan.inventory.imageOrder.size()) return readySurfaces.empty();
+            auto ready = Texture(plan.inventory.imageOrder[imagesReady]);
+            if (!ready || !*ready) return ready;
+            ++imagesReady;
+            attempts = surfacesAfter[imagesReady].size() + readySurfaces.size();
+            QueueSurfaces();
+        }
+        return false;
+    }
+
     Result<bool> Advance()
     {
         deadline=Clock::now()+std::chrono::milliseconds(2);
         remainingBytes=UploadBytes;uploadCalls=0;
         try{
-            do{
-                if(admittedAssets){
-                    auto library=Poll(libraryRead,[this]{return ProjectContent::ReadInstalledLibrary(libraryRoots);});
-                    if(!library)return std::unexpected(library.error());
-                    auto done=doc->AdmitOpeningStep();
-                    if(!done)return done;
-                    if(*done && *library){
-                        // Keep the UI pumping while the last optional write returns its worker ticket.
-                        if(mipTransfer.writing.valid()){mipTransfer.Pump(worker);if(mipTransfer.writing.valid())return false;}
-                        installedLibrary.emplace(libraryRead.get());
-                        if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
-                            std::ofstream log(PathFromUtf8(path),std::ios::app);
-                            log<<"scene,"<<doc->Entities().size()<<','<<workerReads<<','<<batchHits<<','
-                               <<residentImages<<','<<doc->MaterialAssets().uploads<<','
-                               <<std::chrono::duration<double,std::milli>(rendererPrepareTime).count()<<'\n';
-                            log<<"image-work,"<<std::chrono::duration<double,std::milli>(imageWorkerTime).count()<<','
-                               <<std::chrono::duration<double,std::milli>(imageAdmissionTime).count()<<','<<transferredImageBytes<<'\n';
-                        }
-                        return true;
-                    }
-                    if(*done)return false;
-                    continue;
+            if (!balanced) {
+                // Account for the staged lighting, view and geometry already
+                // live. Never count retirement as an incoming allocation.
+                const size_t total = GpuMemoryCharge::Usage().live + residency->ParkedBytes();
+                const size_t charged = total - std::min(total, initialLive);
+                auto ready = EnsureSpace(plan.expected - std::min(plan.expected, charged), plan.floor);
+                if (!ready) return ready;
+                if (*ready) {
+                    balanced = true;
+                    TracePlan("balanced", GpuMemoryCharge::Forecast());
                 }
-                if(entity==doc->Entities().size()){admittedAssets=true;continue;}
-                const auto& e=doc->Entities()[entity];
-                if(!selected){
-                    auto done=Select(e);
-                    if(!done || !*done)return done;
-                    selected=true;
-                }
-                auto& cache=doc->MaterialAssets();
-                if(material<materials.size()){
-                    const auto& ref=materials[material];
-                    if(!ref.id || cache.materials.contains(ref.uri)){++material;continue;}
-                    if(!surface){
-                        auto read=ReadMaterial(doc->Project(),ref.uri);
-                        if(!read)return std::unexpected(read.error());
-                        if(read->id!=ref.id)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Material reference ID mismatch."});
-                        surface.emplace(std::move(*read));binding=0;
-                    }
-                    if(binding<surface->bindings.size()){
-                        if(const auto& slot=surface->bindings[binding]){
-                            auto done=Texture(slot->asset);
-                            if(!done || !*done)return done;
-                        }
-                        ++binding;continue;
-                    }
-                    auto made=AdvancePreparedMaterial(doc->Project(),ref.uri,*surface,doc->Resources(),cache,
-                        !doc->ViewSettings().NeedsIndirectReceiver());
-                    if(!made || !*made)return made;
-                    surface.reset();++material;continue;
-                }
-                if(model){
-                    auto& cpu=model->record.model;
-                    if(mesh<cpu.meshes.size()){
-                        auto& part=cpu.meshes[mesh];
-                        const size_t bytes=part.geometry->Vertices().size_bytes()+part.geometry->Indices().size_bytes();
-                        // An eligible small mesh can open a 4 MiB vertex + 2 MiB index arena page.
-                        auto ready=AdmitStorage(std::max(bytes,size_t{6}<<20));if(!ready || !*ready)return ready;
-                        if(!AdmitUpload(bytes))return false;
-                        ++mesh;
-                        auto made=doc->Resources().PublishProjectMesh(std::move(*part.geometry));part.geometry.reset();
-                        if(!made)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(made.error())});
-                        model->meshes.push_back(made->handle);continue;
-                    }
-                    for(auto& im:cpu.images)std::vector<std::byte>().swap(im.rgba);
-                    for(auto& src:cpu.sources)std::vector<std::byte>().swap(src.bytes);
-                    doc->ModelAssets().models.emplace(e.model->asset.uri,std::move(*model));model.reset();
-                }
-                materials.clear();material=mesh=0;selected=false;++entity;
-            }while(Clock::now()<deadline);
-            return false;
+            }
+            if (!admittedAssets) {
+                auto geometry = AdvanceGeometry();
+                if (!geometry) return geometry;
+                auto surfaces = AdvanceSurfaces();
+                if (!surfaces) return surfaces;
+                if (!balanced || !*geometry || !*surfaces) return false;
+                admittedAssets = true;
+            }
+            auto library=Poll(libraryRead,[this]{return ProjectContent::ReadInstalledLibrary(libraryRoots);});
+            if(!library)return std::unexpected(library.error());
+            if (!boundScene) {
+                auto done=doc->AdmitOpeningStep(true,&preview);
+                if (!done || !*done) return done;
+                boundScene = true;
+            }
+            if (!*library) return false;
+            // Keep the UI pumping while the last optional write returns its worker ticket.
+            if(mipTransfer.writing.valid()){mipTransfer.Pump(worker);if(mipTransfer.writing.valid())return false;}
+            installedLibrary.emplace(libraryRead.get());
+            if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+                std::ofstream log(PathFromUtf8(path),std::ios::app);
+                log<<"scene,"<<doc->Entities().size()<<','<<workerReads<<','<<batchHits<<','
+                   <<residentImages<<','<<doc->MaterialAssets().uploads<<','
+                   <<std::chrono::duration<double,std::milli>(rendererPrepareTime).count()<<'\n';
+                log<<"asset-work,"<<prefetchHits<<','<<baseHits<<','<<baseWrites<<','<<mipHits<<','
+                   <<meshRequests<<','<<meshHits<<','<<meshWrites<<','
+                   <<std::chrono::duration<double,std::milli>(meshWorkerTime).count()<<','
+                   <<plan.inventory.materials.size()<<','<<promoted<<'\n';
+                log<<"image-work,"<<std::chrono::duration<double,std::milli>(imageWorkerTime).count()<<','
+                   <<std::chrono::duration<double,std::milli>(imageAdmissionTime).count()<<','<<transferredImageBytes<<'\n';
+            }
+            return true;
         }catch(const std::exception& ex){return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,doc->Project().file,ex.what()});}
     }
 };

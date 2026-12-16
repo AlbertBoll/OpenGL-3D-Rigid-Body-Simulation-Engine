@@ -283,7 +283,7 @@ namespace GEngine::Project
         if(!Find(id)||!Resolve(id))return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"The selected entity has retired."});
         return {};
     }
-    Result<void> SceneDocument::BindMesh(_Scene& scene,const EntityRecord& record)
+    Result<void> SceneDocument::BindMesh(_Scene& scene,const EntityRecord& record,PreviewBindings* preview)
     {
         const auto& m=*record.mesh;
         auto entity=scene.GetEntityByUUID(record.id);
@@ -296,7 +296,8 @@ namespace GEngine::Project
             }
             material=providers_->defaultMaterial;
         }else{
-            auto resolved=ResolveMaterial(project_,m.material.id,m.material.uri,*resources_,providers_->materials);
+            auto resolved=preview ? preview->Resolve(project_,m.material,record.id,*resources_,providers_->materials) :
+                ResolveMaterial(project_,m.material.id,m.material.uri,*resources_,providers_->materials);
             if(!resolved)return std::unexpected(resolved.error());material=*resolved;
         }
         Providers::Variation* variation=nullptr;
@@ -326,7 +327,7 @@ namespace GEngine::Project
         if(variation)variation->mesh=std::as_const(entity).GetComponent<Component::MeshRendererComponent>().mesh;
         return {};
     }
-    Result<void> SceneDocument::InstantiateEntity(Runtime& runtime,const EntityRecord& record)
+    Result<void> SceneDocument::InstantiateEntity(Runtime& runtime,const EntityRecord& record,PreviewBindings* preview)
     {
         auto& scene=*runtime.scene;
         auto fail=[&](std::string detail){return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,record.name+": "+detail});};
@@ -337,8 +338,8 @@ namespace GEngine::Project
             return fail("Invalid transform.");
         if(!d.Add(*id,record.visibility))return fail("Visibility binding was rejected.");
         if(record.camera&&!d.Add(*id,*record.camera))return fail("Camera binding was rejected.");
-        if(record.light && record.lightEnabled && !d.Add(*id,*record.light))return fail("Light binding was rejected.");
-        if(record.mesh)return BindMesh(scene,record);
+        if(!preview && record.light && record.lightEnabled && !d.Add(*id,*record.light))return fail("Light binding was rejected.");
+        if(record.mesh)return BindMesh(scene,record,preview);
         if(record.environment && !HasSky(*record.environment)){runtime.pendingSkies.emplace_back(record.id,*record.environment);return {};}
         if(record.visual || record.environment)return BindVisual(scene,record);
         return {};
@@ -645,11 +646,11 @@ namespace GEngine::Project
         }
         return {};
     }
-    Result<void> SceneDocument::BindModel(Runtime& runtime,const EntityRecord& record)
+    Result<void> SceneDocument::BindModel(Runtime& runtime,const EntityRecord& record,PreviewBindings* preview)
     {
         auto& scene=*runtime.scene;
         auto result=InstantiateModel(project_,scene,scene.GetEntityByUUID(record.id),*record.model,record.visibility,
-                                     *resources_,providers_->materials,providers_->models);
+                                     *resources_,providers_->materials,providers_->models,preview);
         if(!result)return std::unexpected(result.error());
         runtime.models.emplace(record.id,std::move(*result));return {};
     }
@@ -672,7 +673,31 @@ namespace GEngine::Project
         return {};
     }
 
-    Result<bool> SceneDocument::AdmitOpeningStep(bool includePhysics)
+    Result<bool> SceneDocument::AdmitOpeningHierarchyStep(PreviewBindings& preview)
+    {
+        const auto end = 2 * contents_.entities.size();
+        if (openingCursor_ < end) {
+            auto step = AdmitOpeningStep(true, &preview);
+            if (!step) return std::unexpected(step.error());
+        }
+        return openingCursor_ >= end;
+    }
+
+    Result<void> SceneDocument::AdmitOpeningLights()
+    {
+        // Keep extraction on the inspection light until full geometry, alpha
+        // coverage and the shadow budget are available on the staged scene.
+        if (!runtime_ || openingCursor_ <= 3 * contents_.entities.size())
+            return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Opening geometry is incomplete."});
+        for (const auto& e : contents_.entities) if (e.light && e.lightEnabled) {
+            auto owner = Resolve(e.id);
+            if (!owner || !Scene().RenderData().Add(*owner,*e.light))
+                return std::unexpected(Error{ErrorCode::InvalidDocument, project_.file, e.name + ": light binding was rejected."});
+        }
+        return {};
+    }
+
+    Result<bool> SceneDocument::AdmitOpeningStep(bool includePhysics,PreviewBindings* preview)
     {
         try {
             if (!runtime_) return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Scene view not admitted."});
@@ -681,18 +706,20 @@ namespace GEngine::Project
             if(index>3*n)return true;
             Result<void> step;
             if(index==3*n){
+                if (preview && !preview->pending.empty())
+                    return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Unresolved preview material " + preview->pending.begin()->first});
                 if(includePhysics)step=InitializePhysics(Scene(),contents_);
                 providers_->checkedReflectionRevision=0;
                 providers_->checkedLightmapRevision=0;
             }
-            else if(index<n)step=InstantiateEntity(*runtime_,contents_.entities[index]);
+            else if(index<n)step=InstantiateEntity(*runtime_,contents_.entities[index],preview);
             else if(index<2*n){
                 const auto& e=contents_.entities[index-n];
                 if(e.parent && !Scene().SetParent(Scene().GetEntityByUUID(e.id),Scene().GetEntityByUUID(e.parent)))
                     return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,e.name+": invalid parent"});
             }else{
                 const auto& e=contents_.entities[index-2*n];
-                if(e.model)step=BindModel(*runtime_,e);
+                if(e.model)step=BindModel(*runtime_,e,preview);
             }
             if(!step)return std::unexpected(step.error());
             ++openingCursor_;
@@ -1307,6 +1334,120 @@ namespace GEngine::Project
         providers_->lightmapInputsDirty=true;
         revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
+    SceneDocument::BakeInputs SceneDocument::AssetBakeInputs() const
+    {
+        BakeInputs inputs;
+        if (const auto& map = providers_->lightmap)
+            for (const auto& input : map->inputs) inputs.emplace_back(input.path, input.digest);
+        return inputs;
+    }
+
+    void SceneDocument::SetAssetInputsCurrent(bool current)
+    {
+        providers_->checkedReflectionRevision = 0;
+        providers_->checkedLightmapRevision = 0;
+        providers_->lightmapInputsDirty = false;
+        providers_->lightmapInputsCurrent = current;
+    }
+
+    // Change only the mesh of each existing draw. Entity identities, default
+    // and overridden materials, authored poses and the undo stack stay put.
+    Result<void> SceneDocument::ReloadModel(ModelRecord& model, ModelReimport& job)
+    {
+        if (auto safe = EnsurePaused(); !safe) return safe;
+        auto fail = [&](std::string message) { return std::unexpected(Error{ErrorCode::Conflict,project_.file,std::move(message)}); };
+        auto found = providers_->models.models.find(model.uri);
+        if (found == providers_->models.models.end()) {
+            if (job.save) return job.save(job.emitted);
+            return {};
+        }
+        auto& active = found->second;
+        auto& old = active.record;
+        if (old.id != model.id) return fail("Model identity changed.");
+        if (!job.save && old.geometryKey == model.geometryKey) {
+            if (old.defaults == model.defaults) return {};
+            for (const auto& [key,ref] : model.defaults) {
+                if (auto it=old.defaults.find(key); it!=old.defaults.end() && it->second==ref) continue;
+                if (ref.id && !providers_->materials.materials.contains(ref.uri))
+                    return fail("The new default needs a material outside the active scene. Reopen the scene.");
+            }
+            for (const auto& [key,ref] : old.defaults)
+                if (!model.defaults.contains(key)) return fail("Reopen the scene to restore imported material defaults.");
+            return SaveModelDefaults({model.id,model.uri}, old.defaults, model.defaults);
+        }
+        if (old.defaults != model.defaults || old.materialIds != model.materialIds ||
+            old.imageIds != model.imageIds || old.textureAssets != model.textureAssets ||
+            old.model.nodes.size() != model.model.nodes.size() || active.meshes.size() != job.replacements.size())
+            return fail("The model hierarchy or material inventory changed. Import as a new asset.");
+        for (size_t i=0; i<model.model.nodes.size(); ++i) {
+            const auto& a = old.model.nodes[i];
+            const auto& b = model.model.nodes[i];
+            if (a.name != b.name || a.meshes != b.meshes || a.parent != b.parent || a.localMatrix != b.localMatrix)
+                return fail("Model node identity or pose changed. Import as a new asset.");
+        }
+        for (const auto& [uri, sibling] : providers_->models.models)
+            if (uri != model.uri && sibling.meshes == active.meshes)
+                return fail("Another model shares this geometry. Reopen the shared package together.");
+        if (std::ranges::any_of(active.mirrored, [](auto h) { return bool(h); }))
+            return fail("Mirrored geometry is in use. Reopen the scene to replace both windings.");
+        std::vector<size_t> owners(active.meshes.size());
+        struct Draw { _Entity entity; Component::MeshRendererComponent before, after; };
+        std::vector<Draw> draws;
+        for (const auto& e : contents_.entities) if (e.model && e.model->asset.uri == model.uri) {
+            if (e.body && e.body->fit) return fail("The model has a fitted collider. Refit it before changing geometry.");
+            auto binding = ModelBinding(e.id);
+            if (!binding) return fail("Model instance has retired.");
+            for (const auto& draw : binding->draws) {
+                auto entity = Scene().GetEntityByUUID(draw.entity);
+                auto id = Resolve(draw.entity);
+                if (!id || draw.mesh >= active.meshes.size()) return fail("Model draw has retired.");
+                auto renderer = Scene().RenderData().Get<Component::MeshRendererComponent>(*id);
+                if (!renderer || renderer->mesh != active.meshes[draw.mesh])
+                    return fail("Model geometry was independently reassigned.");
+                draws.push_back({entity,*renderer,*renderer});
+                draws.back().after.mesh = job.replacements[draw.mesh];
+                ++owners[draw.mesh];
+            }
+        }
+        for (size_t i=0; i<active.meshes.size(); ++i) {
+            auto actual = resources_->GeometryOwners(active.meshes[i]);
+            auto before = resources_->GeometrySource(active.meshes[i]);
+            auto after = resources_->GeometrySource(job.replacements[i]);
+            if (!actual || actual->entityOwners != owners[i] || !before || !after ||
+                old.model.meshes[i].name != model.model.meshes[i].name ||
+                !std::ranges::equal(before->source->Submeshes(), after->source->Submeshes(),
+                    [](const auto& a, const auto& b) { return a.materialSlot == b.materialSlot; }))
+                return fail("Mesh ownership or primitive slots changed. Import as a new asset.");
+        }
+        for (auto& image : model.model.images) std::vector<std::byte>().swap(image.rgba);
+        for (auto& source : model.model.sources) std::vector<std::byte>().swap(source.bytes);
+        size_t applied = 0;
+        struct Restore {
+            SceneRenderResources& resources;
+            std::vector<Draw>& draws;
+            size_t& count;
+            ~Restore() {
+                while (count) {
+                    auto& draw = draws[--count];
+                    Asset::AssetDetail::RequireInvariant(bool(resources.AssignRenderable(draw.entity, draw.before)));
+                }
+            }
+        } undo{*resources_,draws,applied};
+        for (auto& draw : draws) {
+            auto result = resources_->AssignRenderable(draw.entity,draw.after);
+            if (!result) return fail(DescribeSceneResourceError(result.error()));
+            ++applied;
+        }
+        if (job.save) if (auto saved = job.save(job.emitted); !saved) return saved;
+        static_assert(std::is_nothrow_move_assignable_v<ModelRecord>);
+        old = std::move(model);
+        active.meshes.swap(job.replacements);
+        applied = 0;
+        providers_->reflectionShapes.clear();
+        providers_->checkedReflectionRevision = providers_->checkedLightmapRevision = 0;
+        return {};
+    }
+
     Result<void> SceneDocument::ReloadTexture(std::string_view uri)
     {
         if(auto r=EnsurePaused();!r)return r;

@@ -2,7 +2,23 @@
 
 ## Current development baseline
 
-**Scoped Owner PASS · Shader Infrastructure Completion · 15 December 2026.** The Owner completed manual review using the ordinary Visual Studio Release x64 workflow. The [approved OpenGL infrastructure](../SHADER_INFRASTRUCTURE_COMPLETION_OWNER_REVIEW.md#owner-decision) is the current development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/shader-infrastructure-approved.json) identifies `pre-editor-shader-infrastructure-approved` on `pre-editor/refactor`. Keep the isolated compiler, unified transactional reload, persistent program binary cache, background task interface and progress, diagnostics, cancellation, recovery, dependent lighting replacement and shared technical reference library.
+**Scoped Owner PASS · Progressive Scene Loading Build 8 · 16 December 2026 UTC.** The Owner completed manual review using the installed Visual Studio Release x64 Editor and approved [Progressive Scene Loading Build 8](../PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md#owner-decision). The [checkpoint and recovery record](../../../pre-editor-checkpoints/asset-pipeline-progressive-loading-approved.json) identifies `pre-editor-asset-pipeline-progressive-loading-approved` on `pre-editor/refactor`. Publication includes [asynchronous asset processing, local DDC and asset hot reload](../ASYNCHRONOUS_ASSET_PROCESSING_DDC_HOT_RELOAD_OWNER_REVIEW.md#integration-status). No separate manual Asset Processing PASS is recorded.
+
+Keep the shared neutral gray PBR preview material, the upper-right viewport progress overlay and continuous Editor workspace visibility. Keep the incoming preview separate from authored data. Retain full-resolution resources, safe navigation and task cancellation, transactional scene publication and exact rollback.
+
+| Progressive loading checkpoint | SHA-256 |
+| --- | --- |
+| Owner-reviewed installed executable, recovered with the [overlay](../../../logs/pre_editor/asset-pipeline-progressive-loading-publication/preserved/installed-release-x64-executable.zip) | `a11b5efbf5ff284e059b71c6d572e692087379f8bcff99b554b475800df85bb2` |
+| Original automated executable | `c5e91c1cbb7563de8a8aa46b648ae9d037bb7cb7052a36730ce216525abd8af0` |
+| [Unchanged Build 8 Release x64 package](../../../logs/pre_editor/progressive-loading/workspace/release.zip) | `f4c8afbb7d42d6d96ade758312aa045838af34f0cfbc0092b1b6a12293685e46` |
+
+Apply the overlay to a separate extraction of the original package to recover the reviewed installation. All 323 dependencies match. Retain [Build 9 recovery and the rejected Build 5 evidence](../PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md#exact-release-and-recovery), the [matched measurements](../PROGRESSIVE_SCENE_LOADING_OWNER_REVIEW.md#matched-build-5-comparison) and the [disk reclamation record](../DISK_SPACE_RECLAMATION_REPORT.md).
+
+**No performance or visual waiver.** The four direct Build 5 submission comparisons passed. Whole-frame mapping remains unqualified, loading times were mixed and Bistro missed both historical Recovery tail limits in both modes. Preserve every earlier miss, native shader first-use limitation, all six mandatory visual criteria, the frozen workloads and the remaining Phase 43 gates. Phase 43 remains **rejected and unpublished**. No new campaign starts here.
+
+### Previous development and recovery checkpoints
+
+**Scoped Owner PASS · Shader Infrastructure Completion · 15 December 2026.** The Owner completed manual review using the ordinary Visual Studio Release x64 workflow. The [approved OpenGL infrastructure](../SHADER_INFRASTRUCTURE_COMPLETION_OWNER_REVIEW.md#owner-decision) was the preceding development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/shader-infrastructure-approved.json) identifies `pre-editor-shader-infrastructure-approved` on `pre-editor/refactor`. Keep the isolated compiler, unified transactional reload, persistent program binary cache, background task interface and progress, diagnostics, cancellation, recovery, dependent lighting replacement and shared technical reference library.
 
 | Shader checkpoint artifact | SHA-256 |
 | --- | --- |
@@ -12,9 +28,7 @@
 
 Keep both executable identities. The [323 matching dependencies](../../../logs/pre_editor/shader-infrastructure-publication/reviewed.json) and restored shader files accompany the Owner build. **Native first-use responsiveness remains open.** The ordinary package stalled for 461, 517 and 470 ms during native preparation. Idle deferral still permits presentation and input stalls. The [real-draw warm-up investigation](../SHADER_NATIVE_FIRST_USE_RESPONSIVENESS_FOLLOW_UP.md) closed without adoption. Retain independent UI presentation in a separate process as a deferred option. This PASS grants no blanket performance waiver or final qualification. Phase 43 remains **rejected and unpublished**. No further campaign starts here.
 
-### Previous development and recovery checkpoints
-
-**Scoped Owner PASS · Thumbnail Cache & Resource Isolation · 14 December 2026.** The Owner completed manual review and approved the [persistent scene thumbnail implementation and standard Release x64 Editor](../THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md#owner-decision) as the preceding development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/thumbnail-cache-isolation-approved.json) identifies `pre-editor-thumbnail-cache-isolation-approved` on `pre-editor/refactor`.
+**Scoped Owner PASS · Thumbnail Cache & Resource Isolation · 14 December 2026.** The Owner completed manual review and approved the [persistent scene thumbnail implementation and standard Release x64 Editor](../THUMBNAIL_CACHE_AND_RESOURCE_ISOLATION_OWNER_REVIEW.md#owner-decision) as an earlier development baseline. The [checkpoint and recovery record](../../../pre-editor-checkpoints/thumbnail-cache-isolation-approved.json) identifies `pre-editor-thumbnail-cache-isolation-approved` on `pre-editor/refactor`.
 
 Capture from a successfully rendered active scene. Reuse validated images across sessions, retain stale images during refresh and support saved preview cameras. Keep image loads asynchronous and bounded. Explicit opens take priority. An uncached scene remains draggable with a placeholder and requires no speculative full-scene residency.
 

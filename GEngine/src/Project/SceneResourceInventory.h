@@ -16,6 +16,10 @@ namespace GEngine::Project
             size_t bytes{}, expandedBytes{};
             bool border{};
         };
+        // First use follows the actual node, primitive, override and binding order.
+        // Reuse the validated material records on the owner thread.
+        std::map<std::string, MaterialRecord> materials;
+        std::vector<SceneAssetRef> imageOrder;
         std::map<std::string, Image> images;
         std::map<std::string, EnvironmentRecord> skies;
         size_t geometry{}, lighting{}, largestLighting{}, procedural{};

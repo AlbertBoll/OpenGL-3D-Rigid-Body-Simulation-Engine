@@ -5,6 +5,7 @@
 
 namespace GEngine::Project::DerivedTexture
 {
+    std::optional<MaterialCache::Digest> DigestBytes(std::span<const std::byte>);
     bool SamePixels(const TextureRecord&,const TextureRecord&);
     std::optional<MaterialCache::Digest> SourceDigest(const std::filesystem::path&, size_t budget,
                                                       const std::function<bool()>& cancelled);

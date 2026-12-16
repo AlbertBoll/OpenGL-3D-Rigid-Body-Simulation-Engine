@@ -26,20 +26,72 @@ const std::string& ThumbnailService::ModelStatus() const{return state->modelStag
 size_t ThumbnailService::ModelFrames() const{return state->modelStage.frames;}
 double ThumbnailService::ModelSubmitMs() const{return state->modelStage.submitMs;}
 
+std::vector<BackgroundTask> ThumbnailService::ImportPreviewTasks(const AssetItem& item) const
+{
+    const auto& s=*state;
+    std::vector<BackgroundTask> tasks;
+    if(!item.stageLease || item.kind!=AssetKind::Model)return tasks;
+    if(s.active && s.active->item.ref==item.ref && s.pending){
+        const auto& work=*s.pending;
+        auto count=[&](const char* name,size_t done,size_t total){
+            if(total)tasks.push_back(PreparationStep(name,done==total ? TaskState::Completed :
+                TaskState::Running,done,total));
+        };
+        if(auto i=work.staging.models.find(item.ref.uri);i!=work.staging.models.end())
+            count("Geometry",i->second.meshes.size(),i->second.record.model.meshes.size());
+        count("Textures",work.imageIndex,work.images.size());
+        count("Materials",work.materialIndex,work.materials.size());
+        const bool rendered=s.modelStage.asset==item.ref && s.modelStage.image;
+        tasks.push_back(PreparationStep("Shaders",work.materialIndex==work.materials.size() && rendered ?
+            TaskState::Completed : TaskState::Running,0,0,0,rendered && work.materialIndex<work.materials.size() ? "Preview ready" : ""));
+        tasks.push_back(PreparationStep("Studio light",rendered ? TaskState::Completed : TaskState::Queued));
+    }else if(!Model(item.ref) || s.modelStage.asset!=item.ref || !s.modelStage.image){
+        tasks.push_back(PreparationStep("Geometry",TaskState::Running));
+    }
+    return tasks;
+}
+
 void ThumbnailService::RenderModel(const AssetItem& item,const ModelStudioView& view,MousePickFrameBuffer& picking,
     PointShadowFrameBuffer& point,CascadeShadowFrameBuffer& sun)
 {
     auto& s=*state;auto& stage=s.modelStage;
     const bool newSession=stage.session!=view.session;
+    // The job keeps its single staged model private until the complete card
+    // can be published. Redraw it in the interactive studio as bindings arrive.
+    ModelCache* staging=nullptr;
+    if(item.stageLease && s.active && s.active->item.ref==item.ref && s.pending && !s.obsolete){
+        const auto candidate=s.pending->staging.models.find(item.ref.uri);
+        if(candidate!=s.pending->staging.models.end() &&
+           candidate->second.meshes.size()==candidate->second.record.model.meshes.size()){
+            staging=&s.pending->staging;
+            QueueRequest(item,true,true);
+        }
+    }
     if(!newSession && stage.asset==item.ref && stage.revision==view.revision && stage.camera==view.camera &&
         stage.anisotropy==s.doc.EffectiveAnisotropy()){
         stage.RefreshPost(s.doc.ViewSettings().bloom[0],stage.status);return;
     }
-    auto* model=Model(item.ref);
-    if(!model){RequestModel(item);stage.status=*Error(item)?Error(item):"Preparing model geometry...";return;}
+    auto* model=staging?&staging->models.at(item.ref.uri):Model(item.ref);
+    if(!model){
+        const auto* failure=Error(item);
+        if(*failure)stage.status=failure;
+        else {RequestModel(item);stage.status="Preparing model geometry...";}
+        return;
+    }
     const bool live=s.doc.ModelAssets().models.contains(item.ref.uri);
     auto& mats=live?s.doc.MaterialAssets():s.surfaces;
-    if(newSession || stage.asset!=item.ref || stage.bindings!=view.bindingRevision){
+    if(staging){
+        if(!stage.preview.neutral){
+            auto handle=s.doc.Resources().NeutralPreviewMaterial();
+            if(!handle){stage.status=DescribeSceneResourceError(handle.error());return;}
+            if(!*handle){stage.status="Preparing preview shaders...";return;}
+            stage.preview.neutral=*handle;
+        }
+        if(stage.asset!=item.ref || newSession){
+            stage.retainedMaterials.clear();
+            for(const auto& [uri,material]:s.pending->materials)stage.retainedMaterials.insert(uri);
+        }
+    }else if(newSession || stage.asset!=item.ref || stage.bindings!=view.bindingRevision){
         stage.retainedMaterials.clear();
         auto ready=[&](const SceneAssetRef& ref){
             stage.retainedMaterials.insert(ref.uri);
@@ -59,14 +111,20 @@ void ThumbnailService::RenderModel(const AssetItem& item,const ModelStudioView& 
     if(stage.asset!=item.ref || !std::ranges::equal(stage.poses,view.poses,[](const auto& a,const auto& b){return a.node==b.node && a.transform==b.transform;})){
         if(stage.root)(void)s.studio.DestroyEntity(stage.root);
         stage.root={};stage.binding={};stage.parts.clear();stage.assigned.clear();stage.bindings=0;stage.asset=item.ref;stage.poses=view.poses;
+        stage.preview.pending.clear();
+        if(!staging)stage.preview.neutral={};
     }
     if(newSession){stage.bindings=stage.revision=0;stage.session=view.session;}
     const auto start=std::chrono::steady_clock::now();
-    Card result;s.Render(item,result,s.doc.Resources(),mats,live?s.doc.ModelAssets():s.models,picking,point,sun,&view.camera,&view);
+    Card result;s.Render(item,result,s.doc.Resources(),mats,staging?*staging:live?s.doc.ModelAssets():s.models,picking,point,sun,&view.camera,&view);
     stage.submitMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     stage.status=std::move(result.error);if(s.preparingEnvironment)return;stage.revision=view.revision;stage.camera=view.camera;
     stage.anisotropy=s.doc.EffectiveAnisotropy();
-    if(stage.status.empty())++stage.frames;
+    if(stage.status.empty()){
+        ++stage.frames;
+        if(item.stageLease && LoadingTrace())LoadingEvent("import-view",stage.preview.pending.empty()?"authored":"preview",
+            std::format("{},{},{},{},{}",stage.binding.draws.size(),stage.preview.pending.size(),stage.submitMs,view.camera.azimuth,item.ref.uri));
+    }
 }
 
 bool ThumbnailService::State::PrepareModelSubject(const AssetItem& item,const ModelStudioView& view,
@@ -77,9 +135,13 @@ bool ThumbnailService::State::PrepareModelSubject(const AssetItem& item,const Mo
     if(stage.binding.nodes.empty()){
         ProjectModelInstance instance;instance.asset=item.ref;instance.nodeEdits=view.poses;
         Component::VisibilityComponent visible;visible.layers=2;
-        auto result=InstantiateModel(project,studio,stage.root,instance,visible,resources,mats,cache);
+        const bool preview=item.stageLease && pending && &cache==&pending->staging;
+        auto result=InstantiateModel(project,studio,stage.root,instance,visible,resources,mats,cache,preview?&stage.preview:nullptr);
         if(!result){error=result.error().detail;return false;}
         stage.binding=std::move(*result);
+        // Import settings have no draft slot edits. The normal instance binder
+        // has already resolved the model defaults, including any fallback.
+        if(preview)stage.bindings=view.bindingRevision;
     }
     if(stage.parts.empty() || stage.scale!=view.rootScale){
         if(!studio.SetLocalScale(stage.root,view.rootScale)){error="The model scale is unavailable.";return false;}

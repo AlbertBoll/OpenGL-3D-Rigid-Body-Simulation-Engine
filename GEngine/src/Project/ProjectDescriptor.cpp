@@ -138,7 +138,8 @@ namespace GEngine::Project
         return root;
     }
 
-    Result<void> Wire::Write(const fs::path& file, yyjson_mut_doc& document, std::string* emittedBytes)
+    Result<void> Wire::Write(const fs::path& file, yyjson_mut_doc& document, std::string* emittedBytes,
+                             const std::string* expectedBytes)
     {
         size_t size{};
         std::unique_ptr<char, decltype(&free)> bytes(yyjson_mut_write(&document, YYJSON_WRITE_PRETTY, &size), free);
@@ -154,6 +155,11 @@ namespace GEngine::Project
         writer.write(bytes.get(), static_cast<std::streamsize>(size));
         writer.close();
         if (!writer) return Fail(ErrorCode::Io, file, "Cannot write complete document.");
+        if (expectedBytes) {
+            std::string current;
+            if (!Read(file, &current) || current != *expectedBytes)
+                return Fail(ErrorCode::Conflict, file, "The asset changed during reimport.");
+        }
         fs::rename(temp, file, ec);
         if (ec) return Fail(ErrorCode::Io, file, ec.message());
         if (emittedBytes) *emittedBytes = std::move(saved);

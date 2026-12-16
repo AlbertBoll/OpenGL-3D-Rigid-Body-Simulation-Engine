@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Mesh/MeshAsset.h"
+#include <filesystem>
 
 namespace GEngine
 {
@@ -56,6 +57,14 @@ namespace GEngine
         MeshError meshError{}; // meaningful only for MeshValidationFailed, MemoryBudgetExceeded, Cancelled
     };
 
+    // Optional, local to a single worker request. A miss always follows the
+    // ordinary validation and normalization path. No GL objects enter the cache.
+    struct MeshDerivedData
+    {
+        std::filesystem::path directory;
+        unsigned requests{}, hits{}, writes{};
+    };
+
     // Bounds engine-owned heap payload, including adapter copies, normalization
     // scratch and completed MeshAsset storage. Assimp-owned internal allocations
     // are explicitly excluded by the Phase 51 owner-approved exception. Fixed
@@ -66,6 +75,7 @@ namespace GEngine
         std::size_t maxEngineBytes = SIZE_MAX;
         const void* cancellationContext{};
         bool (*stopRequested)(const void*) noexcept = nullptr;
+        MeshDerivedData* derived{};
         bool Stopped() const noexcept
         { return stopRequested && stopRequested(cancellationContext); }
     };

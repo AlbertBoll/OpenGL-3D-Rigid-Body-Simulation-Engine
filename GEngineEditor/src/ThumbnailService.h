@@ -1,5 +1,6 @@
 #pragma once
 #include "Project/ProjectAsset.h"
+#include "Core/BackgroundTask.h"
 #include "Project/ProjectEnvironment.h"
 #include "Renderer/RenderFrame.h"
 #include "Camera/CameraSnapshot.h"
@@ -66,6 +67,7 @@ namespace GEngine::Editor
         ThumbnailService(Project::SceneDocument&,const std::filesystem::path& cacheDirectory,size_t openingImageBytes=0);
         ThumbnailService(ThumbnailService&&) noexcept;
         Asset::AsyncUploadQueue* Queue() const;
+        std::filesystem::path DerivedDirectory(const char* product) const;
         ~ThumbnailService();
         void Draw(const AssetItem&, ImVec2 minimum, ImVec2 maximum, bool priority=false,bool compact=false);
         bool DrawCached(const AssetItem&, ImVec2 minimum, ImVec2 maximum);
@@ -106,11 +108,14 @@ namespace GEngine::Editor
         void DrawModel(ImVec2 minimum,ImVec2 maximum,const Project::SceneAssetRef* expected=nullptr) const;
         void CloseModel();
         const std::string& ModelStatus() const;
+        std::vector<BackgroundTask> ImportPreviewTasks(const AssetItem&) const;
+        bool ImportPreviewActive(const Project::StagedAssetIntake&) const;
         size_t ModelFrames() const;
         double ModelSubmitMs() const;
         bool ScheduleAuthoring(std::function<void()> work,size_t reservation,bool inventory=false);
         bool ScheduleOpeningPrefetch(std::function<void()> work,size_t reservation);
         bool OpeningPrefetchAvailable();
+        bool PromoteOpeningPrefetch();
         bool RetireScenePreview();
         void RecheckScenes();
         bool NeedsCapture() const;

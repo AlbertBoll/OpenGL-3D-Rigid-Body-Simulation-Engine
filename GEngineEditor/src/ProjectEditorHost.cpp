@@ -2656,10 +2656,10 @@ namespace GEngine::Editor
         {
             ImRect panel, field;
             float pad{}, header{};
-            bool footer{};
+            bool footer{}, offerCenter{};
         };
 
-        GizmoFieldLayout PlaceGizmoField(ImVec2 origin, ImVec2 size, glm::vec4 pivotClip, bool rotation, const char* unit)
+        GizmoFieldLayout PlaceGizmoField(ImVec2 origin, ImVec2 size, float toolbarHeight, glm::vec4 pivotClip, bool rotation, const char* unit)
         {
             GizmoFieldLayout layout;
             const float margin=E::Px(7);
@@ -2673,13 +2673,23 @@ namespace GEngine::Editor
             const float foot=D::LineHeight(D::Font(D::Type::Caption))+layout.pad;
             if (width-2*layout.pad-unitSpace<E::Px(55) || size.y<core+2*margin) return layout;
             layout.footer=size.y>=core+foot+2*margin;
-            const float height=core+(layout.footer ? foot : 0.f);
+            // Use the same projected pivot and handle clearance as the field's collision test.
+            const float clearance=std::max(E::Px(38),size.x*.10f);
+            const bool inFront=pivotClip.w>0.f;
+            const float x=origin.x+(.5f+.5f*(inFront ? pivotClip.x/pivotClip.w : 0.f))*size.x;
+            const float y=origin.y+(.5f-.5f*(inFront ? pivotClip.y/pivotClip.w : 0.f))*size.y;
+            const float topEdge=origin.y+toolbarHeight;
+            const bool low=y+clearance>origin.y+size.y;
+            const bool clipped=!inFront || std::abs(pivotClip.z)>pivotClip.w || low || y-clearance<topEdge ||
+                x-clearance<origin.x || x+clearance>origin.x+size.x;
+            const float action=layout.header+layout.pad;
+            layout.offerCenter=clipped && width>=E::Px(140) && size.y>=toolbarHeight+core+action+2*margin;
+            const float height=core+(layout.offerCenter ? action : layout.footer ? foot : 0.f);
             ImVec2 pos{origin.x+margin,origin.y+size.y-margin-height};
             // Keep the field stationary for a gesture and away from its starting handles.
-            if (pivotClip.w>0.f) {
-                const float x=origin.x+(.5f+.5f*pivotClip.x/pivotClip.w)*size.x;
-                const float y=origin.y+(.5f-.5f*pivotClip.y/pivotClip.w)*size.y;
-                const float clearance=std::max(E::Px(38),size.x*.10f);
+            if (layout.offerCenter && low && topEdge+margin+height<y-clearance)
+                pos.y=topEdge+margin;
+            else if (inFront) {
                 if (rotation && y+clearance<pos.y)
                     pos.x=std::clamp(x-width*.5f,pos.x,std::max(pos.x,origin.x+size.x-margin-width));
                 else if (x<pos.x+width+clearance && y>pos.y-clearance)
@@ -2706,7 +2716,7 @@ namespace GEngine::Editor
         }
     }
 
-    bool ProjectEditorHost::DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size)
+    bool ProjectEditorHost::DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size, float toolbarHeight)
     {
         auto& s=*session;
         auto& doc=*s.document;
@@ -2740,7 +2750,7 @@ namespace GEngine::Editor
         const bool scale=tool==E::TransformTool::Scale;
         const bool move=tool==E::TransformTool::Translate;
         const char* unit=move ? "m" : scale ? "factor" : "deg";
-        const auto layout=PlaceGizmoField(origin,size,s.Pane(slot).snapshot->Projection()*s.Pane(slot).snapshot->View()*(s.dragging?g.origin:pivot)[3],
+        const auto layout=PlaceGizmoField(origin,size,toolbarHeight,s.Pane(slot).snapshot->Projection()*s.Pane(slot).snapshot->View()*(s.dragging?g.origin:pivot)[3],
             tool==E::TransformTool::Rotate,unit);
         const bool visible=layout.panel.GetWidth()>0 && !layout.panel.IsInverted();
         const bool overField=visible && ctx.HoveredWindow==ImGui::GetCurrentWindow() && layout.panel.Contains(io.MousePos);
@@ -2929,7 +2939,12 @@ namespace GEngine::Editor
             if (active) draw.AddRect(field.Min,field.Max,accents[s.gizmoAxis],E::Px(4.5f),0,E::Px(1.5f));
         }
         const char* detail=n.error ? n.error : g.invalid ? s.message.c_str() : nullptr;
-        if (layout.footer) {
+        if (layout.offerCenter && !detail && !s.dragging && !n.editing && !navigation) {
+            ImGui::SetCursorScreenPos({field.Min.x,field.Max.y+layout.pad});
+            if (D::Button("Center gizmo",D::ButtonKind::Primary,{inner,layout.header}))
+                s.Pane(slot).CenterOnPivot(glm::dvec3(originWorld));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Center this view on the transform pivot. The selection stays in place.");
+        } else if (layout.footer) {
             const char* hint=detail ? detail : "Enter  Apply     Esc  Cancel";
             const ImVec2 a{field.Min.x,field.Max.y+layout.pad};
             ImVec2 limit{box.Max.x-layout.pad,box.Max.y};
@@ -4284,7 +4299,7 @@ namespace GEngine::Editor
             }
             const auto billboard=!current||s.pilot||!pane.snapshot?0:DrawSceneGuides(slot,origin,available);
             E::DrawPerformanceOverlay(s.performance,static_cast<E::OverlayMode>(display.overlay),hudOrigin,hudArea,pane.snapshot && hudArea.x>=E::Px(100) && hudArea.y>=E::Px(90));
-            const bool gizmoOwnsPointer=current && editing && pane.snapshot && slot==s.activeView && (!pane.overlayHovered || s.dragging || s.gesture.number.editing) && !popupInputOwned && display.transform && DrawGizmo(slot,origin,available);
+            const bool gizmoOwnsPointer=current && editing && pane.snapshot && slot==s.activeView && (!pane.overlayHovered || s.dragging || s.gesture.number.editing) && !popupInputOwned && display.transform && DrawGizmo(slot,origin,available,hudOffset);
             if(slot==s.activeView){
             const bool owned=GetInputManager()->PointerCapture()==Manager::InputLayer::View || s.dragging;
             if (pane.hovered && !owned && !s.marquee.owner && !popup && !s.content.Dirty() && !s.pilot && !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() && !gizmoOwnsPointer &&

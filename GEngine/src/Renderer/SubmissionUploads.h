@@ -30,10 +30,8 @@ namespace GEngine::RenderBackend
         };
         std::unique_ptr<Key[]> keys;
         std::size_t rows{};
-        static bool MeshTangentBasis(const FrameResources& resource)
+        static bool HasTangentFrame(const FrameResources& resource)
         {
-            const auto& slots=resource.Material().Textures();
-            if (slots.size()!=6 || !slots[1].texture) return false;
             const auto attributes=resource.Mesh()->Layout().attributes;
             bool tangent=false,bitangent=false;
             for (const auto& attr:attributes) {
@@ -50,7 +48,7 @@ namespace GEngine::RenderBackend
             const auto& decl=*m.Source()->Declaration();
             const auto role=std::ranges::find(roles,decl.Pipeline(),&ScenePipeline::pipeline);
             if(role==roles.end())return {};
-            std::uint32_t mask=MeshTangentBasis(resource)?64u:0u;
+            std::uint32_t mask=0;
             constexpr std::string_view names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
             const ResolvedMaterialTexture* metal=nullptr;
             const ResolvedMaterialTexture* rough=nullptr;
@@ -61,6 +59,10 @@ namespace GEngine::RenderBackend
                 if(found==std::begin(names)+2)metal=&m.Textures()[j];
                 if(found==std::begin(names)+3)rough=&m.Textures()[j];
             }
+            // Template slots are sorted by name. Use the semantic normal bit,
+            // independent of the presence or position of the AO texture.
+            if(role->typedMaterial && (mask&2u) && HasTangentFrame(resource))
+                mask|=64u;
             if(metal && rough && metal->texture.Get()==rough->texture.Get() &&
                metal->sampler.Identity()==rough->sampler.Identity() && metal->sampler.Revision()==rough->sampler.Revision())
                 mask|=128u;
@@ -121,13 +123,20 @@ namespace GEngine::RenderBackend
                 destination[3]=pipeline.transparentBlend==TransparentBlend::PremultipliedAlpha;
                 destination[4]=destination[5]=std::bit_cast<std::uint32_t>(1.f);
                 destination[6]=role->typedMaterial;
-                destination[7]=result.keys[i].coverage;
+                // Keep mesh capability in the key for shared materials. Only
+                // publish it when this material also requests mesh tangents.
+                destination[7]=result.keys[i].coverage & ~64u;
                 destination[8]=0;
                 destination[9]=std::bit_cast<std::uint32_t>(1.f);
                 destination[10]=std::bit_cast<std::uint32_t>(4.f);
                 destination[11]=std::bit_cast<std::uint32_t>(1.f);
                 const auto parameters=material.Source()->Declaration()->Parameters();
-                for(std::size_t j=0;j<parameters.size();++j) if(parameters[j].declaration.name=="u_tiling") {
+                for(std::size_t j=0;j<parameters.size();++j) {
+                    const auto& name=parameters[j].declaration.name;
+                    if(name=="materialChannels" && (result.keys[i].coverage&64u) &&
+                       material.Parameters()[j].type==MaterialParameterType::UnsignedInteger)
+                        destination[7]|=material.PackedWords()[material.Parameters()[j].wordOffset]&64u;
+                    if(name!="u_tiling") continue;
                     if(material.Parameters()[j].type!=MaterialParameterType::Float2)
                         return UploadError("material tiling layout",SubmissionCode::UnsupportedPipeline);
                     const auto at=material.Parameters()[j].wordOffset;

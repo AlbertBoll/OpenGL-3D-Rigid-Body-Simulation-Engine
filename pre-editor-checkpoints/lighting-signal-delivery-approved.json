@@ -1,0 +1,245 @@
+{
+  "checkpoint": "Lighting signal delivery and Center gizmo",
+  "dateUTC": "2026-12-16",
+  "status": "APPROVED_WITH_DOCUMENTED_EXCEPTIONS",
+  "publication": "The Owner authorized one scoped commit, annotated tag and push.",
+  "owner": {
+    "manualReview": "Completed on the exact ordinary Release x64 executable below.",
+    "scope": "Scoped lighting signal delivery correction and Center gizmo only.",
+    "exception": "The Owner accepts the unresolved stationary Bistro performance limitation for this checkpoint only. No future qualification threshold is waived.",
+    "visualQuality": "Overall visual quality remains substantially below the official Sun Temple images and matched Cycles references."
+  },
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-lighting-signal-delivery-approved",
+  "seal": {
+    "path": "logs/pre_editor/lighting-signal-delivery-publication/seal.json",
+    "sha256": "c8424cbb4d217c20334d4387bf92a176567799df5a6c6cd50db27aa3034b88d2",
+    "scope": "Reviewed source bytes, Git blobs, ordinary Release x64, original decision inputs, measurements and recovery identities. The provisional proposal and handoff remain archived locally."
+  },
+  "publicationParent": "642d91f4162fc02dec5fad9cf2bd4f052743f261",
+  "parentTag": "pre-editor-asset-pipeline-progressive-loading-approved",
+  "parentRecord": {
+    "path": "pre-editor-checkpoints/asset-pipeline-progressive-loading-approved.json",
+    "sha256": "d5c22edb7f1b8a2b10c1f47cdaec340454d1a81c4adffde3cbc89684471574f1"
+  },
+  "roadmap": {
+    "path": "docs/pre_editor/proposals/PHASE_42_BASELINE_REMEDIATION_AFTER_PHASE_43.md",
+    "sha256": "00a4bcec3a59389796458a9039eb35ab30ff97df54e5f6556970ab84709d9958"
+  },
+  "reviewed": {
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "configuration": "Release x64",
+    "executable": "6cbfc75323913257694eacce83e221f13e43589af4a1866972e6466b641f9782",
+    "bytes": 9197568,
+    "inventory": {
+      "path": "logs/pre_editor/lighting-gizmos/final.json",
+      "sha256": "90eba4168274e1dca1200705e22ea432dedc2f201ba45d11eaf006c18becbb52"
+    }
+  },
+  "implementation": [
+    {
+      "path": "GEngine/src/Renderer/SubmissionUploads.h",
+      "gitBlob": "0e05d2e361f28d75a2013fa1279ab4e613c4fb7f",
+      "sha256": "90e0e37eb9d7d3441c77eb455e60841c17855f595d16ea2778199cf99cd92c7a"
+    },
+    {
+      "path": "GEngineEditor/src/ProjectEditorHost.cpp",
+      "gitBlob": "a095e1c4f69ab3501c25652d69bbe5419e4ad0c2",
+      "sha256": "5513820c66d512f9b27fa3aabef66a87f8b021c0ab1c79057802faaecba85714"
+    },
+    {
+      "path": "GEngineEditor/src/ProjectEditorHost.h",
+      "gitBlob": "f1037544f3d844531dc92ef78ad1e512eb5af5ff",
+      "sha256": "9a88be09cf6d23a12bebf963f59b84451836492be6a853de28652e7ada94ec89"
+    },
+    {
+      "path": "GEngineEditor/src/SceneViewport.inl",
+      "gitBlob": "8d2a323f2bed7024d51c9ef6e5f335e248515376",
+      "sha256": "aba8f217f36108d212d82df254c5ab8c16ad270c63cbd3a04132365173bea35a"
+    },
+    {
+      "path": "tools/packed_material.py",
+      "gitBlob": "9779b4cbf17c4224dd1dee6cb5ce9b9c45bf41a5",
+      "sha256": "969473793816af686221d60e33bea71dcc05bc36a49efc12266fbfa57620e8f8"
+    }
+  ],
+  "documents": [
+    {
+      "path": "docs/pre_editor/LIGHTING_SIGNAL_DELIVERY_CLOSURE_REVIEW.md",
+      "sha256": "5861327a975db90e8bed0598aa5c927afb6c471fb5608de35d8a8cbd5841d27d"
+    },
+    {
+      "path": "docs/pre_editor/LIGHTING_SIGNAL_DELIVERY_OWNER_REVIEW.md",
+      "sha256": "264e7993dd3ad5e36955e2bb674cc9628cd4076187a6310ee8e8f7862f36062d"
+    }
+  ],
+  "publicationPaths": [
+    "GEngine/src/Renderer/SubmissionUploads.h",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/ProjectEditorHost.h",
+    "GEngineEditor/src/SceneViewport.inl",
+    "docs/pre_editor/LIGHTING_SIGNAL_DELIVERY_CLOSURE_REVIEW.md",
+    "docs/pre_editor/LIGHTING_SIGNAL_DELIVERY_OWNER_REVIEW.md",
+    "pre-editor-checkpoints/lighting-signal-delivery-approved.json",
+    "tools/packed_material.py"
+  ],
+  "exclusions": "Keep raw evidence, comparison viewers, reference images, private tools and profiles, licensed inputs, projects, bakes, logs and build packages local. No other working paths included.",
+  "stationaryBistro": {
+    "disposition": "Owner accepted this limitation for this checkpoint only. Original P95 and P99 missed both matched and Recovery limits. The single reverse comparison met both sets of limits. FPS decreased in both orders. Preserve the two results separately.",
+    "causality": "Unresolved. The available traces cannot separate engine work, driver waits and scheduling.",
+    "fullPerformanceNonRegressionEstablished": false,
+    "futureThresholdsWaived": false,
+    "metrics": [
+      "FPS",
+      "P95 ms",
+      "P99 ms"
+    ],
+    "observer": "ETW submission intervals, 120 discarded then 2000 consecutive. UNQUALIFIED_MAPPING.",
+    "gates": {
+      "fps": 60,
+      "p95_ms": 16.67,
+      "p99_ms": 20,
+      "fps_loss_pct": 5,
+      "p95_increase_max_of": [
+        0.05,
+        0.2
+      ],
+      "p99_increase_max_of": [
+        0.05,
+        0.5
+      ]
+    },
+    "historicalRecoveryLimits": [
+      111.72723585354282,
+      10.15497,
+      11.04327
+    ],
+    "original": {
+      "fpsChangePercent": -2.7872775944139505,
+      "order": [
+        "approved",
+        "candidate"
+      ],
+      "approved": [
+        116.163558615789,
+        9.3501,
+        10.944
+      ],
+      "candidate": [
+        112.92575777361719,
+        10.1836,
+        12.0207
+      ],
+      "matchedLimits": [
+        110.35538068499955,
+        9.817604999999999,
+        11.491200000000001
+      ],
+      "matchedWithin": [
+        true,
+        false,
+        false
+      ],
+      "recoveryWithin": [
+        true,
+        false,
+        false
+      ],
+      "traceAnalysis": {
+        "path": "logs/pre_editor/lighting-closure/forward.json",
+        "sha256": "44693a823e3f098a361f66e4309b25be1c3d9bdf85a5de5abb58c90c895c4a5e"
+      }
+    },
+    "reverse": {
+      "fpsChangePercent": -1.1427662933372718,
+      "order": [
+        "candidate",
+        "approved"
+      ],
+      "approved": [
+        116.18588935967476,
+        9.4053,
+        9.9662
+      ],
+      "candidate": [
+        114.85815617845826,
+        9.8126,
+        10.3506
+      ],
+      "matchedLimits": [
+        110.37659489169101,
+        9.875565,
+        10.4662
+      ],
+      "matchedWithin": [
+        true,
+        true,
+        true
+      ],
+      "recoveryWithin": [
+        true,
+        true,
+        true
+      ],
+      "traceAnalysis": {
+        "path": "logs/pre_editor/lighting-closure/reverse.json",
+        "sha256": "dfd7bdd3683391c0e94e46b33ff4dd949aa858e5815999039607e49c3d23317d"
+      }
+    }
+  },
+  "reused": {
+    "sponza": {
+      "path": "logs/pre_editor/lighting-gizmos/sponza.json",
+      "sha256": "98cd5eb33ead324071cf5696aeb76d4d3aa9218e26d06efcbc33c45eb86f88a1"
+    },
+    "bistro": {
+      "path": "logs/pre_editor/lighting-gizmos/frontage.json",
+      "sha256": "6b36b03420249cb11913a16cf71fbc5aa9e552e163014391493388b16923881d"
+    },
+    "checks": "Original Owner, lighting, gizmo, Sponza and moving Bistro evidence retained."
+  },
+  "openVisualRequirements": [
+    "Campaign C — Demand-driven Texture Residency",
+    "Static Lighting & Visibility Fidelity Qualification",
+    "Surface Detail & PBR Qualification",
+    "Generalization and final qualification",
+    "View-dependent Lighting Correctness and Temporal Stability",
+    "Scene Rendering Generalization"
+  ],
+  "qualification": "All historical misses, dispositions, performance, fidelity, memory safety and recovery obligations remain. Phase 43 remains rejected and unpublished. No next campaign.",
+  "localRecovery": {
+    "verification": {
+      "path": "logs/pre_editor/lighting-closure/recovery.json",
+      "sha256": "3bc205c6160b58dcbff116e9833bb8f20dab06ef0fb88de0e6f3aea52c360838"
+    },
+    "base": {
+      "path": "logs/pre_editor/progressive-loading/workspace/release.zip",
+      "sha256": "f4c8afbb7d42d6d96ade758312aa045838af34f0cfbc0092b1b6a12293685e46"
+    },
+    "candidateOverlay": {
+      "path": "logs/pre_editor/lighting-closure/release-x64-overlay.zip",
+      "sha256": "092a890d6e10a147830d3a4a369d45b1dcedb3d1df464b9d0e99fe9d0a19c4fc"
+    },
+    "implementation": {
+      "path": "logs/pre_editor/lighting-closure/implementation.zip",
+      "sha256": "5862aac62245676854dc27af3ae2c61fa02acb033606af8343e11fc9eb2bba77"
+    },
+    "evidence": {
+      "path": "logs/pre_editor/lighting-closure/evidence.json",
+      "sha256": "9f7b68f553b9d6cfa7ab8eab28671cfa464441434e5284908738eb2959ad252c"
+    },
+    "parentEvidence": {
+      "path": "logs/pre_editor/asset-pipeline-progressive-loading-publication/integrity.json",
+      "sha256": "ae7ecf77e217bc053e4927f6f2ca085ca45237759d54aad0e58381bfe99e30d5"
+    },
+    "lighting": {
+      "path": "logs/pre_editor/light-delivery/inventory.json",
+      "sha256": "7071b6adddfdd3dfefe7d1f6b6b06f7977850d32f578a34898ad6e36c6518dc4"
+    },
+    "editor": {
+      "path": "logs/pre_editor/lighting-gizmos/inventory.json",
+      "sha256": "de27b793d6c311f54ae95fd4e62f488052fcb84c4005ecd15d0ae23b387cadaa"
+    },
+    "instructions": "Use a fresh extraction of the original Build 8 Release package with only the lighting checkpoint overlay. All 324 reconstructed members match the installed inventory. Keep parent recovery packages separate."
+  }
+}

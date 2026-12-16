@@ -216,6 +216,30 @@ namespace
             camera.m_CameraMode=Camera::CameraMode::ARCBALL;camera.UpdateView();navigationOffset=p.offset;
             initialLens.projection=p.projection;initialLens.orthographicHeight=p.height;imageValid=pickValid=false;
         }
+        void CenterOnPivot(const glm::dvec3& target) {
+            const auto& view=snapshot->Description();
+            auto pose=Bookmark();
+            const auto delta=target-view.position;
+            const double range=glm::length(delta);
+            // Aim in place with the navigation axes, keeping the existing roll offset.
+            if(direction==ViewDirection::Free && view.projection==Projection::Perspective &&
+               range>view.nearPlane && range<view.farPlane){
+                pose.pitch=float(-std::asin(std::clamp(delta.y/range,-1.,1.)));
+                if(delta.x!=0. || delta.z!=0.)pose.yaw=float(std::atan2(delta.x,-delta.z));
+                pose.distance=float(range);
+            }else{
+                // Preserve axis views and orthographic scale. Recover a depth for clipped pivots.
+                const auto forward=view.orientation*glm::dvec3(0,0,-1);
+                const double depth=glm::dot(delta,forward);
+                if(depth>view.nearPlane && depth<view.farPlane && depth>0.)pose.distance=float(depth);
+                if(pose.distance<=view.nearPlane || pose.distance>=view.farPlane)
+                    pose.distance=float((view.nearPlane+view.farPlane)*.5);
+                pose.position=Vec3f(target-forward*double(pose.distance));
+            }
+            pose.pivot=Vec3f(target);
+            pendingAuthoredFocus=false;
+            SetPose(pose);
+        }
         void SetDirection(ViewDirection next) {
             if(next==direction)return;
             if(next==ViewDirection::Free){

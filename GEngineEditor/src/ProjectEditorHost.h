@@ -157,7 +157,7 @@ namespace GEngine::Editor
         bool WantsDetailedMetrics() const;
         void SetTimingActive(bool);
         void ReadSlowMetrics();
-        bool DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size);
+        bool DrawGizmo(unsigned slot,ImVec2 origin, ImVec2 size, float toolbarHeight);
         std::uint64_t DrawSceneGuides(unsigned slot,ImVec2 origin, ImVec2 size);
         void DrawProperties();
         void DrawGroupProperties();

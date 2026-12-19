@@ -25,6 +25,14 @@ namespace GEngine::Project
         size_t geometry{}, lighting{}, largestLighting{}, procedural{};
     };
 
+    // A header hint for resource planning and shader admission only.
+    // Loading still authenticates every byte and validates the complete graph.
+    struct SurfacePreview {
+        size_t bytes{};
+        bool sparse{}, regions{}, opponent{}, emissive{};
+    };
+    Result<SurfacePreview> PreviewSurface(const std::filesystem::path&,bool panelsOnly);
+
     Result<SceneResourceInventory> InventoryScene(const Descriptor&, std::span<const EntityRecord>,
         const SceneViewSettings&, const std::function<bool()>& cancelled);
 }

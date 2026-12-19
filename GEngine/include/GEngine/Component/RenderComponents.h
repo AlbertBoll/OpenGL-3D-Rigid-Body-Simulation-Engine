@@ -13,10 +13,11 @@ namespace GEngine
     // Default construction is invalid. This is not a packed picking pixel.
     using EntityRenderId = Asset::AssetHandle<EntityRenderTag>;
 
-    enum class ToneMapping : std::uint8_t { PbrNeutral, RawClipping, AgX };
+    enum class ToneMapping : std::uint8_t { PbrNeutral, RawClipping, AgX, Filmic };
     constexpr bool ValidToneMapping(ToneMapping value) noexcept
     {
-        return value == ToneMapping::PbrNeutral || value == ToneMapping::RawClipping || value == ToneMapping::AgX;
+        return value == ToneMapping::PbrNeutral || value == ToneMapping::RawClipping ||
+               value == ToneMapping::AgX || value == ToneMapping::Filmic;
     }
 
     namespace Component

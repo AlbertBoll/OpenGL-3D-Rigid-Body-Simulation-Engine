@@ -10,6 +10,7 @@
 #include "Core/RenderTarget.h"
 #include "Renderer/ShadowQuality.h"
 #include <thread>
+#include <functional>
 #include <expected>
 #include <string>
 
@@ -110,6 +111,10 @@ namespace GEngine
 		virtual void OnUIRender() {};
 		
 	protected:
+        // Stage the shadow pair first. Publish only after all other
+        // view resources have accepted the exact effective dimensions.
+        [[nodiscard]] FramebufferResult ApplyQualityTargets(const ShadowQualityDesc&,
+            const std::function<FramebufferResult(const ShadowQualityState&)>&);
         // Bind the primary Editor view to an already admitted target and its displayed image.
         void SetEditorViewportPixels(EditorViewportLogicalSize logical, EditorViewportPixelSize pixels) noexcept;
         // Activate on the context owner after validating a project. On close,

@@ -1,0 +1,3236 @@
+{
+  "kind": "BISTRO_NIGHT_INTEGRATED_RESEARCH_CHECKPOINT",
+  "status": "RESEARCH_CHECKPOINT_OWNER_VISUAL_REVIEW_PENDING",
+  "campaignOutcome": "INCOMPLETE",
+  "approval": false,
+  "performanceQualified": false,
+  "phase43": "REJECTED_UNPUBLISHED",
+  "objective": "docs/pre_editor/bistro_night/OBJECTIVES.md",
+  "termination": {
+    "condition": 3,
+    "outcome": "INCOMPLETE",
+    "reason": "Further progress requires a separate major rendering subsystem. Both the per-sample finite emitter integration and off-screen geometric glossy queries exceed the practical incremental optimization budget.",
+    "measuredRates": {
+      "stationary": 3.7985839239996815,
+      "moving": 3.601990852762238
+    },
+    "rateEvidence": "4ffd0d2f9d966d2b6dfbcc51445c67d03db8d577d4f87ce0dc72ac552fbb44a4",
+    "fullReferencePreserved": true,
+    "nextCampaignStarted": false
+  },
+  "publicationParent": "6f06b68a528b1eff1a939c01af3bbdf00bc98d64",
+  "branch": "refs/heads/pre-editor/refactor",
+  "tag": "pre-editor-bistro-night-integrated-checkpoint",
+  "destination": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+  "review": "docs/pre_editor/BISTRO_NIGHT_OWNER_REVIEW.md",
+  "createdUTC": "2026-12-19T11:17:12.980395+00:00",
+  "candidateLocalSHA256": "ad7558d5b4a8292c3e3393151b4a639ad5c0b1af3c04c6c6b77edf801925356e",
+  "editorSHA256": "64a15ed035a1b6774f361b57311601b9d3ad29880bf151234915a1cc40b5d690",
+  "fragmentSHA256": "c7b935f101a88503b1037c57fd49c9725b5eed85bdeadcdff67737daf382cf55",
+  "editorLocation": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+  "release": {
+    "solution": "GEngine.sln",
+    "target": "Build",
+    "configuration": "Release|x64",
+    "projects": [
+      "GEngineEditor",
+      "Breakout",
+      "GEngine",
+      "GEngineEditorCore",
+      "Jolt",
+      "PhysicsBenchmark",
+      "PhysicsTests",
+      "RayTracing",
+      "RenderingValidation",
+      "RigidBodySimulation",
+      "RuntimeAssets",
+      "glad"
+    ],
+    "warnings": 0,
+    "errors": 0,
+    "logSHA256": "ca29f15db043a1047ade93b7a860d5b00a400b421859c91c96d11bceb5e48270",
+    "runtimeAssetCount": 304
+  },
+  "retained": {
+    "physicalPixels": [
+      1920,
+      1080
+    ],
+    "MSAA": 4,
+    "anisotropy": 16,
+    "shadows": "High",
+    "filter": "ContactHardening",
+    "textures": "Full",
+    "geometry": "Full",
+    "lighting": "High Fidelity",
+    "reserveMiB": 1024,
+    "exposureEV": 8,
+    "toneMapping": "Filmic"
+  },
+  "workingInputs": {
+    "sourceArchiveSHA256": "0d50e3c724c6c5da19f8eb99ad3f53e36fec37ffa2df9621f9ccf0603f3934e1",
+    "ownerFrameSHA256": "a47cfcc085863591574a8bd62abf12075ef2e50adfa4ee0e051adc5f305f0c68",
+    "rendererReleaseIntegrationNoteSHA256": "bba70180bc5141872a7794a427e8216397b46467cf43b82f0be1f7c0cfdd8e30",
+    "importedAssetCount": 3025,
+    "filesDistributed": false
+  },
+  "localProduct": {
+    "runtime/LocalRelease/GEngine Showcase/Assets/Directional Lightmaps/Bistro Night.gehf": "7255a39759196333c56aeaa07e388de04d299e5af0ec09febd0aecc1e9acf0a4",
+    "runtime/LocalRelease/GEngine Showcase/Assets/Directional Lightmaps/Bistro Night.gelm": "bc02b854c55cfe4b7af0e707e8256aa0dfa03e4187349e6d6a1ca805b5dde28b",
+    "runtime/LocalRelease/GEngine Showcase/Assets/Scenes/Bistro/Bistro Night.gescene": "2a2330df0744119c325610a102c46af2aecfe3d48cdfc01f072a399eed7785d2",
+    "runtime/LocalRelease/GEngine Showcase/Bistro Night.geproject": "549ea570ff435cb589f156869bcb1fd0907bdfce924fea177feddc3803f744ef"
+  },
+  "layout": {
+    "sources": 132,
+    "faces": 2832120,
+    "sides": 3119314,
+    "sites": 27514010,
+    "geometry": 113284420,
+    "transport": 1655302064,
+    "baseSites": 20574821,
+    "tiles": 85669,
+    "reflection": 305065048,
+    "baseBytes": 89509000,
+    "lightingSha256": "4c1d13d504cea19a83f2be91a6b7c3bc3c8d44efb41c0a5c21d1e4267fe50492"
+  },
+  "transport": {
+    "solution": {
+      "config": [
+        "1",
+        "48",
+        "6",
+        "2048",
+        "density",
+        "contactBands"
+      ],
+      "sites": 27514010,
+      "launchToDirect": 26500.19,
+      "directRateM": 7.073,
+      "meanLights": 23.94,
+      "meanDirectQ": 0.0028227,
+      "passes": [
+        {
+          "passNumber": 1,
+          "elapsedWithIO": 2754.9900000000016,
+          "samples": 512,
+          "hemisphereRays": 14087173120,
+          "rateM": 5.116,
+          "meanIndirectQ": 0.00021343
+        },
+        {
+          "passNumber": 2,
+          "elapsedWithIO": 2275.9500000000007,
+          "samples": 512,
+          "hemisphereRays": 14087173120,
+          "rateM": 6.19,
+          "meanIndirectQ": 0.00023599
+        },
+        {
+          "passNumber": 3,
+          "elapsedWithIO": 2270.9799999999996,
+          "samples": 512,
+          "hemisphereRays": 14087173120,
+          "rateM": 6.203,
+          "meanIndirectQ": 0.00024049
+        },
+        {
+          "passNumber": 4,
+          "elapsedWithIO": 2384.6900000000023,
+          "samples": 512,
+          "hemisphereRays": 14087173120,
+          "rateM": 5.907,
+          "meanIndirectQ": 0.00024149
+        },
+        {
+          "passNumber": 5,
+          "elapsedWithIO": 2291.1399999999994,
+          "samples": 512,
+          "hemisphereRays": 14087173120,
+          "rateM": 6.149,
+          "meanIndirectQ": 0.00024175
+        },
+        {
+          "passNumber": 6,
+          "elapsedWithIO": 8999.259999999995,
+          "samples": 2048,
+          "hemisphereRays": 56348692480,
+          "rateM": 6.261,
+          "meanIndirectQ": 0.00024181
+        }
+      ],
+      "hemisphereRays": 126784558080,
+      "elapsed": 47477.69,
+      "peakPrivate": 4287311872,
+      "minimumFreeRAM": 1028931584,
+      "minimumFreeDisk": 28490625024
+    },
+    "measuredLinks": 658693413,
+    "encodedBytes": 1325134428,
+    "unpackedBytes": 2170363568,
+    "decodedComparison": true,
+    "gpuBytes": 2163160532
+  },
+  "reference": {
+    "blender": "4.5.17 LTS",
+    "build": "2f5ec98689b8",
+    "gpu": [
+      "NVIDIA GeForce RTX 3070 Laptop GPU"
+    ],
+    "counts": {
+      "uniqueModels": 1252,
+      "instances": 1296,
+      "materials": 115,
+      "triangles": 2832120
+    },
+    "size": [
+      1920,
+      1080
+    ],
+    "spp": 256,
+    "bounces": 6,
+    "seed": 42
+  },
+  "comparison": {
+    "summary": {
+      "count": 25,
+      "mean": {
+        "rgbMAE": 3.5333245370370374,
+        "rmse": 6.955722682831425,
+        "logMAE": 0.05543377363359204,
+        "logRMS": 0.11464271035849949,
+        "bias": -1.9075572725494772,
+        "highMAE": 1.582451617430085
+      },
+      "matchedAnchor": {
+        "rgbMAE": 3.5333245370370374,
+        "rmse": 6.955722682831425,
+        "logMAE": 0.05543377363359204,
+        "logRMS": 0.11464271035849949,
+        "bias": -1.9075572725494772,
+        "highMAE": 1.582451617430085
+      },
+      "owner": 8.649752674897119
+    },
+    "views": {
+      "cafe": {
+        "rgbMAE": 3.571328446502058,
+        "rmse": 6.821169847540213,
+        "logMAE": 0.052953435405490586,
+        "bias": -1.8307370341360787,
+        "highMAE": 2.0541984146170713
+      },
+      "frontage": {
+        "rgbMAE": 3.55044045781893,
+        "rmse": 6.992444780970222,
+        "logMAE": 0.05356899736407793,
+        "bias": -1.9793198785774502,
+        "highMAE": 1.966293555524383
+      },
+      "masonry": {
+        "rgbMAE": 2.782432806069959,
+        "rmse": 5.3815073597903185,
+        "logMAE": 0.04206024254083483,
+        "bias": -1.3554848883300732,
+        "highMAE": 1.5717732136160913
+      },
+      "arch": {
+        "rgbMAE": 3.2739462770061727,
+        "rmse": 6.209851694662413,
+        "logMAE": 0.04980035903300157,
+        "bias": -1.1290210842726074,
+        "highMAE": 1.9030966688652542
+      },
+      "street": {
+        "rgbMAE": 3.9353886959876543,
+        "rmse": 8.03672015717691,
+        "logMAE": 0.059028819119075565,
+        "bias": -1.664638476379986,
+        "highMAE": 2.1350447680517175
+      },
+      "terrace": {
+        "rgbMAE": 3.9642301633230455,
+        "rmse": 7.647801776329644,
+        "logMAE": 0.06523218070645077,
+        "bias": -2.789632523503143,
+        "highMAE": 1.6655632176414232
+      },
+      "glazing": {
+        "rgbMAE": 3.3503017296810698,
+        "rmse": 5.919807501314841,
+        "logMAE": 0.05561446381951482,
+        "bias": -3.027789507107292,
+        "highMAE": 0.9821490035616947
+      },
+      "scooter": {
+        "rgbMAE": 3.819596193415638,
+        "rmse": 8.216405365464245,
+        "logMAE": 0.05672674722576205,
+        "bias": -2.117976308609704,
+        "highMAE": 1.8094799608066288
+      },
+      "gateway": {
+        "rgbMAE": 2.912596289866255,
+        "rmse": 6.494083586175065,
+        "logMAE": 0.04400621623632999,
+        "bias": -1.3398514451486931,
+        "highMAE": 1.7874718585887832
+      },
+      "lane": {
+        "rgbMAE": 3.1291549318415637,
+        "rmse": 5.229305507600507,
+        "logMAE": 0.045214598306893644,
+        "bias": -2.01442154269401,
+        "highMAE": 1.3130379775041288
+      },
+      "courtyard": {
+        "rgbMAE": 3.288754179526749,
+        "rmse": 7.477709760435803,
+        "logMAE": 0.0519301408016087,
+        "bias": -0.9841072272759989,
+        "highMAE": 2.0745097785616395
+      },
+      "roof": {
+        "rgbMAE": 3.4001067386831276,
+        "rmse": 6.36722635863196,
+        "logMAE": 0.04989245628596651,
+        "bias": -1.6912850197611584,
+        "highMAE": 1.8552770238298755
+      },
+      "flowers": {
+        "rgbMAE": 4.893589248971193,
+        "rmse": 9.720737849647206,
+        "logMAE": 0.08093214836452384,
+        "bias": -1.3092963070410626,
+        "highMAE": 1.9212552622215555
+      },
+      "paving": {
+        "rgbMAE": 3.860508616255144,
+        "rmse": 6.468093530932984,
+        "logMAE": 0.055770171545392835,
+        "bias": -2.1577919302819253,
+        "highMAE": 1.5808911248883804
+      },
+      "stones": {
+        "rgbMAE": 2.7017465599279835,
+        "rmse": 3.9167916195263923,
+        "logMAE": 0.03795990615559043,
+        "bias": -0.2585381946731991,
+        "highMAE": 0.8835165936784297
+      },
+      "canopy": {
+        "rgbMAE": 4.0573366769547325,
+        "rmse": 8.221752246640861,
+        "logMAE": 0.06575118940044591,
+        "bias": -2.580383268022381,
+        "highMAE": 1.5045853218785998
+      },
+      "facade": {
+        "rgbMAE": 3.1046182163065845,
+        "rmse": 6.859276316467223,
+        "logMAE": 0.047057089126018595,
+        "bias": -1.0638659670196162,
+        "highMAE": 1.7006905254756117
+      },
+      "arcade": {
+        "rgbMAE": 2.8239525462962964,
+        "rmse": 5.19887196187076,
+        "logMAE": 0.04147959695613729,
+        "bias": -1.1956928547869299,
+        "highMAE": 1.5241430871073212
+      },
+      "metal": {
+        "rgbMAE": 4.35490981867284,
+        "rmse": 11.418485010248494,
+        "logMAE": 0.0662250814888741,
+        "bias": -2.035208875717808,
+        "highMAE": 1.9049998094420018
+      },
+      "bookshop": {
+        "rgbMAE": 4.054031314300412,
+        "rmse": 7.893336929050628,
+        "logMAE": 0.06019106030218794,
+        "bias": -2.1563819844757757,
+        "highMAE": 1.319219198698629
+      },
+      "pharmacy": {
+        "rgbMAE": 4.0992513824588475,
+        "rmse": 9.557954376643464,
+        "logMAE": 0.08197433318576389,
+        "bias": -0.9420124693669631,
+        "highMAE": 2.163352813783498
+      },
+      "pan00": {
+        "rgbMAE": 3.3791509130658435,
+        "rmse": 5.945939340200645,
+        "logMAE": 0.05619371459823239,
+        "bias": -3.0821752805834532,
+        "highMAE": 0.9817234825666851
+      },
+      "pan04": {
+        "rgbMAE": 3.3671114647633744,
+        "rmse": 5.940399430144449,
+        "logMAE": 0.05598694230895444,
+        "bias": -3.0662294671481853,
+        "highMAE": 0.9821527624170119
+      },
+      "pan12": {
+        "rgbMAE": 3.3387844007201646,
+        "rmse": 5.982745251198712,
+        "logMAE": 0.0553396121353796,
+        "bias": -2.9767670232562327,
+        "highMAE": 0.9875897610241444
+      },
+      "pan16": {
+        "rgbMAE": 3.319845357510288,
+        "rmse": 5.97464951212165,
+        "logMAE": 0.05495483842729255,
+        "bias": -2.940323255567202,
+        "highMAE": 0.9892752514015588
+      }
+    },
+    "returnedViews": [
+      [
+        "cafe",
+        "return"
+      ],
+      [
+        "legacyshow",
+        "legacyreturn"
+      ],
+      [
+        "glazing",
+        "pan08"
+      ]
+    ],
+    "images": 54,
+    "beforeAndAfterBitExactBuffers": 73,
+    "bitwiseEqual": false,
+    "differences": {
+      "rgba": {
+        "buffers": 54,
+        "pixels": 111974400,
+        "equal": 50,
+        "changed": 4,
+        "over1": 0,
+        "alpha": 0,
+        "maximum": 1.0,
+        "mae": 1.1907483615302546e-08
+      },
+      "fp16": {
+        "buffers": 54,
+        "pixels": 111974400,
+        "equal": 23,
+        "changed": 188,
+        "over1": 0,
+        "alpha": 0,
+        "maximum": 1.52587890625e-05,
+        "mae": 3.497250408792692e-13
+      }
+    },
+    "priorQuality": {
+      "offline": "cyclesD",
+      "count": 25,
+      "mean": {
+        "rgbMAE": 3.5333245370370374,
+        "rmse": 6.955722691582386,
+        "logMAE": 0.055433773619793285,
+        "highMAE": 1.582451639040742,
+        "bias": -1.9075573001419663
+      },
+      "owner": 8.649752674897119
+    },
+    "admissionCorrection": {
+      "prior": "3ee993e88ddafb7425d82dfd187c08c1ccce3360df9177086cf5baf608b82131",
+      "source": "GEngine/src/Renderer/FrameSubmission.cpp",
+      "previousSHA256": "6d7497e2a9527c6361add4ff44a50a2edd663e0034c3406f41f8ab2a1eab7c74",
+      "builtSHA256": "827426842fea8c65464b109b13e4f8dcdcf3175c1d68dc4a147934749eb782d5",
+      "comparedBuffers": 108,
+      "changedPixels": 0,
+      "editDeltas": {
+        "cafe": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "cammove": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "camback": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "move": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "back": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "redo": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "restored": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "return": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "glazing": {
+          "linear": 8,
+          "linearMax": 2.384185791015625e-07,
+          "display": 0,
+          "displayMax": 0
+        },
+        "pharmacy": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        },
+        "original": {
+          "linear": 0,
+          "linearMax": 0.0,
+          "display": 0,
+          "displayMax": 0
+        }
+      },
+      "curvePixelsOverOne": 6
+    },
+    "matchedEXRs": 25,
+    "referenceCommonSceneSHA256": "6a3a4a8e89bf11e0b983d93602f8f5f41ad2d59a52b033eceb3415b5f6b19f38"
+  },
+  "requiredWorkloads": {
+    "requiredFPS": 30,
+    "subject": "residentOptimized",
+    "source": "be8ef9b69d835aad829cc3ddcc25f8bf09aa1a1f26fc165695fd8dde25a14aaa",
+    "groups": {
+      "stationary": {
+        "fps": 3.7985839239996815,
+        "intervals": 40,
+        "seconds": 10.530239899999996,
+        "meets30": false,
+        "deficitFPS": 26.201416076000317,
+        "excessMeanMS": 229.92266416666658
+      },
+      "moving": {
+        "fps": 3.601990852762238,
+        "intervals": 80,
+        "seconds": 22.209939800000008,
+        "meets30": false,
+        "deficitFPS": 26.39800914723776,
+        "excessMeanMS": 244.29091416666674
+      }
+    },
+    "windows": {
+      "cafe": {
+        "fps": 2.9952473810754996,
+        "intervals": 20,
+        "seconds": 6.6772448,
+        "meets30": false,
+        "deficitFPS": 27.0047526189245,
+        "excessMeanMS": 300.5289066666667
+      },
+      "descent": {
+        "fps": 2.9298673549432923,
+        "intervals": 20,
+        "seconds": 6.826247600000001,
+        "meets30": false,
+        "deficitFPS": 27.07013264505671,
+        "excessMeanMS": 307.9790466666667
+      },
+      "street": {
+        "fps": 3.3510155252549287,
+        "intervals": 20,
+        "seconds": 5.9683399999999995,
+        "meets30": false,
+        "deficitFPS": 26.64898447474507,
+        "excessMeanMS": 265.08366666666666
+      },
+      "terrace": {
+        "fps": 5.190767047692326,
+        "intervals": 20,
+        "seconds": 3.8529951000000002,
+        "meets30": false,
+        "deficitFPS": 24.809232952307674,
+        "excessMeanMS": 159.31642166666668
+      },
+      "turn": {
+        "fps": 5.737582430053779,
+        "intervals": 20,
+        "seconds": 3.485788699999999,
+        "meets30": false,
+        "deficitFPS": 24.262417569946223,
+        "excessMeanMS": 140.95610166666663
+      },
+      "scooter": {
+        "fps": 3.3729295588115384,
+        "intervals": 20,
+        "seconds": 5.9295634999999995,
+        "meets30": false,
+        "deficitFPS": 26.62707044118846,
+        "excessMeanMS": 263.14484166666665
+      }
+    },
+    "bothMeet30": false,
+    "outcome": "INCOMPLETE",
+    "ordinary": "residentRelease",
+    "application": "64a15ed035a1b6774f361b57311601b9d3ad29880bf151234915a1cc40b5d690",
+    "shader": "c7b935f101a88503b1037c57fd49c9725b5eed85bdeadcdff67737daf382cf55",
+    "project": "549ea570ff435cb589f156869bcb1fd0907bdfce924fea177feddc3803f744ef"
+  },
+  "applicationControl": {
+    "wallInteractive": 32.67100000008941,
+    "enabledMs": 32092.1,
+    "earliestPreviewMs": 15137.2,
+    "lighting": {
+      "companion": 2073651532,
+      "transferPeak": 2075748684,
+      "before": 7767494656,
+      "after": 7653134336,
+      "reserve": 1073741824,
+      "total": 2163160532
+    },
+    "ledger": {
+      "limit": 8589934592,
+      "peak": 6642621574,
+      "liveAtExit": 0,
+      "refusals": 0,
+      "texture": 3836567294,
+      "mesh": 202269892,
+      "shadow": 0,
+      "viewport": 174182404,
+      "thumbnail": 589824,
+      "submission": 265851628,
+      "transfer": 0,
+      "environment": 2163160532,
+      "refusedTexture": 0,
+      "refusedMesh": 0,
+      "refusedShadow": 0,
+      "refusedViewport": 0,
+      "refusedThumbnail": 0,
+      "refusedSubmission": 0,
+      "refusedTransfer": 0,
+      "refusedEnvironment": 0,
+      "lastRequest": 0,
+      "lastAvailable": 0
+    },
+    "process": {
+      "Dedicated Usage": 6836707328,
+      "Shared Usage": 2157637632,
+      "Local Usage": 6864195584,
+      "Non Local Usage": 2130149376,
+      "Total Committed": 8995610624
+    },
+    "board": {
+      "samples": 397,
+      "usedMiB": 6927,
+      "freeMiB": 1091,
+      "initialMiB": 421,
+      "highestTempC": 79
+    },
+    "freeGiB": 25.485172271728516,
+    "privatePeak": 11884204032,
+    "rssPeak": 6562181120
+  },
+  "stationaryControl": {
+    "frames": 84,
+    "wallFPS": 2.9806112409729124,
+    "elapsedSeconds": 28.1821389,
+    "frameMS": {
+      "min": 327.7138,
+      "median": 332.12194999999997,
+      "p95": 363.52810500000004,
+      "p99": 378.363634,
+      "max": 379.2934,
+      "n": 84,
+      "mean": 335.36418214285715
+    },
+    "gpuSumMS": {
+      "min": 328.254464,
+      "median": 332.162048,
+      "p95": 363.83559679999996,
+      "p99": 378.3197491199999,
+      "max": 378.52876799999996,
+      "n": 82,
+      "mean": 335.41073795121946
+    }
+  },
+  "matchedTrials": {
+    "fullReference": {
+      "groups": {
+        "stationary": {
+          "n": 40,
+          "fps": 1.4970126383009044,
+          "elapsed": 26.719881300000008,
+          "frameMS": {
+            "min": 466.4899,
+            "median": 654.5941,
+            "p95": 890.0672099999999,
+            "p99": 926.24887,
+            "max": 935.8222,
+            "n": 40,
+            "mean": 667.9970325
+          },
+          "renderPassMS": {
+            "min": 470.49420799999996,
+            "median": 655.6472319999999,
+            "p95": 895.2627712,
+            "p99": 914.66842112,
+            "max": 917.347328,
+            "n": 40,
+            "mean": 668.4486912
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.015232,
+            "masked": 74.4512512,
+            "opaque": 593.7278464,
+            "resolve": 0.2529536,
+            "skybox": 0.0007935999999999999,
+            "transparent": 0.0006144
+          }
+        },
+        "moving": {
+          "n": 80,
+          "fps": 1.4224135083908307,
+          "elapsed": 56.242435500000006,
+          "frameMS": {
+            "min": 32.7827,
+            "median": 797.3703499999999,
+            "p95": 946.696835,
+            "p99": 1086.816317,
+            "max": 1089.8086,
+            "n": 80,
+            "mean": 703.03044375
+          },
+          "renderPassMS": {
+            "min": 346.56358399999993,
+            "median": 804.3228159999999,
+            "p95": 946.9198336,
+            "p99": 1088.2245939199997,
+            "max": 1099.2855039999997,
+            "n": 80,
+            "mean": 719.2789504
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.0209664,
+            "masked": 87.6509184,
+            "opaque": 630.8139904,
+            "picking": 0.5395711999999999,
+            "resolve": 0.2518656,
+            "skybox": 0.0009344000000000002,
+            "transparent": 0.000704
+          }
+        },
+        "all": {
+          "n": 120,
+          "fps": 1.44643983712856,
+          "elapsed": 82.96231679999998,
+          "frameMS": {
+            "min": 32.7827,
+            "median": 790.8743,
+            "p95": 918.2053999999999,
+            "p99": 1071.7720590000001,
+            "max": 1089.8086,
+            "n": 120,
+            "mean": 691.35264
+          },
+          "renderPassMS": {
+            "min": 346.56358399999993,
+            "median": 791.6672,
+            "p95": 921.7368064,
+            "p99": 1075.28163328,
+            "max": 1099.2855039999997,
+            "n": 120,
+            "mean": 702.3355306666667
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.019054933333333333,
+            "masked": 83.25102933333334,
+            "opaque": 618.4519424000001,
+            "picking": 0.5395711999999999,
+            "resolve": 0.2522282666666666,
+            "skybox": 0.0008874666666666668,
+            "transparent": 0.0006741333333333334
+          }
+        }
+      },
+      "shader": "994e2f77684dd5b80b2b72ccbb67ab83f7a4df50d8762abfdce42846b84a59f1",
+      "board": {
+        "samples": 983,
+        "usedMiB": 6674,
+        "freeMiB": 1344,
+        "initialMiB": 421,
+        "highestTempC": 85
+      }
+    },
+    "residentOptimized": {
+      "groups": {
+        "stationary": {
+          "n": 40,
+          "fps": 3.7985839239996797,
+          "elapsed": 10.530239899999996,
+          "frameMS": {
+            "min": 188.5482,
+            "median": 272.27445,
+            "p95": 335.99632,
+            "p99": 336.264571,
+            "max": 336.4249,
+            "n": 40,
+            "mean": 263.25599750000003
+          },
+          "renderPassMS": {
+            "min": 189.44,
+            "median": 272.54015999999996,
+            "p95": 335.5474944,
+            "p99": 363.42424575999996,
+            "max": 380.959744,
+            "n": 40,
+            "mean": 264.3674112
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.022092800000000003,
+            "masked": 32.1609728,
+            "opaque": 231.85310719999998,
+            "resolve": 0.32962559999999996,
+            "skybox": 0.0008448,
+            "transparent": 0.0007679999999999999
+          }
+        },
+        "moving": {
+          "n": 80,
+          "fps": 3.601990852762239,
+          "elapsed": 22.209939800000008,
+          "frameMS": {
+            "min": 144.8073,
+            "median": 297.22074999999995,
+            "p95": 384.42648999999994,
+            "p99": 406.6831089999999,
+            "max": 419.4913,
+            "n": 80,
+            "mean": 277.6242475
+          },
+          "renderPassMS": {
+            "min": 152.142848,
+            "median": 297.20627199999996,
+            "p95": 365.94237439999984,
+            "p99": 406.9433958399998,
+            "max": 419.4385919999999,
+            "n": 80,
+            "mean": 277.5650176
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.0208384,
+            "masked": 32.8882816,
+            "opaque": 243.7658496,
+            "picking": 0.5631615999999999,
+            "resolve": 0.3252864,
+            "skybox": 0.0007423999999999999,
+            "transparent": 0.0008576
+          }
+        },
+        "all": {
+          "n": 120,
+          "fps": 3.6652211777567,
+          "elapsed": 32.740179700000006,
+          "frameMS": {
+            "min": 144.8073,
+            "median": 297.22074999999995,
+            "p95": 349.68398999999994,
+            "p99": 402.81996799999996,
+            "max": 419.4913,
+            "n": 120,
+            "mean": 272.83483083333334
+          },
+          "renderPassMS": {
+            "min": 152.142848,
+            "median": 297.20627199999996,
+            "p95": 348.73144319999983,
+            "p99": 403.081984,
+            "max": 419.4385919999999,
+            "n": 120,
+            "mean": 273.16581546666663
+          },
+          "gpuPassMeanMS": {
+            "debug": 0.021256533333333334,
+            "masked": 32.645845333333334,
+            "opaque": 239.79493546666666,
+            "picking": 0.5631615999999999,
+            "resolve": 0.32673280000000005,
+            "skybox": 0.0007765333333333335,
+            "transparent": 0.0008277333333333335
+          }
+        }
+      },
+      "shader": "c7b935f101a88503b1037c57fd49c9725b5eed85bdeadcdff67737daf382cf55",
+      "board": {
+        "samples": 498,
+        "usedMiB": 6925,
+        "freeMiB": 1093,
+        "initialMiB": 421,
+        "highestTempC": 83
+      }
+    }
+  },
+  "preNightControls": [
+    {
+      "scene": "S",
+      "intake": "controlS",
+      "installed": "proofS",
+      "fps": [
+        93.58270483058793,
+        93.67346292619787
+      ],
+      "fpsDeltaPct": 0.09698169739189577,
+      "cost": [
+        9.545567573333335,
+        9.525732693333334
+      ],
+      "peak": [
+        5942,
+        5853
+      ],
+      "room": [
+        2076,
+        2165
+      ],
+      "pools": {
+        "peak": -77417032,
+        "mesh": 1584,
+        "thumbnail": 2949120,
+        "submission": 1318816,
+        "transfer": -35651584,
+        "environment": -46034968
+      },
+      "drawMismatch": [],
+      "project": "2a2d86a515a3e510c60bad2d7fdcf4f9e8dd45171d663a2e2d1835924e7b3deb",
+      "intervals": 600,
+      "view": {
+        "count": 887992,
+        "changed": 1,
+        "over1": 0,
+        "max": 1,
+        "mae": 3.7537875716598045e-07,
+        "reference": "60a67124a8c61beabd1b04c875bc424a63dce0e6ad85099de04d7af7b13994ae",
+        "candidate": "de35818bdc4f9e2364a5276862d6e8337cb65942ca4c81da1ce33e97a4b99492"
+      },
+      "frameMS": [
+        {
+          "min": 2.9046,
+          "median": 10.702,
+          "p95": 11.994025,
+          "p99": 12.456513,
+          "max": 26.3196,
+          "n": 600,
+          "mean": 10.685735166666667
+        },
+        {
+          "min": 8.5403,
+          "median": 10.750699999999998,
+          "p95": 11.83305,
+          "p99": 12.189407,
+          "max": 13.157,
+          "n": 600,
+          "mean": 10.675381999999999
+        }
+      ],
+      "managedBytes": [
+        {
+          "limit": 8589934592,
+          "peak": 5507387569,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 4317336853,
+          "mesh": 162518600,
+          "shadow": 335544320,
+          "viewport": 176404720,
+          "thumbnail": 0,
+          "submission": 113904,
+          "transfer": 35651584,
+          "environment": 479817588,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        },
+        {
+          "limit": 8589934592,
+          "peak": 5429970537,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 4317336853,
+          "mesh": 162520184,
+          "shadow": 335544320,
+          "viewport": 176404720,
+          "thumbnail": 2949120,
+          "submission": 1432720,
+          "transfer": 0,
+          "environment": 433782620,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        }
+      ],
+      "wddmPeaks": [
+        {
+          "Dedicated Usage": 5802901504,
+          "Shared Usage": 338907136,
+          "Local Usage": 5889187840,
+          "Non Local Usage": 252620800,
+          "Total Committed": 6146142208
+        },
+        {
+          "Dedicated Usage": 5723467776,
+          "Shared Usage": 350441472,
+          "Local Usage": 5809754112,
+          "Non Local Usage": 264155136,
+          "Total Committed": 6069854208
+        }
+      ]
+    },
+    {
+      "scene": "B",
+      "intake": "controlB",
+      "installed": "proofB",
+      "fps": [
+        67.94767204820533,
+        68.3963822964719
+      ],
+      "fpsDeltaPct": 0.6603761905900507,
+      "cost": [
+        10.779124053333334,
+        10.813931519999999
+      ],
+      "peak": [
+        5743,
+        5736
+      ],
+      "room": [
+        2275,
+        2282
+      ],
+      "pools": {
+        "peak": -259024,
+        "thumbnail": -2359296,
+        "submission": 3120,
+        "transfer": 2097152
+      },
+      "drawMismatch": [],
+      "project": "b033563820b40932c6270d99fd95d19ca92c197865f80061d8f6ec8160388462",
+      "intervals": 600,
+      "view": {
+        "count": 887992,
+        "changed": 0,
+        "over1": 0,
+        "max": 0,
+        "mae": 0.0,
+        "reference": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca",
+        "candidate": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca"
+      },
+      "frameMS": [
+        {
+          "min": 12.5362,
+          "median": 14.79515,
+          "p95": 16.075409999999998,
+          "p99": 16.661143,
+          "max": 19.131,
+          "n": 600,
+          "mean": 14.717207666666667
+        },
+        {
+          "min": 10.0222,
+          "median": 14.6603,
+          "p95": 16.0815,
+          "p99": 16.450699999999998,
+          "max": 24.5991,
+          "n": 600,
+          "mean": 14.620656333333336
+        }
+      ],
+      "managedBytes": [
+        {
+          "limit": 8589934592,
+          "peak": 5287161434,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 3836567294,
+          "mesh": 202271476,
+          "shadow": 335544320,
+          "viewport": 176404720,
+          "thumbnail": 2949120,
+          "submission": 33637928,
+          "transfer": 0,
+          "environment": 699786576,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        },
+        {
+          "limit": 8589934592,
+          "peak": 5286902410,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 3836567294,
+          "mesh": 202271476,
+          "shadow": 335544320,
+          "viewport": 176404720,
+          "thumbnail": 589824,
+          "submission": 33641048,
+          "transfer": 2097152,
+          "environment": 699786576,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        }
+      ],
+      "wddmPeaks": [
+        {
+          "Dedicated Usage": 5610438656,
+          "Shared Usage": 598999040,
+          "Local Usage": 5696724992,
+          "Non Local Usage": 512712704,
+          "Total Committed": 6222159872
+        },
+        {
+          "Dedicated Usage": 5602168832,
+          "Shared Usage": 594804736,
+          "Local Usage": 5688455168,
+          "Non Local Usage": 508518400,
+          "Total Committed": 6211600384
+        }
+      ]
+    },
+    {
+      "scene": "T",
+      "intake": "controlT",
+      "installed": "proofT",
+      "fps": [
+        155.0212867479898,
+        157.85119898903673
+      ],
+      "fpsDeltaPct": 1.8254991300951984,
+      "cost": [
+        3.043193173333333,
+        3.0642517333333332
+      ],
+      "peak": [
+        3459,
+        3445
+      ],
+      "room": [
+        4559,
+        4573
+      ],
+      "pools": {},
+      "drawMismatch": [],
+      "project": "b45baa2db4981e7abdea52480f29fabf3ccd73ba6b62af856c720ad4f9c79a66",
+      "intervals": 600,
+      "view": {
+        "count": 887992,
+        "changed": 0,
+        "over1": 0,
+        "max": 0,
+        "mae": 0.0,
+        "reference": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9",
+        "candidate": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9"
+      },
+      "frameMS": [
+        {
+          "min": 4.407,
+          "median": 6.48535,
+          "p95": 7.886584999999999,
+          "p99": 9.111208,
+          "max": 10.1998,
+          "n": 600,
+          "mean": 6.4507270000000005
+        },
+        {
+          "min": 4.4856,
+          "median": 6.2608,
+          "p95": 7.946964999999998,
+          "p99": 9.126824999999998,
+          "max": 9.8927,
+          "n": 600,
+          "mean": 6.335080166666667
+        }
+      ],
+      "managedBytes": [
+        {
+          "limit": 8589934592,
+          "peak": 2909631141,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 1617603145,
+          "mesh": 123538740,
+          "shadow": 738197504,
+          "viewport": 176404720,
+          "thumbnail": 2949120,
+          "submission": 1748476,
+          "transfer": 0,
+          "environment": 249189436,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        },
+        {
+          "limit": 8589934592,
+          "peak": 2909631141,
+          "liveAtExit": 0,
+          "refusals": 0,
+          "texture": 1617603145,
+          "mesh": 123538740,
+          "shadow": 738197504,
+          "viewport": 176404720,
+          "thumbnail": 2949120,
+          "submission": 1748476,
+          "transfer": 0,
+          "environment": 249189436,
+          "refusedTexture": 0,
+          "refusedMesh": 0,
+          "refusedShadow": 0,
+          "refusedViewport": 0,
+          "refusedThumbnail": 0,
+          "refusedSubmission": 0,
+          "refusedTransfer": 0,
+          "refusedEnvironment": 0,
+          "lastRequest": 0,
+          "lastAvailable": 0
+        }
+      ],
+      "wddmPeaks": [
+        {
+          "Dedicated Usage": 3200487424,
+          "Shared Usage": 181174272,
+          "Local Usage": 3286773760,
+          "Non Local Usage": 94887936,
+          "Total Committed": 3397005312
+        },
+        {
+          "Dedicated Usage": 3200446464,
+          "Shared Usage": 175681536,
+          "Local Usage": 3286732800,
+          "Non Local Usage": 89395200,
+          "Total Committed": 3391021056
+        }
+      ]
+    }
+  ],
+  "fullFrameComparisons": {
+    "S": {
+      "images": {
+        "workspace": {
+          "greyToGold": 7129,
+          "innerCount": 1,
+          "innerMax": 1,
+          "whole": {
+            "count": 887992,
+            "changed": 7130,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964855539239093,
+            "reference": "af532874db30aa7922dc7d69ab46534324bbd8ca6f50a95f4c7a29c3737fad3e",
+            "candidate": "de35818bdc4f9e2364a5276862d6e8337cb65942ca4c81da1ce33e97a4b99492"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 11,
+            "over1": 0,
+            "max": 1,
+            "mae": 4.129166328825785e-06,
+            "reference": "b475005ddf8a762a97749e3db3d61aca08bcc5d44f273e49bab6bdd76473cd3d",
+            "candidate": "de35818bdc4f9e2364a5276862d6e8337cb65942ca4c81da1ce33e97a4b99492"
+          }
+        },
+        "maximized": {
+          "greyToGold": 7129,
+          "innerCount": 1,
+          "innerMax": 1,
+          "whole": {
+            "count": 887992,
+            "changed": 7130,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964855539239093,
+            "reference": "31fe4fe43d92bfeec907b89055b7b4b223af27752b004ac86df8a031bd592b21",
+            "candidate": "60a67124a8c61beabd1b04c875bc424a63dce0e6ad85099de04d7af7b13994ae"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 1,
+            "over1": 0,
+            "max": 1,
+            "mae": 3.7537875716598045e-07,
+            "reference": "60a67124a8c61beabd1b04c875bc424a63dce0e6ad85099de04d7af7b13994ae",
+            "candidate": "de35818bdc4f9e2364a5276862d6e8337cb65942ca4c81da1ce33e97a4b99492"
+          }
+        }
+      },
+      "windows": {
+        "quietS": {
+          "fps": 95.77846517627499,
+          "costMS": 10.261096106666667,
+          "peakMiB": 5852,
+          "freeMiB": 2166,
+          "managedMiB": 5176.353264808655,
+          "clockWhileBusy": 1485.0,
+          "cardMessages": [
+            "Could not read the published preview image for Kloppenheim 05 separated sky."
+          ],
+          "wddmDedicatedMiB": 5458.81640625
+        },
+        "safeS": {
+          "fps": 94.52390859386801,
+          "costMS": 10.385184426666665,
+          "peakMiB": 5949,
+          "freeMiB": 2069,
+          "managedMiB": 5252.254075050354,
+          "clockWhileBusy": 1470.0,
+          "cardMessages": [
+            "Could not read the published preview image for Kloppenheim 05 separated sky."
+          ],
+          "wddmDedicatedMiB": 5535.2734375
+        },
+        "controlS": {
+          "fps": 93.58270483058793,
+          "costMS": 10.482575360000002,
+          "peakMiB": 5942,
+          "freeMiB": 2076,
+          "managedMiB": 5252.254075050354,
+          "clockWhileBusy": 1455.0,
+          "cardMessages": [
+            "Could not read the published preview image for Kloppenheim 05 separated sky."
+          ],
+          "wddmDedicatedMiB": 5534.078125
+        },
+        "proofS": {
+          "fps": 93.67346292619787,
+          "costMS": 10.491639466666669,
+          "peakMiB": 5853,
+          "freeMiB": 2165,
+          "managedMiB": 5178.423439979553,
+          "clockWhileBusy": 1455.0,
+          "cardMessages": [
+            "Could not read the published preview image for Kloppenheim 05 separated sky."
+          ],
+          "wddmDedicatedMiB": 5458.32421875
+        }
+      }
+    },
+    "B": {
+      "images": {
+        "workspace": {
+          "greyToGold": 7129,
+          "innerCount": 0,
+          "innerMax": 0,
+          "whole": {
+            "count": 887992,
+            "changed": 7129,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964851785451521,
+            "reference": "00532cb0045e5a47e8026e5947354d4e641f4995e8d5f0c806928636a66ad381",
+            "candidate": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 0,
+            "over1": 0,
+            "max": 0,
+            "mae": 0.0,
+            "reference": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca",
+            "candidate": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca"
+          }
+        },
+        "maximized": {
+          "greyToGold": 7129,
+          "innerCount": 0,
+          "innerMax": 0,
+          "whole": {
+            "count": 887992,
+            "changed": 7129,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964851785451521,
+            "reference": "00532cb0045e5a47e8026e5947354d4e641f4995e8d5f0c806928636a66ad381",
+            "candidate": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 0,
+            "over1": 0,
+            "max": 0,
+            "mae": 0.0,
+            "reference": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca",
+            "candidate": "b647482e1c53d1db3bd5d8ff859ec2588d49b1cc69f29a1be79f3b54bf7a99ca"
+          }
+        }
+      },
+      "windows": {
+        "quietB": {
+          "fps": 67.81561999888058,
+          "costMS": 14.483198293333333,
+          "peakMiB": 5742,
+          "freeMiB": 2276,
+          "managedMiB": 5042.2300662994385,
+          "clockWhileBusy": 1365.0,
+          "cardMessages": [
+            "Could not read the published preview image for San Giuseppe Bridge Daylight."
+          ],
+          "wddmDedicatedMiB": 5350.5390625
+        },
+        "safeB": {
+          "fps": 68.45546267062011,
+          "costMS": 14.384310613333334,
+          "peakMiB": 5780,
+          "freeMiB": 2238,
+          "managedMiB": 5041.983041763306,
+          "clockWhileBusy": 1395.0,
+          "cardMessages": [
+            "Could not read the published preview image for San Giuseppe Bridge Daylight."
+          ],
+          "wddmDedicatedMiB": 5388.671875
+        },
+        "controlB": {
+          "fps": 67.94767204820533,
+          "costMS": 14.488669866666667,
+          "peakMiB": 5743,
+          "freeMiB": 2275,
+          "managedMiB": 5042.2300662994385,
+          "clockWhileBusy": 1365.0,
+          "cardMessages": [
+            "Could not read the published preview image for San Giuseppe Bridge Daylight."
+          ],
+          "wddmDedicatedMiB": 5350.53125
+        },
+        "proofB": {
+          "fps": 68.3963822964719,
+          "costMS": 14.392517973333334,
+          "peakMiB": 5736,
+          "freeMiB": 2282,
+          "managedMiB": 5041.983041763306,
+          "clockWhileBusy": 1365.0,
+          "cardMessages": [
+            "Could not read the published preview image for San Giuseppe Bridge Daylight."
+          ],
+          "wddmDedicatedMiB": 5342.64453125
+        }
+      }
+    },
+    "T": {
+      "images": {
+        "workspace": {
+          "greyToGold": 7129,
+          "innerCount": 0,
+          "innerMax": 0,
+          "whole": {
+            "count": 887992,
+            "changed": 7129,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964851785451521,
+            "reference": "c9f561c8ea2c180b24429272a01b0f5ce271da8743c00ca0d42fc69cc0cfae8c",
+            "candidate": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 0,
+            "over1": 0,
+            "max": 0,
+            "mae": 0.0,
+            "reference": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9",
+            "candidate": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9"
+          }
+        },
+        "maximized": {
+          "greyToGold": 7129,
+          "innerCount": 0,
+          "innerMax": 0,
+          "whole": {
+            "count": 887992,
+            "changed": 7129,
+            "over1": 7129,
+            "max": 157,
+            "mae": 0.8964851785451521,
+            "reference": "c9f561c8ea2c180b24429272a01b0f5ce271da8743c00ca0d42fc69cc0cfae8c",
+            "candidate": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9"
+          },
+          "final": {
+            "count": 887992,
+            "changed": 0,
+            "over1": 0,
+            "max": 0,
+            "mae": 0.0,
+            "reference": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9",
+            "candidate": "1a789d041f43a1d37bfba2d8e1be7edf5c330d3d4bca911f9482a959abfa12d9"
+          }
+        }
+      },
+      "windows": {
+        "quietT": {
+          "fps": 157.9750588450512,
+          "costMS": 3.5066914133333333,
+          "peakMiB": 3445,
+          "freeMiB": 4573,
+          "managedMiB": 2774.840489387512,
+          "clockWhileBusy": 1590.0,
+          "cardMessages": [],
+          "wddmDedicatedMiB": 3052.20703125
+        },
+        "safeT": {
+          "fps": 145.39515021390895,
+          "costMS": 3.4757137066666672,
+          "peakMiB": 3539,
+          "freeMiB": 4479,
+          "managedMiB": 2852.7516679763794,
+          "clockWhileBusy": 1605.0,
+          "cardMessages": [],
+          "wddmDedicatedMiB": 3146.36328125
+        },
+        "controlT": {
+          "fps": 155.0212867479898,
+          "costMS": 3.487045973333333,
+          "peakMiB": 3459,
+          "freeMiB": 4559,
+          "managedMiB": 2774.840489387512,
+          "clockWhileBusy": 1620.0,
+          "cardMessages": [],
+          "wddmDedicatedMiB": 3052.22265625
+        },
+        "proofT": {
+          "fps": 157.85119898903673,
+          "costMS": 3.5135948799999994,
+          "peakMiB": 3445,
+          "freeMiB": 4573,
+          "managedMiB": 2774.840489387512,
+          "clockWhileBusy": 1590.0,
+          "cardMessages": [],
+          "wddmDedicatedMiB": 3052.18359375
+        }
+      }
+    }
+  },
+  "dayRepeat": {
+    "fps": [
+      68.49041263213427,
+      68.21364604894056
+    ],
+    "fpsDeltaPct": -0.40409536540571,
+    "cost": [
+      10.61193216,
+      10.856231253333332
+    ],
+    "peak": [
+      5742,
+      5740
+    ],
+    "room": [
+      2276,
+      2278
+    ],
+    "pools": {
+      "peak": 2356176,
+      "thumbnail": 2359296,
+      "submission": -3120
+    },
+    "drawMismatch": []
+  },
+  "sponzaReadback": {
+    "strictHistoricalEquality": "FAIL",
+    "exact": 6,
+    "total": 9,
+    "pairedPriorProbe": {
+      "images": {
+        "legacyshow": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 0,
+          "unequal": 0,
+          "rgbMean": 0.0,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 0.0,
+          "pos": [
+            0,
+            0
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0,
+          "displayMeanMax": 0.0,
+          "base": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "trial": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "historical": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "matchesOriginal": true
+        },
+        "legacystep1": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 1,
+          "unequal": 25,
+          "rgbMean": 1.9377641717102302e-10,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 3.0517578125e-05,
+          "pos": [
+            1508,
+            368
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0465240478515625,
+          "displayMeanMax": 4.658728470037013e-07,
+          "base": "48d4d8fcef969fe5adaa5881b12bfac4feca692d5e3acfe4c12e3b65dc3cb377",
+          "trial": "04dcac62abe5c8635d85b1d318622f9771246e07686ac986a26ea1c429982de5",
+          "historical": "5a29720c37af4f032cf873f42519ca8c0400dd2c950bd36bd26148ae50268f54",
+          "matchesOriginal": false
+        },
+        "legacystep2": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 0,
+          "unequal": 0,
+          "rgbMean": 0.0,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 0.0,
+          "pos": [
+            0,
+            0
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0,
+          "displayMeanMax": 0.0,
+          "base": "40fc608be511e0116c9835abb6e8b5baa7054d9183d98f6ad680ca598b05b1ff",
+          "trial": "40fc608be511e0116c9835abb6e8b5baa7054d9183d98f6ad680ca598b05b1ff",
+          "historical": "40fc608be511e0116c9835abb6e8b5baa7054d9183d98f6ad680ca598b05b1ff",
+          "matchesOriginal": true
+        },
+        "legacystep3": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 142,
+          "unequal": 3416,
+          "rgbMean": 1.4894293168935266e-07,
+          "p99": 0.0,
+          "p9999": 0.00048828125,
+          "peak": 0.0009765625,
+          "pos": [
+            1097,
+            656
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.06812286376953125,
+          "displayMeanMax": 4.664564022311458e-05,
+          "base": "530cf95d2ff9ee657665274f0bfaf4df4ee1567474e631f3da0bfcea0f22d97f",
+          "trial": "6c4f6507443404747b52b722c65283d7613441c7ae1bbeb468c7b1a477712c8d",
+          "historical": "8859d42d227737d666610392e4ece41af0e638f534f57ea6e94aa3ef92ae69bb",
+          "matchesOriginal": false
+        },
+        "legacystep4": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 146,
+          "unequal": 2995,
+          "rgbMean": 1.137219216107341e-07,
+          "p99": 0.0,
+          "p9999": 0.00048828125,
+          "peak": 0.0009765625,
+          "pos": [
+            1095,
+            669
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0789337158203125,
+          "displayMeanMax": 4.191062424653842e-05,
+          "base": "36f821f4b85e7dd1f2efe84df057cfd05db35b8d50345d4287e0b73208127643",
+          "trial": "9ac0afabf7725b199937e2d290b81d2df34b21e147df74e3d9282ab5e10e9c0a",
+          "historical": "9ac0afabf7725b199937e2d290b81d2df34b21e147df74e3d9282ab5e10e9c0a",
+          "matchesOriginal": false
+        },
+        "legacygallery": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 24,
+          "unequal": 394,
+          "rgbMean": 4.719314261228459e-09,
+          "p99": 0.0,
+          "p9999": 6.103515625e-05,
+          "peak": 0.0001220703125,
+          "pos": [
+            508,
+            11
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.10994720458984375,
+          "displayMeanMax": 7.408938290160379e-06,
+          "base": "2f7dfc15cbdf279250c063ada2800fc40ccb2033fa5ea891ebfacc045fa1a0c7",
+          "trial": "1735c78e10592ec93def832af43153c05cbb0005c28a71884c2097f2b9c3bbbc",
+          "historical": "bac833c1cb59afca148e88cbbd7136c1fb1cccca16654929141d60c6fec5ce12",
+          "matchesOriginal": false
+        },
+        "legacystairs": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 0,
+          "unequal": 0,
+          "rgbMean": 0.0,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 0.0,
+          "pos": [
+            0,
+            0
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0,
+          "displayMeanMax": 0.0,
+          "base": "1c6f76559fe5cde49c354492ae834092b3c1c2f8a6152cc82abcb144c5c40a06",
+          "trial": "1c6f76559fe5cde49c354492ae834092b3c1c2f8a6152cc82abcb144c5c40a06",
+          "historical": "1c6f76559fe5cde49c354492ae834092b3c1c2f8a6152cc82abcb144c5c40a06",
+          "matchesOriginal": true
+        },
+        "legacyportal": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 0,
+          "unequal": 0,
+          "rgbMean": 0.0,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 0.0,
+          "pos": [
+            0,
+            0
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0,
+          "displayMeanMax": 0.0,
+          "base": "d160cfccb8ff31d0cec10698426a5fd23eaa9f1544f0b790e37b276510076a83",
+          "trial": "d160cfccb8ff31d0cec10698426a5fd23eaa9f1544f0b790e37b276510076a83",
+          "historical": "d160cfccb8ff31d0cec10698426a5fd23eaa9f1544f0b790e37b276510076a83",
+          "matchesOriginal": true
+        },
+        "legacyreturn": {
+          "mapping": "AgX",
+          "lut": "f0439de7028238b6e30043b64411f68395bc46e27c952c38a80583fa4c5f8ee8",
+          "codeUnequal": 0,
+          "unequal": 0,
+          "rgbMean": 0.0,
+          "p99": 0.0,
+          "p9999": 0.0,
+          "peak": 0.0,
+          "pos": [
+            0,
+            0
+          ],
+          "over1": 0,
+          "over3": 0,
+          "displayMax": 0.0,
+          "displayMeanMax": 0.0,
+          "base": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "trial": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "historical": "60bb671b48e0a965e4812a25f62f47b62a4596a7b6f2352f690dfec28eca4d3e",
+          "matchesOriginal": true
+        }
+      },
+      "exe": "c870fc3b6d707e073ba2b1898ea2659a781afcd2f83821749bd034ac382386a9",
+      "shader": "13c034e3a9c670fbb406b39a04489244d58344fa00bab1d5dcf54d3b30d37fd3",
+      "archive": "8d845f3b6efaf010478f2c570d8b3e31733bbd0af19bb49113540b0d4963f9d6",
+      "record": "e0ac62a9d1f745508d4ceb763d27a88b71a6c7f77ce18e1c4cfd920ab96d74e4",
+      "adapter": "495f427546138c76c9a370ce0930687a310e80ea3847e7b8ae348a94497b92c6",
+      "minimumMiB": 2214,
+      "exit": 0,
+      "script": "502672875f5831693f5ebae3d5646ee9d61e4e60ac10e995fe4edaba595939dd",
+      "streams": {
+        "PASS": [
+          1209271,
+          "3e4fbd982c2d5cd7dc799a972eb5278500f5e8819a4b3739316b4098cb8b43da"
+        ],
+        "CLOCK": [
+          506473,
+          "9ef31fc4cd5ade954b2bb243337fdf73f3e6d1003eacd0fb81ab357271c2de1f"
+        ],
+        "RAW": [
+          149299200,
+          "4b02b6c540e6b20c66a7551fe8da2fb0e2e8b0236d263991bf0a5241bdf5e077"
+        ],
+        "COUNTS": [
+          35798,
+          "693320750ecca5b733f561b90c37d8cb3ebf179f2cd8045156ef82dfaddbe5a3"
+        ]
+      }
+    },
+    "reviewFinding": "Small differences also occur between launches of the original probe. No material loss observed. Bit identity remains unverified."
+  },
+  "historicalMatchingHDR": {
+    "Sponza": 6,
+    "BistroDay": 14
+  },
+  "recording": {
+    "hash": "ca39a37c0cc4ba88f06828d52f5bf83a53c2ecb6dacdcc65d6b16aa0fdb10c91",
+    "file": "Bistro_Night_High_Fidelity.mp4",
+    "seconds": 53.78,
+    "load": 48.401,
+    "motion": 5.0006,
+    "decoded": 3227,
+    "frameRate": 60,
+    "encoder": "h264_nvenc",
+    "renderedMotion": {
+      "n": 9,
+      "intervals": [
+        561.7601999547333,
+        544.067099923268,
+        552.4662001989782,
+        573.7788998521864,
+        519.67340009287,
+        586.9231000542641,
+        479.91829994134605,
+        524.9804998748004
+      ],
+      "fps": 1.8418039162134143
+    },
+    "size": 14434195,
+    "vsync": true,
+    "limitFPS": 60,
+    "renderPath": "High Fidelity forward",
+    "optionalScratch": false,
+    "boardFreeMiB": 1137,
+    "minimumDiskGiB": 24.86511993408203
+  },
+  "recordingDistributed": false,
+  "publicationPaths": [
+    "GEngine/include/GEngine/Assets/Samplers/Sampler.h",
+    "GEngine/include/GEngine/Assets/Shaders/display.comp",
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag",
+    "GEngine/include/GEngine/Assets/Shaders/sun_bounds.comp",
+    "GEngine/include/GEngine/Component/RenderComponents.h",
+    "GEngine/include/GEngine/Core/BaseApp.h",
+    "GEngine/include/GEngine/Core/RenderTarget.h",
+    "GEngine/include/GEngine/Project/ProjectAsset.h",
+    "GEngine/include/GEngine/Project/SceneDocument.h",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h",
+    "GEngine/src/Assets/MaterialPlanes.inl",
+    "GEngine/src/Assets/Sampler.cpp",
+    "GEngine/src/Assets/Texture.cpp",
+    "GEngine/src/Assets/TextureBackend.h",
+    "GEngine/src/Core/BaseApp.cpp",
+    "GEngine/src/Core/GpuMemoryBudget.cpp",
+    "GEngine/src/Core/RenderTarget.cpp",
+    "GEngine/src/Project/SceneDocument.cpp",
+    "GEngine/src/Project/SceneDocumentResources.cpp",
+    "GEngine/src/Project/SceneResourceInventory.h",
+    "GEngine/src/Project/SceneResourceInventory.inl",
+    "GEngine/src/Renderer/DirectionalLightmap.h",
+    "GEngine/src/Renderer/DirectionalLightmap.inl",
+    "GEngine/src/Renderer/EmissiveSurface.inl",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp",
+    "GEngine/src/Renderer/EnvironmentProcessing.h",
+    "GEngine/src/Renderer/EnvironmentShaderRefresh.inl",
+    "GEngine/src/Renderer/FrameSubmission.cpp",
+    "GEngine/src/Renderer/HighFidelityLighting.h",
+    "GEngine/src/Renderer/HighFidelityLighting.inl",
+    "GEngine/src/Renderer/ReflectionVisibility.h",
+    "GEngine/src/Renderer/ReflectionVisibility.inl",
+    "GEngine/src/Renderer/SceneRenderResources.cpp",
+    "GEngine/src/Renderer/SceneShaderReload.inl",
+    "GEngine/src/Renderer/ShadowPool.cpp",
+    "GEngine/src/Renderer/ShadowPool.h",
+    "GEngine/src/Renderer/StaticLightingDevice.h",
+    "GEngine/src/Renderer/StaticLightingPolicy.h",
+    "GEngine/src/Renderer/StaticLightingStorage.h",
+    "GEngine/src/Renderer/SubmissionGpuLayout.h",
+    "GEngine/src/Renderer/SubmissionUploads.h",
+    "GEngine/src/Renderer/SurfaceCutIndex.inl",
+    "GEngine/src/Scene/RenderState.cpp",
+    "GEngine/src/Scene/SceneWorldGraph.h",
+    "GEngine/src/Scene/_Scene.cpp",
+    "GEngineEditor/src/AssetImport.inl",
+    "GEngineEditor/src/AssetReload.inl",
+    "GEngineEditor/src/DerivedMipTransfer.h",
+    "GEngineEditor/src/EnvironmentStudio.inl",
+    "GEngineEditor/src/OpeningViewport.inl",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp",
+    "GEngineEditor/src/ProjectAssetWatch.h",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/SceneOpening.inl",
+    "GEngineEditor/src/SceneOpeningResidency.h",
+    "GEngineEditor/src/SceneThumbnails.inl",
+    "GEngineEditor/src/SceneTransitionPlan.h",
+    "GEngineEditor/src/SceneViewportWorkspace.inl",
+    "GEngineEditor/src/ThumbnailService.cpp",
+    "RigidBodySimulation/tests/EnvironmentProcessingChecks.h",
+    "docs/pre_editor/BISTRO_NIGHT_OWNER_REVIEW.md",
+    "docs/pre_editor/GPU_MEMORY_ARCHITECTURE_OWNER_REVIEW.md",
+    "docs/pre_editor/LIGHTING_REPRESENTATION_TRANSPORT_OWNER_REVIEW.md",
+    "docs/pre_editor/RENDERER_PERFORMANCE_SCALABILITY_OWNER_REVIEW.md",
+    "docs/pre_editor/STATIC_LIGHTING_VISIBILITY_OWNER_REVIEW.md",
+    "docs/pre_editor/bistro_night/INTEGRATION.md",
+    "docs/pre_editor/bistro_night/OBJECTIVES.md",
+    "docs/pre_editor/bistro_night/Open-Review.cmd",
+    "docs/pre_editor/bistro_night/PERFORMANCE.md",
+    "docs/pre_editor/bistro_night/PROGRESS_REPORT.md",
+    "docs/pre_editor/bistro_night/RESEARCH.md",
+    "docs/pre_editor/bistro_night/Rebake-Edit.cmd",
+    "docs/pre_editor/bistro_night/algorithm_trials.py",
+    "docs/pre_editor/bistro_night/align.py",
+    "docs/pre_editor/bistro_night/anchors.py",
+    "docs/pre_editor/bistro_night/angular.py",
+    "docs/pre_editor/bistro_night/aperture.glsl",
+    "docs/pre_editor/bistro_night/aperture.py",
+    "docs/pre_editor/bistro_night/aperture_errors.py",
+    "docs/pre_editor/bistro_night/aperture_study.h",
+    "docs/pre_editor/bistro_night/banded.py",
+    "docs/pre_editor/bistro_night/build_solver.py",
+    "docs/pre_editor/bistro_night/cameras.py",
+    "docs/pre_editor/bistro_night/check_surface.cpp",
+    "docs/pre_editor/bistro_night/check_surface.py",
+    "docs/pre_editor/bistro_night/color_test.py",
+    "docs/pre_editor/bistro_night/compare.py",
+    "docs/pre_editor/bistro_night/contact_grid.h",
+    "docs/pre_editor/bistro_night/contacts.py",
+    "docs/pre_editor/bistro_night/controls.py",
+    "docs/pre_editor/bistro_night/convergence.h",
+    "docs/pre_editor/bistro_night/convergence.py",
+    "docs/pre_editor/bistro_night/correspondence.py",
+    "docs/pre_editor/bistro_night/cost.py",
+    "docs/pre_editor/bistro_night/cost_control.py",
+    "docs/pre_editor/bistro_night/day_control.py",
+    "docs/pre_editor/bistro_night/decoupled.py",
+    "docs/pre_editor/bistro_night/density.py",
+    "docs/pre_editor/bistro_night/diagnostics.py",
+    "docs/pre_editor/bistro_night/diffuse.py",
+    "docs/pre_editor/bistro_night/direction_error.py",
+    "docs/pre_editor/bistro_night/display.py",
+    "docs/pre_editor/bistro_night/draft_evidence.py",
+    "docs/pre_editor/bistro_night/edit_probe.py",
+    "docs/pre_editor/bistro_night/evaluate.py",
+    "docs/pre_editor/bistro_night/exterior.json",
+    "docs/pre_editor/bistro_night/fixtures.py",
+    "docs/pre_editor/bistro_night/footprint.py",
+    "docs/pre_editor/bistro_night/frame_study.py",
+    "docs/pre_editor/bistro_night/gallery.html",
+    "docs/pre_editor/bistro_night/gallery_check.py",
+    "docs/pre_editor/bistro_night/geometry.py",
+    "docs/pre_editor/bistro_night/glcap.py",
+    "docs/pre_editor/bistro_night/glgrid.py",
+    "docs/pre_editor/bistro_night/gloss.glsl",
+    "docs/pre_editor/bistro_night/gloss.py",
+    "docs/pre_editor/bistro_night/ground.py",
+    "docs/pre_editor/bistro_night/ground_error.py",
+    "docs/pre_editor/bistro_night/hemi.py",
+    "docs/pre_editor/bistro_night/hemisphere.glsl",
+    "docs/pre_editor/bistro_night/importance.h",
+    "docs/pre_editor/bistro_night/inspection.py",
+    "docs/pre_editor/bistro_night/intake.py",
+    "docs/pre_editor/bistro_night/integrate.h",
+    "docs/pre_editor/bistro_night/landmarks.h",
+    "docs/pre_editor/bistro_night/launch.py",
+    "docs/pre_editor/bistro_night/legacy_probe.py",
+    "docs/pre_editor/bistro_night/legacy_results.py",
+    "docs/pre_editor/bistro_night/legacy_routes.py",
+    "docs/pre_editor/bistro_night/locations.py",
+    "docs/pre_editor/bistro_night/manifest.py",
+    "docs/pre_editor/bistro_night/material_samples.py",
+    "docs/pre_editor/bistro_night/measure.py",
+    "docs/pre_editor/bistro_night/mirror.py",
+    "docs/pre_editor/bistro_night/motion.py",
+    "docs/pre_editor/bistro_night/movement.py",
+    "docs/pre_editor/bistro_night/navigation.py",
+    "docs/pre_editor/bistro_night/normal_controls.py",
+    "docs/pre_editor/bistro_night/observe.py",
+    "docs/pre_editor/bistro_night/owner_probe.inl",
+    "docs/pre_editor/bistro_night/package.py",
+    "docs/pre_editor/bistro_night/paired_timing.py",
+    "docs/pre_editor/bistro_night/parity.py",
+    "docs/pre_editor/bistro_night/partition.py",
+    "docs/pre_editor/bistro_night/paths.py",
+    "docs/pre_editor/bistro_night/patterns.py",
+    "docs/pre_editor/bistro_night/prepare.py",
+    "docs/pre_editor/bistro_night/probe_contact.h",
+    "docs/pre_editor/bistro_night/proximity.h",
+    "docs/pre_editor/bistro_night/quadrature.py",
+    "docs/pre_editor/bistro_night/radiant.py",
+    "docs/pre_editor/bistro_night/readback_match.py",
+    "docs/pre_editor/bistro_night/rebake.py",
+    "docs/pre_editor/bistro_night/reconstruct.py",
+    "docs/pre_editor/bistro_night/reference.py",
+    "docs/pre_editor/bistro_night/refine.py",
+    "docs/pre_editor/bistro_night/reflection.h",
+    "docs/pre_editor/bistro_night/registration.py",
+    "docs/pre_editor/bistro_night/replay_owner.py",
+    "docs/pre_editor/bistro_night/review.py",
+    "docs/pre_editor/bistro_night/review_views.py",
+    "docs/pre_editor/bistro_night/rig.py",
+    "docs/pre_editor/bistro_night/rigscene.py",
+    "docs/pre_editor/bistro_night/run_solver.py",
+    "docs/pre_editor/bistro_night/sampling.h",
+    "docs/pre_editor/bistro_night/score.py",
+    "docs/pre_editor/bistro_night/scout.py",
+    "docs/pre_editor/bistro_night/shader_trial.py",
+    "docs/pre_editor/bistro_night/shoulder.py",
+    "docs/pre_editor/bistro_night/signs.py",
+    "docs/pre_editor/bistro_night/slopes.py",
+    "docs/pre_editor/bistro_night/solve.cpp",
+    "docs/pre_editor/bistro_night/source.py",
+    "docs/pre_editor/bistro_night/sparse_comparison.py",
+    "docs/pre_editor/bistro_night/spectra.py",
+    "docs/pre_editor/bistro_night/strata.py",
+    "docs/pre_editor/bistro_night/stratum.py",
+    "docs/pre_editor/bistro_night/stripe_probe.inl",
+    "docs/pre_editor/bistro_night/tangents.py",
+    "docs/pre_editor/bistro_night/tile_probe.inl",
+    "docs/pre_editor/bistro_night/tile_results.py",
+    "docs/pre_editor/bistro_night/timing.py",
+    "docs/pre_editor/bistro_night/transfer.py",
+    "docs/pre_editor/bistro_night/transport.h",
+    "docs/pre_editor/bistro_night/variant.py",
+    "docs/pre_editor/bistro_night/viewer.css",
+    "docs/pre_editor/bistro_night/viewer.js",
+    "docs/pre_editor/bistro_night/views.py",
+    "docs/pre_editor/bistro_night/visibility.py",
+    "docs/pre_editor/bistro_night/visibility_study.h",
+    "docs/pre_editor/bistro_night/workspace.py",
+    "docs/pre_editor/gpu_residency/BISTRO_QUALIFICATION.md",
+    "docs/pre_editor/gpu_residency/BUDGET.md",
+    "docs/pre_editor/gpu_residency/RESEARCH.md",
+    "docs/pre_editor/lighting_transport/AUDIT.md",
+    "docs/pre_editor/lighting_transport/DESIGN.md",
+    "docs/pre_editor/lighting_transport/EVIDENCE.md",
+    "docs/pre_editor/lighting_transport/LITERATURE.md",
+    "docs/pre_editor/lighting_transport/PATCH_PLAN.md",
+    "docs/pre_editor/lighting_transport/README.md",
+    "docs/pre_editor/static_lighting_visibility/COMPARISONS.md",
+    "docs/pre_editor/static_lighting_visibility/CONTACTS.md",
+    "docs/pre_editor/static_lighting_visibility/COSTS.md",
+    "docs/pre_editor/static_lighting_visibility/DETAILS.md",
+    "docs/pre_editor/static_lighting_visibility/DIRECT.md",
+    "docs/pre_editor/static_lighting_visibility/EDGES.md",
+    "docs/pre_editor/static_lighting_visibility/FIELD.md",
+    "docs/pre_editor/static_lighting_visibility/FOLLOW_UP_ROADMAP.md",
+    "docs/pre_editor/static_lighting_visibility/MATERIAL.md",
+    "docs/pre_editor/static_lighting_visibility/OBSERVATIONS.md",
+    "docs/pre_editor/static_lighting_visibility/QUALITY.md",
+    "docs/pre_editor/static_lighting_visibility/README.md",
+    "docs/pre_editor/static_lighting_visibility/SAMPLING.md",
+    "pre-editor-checkpoints/bistro-night-integrated-checkpoint.json",
+    "tools/runtime_assets.json"
+  ],
+  "nightImplementation": [
+    "GEngine/include/GEngine/Assets/Shaders/display.comp",
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag",
+    "GEngine/include/GEngine/Component/RenderComponents.h",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h",
+    "GEngine/src/Project/SceneDocument.cpp",
+    "GEngine/src/Project/SceneResourceInventory.h",
+    "GEngine/src/Project/SceneResourceInventory.inl",
+    "GEngine/src/Renderer/DirectionalLightmap.h",
+    "GEngine/src/Renderer/DirectionalLightmap.inl",
+    "GEngine/src/Renderer/EmissiveSurface.inl",
+    "GEngine/src/Renderer/FrameSubmission.cpp",
+    "GEngine/src/Renderer/HighFidelityLighting.inl",
+    "GEngine/src/Renderer/SceneRenderResources.cpp",
+    "GEngineEditor/src/ProjectEditorHost.cpp"
+  ],
+  "combinedImplementation": [
+    "GEngine/include/GEngine/Assets/Samplers/Sampler.h",
+    "GEngine/include/GEngine/Assets/Shaders/display.comp",
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag",
+    "GEngine/include/GEngine/Assets/Shaders/sun_bounds.comp",
+    "GEngine/include/GEngine/Component/RenderComponents.h",
+    "GEngine/include/GEngine/Core/BaseApp.h",
+    "GEngine/include/GEngine/Core/RenderTarget.h",
+    "GEngine/include/GEngine/Project/ProjectAsset.h",
+    "GEngine/include/GEngine/Project/SceneDocument.h",
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h",
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h",
+    "GEngine/src/Assets/MaterialPlanes.inl",
+    "GEngine/src/Assets/Sampler.cpp",
+    "GEngine/src/Assets/Texture.cpp",
+    "GEngine/src/Assets/TextureBackend.h",
+    "GEngine/src/Core/BaseApp.cpp",
+    "GEngine/src/Core/GpuMemoryBudget.cpp",
+    "GEngine/src/Core/RenderTarget.cpp",
+    "GEngine/src/Project/SceneDocument.cpp",
+    "GEngine/src/Project/SceneDocumentResources.cpp",
+    "GEngine/src/Project/SceneResourceInventory.h",
+    "GEngine/src/Project/SceneResourceInventory.inl",
+    "GEngine/src/Renderer/DirectionalLightmap.h",
+    "GEngine/src/Renderer/DirectionalLightmap.inl",
+    "GEngine/src/Renderer/EmissiveSurface.inl",
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp",
+    "GEngine/src/Renderer/EnvironmentProcessing.h",
+    "GEngine/src/Renderer/EnvironmentShaderRefresh.inl",
+    "GEngine/src/Renderer/FrameSubmission.cpp",
+    "GEngine/src/Renderer/HighFidelityLighting.h",
+    "GEngine/src/Renderer/HighFidelityLighting.inl",
+    "GEngine/src/Renderer/ReflectionVisibility.h",
+    "GEngine/src/Renderer/ReflectionVisibility.inl",
+    "GEngine/src/Renderer/SceneRenderResources.cpp",
+    "GEngine/src/Renderer/SceneShaderReload.inl",
+    "GEngine/src/Renderer/ShadowPool.cpp",
+    "GEngine/src/Renderer/ShadowPool.h",
+    "GEngine/src/Renderer/StaticLightingDevice.h",
+    "GEngine/src/Renderer/StaticLightingPolicy.h",
+    "GEngine/src/Renderer/StaticLightingStorage.h",
+    "GEngine/src/Renderer/SubmissionGpuLayout.h",
+    "GEngine/src/Renderer/SubmissionUploads.h",
+    "GEngine/src/Renderer/SurfaceCutIndex.inl",
+    "GEngine/src/Scene/RenderState.cpp",
+    "GEngine/src/Scene/SceneWorldGraph.h",
+    "GEngine/src/Scene/_Scene.cpp",
+    "GEngineEditor/src/AssetImport.inl",
+    "GEngineEditor/src/AssetReload.inl",
+    "GEngineEditor/src/DerivedMipTransfer.h",
+    "GEngineEditor/src/EnvironmentStudio.inl",
+    "GEngineEditor/src/OpeningViewport.inl",
+    "GEngineEditor/src/ProjectAssetBrowser.cpp",
+    "GEngineEditor/src/ProjectAssetWatch.h",
+    "GEngineEditor/src/ProjectEditorHost.cpp",
+    "GEngineEditor/src/SceneOpening.inl",
+    "GEngineEditor/src/SceneOpeningResidency.h",
+    "GEngineEditor/src/SceneThumbnails.inl",
+    "GEngineEditor/src/SceneTransitionPlan.h",
+    "GEngineEditor/src/SceneViewportWorkspace.inl",
+    "GEngineEditor/src/ThumbnailService.cpp",
+    "RigidBodySimulation/tests/EnvironmentProcessingChecks.h",
+    "tools/runtime_assets.json"
+  ],
+  "files": {
+    "GEngine/include/GEngine/Assets/Samplers/Sampler.h": {
+      "mode": "100644",
+      "sha256": "a22244cc921a3d85a0ae972122badcabba53357af7869a36d87d8d1d6cfe521b",
+      "gitBlob": "a57146c591149a1e4c2793917d3b94a21cbdd8d7"
+    },
+    "GEngine/include/GEngine/Assets/Shaders/display.comp": {
+      "mode": "100644",
+      "sha256": "f812fd49c3c57bc550ff803758570697811b6ce1156cae193e2aa8ef81d62389",
+      "gitBlob": "6d9c4e12c46a7968da8cdffe66ad40ec7fe9e4bf"
+    },
+    "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": {
+      "mode": "100644",
+      "sha256": "c7b935f101a88503b1037c57fd49c9725b5eed85bdeadcdff67737daf382cf55",
+      "gitBlob": "7dfdff849b01dcfed5684d8963443ae50e982861"
+    },
+    "GEngine/include/GEngine/Assets/Shaders/sun_bounds.comp": {
+      "mode": "100644",
+      "sha256": "edaf3c7f3ef871c9185a4a08919e2335978060482365894a35855b3c08c4cef6",
+      "gitBlob": "fd2a87d0af14141792a09e952be5e558564c35c9"
+    },
+    "GEngine/include/GEngine/Component/RenderComponents.h": {
+      "mode": "100644",
+      "sha256": "3d4d1c5951dab5e3e025c950b0a3ca7ed761187207068b1573e6399e159f4948",
+      "gitBlob": "61a89b6bb8f2009769e982aaa1b192fa9e9b79e3"
+    },
+    "GEngine/include/GEngine/Core/BaseApp.h": {
+      "mode": "100644",
+      "sha256": "8e26361194d61cc1a37b1640364636b4e28126b6ad69c7e16272fdb66c7ab37f",
+      "gitBlob": "ef203282bbfa1be0eb862dfaab44028384289d71"
+    },
+    "GEngine/include/GEngine/Core/RenderTarget.h": {
+      "mode": "100644",
+      "sha256": "0fb69d506ee042a5f0774707906642a1e15b945471792943212efff976b1f8f8",
+      "gitBlob": "6ab0d8c7e39111e79c3d6989b31df8d86047c5ad"
+    },
+    "GEngine/include/GEngine/Project/ProjectAsset.h": {
+      "mode": "100644",
+      "sha256": "9cb3a1d765146e36fd5dfac2df94ce78f3b0bc9c3f2deeb44d132e21a64f4ca4",
+      "gitBlob": "f24c429232555c0117efc6e21a59ea4d26014a0b"
+    },
+    "GEngine/include/GEngine/Project/SceneDocument.h": {
+      "mode": "100644",
+      "sha256": "2a244733d5afc06b3e27c5331570a5b3ce349c7a23b964c5e88ab6716f90855b",
+      "gitBlob": "e5134d71d3759caf2539a2a96a2c3f87b3f5174b"
+    },
+    "GEngine/include/GEngine/Renderer/FrameSubmission.h": {
+      "mode": "100644",
+      "sha256": "1ad89a63c8031c6e9eb32ae6927da4f37f58f0291fbc279f64a00d85f44f3a60",
+      "gitBlob": "4da432ec953295cc945306ed5cd4cfe509751676"
+    },
+    "GEngine/include/GEngine/Renderer/SceneRenderResources.h": {
+      "mode": "100644",
+      "sha256": "451d2370723d39ecbb5bfb8a5a71a6bb9b8478d91bfbab37225b3e483df2d823",
+      "gitBlob": "921b07bbb308d2e7c87042e46bf986f179a27e9e"
+    },
+    "GEngine/src/Assets/MaterialPlanes.inl": {
+      "mode": "100644",
+      "sha256": "7f0d2a94575dbdd8b10b514d463a390099e50a5d1a0066fbcc3e85b2c98bc8b1",
+      "gitBlob": "788c84f5a4a2d007d2c55974a403c62aa3569eaf"
+    },
+    "GEngine/src/Assets/Sampler.cpp": {
+      "mode": "100644",
+      "sha256": "d52fc05cfff37a1a08cabcacc4666e92f693d16d156f405eb0aa8a8d7d0846d8",
+      "gitBlob": "aba1d4a2c1e0750c68b35d38fa9223e2feb86521"
+    },
+    "GEngine/src/Assets/Texture.cpp": {
+      "mode": "100644",
+      "sha256": "5631abbd1ec0c253a3118b85adc8f91713abf6d6efdf109a3019f1329a9611cf",
+      "gitBlob": "0e05e565a1d7b085bce4442232e4473e408421c3"
+    },
+    "GEngine/src/Assets/TextureBackend.h": {
+      "mode": "100644",
+      "sha256": "f2dded745b77fcdeb9eaf056aac66df62c081da240548c46cf546e7c306bcefc",
+      "gitBlob": "5b55db367b07565b03fdffa9804530070d248882"
+    },
+    "GEngine/src/Core/BaseApp.cpp": {
+      "mode": "100644",
+      "sha256": "414eb5bd38c01e6704327002f00877ac40e66a9f8e136c6f6e05dd09542fa16e",
+      "gitBlob": "5f5f6feb211a3f0230358462e023e31af8eca04a"
+    },
+    "GEngine/src/Core/GpuMemoryBudget.cpp": {
+      "mode": "100644",
+      "sha256": "70dbdd8dff2ac880ec7d6f5d78ca099d57625b77e14bb35625fc820efe0c24e9",
+      "gitBlob": "1be5bb0f82fbec967714c2cfff4fb842d7c22bd9"
+    },
+    "GEngine/src/Core/RenderTarget.cpp": {
+      "mode": "100644",
+      "sha256": "1ddac97f50c17c369ce367484ddedba779a29744a1fdbf42b2f6b7ad42e35c82",
+      "gitBlob": "4d946535301943e52b3819249b136f9cc0c47286"
+    },
+    "GEngine/src/Project/SceneDocument.cpp": {
+      "mode": "100644",
+      "sha256": "dc94c3f1e754d23b49fd44497d68320302dc9ab9580a0958d2898f40d2253973",
+      "gitBlob": "8a9aecef95c73593f25efe11cdc9e1aded560e09"
+    },
+    "GEngine/src/Project/SceneDocumentResources.cpp": {
+      "mode": "100644",
+      "sha256": "f31c319fad13964bd733b91255cd0d424d1808ff180928f244ab6506034cde9a",
+      "gitBlob": "fc2e97c5c2a3d18d842d34b13a62195f84954599"
+    },
+    "GEngine/src/Project/SceneResourceInventory.h": {
+      "mode": "100644",
+      "sha256": "193bf26b700c5b10e7c1bd4c99e90fff79cf5efb94f0244b073cebcc114dc44a",
+      "gitBlob": "8d3663cd6a4ba7911e0d72bf93f7b47bedf4a0c0"
+    },
+    "GEngine/src/Project/SceneResourceInventory.inl": {
+      "mode": "100644",
+      "sha256": "5967c26b9c601889070fde07ba63305530df34fe2e6f787972db4f1099f50ec7",
+      "gitBlob": "9a4789976c4eaed1c0e65bc9afecfb8d2fd53a0c"
+    },
+    "GEngine/src/Renderer/DirectionalLightmap.h": {
+      "mode": "100644",
+      "sha256": "39e7ee520bee1c157522ec676e7aa3abc8d154a5513e25512b306fdf331f945c",
+      "gitBlob": "55cd024f09c8c0c0f2a8661e52978c0d27379779"
+    },
+    "GEngine/src/Renderer/DirectionalLightmap.inl": {
+      "mode": "100644",
+      "sha256": "6934657398378827feee209776f6d1146966ef89f32b13d3b203d42912bc9958",
+      "gitBlob": "6d985cccc8b3b95fdbecfb20914503d8323e9d8b"
+    },
+    "GEngine/src/Renderer/EmissiveSurface.inl": {
+      "mode": "100644",
+      "sha256": "312e08b9e25db4cfac7c7e65f3c9af3e99351efc13507012596695a7aea18494",
+      "gitBlob": "6dbfae8d1e4462d13435394d1aa4625da97262cf"
+    },
+    "GEngine/src/Renderer/EnvironmentProcessing.cpp": {
+      "mode": "100644",
+      "sha256": "a30dfec6583c72b7ca4469a7e10f3e6150d664f5d29f4dfd92fb4283bc06bfdc",
+      "gitBlob": "b14e6d0045928fdd43d86f958804527eccc4b326"
+    },
+    "GEngine/src/Renderer/EnvironmentProcessing.h": {
+      "mode": "100644",
+      "sha256": "522fe499493258c0a29e061c103d4084728c91b342c6e2dea14a3917f6ad2e2a",
+      "gitBlob": "c9dee3d354936919c44373a436cb006c3b52fd92"
+    },
+    "GEngine/src/Renderer/EnvironmentShaderRefresh.inl": {
+      "mode": "100644",
+      "sha256": "71900150e5fd1a2f23c07d8f45707eb0f29f81a29c5c42ead4f1aab8ac38c509",
+      "gitBlob": "301d28580cae01fab8a520fdd527452db3dad52c"
+    },
+    "GEngine/src/Renderer/FrameSubmission.cpp": {
+      "mode": "100644",
+      "sha256": "827426842fea8c65464b109b13e4f8dcdcf3175c1d68dc4a147934749eb782d5",
+      "gitBlob": "7ad4a4edc8499c0085177e2d1f4d86855dc18173"
+    },
+    "GEngine/src/Renderer/HighFidelityLighting.h": {
+      "mode": "100644",
+      "sha256": "cb9166638fb70c629735dccc26b4c9e483b790bc1eba1cb149517792f6df06ff",
+      "gitBlob": "7b71a411b6d0a5e80430f934efb4f4523a830967"
+    },
+    "GEngine/src/Renderer/HighFidelityLighting.inl": {
+      "mode": "100644",
+      "sha256": "c920b190cea639f1ee3d4187e2bdcdae0bd9f004f5d9fd3f46cf54eb54ab4825",
+      "gitBlob": "5a66e5910c47d14ef6dbd24e766f6bf126e9c8c5"
+    },
+    "GEngine/src/Renderer/ReflectionVisibility.h": {
+      "mode": "100644",
+      "sha256": "da9dcbf1b80203ab33417620d38412e203d39432fb8bbe31d61c749d6b91bb08",
+      "gitBlob": "0cb94eaab22b0e4a35fb44baf9daa4c5841ff269"
+    },
+    "GEngine/src/Renderer/ReflectionVisibility.inl": {
+      "mode": "100644",
+      "sha256": "75f77a309344f34d953abfda2ea92a3c531646a6ae70861136d99b91038dbb3e",
+      "gitBlob": "e7e91f58e8ec745036564e6f86d244103fe898c5"
+    },
+    "GEngine/src/Renderer/SceneRenderResources.cpp": {
+      "mode": "100644",
+      "sha256": "63ed73b633377d7ba118bdeb3c907a92f9460489ba17082ca45ddf4980208143",
+      "gitBlob": "fe3d0d0a0b223659bb25e2729490790e5e5ee683"
+    },
+    "GEngine/src/Renderer/SceneShaderReload.inl": {
+      "mode": "100644",
+      "sha256": "532798ac4822b3af4aa9ba72576af99ab1ab36801bc6084c4008f5b6ca312cc4",
+      "gitBlob": "c7965a1c7882910b7231ebea76e4866460509d0e"
+    },
+    "GEngine/src/Renderer/ShadowPool.cpp": {
+      "mode": "100644",
+      "sha256": "e48ed69511a89e82a5d54cd1eb7eba4adb0331d43d2f6f88f36a14de779b0e16",
+      "gitBlob": "b05fb751873dfcd47c4d658a020095fdba54b79f"
+    },
+    "GEngine/src/Renderer/ShadowPool.h": {
+      "mode": "100644",
+      "sha256": "78c2dc7f2898901bdb4238db6068b56354b6c4d18d86db259fee81e103f6a5de",
+      "gitBlob": "0b6ff17acaba5721697fcecdb0129b3b3f1539fc"
+    },
+    "GEngine/src/Renderer/StaticLightingDevice.h": {
+      "mode": "100644",
+      "sha256": "5cf279277b040421e9d3cfca53d8a2579b7b19d44bdea26dcb29e21c7696070e",
+      "gitBlob": "6088ed87b848e7bb587b59a2d5cdec1aa2e834c0"
+    },
+    "GEngine/src/Renderer/StaticLightingPolicy.h": {
+      "mode": "100644",
+      "sha256": "df9a975b3c8f027fd8f9b8b62c6795d58a36f78b63a325bc85662ce9f6fde53f",
+      "gitBlob": "cad9d07f2354ca0a3ff30129b58f2f5223633840"
+    },
+    "GEngine/src/Renderer/StaticLightingStorage.h": {
+      "mode": "100644",
+      "sha256": "eefedf6e30cdea292a2cc313ff733e6ed1df7144bc34069cfaf8c85b60167503",
+      "gitBlob": "04eaf066bcaa25815d2504756fa00971058a4f93"
+    },
+    "GEngine/src/Renderer/SubmissionGpuLayout.h": {
+      "mode": "100644",
+      "sha256": "9a6184b5d410718da52a41a225cf26e2781e645106f216b1921da02ae9113ad2",
+      "gitBlob": "db89a31a824b9169423c8709c42ffd557cf2fd20"
+    },
+    "GEngine/src/Renderer/SubmissionUploads.h": {
+      "mode": "100644",
+      "sha256": "145fa45a5bf00151c8a17a52bce4fd2693e44f9a28b6c0c6c95848052c26a627",
+      "gitBlob": "9d57447b051e2b450867d4ea8528cee3216a6eb7"
+    },
+    "GEngine/src/Renderer/SurfaceCutIndex.inl": {
+      "mode": "100644",
+      "sha256": "36f3d63e68e3881a33c65fe5171602ecf9a99cd4b5a7bdc265a526006ec62380",
+      "gitBlob": "e2e1b94524d3c4feec6e6a155d1d42e97b249eaa"
+    },
+    "GEngine/src/Scene/RenderState.cpp": {
+      "mode": "100644",
+      "sha256": "e265df2bb7b4709af98ce21b1967290a84c23dfe9de7256991cfa3b4acb3f186",
+      "gitBlob": "64a37e20fee6f418640538c6ae38161f215d007b"
+    },
+    "GEngine/src/Scene/SceneWorldGraph.h": {
+      "mode": "100644",
+      "sha256": "a6d8ac68ca8182e4dc669a6f102fc0c687e3e6e728d67c06084f7fda9fb541b0",
+      "gitBlob": "52c14a884e289c7cdd8f1cb9afb07b7b5d44042d"
+    },
+    "GEngine/src/Scene/_Scene.cpp": {
+      "mode": "100644",
+      "sha256": "93a6c7d604a997279cbc0f65218b611a288d9d824db54917816bfc6788550cc8",
+      "gitBlob": "23f5a2ff6f8dd592d6faa157caeb1496a6e7e5c1"
+    },
+    "GEngineEditor/src/AssetImport.inl": {
+      "mode": "100644",
+      "sha256": "d825dabe02cd5566be67423fd551c88542b957c7e957cc4441169884822e1113",
+      "gitBlob": "ff00e357aa50a956d3940ceb1276077ca97cde14"
+    },
+    "GEngineEditor/src/AssetReload.inl": {
+      "mode": "100644",
+      "sha256": "2c799aa45f861e48e751a65f0a334d5883021253d0889033853b05bd660f64d3",
+      "gitBlob": "2a2c7827ea4bd7e93ae1b65c4e8297abc930fece"
+    },
+    "GEngineEditor/src/DerivedMipTransfer.h": {
+      "mode": "100644",
+      "sha256": "7e8339b3d49f2bd75e5d11ad6215f399735e264d011811848858a56f6598ba9f",
+      "gitBlob": "151c09494b557fd6a056b673b9b7a020a2ab5fd2"
+    },
+    "GEngineEditor/src/EnvironmentStudio.inl": {
+      "mode": "100644",
+      "sha256": "16245b51fecd5e3e4f5a8387c045b830fbce31aa93e88745c01c209ce9d15869",
+      "gitBlob": "a483a7bc59fee55e24383d7d77f408a118d6cc9c"
+    },
+    "GEngineEditor/src/OpeningViewport.inl": {
+      "mode": "100644",
+      "sha256": "332c963e327bde38e7233835d20ca39e5c64676e5cc26200810f85cec3693453",
+      "gitBlob": "0f8311743a4d0465552411d3153f8d5414f6c4e7"
+    },
+    "GEngineEditor/src/ProjectAssetBrowser.cpp": {
+      "mode": "100644",
+      "sha256": "81175c51e26202d2b3bc43f8c3e7b7ba73a3160b652526a540d008d05f5aa12b",
+      "gitBlob": "a16c1abd1da483bd4c2a1d86b609466881e84207"
+    },
+    "GEngineEditor/src/ProjectAssetWatch.h": {
+      "mode": "100644",
+      "sha256": "ec3695f4db7873af5cd2eee86b8490968537b339de27cb2a8ba23b6cd72ff7d6",
+      "gitBlob": "5bb2d6af47261525e5d6856073671187f8cc0b65"
+    },
+    "GEngineEditor/src/ProjectEditorHost.cpp": {
+      "mode": "100644",
+      "sha256": "71b0f96bb8349be99c8014035ab4a5c6030c184c1f624125b9624a3aa22d8a60",
+      "gitBlob": "7f99b3c6356147b720520d14fb3b6b1ed5ca1b58"
+    },
+    "GEngineEditor/src/SceneOpening.inl": {
+      "mode": "100644",
+      "sha256": "7b2b380f6b539d5cc3f758bfdf84860ee5a3476350e9fe7025c62a43957ca9f6",
+      "gitBlob": "1d0be265dddd102b290d74af5e9b86c069b0f85d"
+    },
+    "GEngineEditor/src/SceneOpeningResidency.h": {
+      "mode": "100644",
+      "sha256": "49c3ae8348f6079e82d24513de05c7950687875b575988be77b0bfa1e1c45ef3",
+      "gitBlob": "489c563b190f4d7196859f754145cebbeac9c1da"
+    },
+    "GEngineEditor/src/SceneThumbnails.inl": {
+      "mode": "100644",
+      "sha256": "bc474377fb2f5c1833aac33f9e0e66b0b2f1563f63ca9d482810b7cf9f403060",
+      "gitBlob": "62bc8448cf5a57ba15510da0b38880c585d9962e"
+    },
+    "GEngineEditor/src/SceneTransitionPlan.h": {
+      "mode": "100644",
+      "sha256": "87ee0aab0e234b8ace55a797a2c003e2cde9d780808999f3458bc69f34bdfe69",
+      "gitBlob": "8797f95c92b775d49952cd8620cefcbd4eadeb58"
+    },
+    "GEngineEditor/src/SceneViewportWorkspace.inl": {
+      "mode": "100644",
+      "sha256": "f0a182676afb0990999c12e76ce5ad2efa990abbfbbe8652a192a0b94df080a5",
+      "gitBlob": "946ba9c932c3e58ecb7e91cce930a1df3e515246"
+    },
+    "GEngineEditor/src/ThumbnailService.cpp": {
+      "mode": "100644",
+      "sha256": "748ad419e5bff5c47b0a4fad97dbed524f57056abcee28e9a1037be9554741d7",
+      "gitBlob": "bfa9d8b333adb317ebf8ae36cf172b0a0183a048"
+    },
+    "RigidBodySimulation/tests/EnvironmentProcessingChecks.h": {
+      "mode": "100644",
+      "sha256": "5b492b72776ee933945582d75db90059936933f345d07ae275a53a65f5569b9d",
+      "gitBlob": "a84eb0f9ae19e76ed44a9718a420065fae9dbc14"
+    },
+    "docs/pre_editor/BISTRO_NIGHT_OWNER_REVIEW.md": {
+      "mode": "100644",
+      "sha256": "abcc3166f4fbaef655b7877adcd6487ee071a4c09406b3e244a3d3125efe458a",
+      "gitBlob": "48fa66e35a703e4291d126ea2f391cbfa6909204"
+    },
+    "docs/pre_editor/GPU_MEMORY_ARCHITECTURE_OWNER_REVIEW.md": {
+      "mode": "100644",
+      "sha256": "9e1639b9e94559fe58c888a74a3187ef9b9699c085fc3460ae73a119267cc00d",
+      "gitBlob": "845eb7ab51fc3d3b0de43ca58920a9e443999dba"
+    },
+    "docs/pre_editor/LIGHTING_REPRESENTATION_TRANSPORT_OWNER_REVIEW.md": {
+      "mode": "100644",
+      "sha256": "f5b1e74aff7acc5b7551da8e136af16f077905ce6b5ee5b076a98f4d5f4811e6",
+      "gitBlob": "ed6efe02ea976c71296d8fbd56b6de568a0dd0cb"
+    },
+    "docs/pre_editor/RENDERER_PERFORMANCE_SCALABILITY_OWNER_REVIEW.md": {
+      "mode": "100644",
+      "sha256": "62111e3507e27a03a9a07a2d2ff0d910c2e46f748f2b123a9a407e077b459a7a",
+      "gitBlob": "5e09dc2e1cc8c3390facf2a274b6f7d956b664a3"
+    },
+    "docs/pre_editor/STATIC_LIGHTING_VISIBILITY_OWNER_REVIEW.md": {
+      "mode": "100644",
+      "sha256": "fb87bf82366cb65da2a7df51693ef4d54a58c636592ab8cc75d82494745d48c5",
+      "gitBlob": "e9799b01c59bacad26e9ab50cc7caf275f3447a0"
+    },
+    "docs/pre_editor/bistro_night/INTEGRATION.md": {
+      "mode": "100644",
+      "sha256": "8109f1d8f8ad198385bfb809c82923562ac1a89476c862a06ee04ae94ddc0f70",
+      "gitBlob": "86b72e9aa1f737eb9596e96ecc8c399758b719b9"
+    },
+    "docs/pre_editor/bistro_night/OBJECTIVES.md": {
+      "mode": "100644",
+      "sha256": "b4230ffc8348ac94008889d0f28906bfb8dc7a2c864d2f424d747465942901d3",
+      "gitBlob": "bc58e4111f3d4ca3cf92e3f182a6643f36447619"
+    },
+    "docs/pre_editor/bistro_night/Open-Review.cmd": {
+      "mode": "100644",
+      "sha256": "1eb44897e25b4e62714bc5bd5e51f2f536b52e472d0cc6ced10115bb8353c2bb",
+      "gitBlob": "7aba5a52005aa0df84e66aaef508cc8fc41fe5ca"
+    },
+    "docs/pre_editor/bistro_night/PERFORMANCE.md": {
+      "mode": "100644",
+      "sha256": "cb3b74eccd21cba4dc41a2d6bb0ab4e28d97f95959f4ed641cfac643f41658bf",
+      "gitBlob": "86c653e5682cdf9dbb857cca0ef7d787a33a0c40"
+    },
+    "docs/pre_editor/bistro_night/PROGRESS_REPORT.md": {
+      "mode": "100644",
+      "sha256": "5814914766780262486e1e76defa869fcbad72f37e7d20b97d0d2e9b099f2b61",
+      "gitBlob": "72c8ce1c4ab8f92b81264e50dbcaefbf5ee4b46f"
+    },
+    "docs/pre_editor/bistro_night/RESEARCH.md": {
+      "mode": "100644",
+      "sha256": "b99244cf6761328748ad1aa90a67c53f85fd3fee30c6a873d60e62a87529f234",
+      "gitBlob": "54916263347559ce520901abb8868d1e62e1ca86"
+    },
+    "docs/pre_editor/bistro_night/Rebake-Edit.cmd": {
+      "mode": "100644",
+      "sha256": "b7249ca12311f4150377909146a866dbe4d0f53f8d27d1ec840aa1ded13fae1f",
+      "gitBlob": "905ff197e1c6e211b8565cabed2a2e258fdcc962"
+    },
+    "docs/pre_editor/bistro_night/algorithm_trials.py": {
+      "mode": "100644",
+      "sha256": "5e313288450f982a97b2494cd235d3d42220c0d09a152b9ee4c821c5cab3ddda",
+      "gitBlob": "8a97667acbc77b890abd9c393b289c52ba84dd7f"
+    },
+    "docs/pre_editor/bistro_night/align.py": {
+      "mode": "100644",
+      "sha256": "f3ed18e61ba2e5bc25164bbe427fc96392b81e785d9c9808a8ea611bb7ba6e24",
+      "gitBlob": "2b9d81a5f4f9a21122e4fe78b2ab07de73d9aad3"
+    },
+    "docs/pre_editor/bistro_night/anchors.py": {
+      "mode": "100644",
+      "sha256": "1ca8eb210e64bcbbfc97c19e820b0ce88b6c5c2919b2f94dd15532528ab9bbb4",
+      "gitBlob": "ed816d3746ba8316fbade5d62c1ba9e27f4ce179"
+    },
+    "docs/pre_editor/bistro_night/angular.py": {
+      "mode": "100644",
+      "sha256": "87a1ed7550bd882cc99465ed8aaad907a26218b619248bcb60bccac2eca121fd",
+      "gitBlob": "18fc3cd9b529d7c8a0a7eb2bd25747650657c0bf"
+    },
+    "docs/pre_editor/bistro_night/aperture.glsl": {
+      "mode": "100644",
+      "sha256": "824b49648a2b455b936d5b1f4c837b9204259b0fe0a7c8ea6d6dd8cf159fa7f1",
+      "gitBlob": "ff5d89307709cd35b46eedf221a811700ec857a7"
+    },
+    "docs/pre_editor/bistro_night/aperture.py": {
+      "mode": "100644",
+      "sha256": "0f3539c2652b4cba31704b0707388623dd8db028b00a90d73367e2b0d7dd2f54",
+      "gitBlob": "7e52395beaa5143b444eefe87559b23e9711ea04"
+    },
+    "docs/pre_editor/bistro_night/aperture_errors.py": {
+      "mode": "100644",
+      "sha256": "c07e9b16b436aa411bac93ae51676295678deb577a5afd86938adf66041c8088",
+      "gitBlob": "c703bc3e257b5123b7401180de75fed479c4426a"
+    },
+    "docs/pre_editor/bistro_night/aperture_study.h": {
+      "mode": "100644",
+      "sha256": "edde6a8195ec1213e15d2b4ea68c0de21d2218619595d39c635712af37d30db6",
+      "gitBlob": "5a6f21f971bba9771126fc133dbb756eed9986b7"
+    },
+    "docs/pre_editor/bistro_night/banded.py": {
+      "mode": "100644",
+      "sha256": "3f3e6e9474951f48e25019777954efd8f9929efeeaeceba873b2061514198692",
+      "gitBlob": "a1f9251dcc5f57bcdd0b0970131d1732599edca2"
+    },
+    "docs/pre_editor/bistro_night/build_solver.py": {
+      "mode": "100644",
+      "sha256": "8bc3fc1ea21698eb73dd0f718a80e9637878884f8a27882ccea54867bb45503c",
+      "gitBlob": "b983b44631fa9a68fc3918430267270f1f63db39"
+    },
+    "docs/pre_editor/bistro_night/cameras.py": {
+      "mode": "100644",
+      "sha256": "5881d3df1d624d6c5ace9851ae7fce3cc3ea497bf6ec547fa25dac309765a0b9",
+      "gitBlob": "143b89207093aac4cf3dc696abe8dab26aaa1e84"
+    },
+    "docs/pre_editor/bistro_night/check_surface.cpp": {
+      "mode": "100644",
+      "sha256": "b58eafbe0af3a87f324902c65d3b9919042062d130eb3e1ed6d04bcde2f7e9d6",
+      "gitBlob": "2172e6a60ab8f1f1f204c8ada50d707b141be505"
+    },
+    "docs/pre_editor/bistro_night/check_surface.py": {
+      "mode": "100644",
+      "sha256": "06c4c41ddd267e12d14a835e7bb9440ecfffadc12f60a9d72a48333c0c6c347d",
+      "gitBlob": "87e5ee9b7ce55cdec043fc2704734b17b0714f34"
+    },
+    "docs/pre_editor/bistro_night/color_test.py": {
+      "mode": "100644",
+      "sha256": "70665798d4a701cdcf4a4a3f76e59549b1ccb4b49ce93b1e10acf5f4fb0a6105",
+      "gitBlob": "9df2e2f90839d675c68877d924b15ee92b2f2eb1"
+    },
+    "docs/pre_editor/bistro_night/compare.py": {
+      "mode": "100644",
+      "sha256": "cd3682f7520ada95947971dc2e73ed0f54520f6e004a86fcd82f5f473fd3b392",
+      "gitBlob": "751ef921918ebcb687b7a2b64d74ad5e8ab5bb37"
+    },
+    "docs/pre_editor/bistro_night/contact_grid.h": {
+      "mode": "100644",
+      "sha256": "a83db526b1f4d01e8880ffa2793b6550cb411fb7c6fdfc41129a52b48d78dfbd",
+      "gitBlob": "0961386783fda72e9cfc95eaf9174abec3815104"
+    },
+    "docs/pre_editor/bistro_night/contacts.py": {
+      "mode": "100644",
+      "sha256": "d4d677ab6d676ef48c14f3ae72067be605d2f0e27641507765164d7545114594",
+      "gitBlob": "1b3bb8c671f0258029c9c3f85d37daee73b85251"
+    },
+    "docs/pre_editor/bistro_night/controls.py": {
+      "mode": "100644",
+      "sha256": "bd81a7e01120a9dd3e39ee8d93d199fb3f899f27010725cfc5f3e666041e6c08",
+      "gitBlob": "c845acea2be9450a8d203c083c6a90871efcfe23"
+    },
+    "docs/pre_editor/bistro_night/convergence.h": {
+      "mode": "100644",
+      "sha256": "9e9c5e618997dfc2499bcd7ee2241739f51275e9de4b91042bf88176c1c0c620",
+      "gitBlob": "0636c4312e25c9ecb6a52f9af286030b7bffb061"
+    },
+    "docs/pre_editor/bistro_night/convergence.py": {
+      "mode": "100644",
+      "sha256": "4326afb7658ca02ae43f79683f2c8e3d45654338fb277fbd3d8b7eeefc9b1831",
+      "gitBlob": "f641ef745103b051b9180c9caa858b6ddbc1f2a8"
+    },
+    "docs/pre_editor/bistro_night/correspondence.py": {
+      "mode": "100644",
+      "sha256": "39d53b02759b794de4fcd2426aee7eba6169fca03d3c9ed0e8d9881d54f8c0ca",
+      "gitBlob": "e0aa721e1551931a535b7f99819f4f9c4e850127"
+    },
+    "docs/pre_editor/bistro_night/cost.py": {
+      "mode": "100644",
+      "sha256": "c390002f3bbe91d3c46bc61797174518470cd8578a3da4480715a52e305933e7",
+      "gitBlob": "b20362e550f64694273682027ddc7535b7cf15be"
+    },
+    "docs/pre_editor/bistro_night/cost_control.py": {
+      "mode": "100644",
+      "sha256": "12c825ffe41b70f52bb08154341aed54abbc0a380d7879f04c036958d1ac2060",
+      "gitBlob": "15a502eee454fd593f1f17d60a18d70bc833a41c"
+    },
+    "docs/pre_editor/bistro_night/day_control.py": {
+      "mode": "100644",
+      "sha256": "3da4118b0f63ca884e8f0184dbeb61cdf5586e9c512f6c87987015e0c9bcfb00",
+      "gitBlob": "c277e8f79ce46823361312ab2fc0d588aa59b3f4"
+    },
+    "docs/pre_editor/bistro_night/decoupled.py": {
+      "mode": "100644",
+      "sha256": "a752b9e803a314dd9a4dd475f21b2f1f654d5b8682292f2df6f31b489819a72d",
+      "gitBlob": "7a1e9d53f128619a78f6c8830810ed45db3387e9"
+    },
+    "docs/pre_editor/bistro_night/density.py": {
+      "mode": "100644",
+      "sha256": "3fc37b6b33cfb5d8f440fd765d29f6b2a85560a9c435ea1b3fe8d0075434a168",
+      "gitBlob": "bdf80b1b64e8f7ecb544dc9eeed8134bbd880e36"
+    },
+    "docs/pre_editor/bistro_night/diagnostics.py": {
+      "mode": "100644",
+      "sha256": "049b439565e387d50e1e285a86369fe3283ed077fde7f2bdbb8f820d671e974b",
+      "gitBlob": "8264c80476ad8dd4de9f09e81a479048832a0869"
+    },
+    "docs/pre_editor/bistro_night/diffuse.py": {
+      "mode": "100644",
+      "sha256": "e22e8d416bfb8e6ee581ceb665583777373e5bc4c92f53b36fa55f0667dac361",
+      "gitBlob": "53560ca80d22fc0396287676b77b226ec79f3639"
+    },
+    "docs/pre_editor/bistro_night/direction_error.py": {
+      "mode": "100644",
+      "sha256": "a66b7648b1833ae156385b55eed0384a18732b3f9c96179dd64eb21412f510de",
+      "gitBlob": "b3b1b87039ca4294e8bbeb9cc213a23565fa9eb2"
+    },
+    "docs/pre_editor/bistro_night/display.py": {
+      "mode": "100644",
+      "sha256": "7ded2c6f7bf6c2d9fdb2d4403d538ba987fab6fe62f16fbe1dc3aac62f708dbc",
+      "gitBlob": "3a113d3572dcd604e39a41f47a5cbca6aabaea22"
+    },
+    "docs/pre_editor/bistro_night/draft_evidence.py": {
+      "mode": "100644",
+      "sha256": "ec33ce51f0d049c0934a83502726b626223f51572e2429267af538165a646491",
+      "gitBlob": "9c1db9c57b9f3cefa0078e99b8fbccf027be344f"
+    },
+    "docs/pre_editor/bistro_night/edit_probe.py": {
+      "mode": "100644",
+      "sha256": "5110334a716749afbcbc41bcd574faa44b9e6299750fdc48e41492ef170e58b0",
+      "gitBlob": "24081cba3d81cdc94770871727fe47dbe2fa6024"
+    },
+    "docs/pre_editor/bistro_night/evaluate.py": {
+      "mode": "100644",
+      "sha256": "c86d21cf1475f62eaf2fbbd020f30c8ce836fdd33aa920960a19f5068591b706",
+      "gitBlob": "1add8e20154474d6e471eb7b2dab1ad8f33219fa"
+    },
+    "docs/pre_editor/bistro_night/exterior.json": {
+      "mode": "100644",
+      "sha256": "58e8367062d1e329094a9e62c5c2ae91a96dfe5aa0a25c18f7078249aa12e513",
+      "gitBlob": "6b282f3357d8a22b43fe86c0370f4e133d8e6f83"
+    },
+    "docs/pre_editor/bistro_night/fixtures.py": {
+      "mode": "100644",
+      "sha256": "54b1ca58b566ab10856df28af9777a42e3b9714d327574a9224738074e0b2f3e",
+      "gitBlob": "af9a7a014cc02243056d45118ff270c2a08e177a"
+    },
+    "docs/pre_editor/bistro_night/footprint.py": {
+      "mode": "100644",
+      "sha256": "3495e65e075eccbd30b775a29423ceaf01f5717b162a6475833ca3d51840c235",
+      "gitBlob": "b1badce99663ec83de49189b54518654b6b01096"
+    },
+    "docs/pre_editor/bistro_night/frame_study.py": {
+      "mode": "100644",
+      "sha256": "faac211e12aebedfede13da0f5e7d97d7dd38be7aecdba6ac18da46b5b457c28",
+      "gitBlob": "080df0acda8aeb56ec1397399a2243b248114a10"
+    },
+    "docs/pre_editor/bistro_night/gallery.html": {
+      "mode": "100644",
+      "sha256": "859f585d0392c0181fa856f985bad80fd2fcfd0f461a505d06176f611423735a",
+      "gitBlob": "ff3c0d15b7b29be511389da09f08debdb95d1539"
+    },
+    "docs/pre_editor/bistro_night/gallery_check.py": {
+      "mode": "100644",
+      "sha256": "fa3ec80a0144a28f34968a89038235ca9ca484cbf63a9f88a4d452e8d26db878",
+      "gitBlob": "16621a18bfaf4c3b4ccbcce917e6dff38b4efe73"
+    },
+    "docs/pre_editor/bistro_night/geometry.py": {
+      "mode": "100644",
+      "sha256": "2196db7fe2c8a55d6d01fa8758d75ba5acc76c168197639de36f5f5fe7bf3ba5",
+      "gitBlob": "cd9a3632a4622fab35dd3d4048f5db702bd62efd"
+    },
+    "docs/pre_editor/bistro_night/glcap.py": {
+      "mode": "100644",
+      "sha256": "d6bdfe12f877f110a34390fccbe32d0471f8320c8b1c245b875c2ef4cf79736b",
+      "gitBlob": "ad341b75630e64b8a2e493cabe1eef829d8ae228"
+    },
+    "docs/pre_editor/bistro_night/glgrid.py": {
+      "mode": "100644",
+      "sha256": "5de53a2a1226c02011b1420c521cdfad1f8529c6d8a260aaa8a143ee74bc3ead",
+      "gitBlob": "6ee47ce81da7490ca5b5388a67bfd4000c5ec253"
+    },
+    "docs/pre_editor/bistro_night/gloss.glsl": {
+      "mode": "100644",
+      "sha256": "ef579f99025c661c92bbc904589f65d5a7b3a611d2c2f89833ea57110cd9e267",
+      "gitBlob": "d7fe0aa1b6c1e129d59b875c43cfee4687f727e2"
+    },
+    "docs/pre_editor/bistro_night/gloss.py": {
+      "mode": "100644",
+      "sha256": "1f555ad01f0eef5ad7c7c914b791e3ac3d52d05bde10afa12afb6332443a58b5",
+      "gitBlob": "408cda787527bd33228783cf73cbc21c0bfb5ba5"
+    },
+    "docs/pre_editor/bistro_night/ground.py": {
+      "mode": "100644",
+      "sha256": "091ce471d63e1471ea8c50491796419b104d8dbeee261c897fe63ee9088f1308",
+      "gitBlob": "c2123f97cc28eb325d350a264d9ba5bd03a23758"
+    },
+    "docs/pre_editor/bistro_night/ground_error.py": {
+      "mode": "100644",
+      "sha256": "e4aacd31f5ba393861f3f5f25f3294f229b0ee568840a22973945c47e65ca11b",
+      "gitBlob": "5ca940389dd18e1057f65fdcd996a13b97525d11"
+    },
+    "docs/pre_editor/bistro_night/hemi.py": {
+      "mode": "100644",
+      "sha256": "41e96a144fa6043b0314c88ef22a8353de9b944427599271ccbadd52436c9083",
+      "gitBlob": "5d59bd366d6e37da5d0e0f7020a76bd332e61801"
+    },
+    "docs/pre_editor/bistro_night/hemisphere.glsl": {
+      "mode": "100644",
+      "sha256": "c7e758210662f299119a45ffd1f6e0cb00a2e2a00087afcb382348c47687a24d",
+      "gitBlob": "592a31480012fdc532978d285f77a5407a0c74fb"
+    },
+    "docs/pre_editor/bistro_night/importance.h": {
+      "mode": "100644",
+      "sha256": "7e18bc5d946ce47e280edc900e3bb092475c9dca8cb02c06a2dec8ee459b905a",
+      "gitBlob": "02373086bfd5ff8635ae03ae6d0cd25838fc2c65"
+    },
+    "docs/pre_editor/bistro_night/inspection.py": {
+      "mode": "100644",
+      "sha256": "c3bd04d0e1a43eb43c7fbe7ec88eee2d8b8f9abe4cfedee4cdfe9b49992767fd",
+      "gitBlob": "b89315820b0a61cecdadff6f31135c2851bfa4c3"
+    },
+    "docs/pre_editor/bistro_night/intake.py": {
+      "mode": "100644",
+      "sha256": "74b99056e20804e8e4846cd268547f4c2a6d7a5ece63265c33782b4d6230548b",
+      "gitBlob": "77b0843fb90468b420b7b48b9df024bb512434d0"
+    },
+    "docs/pre_editor/bistro_night/integrate.h": {
+      "mode": "100644",
+      "sha256": "ea6f40f383ba342ccf6cea83a3711da8b06b7f88ef67df59b14aab028c70f53f",
+      "gitBlob": "07c88851672980564364d35253e116ad19577535"
+    },
+    "docs/pre_editor/bistro_night/landmarks.h": {
+      "mode": "100644",
+      "sha256": "0f6ffba2ba101269d75aa713b01d7a25fa2700e73757d4c6ac1cfbc0be2d90e8",
+      "gitBlob": "e24a5182c2ebe5ad61963ae667b8692f67940b8c"
+    },
+    "docs/pre_editor/bistro_night/launch.py": {
+      "mode": "100644",
+      "sha256": "e75ad121d797160832dfadbf92eb7ac2de2c2f89f46933fc17d6159466a5226c",
+      "gitBlob": "00400c7309478c259de92cb48ee20ccc262a3163"
+    },
+    "docs/pre_editor/bistro_night/legacy_probe.py": {
+      "mode": "100644",
+      "sha256": "7879ea96b67bcaa92d0037675d3a2680e64fee5f51af8b6a2b13b00e5e5c4125",
+      "gitBlob": "28618901335d999c0051d18aad5a2be8b5cef337"
+    },
+    "docs/pre_editor/bistro_night/legacy_results.py": {
+      "mode": "100644",
+      "sha256": "5fa0357418c92fd437462dc57f8414203acfb49cba9de2a8d2cab23dcd80457d",
+      "gitBlob": "8a468d1edd5e77583044feb5d750cb32bbc7bcd3"
+    },
+    "docs/pre_editor/bistro_night/legacy_routes.py": {
+      "mode": "100644",
+      "sha256": "8b6aa3f2570b1c17b80bc4683610a6d26c73e79f1d711eafcedc1655c8292b26",
+      "gitBlob": "82827b8c0fb1155ec22485ba2529e18a66d0b68d"
+    },
+    "docs/pre_editor/bistro_night/locations.py": {
+      "mode": "100644",
+      "sha256": "4d2085a2d92c10c10417807670b7f97bd84768eda755a8f7e2f42536f15e3d1a",
+      "gitBlob": "13350fec137dd2c16874877382bb3ff742449e6a"
+    },
+    "docs/pre_editor/bistro_night/manifest.py": {
+      "mode": "100644",
+      "sha256": "c8a6d820bc382346b429de53b9b6964713c8a73090dc7f76396f14737ea6bac2",
+      "gitBlob": "832ff8e11d46da6acd5de7825c05f8c6bf43bdc4"
+    },
+    "docs/pre_editor/bistro_night/material_samples.py": {
+      "mode": "100644",
+      "sha256": "1d0a98193ab461306d6e55abf8a3bb0811a3dad12dc50b09eda0300493911437",
+      "gitBlob": "2ba83ad54a9d46df03e59ae0a95d411e193a0747"
+    },
+    "docs/pre_editor/bistro_night/measure.py": {
+      "mode": "100644",
+      "sha256": "4160c24ce3a09740ee82ab5192f024af1afe408514c7a4c2f1c6f58ba077893c",
+      "gitBlob": "6948fcf5e05b1ebeacc47a42b044d1f6ccdf6afe"
+    },
+    "docs/pre_editor/bistro_night/mirror.py": {
+      "mode": "100644",
+      "sha256": "c2675302923426b50c814888d2bcae14b64446d77f45847b580a12c4e025aebb",
+      "gitBlob": "08336dbe30b788fff6fd438921bb1c0e6c7917d4"
+    },
+    "docs/pre_editor/bistro_night/motion.py": {
+      "mode": "100644",
+      "sha256": "b75c0544b5f12df0f54bc4dd25b393d86a9d1ec0f3c06fce0f836892fa12c14f",
+      "gitBlob": "48f8ed58164953b8a44e1bbfa1c68de381b8fe23"
+    },
+    "docs/pre_editor/bistro_night/movement.py": {
+      "mode": "100644",
+      "sha256": "dd5466e7efe7f0306707a0873ca55f2b8d78df75710deecc53d303300578cfb7",
+      "gitBlob": "115eeb62072f8ecef5919200f9cda334cd74cea2"
+    },
+    "docs/pre_editor/bistro_night/navigation.py": {
+      "mode": "100644",
+      "sha256": "fc35782af487a24149f607c64e72f8433c64ab5280c4c8c2c40f1ea45f1145f6",
+      "gitBlob": "7307a73738ece0299df902a787b27b66e3abce98"
+    },
+    "docs/pre_editor/bistro_night/normal_controls.py": {
+      "mode": "100644",
+      "sha256": "7120bd2bde078b72fc0b427d16e783fa81caaaed1a84e2273e9e7be60071189d",
+      "gitBlob": "e9d3b86f8eda8df009c32c00d6acba3a2681a4f1"
+    },
+    "docs/pre_editor/bistro_night/observe.py": {
+      "mode": "100644",
+      "sha256": "88fe524ed5dad2b3e1e005ea1cc5ff31e0ea3ab37edf4955e917ce1725f98cfa",
+      "gitBlob": "b135713403eaa874ec103a062acd4b705d984e3c"
+    },
+    "docs/pre_editor/bistro_night/owner_probe.inl": {
+      "mode": "100644",
+      "sha256": "9a6d4270ec3362e7cf169b06bdea3ae7149edcf8d23822feb03da9c56e389ba9",
+      "gitBlob": "e4fbaa766e4ec16b4a6aac0bcd79c8d3a96721f7"
+    },
+    "docs/pre_editor/bistro_night/package.py": {
+      "mode": "100644",
+      "sha256": "4767b681d5433af0d59272e1e6ccf24d38071ab4c05eac503c2defe80891e56f",
+      "gitBlob": "df0125c1dfcca991d63b9e114a5ae40fbd88da6f"
+    },
+    "docs/pre_editor/bistro_night/paired_timing.py": {
+      "mode": "100644",
+      "sha256": "c5dddbe8477b3aa0d244209435dc3a1548c7e178fcd6aedf163820d759e9bc9c",
+      "gitBlob": "6bf539013995d9be57c30ed0d8a007e2af816442"
+    },
+    "docs/pre_editor/bistro_night/parity.py": {
+      "mode": "100644",
+      "sha256": "4a43e2b5e6fdba58ab98121e541a3015074c30a5de8df8088f9a134d270759f8",
+      "gitBlob": "b45e6d3078bf5b40a7d37f7b1dbd3f120cd6d4ec"
+    },
+    "docs/pre_editor/bistro_night/partition.py": {
+      "mode": "100644",
+      "sha256": "f0f724347d742137b816b2d3af65b026ce777782a98524ec3e81931ae5e7d15f",
+      "gitBlob": "9b825af9c86ba9b9cfeb7dbceca63eb53ed6abe9"
+    },
+    "docs/pre_editor/bistro_night/paths.py": {
+      "mode": "100644",
+      "sha256": "41abcd1ccdb06c4a8a4f2d79b8170223f16a148fa8be11d8136582cc6c143e23",
+      "gitBlob": "4c4408f243ec2ca520b9fafc22da30dc5b55a94e"
+    },
+    "docs/pre_editor/bistro_night/patterns.py": {
+      "mode": "100644",
+      "sha256": "6a070afa14a2889eb871741bb5d5beaebf4cde1290677571dae27956d4286a17",
+      "gitBlob": "bb3969cd447c827df272a35e49adf5a34cb379f0"
+    },
+    "docs/pre_editor/bistro_night/prepare.py": {
+      "mode": "100644",
+      "sha256": "cec4ebaf6dad0615e751387447d265eccbd71c15dee95a325fe3003dc028c70f",
+      "gitBlob": "fd0da9d266e5a20d9f3af691a485b1f455749372"
+    },
+    "docs/pre_editor/bistro_night/probe_contact.h": {
+      "mode": "100644",
+      "sha256": "750d10de4eb2cb938a4b3fa82ce21c787f2bb0f3d220d7727e382c4430fd97f0",
+      "gitBlob": "04a021c21abb21392ecc8033ab509a81622be0bb"
+    },
+    "docs/pre_editor/bistro_night/proximity.h": {
+      "mode": "100644",
+      "sha256": "ba40d394ddd28dec6e35832f31ad8760de84ea80093dee09bac7c82d043c6070",
+      "gitBlob": "362ccf33aa4362901e92e0aea59d976fc7bba7e0"
+    },
+    "docs/pre_editor/bistro_night/quadrature.py": {
+      "mode": "100644",
+      "sha256": "b225ff119bf99d7ce60130583d533f8258590b3881f3a56dbe6beacea7673e41",
+      "gitBlob": "b3a0ef0e887c54164980a9dd1762563ca512067a"
+    },
+    "docs/pre_editor/bistro_night/radiant.py": {
+      "mode": "100644",
+      "sha256": "4cc8db83ac0997ed5637f048ed0853b72b40775b85ede370e78f6bfe879ebee9",
+      "gitBlob": "88abaffd370ba377d38f63d586695525d0458bb3"
+    },
+    "docs/pre_editor/bistro_night/readback_match.py": {
+      "mode": "100644",
+      "sha256": "236ef056ba5bbd136327b1cd7e630a397932d0cbca46020f2e18efcba39afbeb",
+      "gitBlob": "b2351eda6df2b8fbdbcd25486d7294843c0da7d0"
+    },
+    "docs/pre_editor/bistro_night/rebake.py": {
+      "mode": "100644",
+      "sha256": "e7c23ee41cefa6a218d399cfce5f6291e226032b790b125391a0178f866ee079",
+      "gitBlob": "da7b64fb112396332e9572048caa37f1a66e61e8"
+    },
+    "docs/pre_editor/bistro_night/reconstruct.py": {
+      "mode": "100644",
+      "sha256": "af032fb50976ed8351bc9fbd9f23bd4a4d0fac85e1d36d352a02a480d4fef72b",
+      "gitBlob": "accf021c51190a222cfb76a27e8775f106a7a9a3"
+    },
+    "docs/pre_editor/bistro_night/reference.py": {
+      "mode": "100644",
+      "sha256": "b48c0220172cb826f05515627997d10d366afd6392fa359b440f51959f7a041b",
+      "gitBlob": "3893ff16d12fae772d517c73b677f25f57b24a05"
+    },
+    "docs/pre_editor/bistro_night/refine.py": {
+      "mode": "100644",
+      "sha256": "6e5dc67763dcf13ef27efb83a984921714f836715af538e8d8912c99fe350359",
+      "gitBlob": "15c31aaf6f8ec0d07414c18ec9a7f0e21857fdda"
+    },
+    "docs/pre_editor/bistro_night/reflection.h": {
+      "mode": "100644",
+      "sha256": "cd1c3268f11e7eeae940254f9edc3daf0b7507ee85a21ca7ef349cf500996c90",
+      "gitBlob": "c2baa4cbdabd2c4f3179457a2b7442f7e7a298e2"
+    },
+    "docs/pre_editor/bistro_night/registration.py": {
+      "mode": "100644",
+      "sha256": "0d0d5f9f61b5ec1bdf87d6693f3e9d01986cb9accc50e5c86d5b9b5eb680e4d5",
+      "gitBlob": "786e8555d57bac5c22ea774c9de3b3368fe7c74f"
+    },
+    "docs/pre_editor/bistro_night/replay_owner.py": {
+      "mode": "100644",
+      "sha256": "eb79caf4bd4246f79d735c162ee05bbcbefb37646070500d90d312f9b35f1f74",
+      "gitBlob": "5305fbe5b14d8d5a5de39df92a8c6d81f78a6be1"
+    },
+    "docs/pre_editor/bistro_night/review.py": {
+      "mode": "100644",
+      "sha256": "d39b33583577853658fb0a3022804e380e68bf21962e3e0d010046362288bff2",
+      "gitBlob": "bd59080bc025b38270bb48f3b1e5d81449217094"
+    },
+    "docs/pre_editor/bistro_night/review_views.py": {
+      "mode": "100644",
+      "sha256": "60e7e09e78c965454c964bef26b32eea0d4c0ea7dd6f48116904e25e74263b5e",
+      "gitBlob": "d2219c88f8b1c8502e1b2aa98eb60d14f558c071"
+    },
+    "docs/pre_editor/bistro_night/rig.py": {
+      "mode": "100644",
+      "sha256": "ca8edf4105281e9ca0e64f47f1a14a2f16cfc972ca555e9c1c59299cf4bb0edc",
+      "gitBlob": "3e4998e1a2fec5a70681da6f40586fbdd8f3aebf"
+    },
+    "docs/pre_editor/bistro_night/rigscene.py": {
+      "mode": "100644",
+      "sha256": "fe074f5d4d1f73b6c4cc8d7ee6c9e21d4955f8eefcfab91a14904e0c7a57083a",
+      "gitBlob": "80650ff8b96d9d505b1f6188d0ba2d4dd7b7261c"
+    },
+    "docs/pre_editor/bistro_night/run_solver.py": {
+      "mode": "100644",
+      "sha256": "d8297afde4e22462861fd60f0be92b0c81f094a75533adb2b9fb6653ecf2d366",
+      "gitBlob": "6fe37c937b5197e936d45055d764ecc1280b77af"
+    },
+    "docs/pre_editor/bistro_night/sampling.h": {
+      "mode": "100644",
+      "sha256": "04393eb32208e9d119afbbb4df003b7d02667ceeb73bb9f1dbac6a1e4bd99791",
+      "gitBlob": "0f28ca313ef7132c47d12821f78ad93c2f12dea1"
+    },
+    "docs/pre_editor/bistro_night/score.py": {
+      "mode": "100644",
+      "sha256": "a40e21e56405cd434f38e8f760cb84fafd8b506c069f410d01b502fb07ace461",
+      "gitBlob": "af687acc638f033cc0dd9a15baa3ccfaa8241690"
+    },
+    "docs/pre_editor/bistro_night/scout.py": {
+      "mode": "100644",
+      "sha256": "32d8f11fc2fa9244cc31a8aa17a3c32648313db0d1323f715a7c5aeb4558248c",
+      "gitBlob": "39941514f20a8c2e0cc64941d30d944246a059c1"
+    },
+    "docs/pre_editor/bistro_night/shader_trial.py": {
+      "mode": "100644",
+      "sha256": "33bb5d120b881e42b143fac0c8db69636d2bd2905c9972c1d7453412f8fa19ed",
+      "gitBlob": "543cf3680bdffe1c3a80ee0a09ceb3c9e5430b46"
+    },
+    "docs/pre_editor/bistro_night/shoulder.py": {
+      "mode": "100644",
+      "sha256": "276e066917a4917edea37b3afc370722eade2f90bd4d5756859d7c16731eb8e0",
+      "gitBlob": "4ec573750d917aa227d2314c8334009fc07450c9"
+    },
+    "docs/pre_editor/bistro_night/signs.py": {
+      "mode": "100644",
+      "sha256": "ec98df011cfd9cd37077bb9f1e7f5289f35567c70b95f9b6037111717cf7397e",
+      "gitBlob": "364ba5e5d17c2ec3411a9cc38d89e9b11d446d8c"
+    },
+    "docs/pre_editor/bistro_night/slopes.py": {
+      "mode": "100644",
+      "sha256": "45c81d357fafac9bdb486a63c343a8d25980b34f472c6defcab7dfd06afa38cf",
+      "gitBlob": "c87af8365398d0ad07532c29f2e850502289a55b"
+    },
+    "docs/pre_editor/bistro_night/solve.cpp": {
+      "mode": "100644",
+      "sha256": "9fd0a306a9d278513d5663e0e97fe74389e5531e9361d716ec2c46aa7d88aed6",
+      "gitBlob": "27842c61cd2d7eb7ee750e5297b669f45170e83a"
+    },
+    "docs/pre_editor/bistro_night/source.py": {
+      "mode": "100644",
+      "sha256": "ed21a1fb6e64fa59a11447de54ae4b52cb05ef94f7cd71d5c6cbd90dd91f405a",
+      "gitBlob": "1d497484b787aecb3df1072b941ed1ab9965bc91"
+    },
+    "docs/pre_editor/bistro_night/sparse_comparison.py": {
+      "mode": "100644",
+      "sha256": "437207965d4790e052fd573a77598e49a021a017b7e04960b5b6da738f256940",
+      "gitBlob": "63e0146d8f69542ad2f3e90ebd3a52104d3b3f2a"
+    },
+    "docs/pre_editor/bistro_night/spectra.py": {
+      "mode": "100644",
+      "sha256": "a8fae0dbdd88483e78d09811ef50be6ec196d5db9fb6870461225a864d6da2fe",
+      "gitBlob": "abb1db6a1dfc5126622d71f9b8f0e6c9bbbcc254"
+    },
+    "docs/pre_editor/bistro_night/strata.py": {
+      "mode": "100644",
+      "sha256": "e36012e5ddd466398987a152dcdb529cb80cb0f53c10bd02e143a903f5d45fba",
+      "gitBlob": "de02855ecb5c9bea393294c60221686eb7234ab0"
+    },
+    "docs/pre_editor/bistro_night/stratum.py": {
+      "mode": "100644",
+      "sha256": "60fbd122918a4545dff8b8ea5e3297d4de924303706a97a232156b57bebfd4e9",
+      "gitBlob": "b7f3a4adb82fc0bd3f6d862c8fe3c07d94a230b6"
+    },
+    "docs/pre_editor/bistro_night/stripe_probe.inl": {
+      "mode": "100644",
+      "sha256": "90509533c8653018e70a9910314103308c357f89b143a6f4be94f506fe5084d4",
+      "gitBlob": "a58b648216f714f2ab9f56587aea8f1cbbf2e056"
+    },
+    "docs/pre_editor/bistro_night/tangents.py": {
+      "mode": "100644",
+      "sha256": "455b4f8e77e7b3178fe4d34b747e339c523dce8954488f3243423109d347c183",
+      "gitBlob": "bc4e30f7f69a75b6c59a75d7abfae4fd3137fd83"
+    },
+    "docs/pre_editor/bistro_night/tile_probe.inl": {
+      "mode": "100644",
+      "sha256": "b8283036e78b95836af533ed7f84ca8f9966af029fddfffd2343f36a5fc3f1ae",
+      "gitBlob": "28b461dbdad488b5d9e408812efdcfa24700f69f"
+    },
+    "docs/pre_editor/bistro_night/tile_results.py": {
+      "mode": "100644",
+      "sha256": "0daba5e3e472d3df96f097e9826f0aac0de9977ed8513b4bdc8a3e6d25f712bd",
+      "gitBlob": "1e0a012f7e5993dfe1b0556f3407590995c99d4b"
+    },
+    "docs/pre_editor/bistro_night/timing.py": {
+      "mode": "100644",
+      "sha256": "81ba71f2d64bd3fdb98085a645b532dee17cfcec6a846d1f7ed532f2de0efc74",
+      "gitBlob": "3315a382928b6f124fb5d00c9ca0f9836e70d81d"
+    },
+    "docs/pre_editor/bistro_night/transfer.py": {
+      "mode": "100644",
+      "sha256": "1f9ac898ab83cc7a3b9c9d489e7577e443e377f96a8d1b8d1148f6d2bd4c8ed5",
+      "gitBlob": "f39ad9fc099cd0ecafbd0371ea29af724ed7714c"
+    },
+    "docs/pre_editor/bistro_night/transport.h": {
+      "mode": "100644",
+      "sha256": "45e8b719473696c0871565b49fb89bb6b620a1f5e9caf8e49b574ea83e73da66",
+      "gitBlob": "8dacd947a672f1400fb25c606d6b79db10c7b6e4"
+    },
+    "docs/pre_editor/bistro_night/variant.py": {
+      "mode": "100644",
+      "sha256": "1c9cb3b453b4debc5a6aef7e30378edb16cfba5b9c94ce2d769e19a9decfe6a1",
+      "gitBlob": "b897d8e8bfa8d94f39ebaa19abf575bebf04c64a"
+    },
+    "docs/pre_editor/bistro_night/viewer.css": {
+      "mode": "100644",
+      "sha256": "75aad4423777986898d63fcc1cec56c300ecde8d7b4e3d6b222a3f32719542ac",
+      "gitBlob": "879d0ac9b85b3215f9ccb9a05077db44371a3a80"
+    },
+    "docs/pre_editor/bistro_night/viewer.js": {
+      "mode": "100644",
+      "sha256": "a5933dabb2cc5b61719c2941355a1b4b3f346bf4b07f0726a9f281b48debb2fc",
+      "gitBlob": "5d8bc7b2567036b378c1cb3abccd0926596bd264"
+    },
+    "docs/pre_editor/bistro_night/views.py": {
+      "mode": "100644",
+      "sha256": "dd8276b8fbbbae03148e302619baffbb6a5a8c8b7c3d486412899a75ff2e040e",
+      "gitBlob": "fff5567d2972a556ff6914c4b16a6883790c2721"
+    },
+    "docs/pre_editor/bistro_night/visibility.py": {
+      "mode": "100644",
+      "sha256": "37e86ce23c8f0bccd892fe049276defddba778dfc9255455dd900f88a409d8c0",
+      "gitBlob": "597a2583a0f056aa919d8d33e7f9f2c569690124"
+    },
+    "docs/pre_editor/bistro_night/visibility_study.h": {
+      "mode": "100644",
+      "sha256": "256404bcbd1476fa4e59bd30296f7c20e2fc5077f67fe9b878c478a458ef8e60",
+      "gitBlob": "0cb65b45dd3caddbe3daedc7b4fede02364476bd"
+    },
+    "docs/pre_editor/bistro_night/workspace.py": {
+      "mode": "100644",
+      "sha256": "9cae53c6495248a2212244121b004d76f22fe48fd74eb514fe129dc3506597fe",
+      "gitBlob": "3f67b7919ccae46c32259edce61e32cdc5fa083e"
+    },
+    "docs/pre_editor/gpu_residency/BISTRO_QUALIFICATION.md": {
+      "mode": "100644",
+      "sha256": "f6552cbf7fb29a6b6854214ff7c1ba907b9621bb07ff2396e684630e14944271",
+      "gitBlob": "350e368439a6dd2491dba01c006a2cf69037e396"
+    },
+    "docs/pre_editor/gpu_residency/BUDGET.md": {
+      "mode": "100644",
+      "sha256": "9647d4b07bdea633a73ad8306acbacb63433e45f742cf8253e2da70fc6d8f95d",
+      "gitBlob": "dd5eee55913fc798c96faf295df19f28380216ef"
+    },
+    "docs/pre_editor/gpu_residency/RESEARCH.md": {
+      "mode": "100644",
+      "sha256": "68fd8299098cc3514e27f672e8832312fc300fdb6dfd3869d2dce793026b7581",
+      "gitBlob": "f3372d8093d2d8fcdb3928ff34e56837ff39bffa"
+    },
+    "docs/pre_editor/lighting_transport/AUDIT.md": {
+      "mode": "100644",
+      "sha256": "f3cf5ea05c62bc76cd727dd7e86a90c0add6f668c7de9260ccf52659e8640a08",
+      "gitBlob": "94c78dceeeec8b6361182ee0ca290935959b28a5"
+    },
+    "docs/pre_editor/lighting_transport/DESIGN.md": {
+      "mode": "100644",
+      "sha256": "d72609763aae8e5cba21604a730879e0019fd996efde98e4bb5e769f1faa9d77",
+      "gitBlob": "e5ea14286d7e2bda22faefe9886df38ecdc8bc9b"
+    },
+    "docs/pre_editor/lighting_transport/EVIDENCE.md": {
+      "mode": "100644",
+      "sha256": "bf5fd38a062464134f5cf3d59bddfa258cfdf817978661c6cab954415f9481bc",
+      "gitBlob": "e2f06ced517042ce5ce9142a96494c92059294dc"
+    },
+    "docs/pre_editor/lighting_transport/LITERATURE.md": {
+      "mode": "100644",
+      "sha256": "3cf7b7798fc4b9aae4709bc93f66333d654f99db19179b0d45196a94b1bb5be6",
+      "gitBlob": "98cdc5e1ecf433349209a006564c5168de86c219"
+    },
+    "docs/pre_editor/lighting_transport/PATCH_PLAN.md": {
+      "mode": "100644",
+      "sha256": "aee620c8ea945dee5726b257b01e593e5ac2ffe59a896d7c4ffcd33a90365b43",
+      "gitBlob": "72d49eb77a9a08d04316bc8dad2c5936d3ad4d67"
+    },
+    "docs/pre_editor/lighting_transport/README.md": {
+      "mode": "100644",
+      "sha256": "e162078fa175faf83dde10a63ff64829ce1d0092d32440cccb2d8e6c5511f228",
+      "gitBlob": "386c25bd493f81b3dd4d48ca2655f0430e83d121"
+    },
+    "docs/pre_editor/static_lighting_visibility/COMPARISONS.md": {
+      "mode": "100644",
+      "sha256": "cf9df7a4704bc3c9a4100daed09a542f8835feabbb40bdd88e63cf27365c6876",
+      "gitBlob": "cdff9da33980c8b7c81a8c974bc969ede9e4bc0d"
+    },
+    "docs/pre_editor/static_lighting_visibility/CONTACTS.md": {
+      "mode": "100644",
+      "sha256": "8c91b10041ca5c2bacf6f9bc6bfc5aa4466b44453c3c0731da5820c63d27a1dc",
+      "gitBlob": "3a6b07814905ad5ee38a914046a9deaf527cef07"
+    },
+    "docs/pre_editor/static_lighting_visibility/COSTS.md": {
+      "mode": "100644",
+      "sha256": "2dbd0bf51861d41e4ddd80525504e0134d78c8e30e4163059451d6578039677e",
+      "gitBlob": "f6ba489db5bafc326a22feef34c97b049c6e0268"
+    },
+    "docs/pre_editor/static_lighting_visibility/DETAILS.md": {
+      "mode": "100644",
+      "sha256": "f4baa6b13a5745c0d0086c69d2e02a247f383fc6d9e1f09dd2afee5eeb1c9d6c",
+      "gitBlob": "7d0f15116cc7c79a6606940afc5ff63e6adc2d19"
+    },
+    "docs/pre_editor/static_lighting_visibility/DIRECT.md": {
+      "mode": "100644",
+      "sha256": "1e3cb85ac0f16a8eb952ed0a483bcc2870207642dfbfce9312072fedd29d1a30",
+      "gitBlob": "7fc463a1774587b8c1ec92dc4ee3b3447b350de4"
+    },
+    "docs/pre_editor/static_lighting_visibility/EDGES.md": {
+      "mode": "100644",
+      "sha256": "a06938f223da344492d4c713fe90dccb4d0214ce9e2b2a72cc276d9d0a928c33",
+      "gitBlob": "c253e8dd11d8b89df2705d2775da8c8ad9bf8862"
+    },
+    "docs/pre_editor/static_lighting_visibility/FIELD.md": {
+      "mode": "100644",
+      "sha256": "5095504fa487307fc6ee0ca084ed1f1a63f849dcd4e64e06ccc2ddcffe363978",
+      "gitBlob": "663f31e48fd3c724ece02d8a34a9ad2a53867e8b"
+    },
+    "docs/pre_editor/static_lighting_visibility/FOLLOW_UP_ROADMAP.md": {
+      "mode": "100644",
+      "sha256": "2a982ca2fc592ece46f5700121e3af70d2f41d665f286aa730a81d1ff605a2ec",
+      "gitBlob": "ecb2e27c4f16cbc9b34fb421b8d802e6ca1ee218"
+    },
+    "docs/pre_editor/static_lighting_visibility/MATERIAL.md": {
+      "mode": "100644",
+      "sha256": "0ff5fc9197daa5a3db597fad9c2e11c17269bddfe97f07f47518c20380fdae6f",
+      "gitBlob": "285754af060825dc6b37681f6cb21a5d0bc7959d"
+    },
+    "docs/pre_editor/static_lighting_visibility/OBSERVATIONS.md": {
+      "mode": "100644",
+      "sha256": "bb4fe7493c974ca8f5356daeadeddf9c688999563569a7b505448932c3177c88",
+      "gitBlob": "f9236825b0e87df0e6261e4a06ae413b936f313c"
+    },
+    "docs/pre_editor/static_lighting_visibility/QUALITY.md": {
+      "mode": "100644",
+      "sha256": "d14b53af20e16640e9f0d5054ac43f6a9b30cc34698974addff05adaf3f4c894",
+      "gitBlob": "94e6f03140d75f015f32bdda5363475c733d1666"
+    },
+    "docs/pre_editor/static_lighting_visibility/README.md": {
+      "mode": "100644",
+      "sha256": "dff52b017b479a33fc1de86f1bb11d756acd4c935eb3bfb5da59af2a5c0a6c59",
+      "gitBlob": "5c6a957033ed8ec38efe79fff1535c6a2cd77643"
+    },
+    "docs/pre_editor/static_lighting_visibility/SAMPLING.md": {
+      "mode": "100644",
+      "sha256": "1ef69560cbd95931ff488ce60ba41d730b33e58d425e03fcebdc36ceb96676ef",
+      "gitBlob": "ddc2a1fcc989b5c861c5a31104ab4a57753af761"
+    },
+    "tools/runtime_assets.json": {
+      "mode": "100644",
+      "sha256": "a374a96d90a314bbaeb153d1f9b91a8c2d8de9ba20bb864a27d8f5377271e5a4",
+      "gitBlob": "cea0b7212334fe7b3da4e6bbebf26163d0bc3d91"
+    }
+  }
+}

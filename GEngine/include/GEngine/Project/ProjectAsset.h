@@ -27,12 +27,13 @@ namespace GEngine::Project
     enum class ModelTextureUse { BaseColor, Normal, Metallic, Roughness, Occlusion, Emissive };
     enum class ModelTextureChannel { RGB, RGBA, R, G, B, A };
     enum class TextureRole { BaseColor, Emissive, Normal, Scalar, PackedORM };
-    inline Asset::SamplerDesc WorldTextureSampler(unsigned anisotropy)
+    inline Asset::SamplerDesc WorldTextureSampler(unsigned anisotropy,unsigned finestMip=0)
     {
         Asset::SamplerDesc result;
         result.mipFilter = Asset::SamplerMipFilter::Linear;
         result.anisotropy = Asset::SamplerAnisotropy::ClampToLimit;
         result.maxAnisotropy = static_cast<float>(anisotropy);
+        result.finestMip = finestMip;
         return result;
     }
     struct TextureRecord

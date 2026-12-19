@@ -312,7 +312,7 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
             // the scene renderer just because a card needs a copy.
             if(active && s.content.Thumbnails().NeedsCapture() && was && !progress && !opening &&
                !s.awaitingOpeningView && s.mode==E::EditorMode::Edit && !s.Captured() && !s.pilot &&
-               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightmapFallback &&
+               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightingEdit && !s.lightmapFallback &&
                !s.content.Dirty() && !s.content.SceneDragActive() && v.pickValid)
                 s.content.Thumbnails().CaptureScene(*target,*was);
             ++v.reuses;++s.cachedViews;continue;

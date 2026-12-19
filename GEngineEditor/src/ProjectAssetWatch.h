@@ -128,6 +128,7 @@ namespace GEngine::Editor
             const auto& view = doc.ViewSettings();
             if (changes.Contains(doc.Project().startupScene) ||
                 (view.directionalLightmap && changes.Contains(view.directionalLightmap->uri)) ||
+                (view.lightingQuality!=Project::LightingQuality::Standard && changes.Contains(view.LightingUri())) ||
                 (view.reflectionVisibility && changes.Contains(view.reflectionVisibility->uri)) ||
                 (view.UsesIrradianceField() && changes.Contains(view.irradianceField->uri)) ||
                 (view.localProbe && changes.Contains(view.localProbe->environment.uri))) return true;

@@ -111,6 +111,25 @@ namespace
     }
 }
 
+Result<SurfacePreview> PreviewSurface(const std::filesystem::path& path,bool panelsOnly)
+{
+    std::ifstream file(path,std::ios::binary|std::ios::ate);
+    const std::streamoff length=file.tellg();
+    std::array<unsigned,14> header{};
+    unsigned signature[2]{};
+    if(!file || length<88 || length>UINT32_MAX || !file.seekg(0) ||
+       !file.read(reinterpret_cast<char*>(header.data()),sizeof(header)) ||
+       std::memcmp(header.data(),"GEHF0001",8) || header[10]<16 || bool(header[13])!=bool(header[12]) || header[13]>65535 ||
+       88ull+60ull*header[13]+4ull*(size_t(header[10])+header[11]+header[12])!=size_t(length) ||
+       !file.seekg(56+60*header[13]) || !file.read(reinterpret_cast<char*>(signature),sizeof(signature)) ||
+       signature[0]!=0x32564c53u || (signature[1]!=2 && signature[1]!=3 && signature[1]!=4) ||
+       (signature[1]==4 && (header[13] || !header[11])))
+        return std::unexpected(Error{ErrorCode::InvalidDocument,path,
+            "Surface lighting needs a compatible .gehf file beside the lightmap."});
+    const size_t words=header[10]+(panelsOnly ? 0ull : size_t(header[11])+header[12]);
+    return SurfacePreview{4*words,header[13]!=0,header[11]!=0,signature[1]==3,signature[1]==4};
+}
+
 Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::span<const EntityRecord> entities,
     const SceneViewSettings& view, const std::function<bool()>& cancelled) try
 {
@@ -197,6 +216,14 @@ Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::sp
         }
     };
     addLighting(view.directionalLightmap);
+    if(view.lightingQuality!=LightingQuality::Standard){
+        const auto path=ResolveProjectUri(project.Root(),view.LightingUri());
+        if(!path)return std::unexpected(path.error());
+        const auto surface=PreviewSurface(*path,view.lightingQuality==LightingQuality::Balanced);
+        if(!surface)return std::unexpected(surface.error());
+        out.lighting+=surface->bytes;
+        out.largestLighting=std::max(out.largestLighting,surface->bytes);
+    }
     addLighting(view.reflectionVisibility);
     if (view.UsesIrradianceField()) addLighting(view.irradianceField);
     return out;

@@ -30,6 +30,7 @@
 #include <new>
 #include <unordered_set>
 #include "../Renderer/RenderCpuBacking.h"
+#include "SceneWorldGraph.h"
 
 namespace GEngine
 {
@@ -67,27 +68,9 @@ namespace GEngine
 			return true;
 		}
 
-        struct C3WorldNode
-        {
-            entt::entity handle;
-            UUID uuid;
-            EntityRenderId identity{}, parentIdentity{};
-            std::size_t parent = SIZE_MAX;
-        };
-        struct C3TopologyInput
-        {
-            entt::entity handle;
-            UUID uuid, parent{0};
-            EntityRenderId identity{}, parentIdentity{};
-            bool relationship{}, transform{}, anchor{};
-            bool operator==(const C3TopologyInput&) const = default;
-        };
-        struct C3WorldGraph
-        {
-            std::vector<C3WorldNode> nodes;
-            std::vector<std::size_t> order;
-            std::vector<C3TopologyInput> observed;
-        };
+        using RenderCpu::C3WorldNode;
+        using RenderCpu::C3TopologyInput;
+        using RenderCpu::C3WorldGraph;
 
 		// Runtime-only bridge state: not copied with authoring components or serialized.
 		struct RuntimePhysicsPose
@@ -1203,16 +1186,25 @@ namespace GEngine
 	std::expected<WorldTransformUpdate, TransformError> _Scene::UpdateWorldTransforms()
 	{
 		m_RenderData.RequireMutable();
+        // Snapshot the column references, not their values. No topology,
+        // identity or value check is inferred from a prior frame.
+        const auto& registry=std::as_const(m_Registry);
+        const auto& ids=registry.storage<IDComponent>();
+        const auto& links=registry.storage<RelationshipComponent>();
+        const auto& locals=registry.storage<Transform3DComponent>();
+        const auto& bodies=registry.storage<RigidBody3DComponent>();
+        const auto& cached=registry.storage<CachedWorldTransform>();
         auto* previousGraph = m_Registry.ctx().find<C3WorldGraph>();
         bool sameGraph = previousGraph != nullptr;
         std::size_t ordinal = 0;
         const auto observe = [&](entt::entity e) {
-            C3TopologyInput input{e, m_Registry.get<IDComponent>(e).ID};
-            if (const auto* parent = m_Registry.try_get<RelationshipComponent>(e)) {
+            C3TopologyInput input{e, ids.get(e).ID};
+            if (links.contains(e)) {
+                const auto* parent = &links.get(e);
                 input.relationship = true; input.parent = parent->ParentHandle; input.parentIdentity = parent->ParentIdentity;
             }
-            input.transform = m_Registry.all_of<Transform3DComponent>(e);
-            input.anchor = m_Registry.all_of<RigidBody3DComponent>(e);
+            input.transform = locals.contains(e);
+            input.anchor = bodies.contains(e);
             return input;
         };
         for (auto e : m_Registry.view<IDComponent>())
@@ -1314,9 +1306,9 @@ namespace GEngine
 		for (auto index : order)
 		{
 			const auto& node = nodes[index];
-			const auto& local = m_Registry.get<Transform3DComponent>(node.handle);
-			const auto* prior = m_Registry.try_get<CachedWorldTransform>(node.handle);
-            const bool anchor = m_Registry.all_of<RigidBody3DComponent>(node.handle);
+			const auto& local = locals.get(node.handle);
+			const auto* prior = cached.contains(node.handle) ? &cached.get(node.handle) : nullptr;
+            const bool anchor = bodies.contains(node.handle);
             const bool compose = node.parent != SIZE_MAX && !anchor;
             const auto parentRevision = compose ? evaluated[node.parent]->revision : 0;
             const bool localChanged = !prior || !prior->revision || prior->translation != local.Translation

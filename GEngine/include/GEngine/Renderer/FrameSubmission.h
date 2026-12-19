@@ -35,6 +35,7 @@ namespace GEngine
     struct IrradianceField;
     struct ReflectionVisibility;
     struct DirectionalLightmap;
+    struct HighFidelityLighting;
     struct LightmapDrawRange {
         EntityRenderId entity;
         unsigned submesh{},first{},triangles{};
@@ -186,6 +187,7 @@ namespace GEngine
         // Zero selects the existing caller-owned depth targets. Project views
         // supply their effective world profile and full live-generation ceiling.
         unsigned projectShadowResolution{};
+        Component::LightShadowFilter shadowFilter=Component::LightShadowFilter::Profile;
         std::uint64_t shadowByteBudget{}, externalShadowBytes{};
         bool retainShadowDepth{}; // A consumer retaining this submission's depth and matrices.
         // Sorted draw IDs can belong to the same authored model. Zero is unselected.
@@ -200,6 +202,7 @@ namespace GEngine
         std::shared_ptr<const IrradianceField> irradianceField;
         std::shared_ptr<const ReflectionVisibility> reflectionVisibility;
         std::shared_ptr<const DirectionalLightmap> directionalLightmap;
+        std::shared_ptr<const HighFidelityLighting> highFidelity;
         float lightmapFallbackSkyScale{1.f};
         std::span<const LightmapDrawRange> lightmapDraws;
         std::span<const LocalProbeReceiver> lightmapReceivers;
@@ -208,6 +211,8 @@ namespace GEngine
         std::span<const LocalProbeReceiver> fieldReceivers;
         bool showUnsupportedIrradiance{};
         const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
+        bool reserveOverlay{}; // Primary opening preview, awaiting the first Editor grid draw.
+        bool previewBaseColor{}; // Explicit Editor diagnostic. Never a lighting provider.
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;
@@ -327,7 +332,10 @@ namespace GEngine
         std::expected<void, SubmissionError> ReserveProjectSpot(EntityRenderId,const Component::RenderLightComponent&,
             std::uint64_t byteBudget,std::uint64_t externalBytes);
         std::expected<void, SubmissionError> ReserveProjectShadow(EntityRenderId,const Component::RenderLightComponent&,
-            EntityRenderId view,unsigned worldResolution,std::uint64_t byteBudget,std::uint64_t externalBytes);
+            EntityRenderId view,unsigned worldResolution,std::uint64_t byteBudget,std::uint64_t externalBytes,
+            bool stageQuality=false);
+        // Pair staged reservations with the viewport target transaction.
+        void FinishShadowQuality(bool publish) noexcept;
     private:
         FrameSubmission() = default;
         struct Storage;

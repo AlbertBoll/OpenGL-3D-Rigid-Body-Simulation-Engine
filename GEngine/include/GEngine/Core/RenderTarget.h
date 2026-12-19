@@ -238,7 +238,9 @@ namespace GEngine
         float ExposureEV() const noexcept { return m_ExposureEV; }
         HdrInspection InspectionMode() const noexcept { return m_Inspection; }
         float InspectionEV() const noexcept { return m_InspectionEV; }
-        [[nodiscard]] FramebufferResult PrepareOverlay(bool needed);
+        // An opening preview can keep a compatible attachment for the next
+        // Editor frame without composing old or uninitialized ink.
+        [[nodiscard]] FramebufferResult PrepareOverlay(bool needed, bool reserve = false);
         const FrameBuffer& OverlayBuffer() const noexcept { return m_Overlay; }
         bool IsLinearHdr() const noexcept { return m_Description.Storage.Colors[0] == FramebufferFormat::RGBA16F; }
         std::uint64_t OverlayBytes() const noexcept;
@@ -256,6 +258,7 @@ namespace GEngine
         struct Replacement;
         struct BloomPrograms;
         struct AgxLut;
+        std::expected<FrameBuffer,FramebufferError> OverlayFor(const FrameBuffer& scene) const;
         FramebufferResult PrepareReplacement(const RenderTargetDesc&,Replacement&) const;
         void CommitReplacement(Replacement&&) noexcept;
         bool Allows(RenderTargetUsage usage) const noexcept;
@@ -276,6 +279,6 @@ namespace GEngine
         float m_DisplayGain = 1.f;
         RenderTargetDesc m_Description;
         std::uint64_t m_Reallocations = 0;
-        bool m_HasAllocated = false;
+        bool m_HasAllocated = false, m_OverlayActive = false;
     };
 }

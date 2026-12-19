@@ -101,6 +101,7 @@ bool ThumbnailService::State::Dependencies(ThumbnailDisk::Entry& e) const
     const auto& view=doc.ViewSettings();
     if(view.iblEnabled && view.localProbe && view.localProbe->Active() && !sky(view.localProbe->environment))return false;
     return (!view.directionalLightmap || e.Include(view.directionalLightmap->uri)) &&
+           (view.lightingQuality==LightingQuality::Standard || e.Include(view.LightingUri())) &&
            (!view.reflectionVisibility || e.Include(view.reflectionVisibility->uri)) &&
            (!view.UsesIrradianceField() || e.Include(view.irradianceField->uri));
 }

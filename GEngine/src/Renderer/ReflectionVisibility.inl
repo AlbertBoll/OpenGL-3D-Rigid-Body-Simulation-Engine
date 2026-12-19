@@ -21,7 +21,8 @@ namespace GEngine
     }
 
     Project::Result<std::shared_ptr<const ReflectionVisibility>> ReflectionVisibility::Load(
-        const std::filesystem::path& path,std::string_view expected)
+        const std::filesystem::path& path,std::string_view expected,
+        std::shared_ptr<const std::vector<unsigned char>> pinned)
     {
         using Project::ErrorCode;
         const auto fail=[&](ErrorCode code,const char* reason){
@@ -35,18 +36,25 @@ namespace GEngine
         };
         static_assert(sizeof(Header)==56);
         Header header{};
-        std::ifstream input(path,std::ios::binary|std::ios::ate);
-        if(!input)return fail(ErrorCode::Io,"Cannot open the reflection visibility asset.");
-        const std::streamoff length=input.tellg();
+        std::ifstream input;
+        if(!pinned){
+            input.open(path,std::ios::binary|std::ios::ate);
+            if(!input)return fail(ErrorCode::Io,"Cannot open the reflection visibility asset.");
+        }
+        const std::streamoff length=pinned?std::streamoff(pinned->size()):std::streamoff(input.tellg());
         const auto ceiling=StaticLighting::Device().Ceiling();
         // The format and the configured payload are independent bounds.
         constexpr size_t largestHeader=sizeof(Header)+sizeof(Digest)+sizeof(projection);
         if(length<std::streamoff(sizeof(Header)) || size_t(length)>ceiling+largestHeader)
             return fail(ErrorCode::Limit,"Invalid reflection depth allocation.");
-        input.seekg(0);
-        std::vector<unsigned char> bytes(static_cast<size_t>(length));
-        if(!input.read(reinterpret_cast<char*>(bytes.data()),length) || input.peek()!=EOF)
-            return fail(ErrorCode::Io,"Incomplete reflection depth data.");
+        if(!pinned){
+            input.seekg(0);
+            auto data=std::make_shared<std::vector<unsigned char>>(static_cast<size_t>(length));
+            if(!input.read(reinterpret_cast<char*>(data->data()),length) || input.peek()!=EOF)
+                return fail(ErrorCode::Io,"Incomplete reflection depth data.");
+            pinned=std::move(data);
+        }
+        const auto& bytes=*pinned;
         std::memcpy(&header,bytes.data(),sizeof(Header));
         const bool radiance=std::memcmp(header.magic,"GERV0003",8)==0;
         const bool keyed=radiance || std::memcmp(header.magic,"GERV0002",8)==0;
@@ -71,7 +79,7 @@ namespace GEngine
         if(!std::isfinite(header.reach) || header.reach<=0.f)
             return fail(ErrorCode::InvalidDocument,"Invalid local reflection depth range.");
         std::array<UCHAR,32> digest{};
-        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,bytes.data(),static_cast<ULONG>(bytes.size()),
+        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,const_cast<PUCHAR>(bytes.data()),static_cast<ULONG>(bytes.size()),
                       digest.data(),static_cast<ULONG>(digest.size()))<0)
             return fail(ErrorCode::Io,"Cannot verify reflection depth data.");
         std::string hex;

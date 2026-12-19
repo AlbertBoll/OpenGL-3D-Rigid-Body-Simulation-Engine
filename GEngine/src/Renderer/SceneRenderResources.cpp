@@ -28,9 +28,11 @@
 #include "IrradianceField.inl"
 #include "ReflectionVisibility.inl"
 #include "DirectionalLightmap.inl"
+#include "HighFidelityLighting.h"
 #include "SubmissionGpuLayout.h"
 #include "../Mesh/GeometryArena.h"
 #include "../Assets/ShaderBackend.h"
+#include "../Assets/TextureBackend.h"
 // Focused checks execute only under the RBS validation opt-in. Their native
 // observation/shader probes compile here so normal application includes stay semantic.
 #define GENGINE_MATERIAL_AUTHORING_BACKEND
@@ -60,6 +62,19 @@ namespace GEngine
             : kind(k), parameters(p.begin(), p.end()), authored(material), localProbe(local), receiver(r),
               objectDraws(k == SceneMaterialKind::Lit && material && GeometryArena::SupportsObjectDraws()),
               radiance(ReflectionFor(r) == ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance()) {}
+
+        // Geometry and coefficients, optional region tree, or a separate
+        // cutout receiver. Spatial GELM alone can use just the depth bound.
+        unsigned SurfaceBlocks() const {
+            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurface)return 3u;
+            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections)return 7u;
+            if(!UsesSurfaceLighting(receiver))return LayoutOf(receiver)==LightmapLayout::Spatial ? 16u : 0u;
+            if(authored==MaterialKind::Masked)
+                return LayoutOf(receiver)==LightmapLayout::SurfaceSparse ? 8u : 0u;
+            if(LayoutOf(receiver)==LightmapLayout::SurfaceSparse)return 11u;
+            const auto layout=LayoutOf(receiver);
+            return layout==LightmapLayout::SurfaceRegions || layout==LightmapLayout::SurfaceOpponent ? 7u : 3u;
+        }
 
         const char* Vertex() const
         {
@@ -91,10 +106,32 @@ namespace GEngine
 uniform int frameAlphaMode;
 uniform float frameAlphaCutoff, frameOpacity;
 uniform bool framePremultiplied;
+#ifdef GENGINE_SURFACE_MASK
+#ifdef PROFILE_SHADOW_RECEIVER
+// This program runs only after ordered depth/coverage ownership has
+// been established. Early depth has no write side effects on replay.
+layout(early_fragment_tests) in;
+layout(binding=0, r32ui) readonly uniform uimage2DMS geSampleOwners;
+#else
+layout(location=1) out uint geVisibleOwner;
+uniform bool geRecordCoverage;
+#endif
+#endif
 void main() {
     float coverage = geBaseSample().a * frameOpacity * frameBaseAlpha;
     if (frameAlphaMode == 1 && coverage < frameAlphaCutoff) discard;
+#if defined(GENGINE_SURFACE_MASK) && !defined(PROFILE_SHADOW_RECEIVER)
+    if(geRecordCoverage){
+        geVisibleOwner=geMaskFirst+uint(gl_PrimitiveID);
+        return;
+    }
+#endif
     frameLightingMain();
+#if defined(GENGINE_SURFACE_MASK) && defined(PROFILE_SHADOW_RECEIVER)
+    // Check ties after the material and lighting derivatives.
+    uint owner=geMaskFirst+uint(gl_PrimitiveID);
+    if(imageLoad(geSampleOwners,ivec2(gl_FragCoord.xy),gl_SampleID).r!=owner)discard;
+#endif
     FragColor.a = frameAlphaMode == 2 ? coverage : 1.0;
     if (frameAlphaMode == 2 && framePremultiplied) FragColor.rgb *= coverage;
 }
@@ -105,7 +142,7 @@ void main() {
         DescribePackedProgram(const char* vertex, const char* vertexFile, const std::string& source, const char* fragment,
                             SceneMaterialKind kind,
                             std::span<const MaterialParameterDecl> parameters, bool typed = false,
-                            bool pairedOpaque = false, bool objectDraws = false)
+                            bool pairedReceiver = false, bool objectDraws = false)
         {
             std::string vertexSource(vertex), fragmentSource(source);
             if (kind == SceneMaterialKind::Lit)
@@ -159,7 +196,13 @@ flat out uvec2 geSceneSurfaceData;
     geSceneSurfaceData=uvec2(0u);)GLSL");
                 fs.insert(fs.find('\n')+1,"uniform bool geSceneDraw;\nflat in uvec2 geSceneSurfaceData;\n");
                 RenderBackend::ReplaceAll(fs,"uniform uint geMaterialOffset;","uniform uint geMaterialOffset;\n#define geMaterialOffset (geSceneDraw?geSceneSurfaceData.x:geMaterialOffset)\n");
-                RenderBackend::ReplaceAll(fs,"uniform bool geReceiveShadows;","uniform bool geReceiveShadows;\n#define geReceiveShadows (geSceneDraw?(geSceneSurfaceData.y!=0u):geReceiveShadows)\n");
+                RenderBackend::ReplaceAll(fs,"uniform bool geReceiveShadows;","uniform bool geReceiveShadows;\n#define geReceiveShadows (geSceneDraw?((geSceneSurfaceData.y&1u)!=0u):geReceiveShadows)\n");
+                // An indirect draw supplies the same primitive base as its
+                // ordinary uniform path. Addressing remains draw-relative.
+                RenderBackend::ReplaceAll(fs,"uniform uint geLightmapFirst, geLightmapCharts;",
+                    "uniform uint geLightmapFirst, geLightmapCharts;\n#define geLightmapFirst (geSceneDraw?(geSceneSurfaceData.y>>1u):geLightmapFirst)\n");
+                RenderBackend::ReplaceAll(fs,"uniform uint geMaskFirst;",
+                    "uniform uint geMaskFirst;\n#define geMaskFirst (geSceneDraw?(geSceneSurfaceData.y>>1u):geMaskFirst)\n");
             }
             const Asset::ShaderSource stages[]{
                 {Asset::ShaderStage::Vertex, *packedVertex,
@@ -167,10 +210,10 @@ flat out uvec2 geSceneSurfaceData;
                 {Asset::ShaderStage::Fragment, *packedFragment, fragment}};
             // The profile program can omit the finite disk only with the
             // matching view selector. Older hosts keep the complete filter.
-            const Asset::ShaderVariant opaqueVariants[]{
+            const Asset::ShaderVariant variants[]{
                 {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}, {"PROFILE_NO_FINITE_SUN", 1}}}};
-            auto shader = Asset::ShaderDescription::Create({stages, {}, pairedOpaque ?
-                std::span<const Asset::ShaderVariant>(opaqueVariants) : std::span<const Asset::ShaderVariant>{}});
+            auto shader = Asset::ShaderDescription::Create({stages, {}, pairedReceiver ?
+                std::span<const Asset::ShaderVariant>(variants) : std::span<const Asset::ShaderVariant>{}});
             if (!shader)
                 return std::unexpected(SceneResourceError{"program creation", shader.error()});
             return std::move(*shader);
@@ -213,14 +256,35 @@ flat out uvec2 geSceneSurfaceData;
                 if(radiance)
                     source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_RADIANCE 1\n");
             }
-            if(UsesDirectionalLightmap(receiver))
+            const unsigned blocks=recipe.SurfaceBlocks();
+            if(blocks==16)
+                source.insert(source.find('\n')+1,"#define GENGINE_SPATIAL_BOUNDS 1\n");
+            if(blocks==11)
+                source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_SOLID 1\n");
+            if(blocks==8)
+                source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_MASK 1\n");
+            else if(UsesDirectionalLightmap(receiver))
                 source.insert(source.find('\n')+1,"#define GENGINE_DIRECTIONAL_LIGHTMAP 1\n");
+            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurface ||
+               LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections){
+                source.insert(source.find('\n')+1,"#define GENGINE_MESH_LIGHTS 1\n#define GENGINE_SPATIAL_LIGHTMAP 1\n#define GENGINE_SPATIAL_BOUNDS 1\n");
+                if(blocks&4)source.insert(source.find('\n')+1,"#define GENGINE_MESH_REFLECTIONS 1\n");
+            }else{
+                if(blocks&1)source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_LIGHTING 1\n");
+                if(blocks&4)source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_REGIONS 1\n");
+            }
             if(UsesSparseLightmap(receiver))
                 source.insert(source.find('\n')+1,"#define GENGINE_SPARSE_LIGHTMAP 1\n");
             if(UsesLightmapCells(receiver))
                 source.insert(source.find('\n')+1,"#define GENGINE_LIGHTMAP_CELLS 1\n");
-            if(LayoutOf(receiver)==LightmapLayout::Spatial)
+            if(LayoutOf(receiver)==LightmapLayout::Spatial || LayoutOf(receiver)==LightmapLayout::SurfaceSpatial ||
+               LayoutOf(receiver)==LightmapLayout::SurfaceRegions ||
+               LayoutOf(receiver)==LightmapLayout::SurfaceOpponent ||
+               LayoutOf(receiver)==LightmapLayout::SurfaceOpponentPanels)
                 source.insert(source.find('\n')+1,"#define GENGINE_SPATIAL_LIGHTMAP 1\n");
+            if(LayoutOf(receiver)==LightmapLayout::SurfaceOpponent ||
+               LayoutOf(receiver)==LightmapLayout::SurfaceOpponentPanels)
+                source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_OPPONENT 1\n");
             if(DiffuseReceiver(receiver)!=IndirectReceiver::LocalProbe)
                 source.insert(source.find('\n')+1,"#define GENGINE_IRRADIANCE_FIELD 1\n");
             if(DiffuseReceiver(receiver)==IndirectReceiver::ClassifiedCells)
@@ -230,7 +294,7 @@ flat out uvec2 geSceneSurfaceData;
                 return std::unexpected(SceneResourceError{"vertex shader read", Asset::ShaderError{
                     Asset::ShaderErrorCode::FileRead, Asset::VERTEX, recipe.Vertex(), vertex.error}});
             return DescribePackedProgram(vertex.text.c_str(), recipe.Vertex(), source, fragment, kind, parameters, typed,
-                                         authoredKind == MaterialKind::Standard, objectDraws);
+                                         authoredKind == MaterialKind::Standard || blocks==8, objectDraws);
         }
 
         PipelineDesc DescribePipeline(const SceneMaterialDesc& desc,
@@ -253,12 +317,13 @@ flat out uvec2 geSceneSurfaceData;
     // carries this immutable CPU reflection into the render context. The
     // synchronous API uses the same checks outside a resumable Editor load.
     static SceneShaders::PackedInterface InspectPacked(const Asset::Shader& shader, bool custom = false,
-                                                       std::span<const std::string> textures = {})
+                                                       std::span<const std::string> textures = {}, unsigned surfaceBlocks=0,bool profile=false)
     {
         using namespace Asset;
         const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
             return std::unexpected(ShaderError{code, {}, std::move(source), std::move(log)});
         };
+        unsigned seen=0;
         auto reflected = shader.Reflect();
         if (!reflected) return std::unexpected(reflected.error());
         for (const auto& item : *reflected)
@@ -281,6 +346,30 @@ flat out uvec2 geSceneSurfaceData;
                         item.name == "GEngineLightmapUV" ? DirectionalLightmap::StorageBinding : IrradianceField::StorageBinding;
                     if (binding != static_cast<GLint>(expected))
                         return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
+                }
+                else if(!custom && surfaceBlocks && (item.name=="SurfaceGeometry" || item.name=="SurfaceLight" ||
+                        item.name=="SurfaceRegions" || item.name=="SurfaceMasks" || item.name=="SurfaceBounds")) {
+                    const unsigned bit=item.name=="SurfaceGeometry"?1u:item.name=="SurfaceLight"?2u:
+                                       item.name=="SurfaceRegions"?4u:item.name=="SurfaceMasks"?8u:16u;
+                    const GLint expected=bit==16 ? RenderBackend::SunBoundsBinding : bit==1 ? HighFidelityLighting::Geometry :
+                                         bit==2 ? HighFidelityLighting::Coefficients : HighFidelityLighting::Detail;
+                    const auto program=ShaderBackendAccess::Program(shader);
+                    const auto index=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
+                    constexpr GLenum properties[]={GL_BUFFER_BINDING,GL_NUM_ACTIVE_VARIABLES};
+                    GLint layout[2]={-1,-1};
+                    glGetProgramResourceiv(program,GL_SHADER_STORAGE_BLOCK,index,2,properties,2,nullptr,layout);
+                    if(layout[0]!=expected || layout[1]!=1 || (seen&bit))
+                        return failure(ShaderErrorCode::BindingType,item.name,"Invalid High Fidelity storage block");
+                    constexpr GLenum query=GL_ACTIVE_VARIABLES;
+                    GLint member=-1;
+                    glGetProgramResourceiv(program,GL_SHADER_STORAGE_BLOCK,index,1,&query,1,nullptr,&member);
+                    if(member<0)return failure(ShaderErrorCode::Validation,item.name,"Missing High Fidelity array");
+                    constexpr GLenum fields[]={GL_TYPE,GL_ARRAY_STRIDE,GL_OFFSET,GL_BLOCK_INDEX};
+                    GLint shape[4]={};
+                    glGetProgramResourceiv(program,GL_BUFFER_VARIABLE,member,4,fields,4,nullptr,shape);
+                    if(shape[0]!=GL_UNSIGNED_INT || shape[1]!=4 || shape[2]!=0 || shape[3]!=GLint(index))
+                        return failure(ShaderErrorCode::BindingType,item.name,"Expected one packed uint array");
+                    seen|=bit;
                 }
                 else if(item.name=="StudyObjects" && !custom) {
                     const auto program=ShaderBackendAccess::Program(shader);
@@ -347,6 +436,13 @@ flat out uvec2 geSceneSurfaceData;
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
             }
         }
+        // A profiled sparse panel program cannot receive supplemental
+        // opaque addresses, which are routed to the complete program.
+        if(profile && surfaceBlocks==11u)surfaceBlocks=3u;
+        // In the no-finite-sun variant the driver may omit the unused
+        // bounds block. If active, it must still match the declared ABI.
+        if(seen!=(surfaceBlocks ? (surfaceBlocks|16u) : 0u) && !(profile && seen==surfaceBlocks))
+            return failure(ShaderErrorCode::Validation,"surface lighting","High Fidelity program has incompatible inputs");
         return reflected;
     }
 
@@ -591,7 +687,8 @@ flat out uvec2 geSceneSurfaceData;
             auto read=m_Publication.BeginFrame();
             auto lease=m_ProjectImageRegistry.Acquire(read,handle);
             if(!lease)return std::unexpected(SceneResourceError{"material border",lease.error()});
-            if((*lease)->Description().format!=Asset::TextureFormat::PackedMaterialBG8)return {};
+            const auto layout=Asset::AssetDetail::TextureBackend::DescribeStoredImage(**lease);
+            if((*lease)->Description().format!=Asset::TextureFormat::PackedMaterialBG8 && !(layout && layout->opaque))return {};
             // A changed sampler must not replace storage still shared with a
             // different document. Opening plans group all such aliases first.
             const auto shared = std::ranges::find_if(m_ProjectImages, [&](const auto& token) { return *token == handle; });
@@ -1566,8 +1663,11 @@ flat out uvec2 geSceneSurfaceData;
                 auto sampler = m_Bindings->samplers.Acquire(access, value.sampler);
                 if (!sampler) return std::unexpected(SceneResourceError{"material sampler identity", sampler.error()});
                 const auto& description = (*texture)->Description();
-                if(description.format==Asset::TextureFormat::PackedMaterialBG8 && (*sampler)->Description().UsesBorder2D())
-                    borders[count++]=value.texture;
+                if((*sampler)->Description().UsesBorder2D()){
+                    const auto layout=Asset::AssetDetail::TextureBackend::DescribeStoredImage(**texture);
+                    if(description.format==Asset::TextureFormat::PackedMaterialBG8 || (layout && layout->opaque))
+                        borders[count++]=value.texture;
+                }
                 if (description.kind != Asset::TextureKind::Image2D || description.usage != Asset::TextureUsage::Sampled ||
                     description.format == Asset::TextureFormat::Depth32Float)
                     return MaterialFailure("surface texture requires a sampled color/data Image2D");
@@ -1921,7 +2021,10 @@ flat out uvec2 geSceneSurfaceData;
             if(!programs[i])continue;
             auto& receiver=(*receivers)[i];
             const bool opaque=i==0;
-            const bool needsProfile=opaque && receiver.materialProgram==programs[i] && receiver.shader.IsLinked() &&
+            // The expensive cutout receiver also has a small variant for
+            // compatible shadow owners. Unmapped alpha stays single-program.
+            const bool paired=opaque || LayoutOf(kind)==LightmapLayout::SurfaceSparse;
+            const bool needsProfile=paired && receiver.materialProgram==programs[i] && receiver.shader.IsLinked() &&
                 !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
             if(receiver.materialProgram==programs[i] && !needsProfile)continue;
             const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
@@ -1931,7 +2034,7 @@ flat out uvec2 geSceneSurfaceData;
             {
                 std::vector<SceneShaders::Recipe> requests;
                 if (!needsProfile) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {}));
-                if (opaque) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+                if (paired) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
                 for (auto& request : requests) request.primary &= primary;
                 auto ready = SceneShaders::Prepare(requests);
                 if (!ready) return std::unexpected(SceneResourceError{"probe receiver", ready.error()});
@@ -2021,7 +2124,8 @@ flat out uvec2 geSceneSurfaceData;
         if (!shader) return std::unexpected(SceneResourceError{"packed shader", shader.error()});
         if (!available)
         {
-            auto reflection = request.inspectPacked ? request.inspectPacked(*shader) : InspectPacked(*shader);
+            auto reflection = request.inspectPacked ? request.inspectPacked(*shader) :
+                InspectPacked(*shader,false,{},recipe?recipe->SurfaceBlocks():0,variant.value==1);
             if (!reflection) return std::unexpected(SceneResourceError{"packed reflection", reflection.error()});
             entry.packed = std::move(*reflection);
         }

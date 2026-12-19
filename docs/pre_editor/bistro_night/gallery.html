@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bistro Night · GEngine visual review</title>
+<link rel="stylesheet" href="viewer.css">
+<script defer src="viewer.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 54" width="36" height="54" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round">
+      <path d="M18 2v7m-3 0h6l1 5 10 6v2H4v-2l10-6Zm-8 13 4 19h14l4-19M9 41l8 5h2l8-5m-9 5v6M12 22l2 19m10-19-2 19"/>
+      <path d="M15 24h6v13h-6z" fill="currentColor" stroke="none"/>
+    </svg>
+    <div><span class="kicker">GEngine / Visual review</span><h1>Bistro Night</h1></div>
+  </div>
+  <div class="configuration"><span class="quality" id="tier">High Fidelity</span><span>Release x64</span><span>1920 × 1080</span><span>4× MSAA</span><span>16× AF</span></div>
+</header>
+<main>
+  <article>
+    <div class="bar">
+      <label id="sources">Compare with
+        <select id="compare"><option>NVIDIA reference</option></select>
+      </label>
+      <div id="modes" class="seg" aria-label="Comparison layout" role="group">
+        <button type="button" data-mode="wipe" aria-pressed="true">Wipe</button>
+        <button type="button" data-mode="pair" aria-pressed="false">Pair</button>
+        <button type="button" data-mode="single" aria-pressed="false">Result</button>
+      </div>
+      <button type="button" id="full" title="Toggle full screen (F)" aria-label="Toggle full screen">
+        <svg width="18" height="18" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true">
+          <path d="M1 6V1h5m4 0h5v5M1 10v5h5m4 0h5v-5"/>
+        </svg>
+      </button>
+    </div>
+    <div id="display">
+      <div id="stage" class="wipe">
+        <figure id="base"><img id="right" alt="Release Editor readback"></figure>
+        <figure id="overlay"><img id="left" alt="Reference image"></figure>
+        <span id="tagLeft" class="label">NVIDIA</span><span id="tagRight" class="label">GEngine</span>
+        <div id="split"><span>‹ &nbsp; ›</span></div>
+        <input id="wipe" type="range" aria-label="Reference width" min="0" max="1000" value="435">
+        <span id="failed" role="alert" hidden>An image is missing. Check the local review files.</span>
+      </div>
+    </div>
+    <div id="track" hidden><span>Window track</span><input id="scrub" aria-label="Move camera along the window track" type="range" min="0" max="16" step="1" value="8"><output id="cm" for="scrub"></output></div>
+    <div class="caption">
+      <div class="description" aria-live="polite"><h2 id="name">Café exterior</h2><p id="detail">Loading local readbacks…</p></div>
+      <div class="position"><button id="prev" aria-label="Previous view" title="Previous view (left arrow)">←</button><span id="ordinal">01 / 21</span><button id="next" aria-label="Next view" title="Next view (right arrow)">→</button></div>
+    </div>
+    <div class="files">
+      <span id="hint">Drag the divider to compare. Use the arrows to change views.</span>
+      <a id="source" target="_blank" rel="noopener">Reference PNG ↗</a>
+      <a id="engine" target="_blank" rel="noopener">Result PNG ↗</a>
+      <a id="linear">Cycles EXR ↓</a>
+    </div>
+  </article>
+  <aside>
+    <div class="bar"><h2>Views</h2><select id="group" aria-label="Select collection">
+      <option value="bookmarks">Bookmarks</option>
+      <option value="track">Window track</option>
+      <option value="legacy">Earlier camera poses</option>
+      <option value="studies">Experiments</option>
+    </select></div>
+    <nav id="rail" aria-label="Select a view"></nav>
+  </aside>
+  <noscript>This local viewer needs JavaScript. <a href="../../../logs/pre_editor/bistro-night/reviewFrames/cafe.png">Open the full café readback</a>.</noscript>
+</main>
+<details class="contact">
+  <summary>How the contact shadows were checked</summary>
+  <p>Each column shows the same 51.2 cm patch of pavement. These strips measure direct incident light before exposure and material response. Each column uses the reference patch’s maximum across all three rows.</p>
+  <div class="strip">
+    <div><span>Scooter stand</span><span>Rear tire</span><span>Bollard</span><span>Menu sign</span><span>Chair leg</span></div>
+    <h3>Earlier spacing</h3>
+    <img loading="lazy" src="../../../logs/pre_editor/bistro-night/rigged/bandResults/coarseTest.png" alt="Coarse field blurring several contacts">
+    <h3>Adaptive spacing and 8 mm tiles</h3>
+    <img loading="lazy" src="../../../logs/pre_editor/bistro-night/rigged/bandResults/bandsTest.png" alt="Refined contact shapes">
+    <h3>Direct evaluation every 4 mm</h3>
+    <img loading="lazy" src="../../../logs/pre_editor/bistro-night/rigged/bandResults/groundTruth.png" alt="Higher resolution reference for these patches">
+  </div>
+  <p>Normalized absolute error at the rear tire fell from 26.0% to 2.4%. The white disk beneath the bollard is inside its footprint. Back faces of single-sided geometry pass rays in this model and in the scene translator. These samples remain in the <a href="../../../logs/pre_editor/bistro-night/rigged/bandResults/report.json">measurements</a>.</p>
+</details>
+<footer>
+  <section><h3>Reading the images</h3>
+    <p>The Owner’s NVIDIA frame is 1200 × 675. Its pose was reconstructed from the architecture. GEngine images are 1920 × 1080 display-buffer captures. The separate readback build uses the Release renderer. The ordinary Editor was measured independently.</p>
+  </section>
+  <section><h3>One lighting setup</h3>
+    <p>132 emitting regions, six diffuse bounces and off-screen reflections. Every bookmark uses +8 EV and the same filmic curve. Cycles uses the same scene and camera. Its linear EXRs were displayed with that same curve. Look for differences at contacts, pane edges and grazing highlights.</p>
+  </section>
+  <section><h3>About this review</h3>
+    <p>Amazon Lumberyard Bistro, ORCA, 2017. Two strings repositioned and five slots reassigned. Shared assets unchanged. <a href="https://developer.nvidia.com/orca/amazon-lumberyard-bistro">NVIDIA ORCA</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    <p><a href="../BISTRO_NIGHT_OWNER_REVIEW.md">Owner notes</a> · <a href="RESEARCH.md">Research</a> · <a href="../../../logs/pre_editor/bistro-night/measureFinal/report.json">Measurements</a></p>
+  </section>
+</footer>
+</body>
+</html>

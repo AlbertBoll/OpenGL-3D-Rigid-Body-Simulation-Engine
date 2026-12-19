@@ -1,0 +1,24 @@
+#version 450 core
+// One workgroup per 16x16 block of a power-of-two orthographic shadow
+// layer. Store the farthest depth, including any background, exactly.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=12) uniform sampler2DArray sunDepth;
+layout(std430,binding=5) writeonly buffer SurfaceBounds { uint farDepth[]; };
+uniform uint dirtyLayers;
+shared float row[64];
+
+void main()
+{
+    uvec3 tile=gl_WorkGroupID;
+    if ((dirtyLayers & (1u<<tile.z))==0u) return;
+    uint width=gl_NumWorkGroups.x;
+    vec2 at=vec2(gl_GlobalInvocationID.xy*2u+1u)/float(width*16u);
+    vec4 depths=textureGather(sunDepth,vec3(at,float(tile.z)));
+    uint i=gl_LocalInvocationIndex;
+    row[i]=max(max(depths.x,depths.y),max(depths.z,depths.w));
+    for(uint n=32u;n>0u;n>>=1u){
+        barrier();
+        if(i<n) row[i]=max(row[i],row[i+n]);
+    }
+    if(i==0u) farDepth[(tile.z*width+tile.y)*width+tile.x]=floatBitsToUint(row[0]);
+}

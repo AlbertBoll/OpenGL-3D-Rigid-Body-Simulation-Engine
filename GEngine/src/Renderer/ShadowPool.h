@@ -100,7 +100,8 @@ namespace GEngine::RenderDetail
         std::expected<void,SubmissionError> Prepare(unsigned slot,const ShadowProjection&,
             std::uint64_t budget,std::uint64_t externalBytes,bool cull);
         std::expected<void,SubmissionError> Reserve(const ShadowProjection&,
-            std::uint64_t budget,std::uint64_t externalBytes);
+            std::uint64_t budget,std::uint64_t externalBytes,bool stageQuality);
+        void FinishQuality(bool publish) noexcept;
         void Commit(unsigned slot,FrameSubmissionStats::OwnedShadow&,bool retain);
         void Invalidate() noexcept;
         std::uint64_t Bytes() const noexcept;
@@ -119,7 +120,7 @@ namespace GEngine::RenderDetail
         {
             EntityRenderId light,view;
             Component::RenderLightKind kind{};
-            bool valid{},used{};
+            bool valid{},used{},staged{},newTarget{};
             unsigned resolution{},layers{},validLayers{};
             unsigned imageLayer{};
             unsigned casterLayers{};
@@ -137,7 +138,7 @@ namespace GEngine::RenderDetail
         struct SpotPage;
         std::array<std::weak_ptr<SpotPage>,MaxGenerations> spotPages_;
         std::expected<Cache*,SubmissionError> Acquire(const ShadowProjection&,Cache* previous,
-            std::uint64_t budget,std::uint64_t externalBytes);
+            std::uint64_t budget,std::uint64_t externalBytes,bool preserve=false);
         std::uint64_t serial_{}, nextDepthVersion_{},priorRevision_{};
         std::array<std::size_t,8> changes_{};
         std::size_t changedCount_{};

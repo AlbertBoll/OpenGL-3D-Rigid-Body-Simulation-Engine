@@ -23,7 +23,14 @@ namespace GEngine
 
 namespace GEngine::Asset {class TextureResource;}
 
-namespace GEngine { struct EnvironmentGeneration; struct FrameSubmissionDesc; struct PreparedDirectionalLightmap; }
+namespace GEngine {
+    struct EnvironmentGeneration;
+    struct FrameSubmissionDesc;
+    struct PreparedDirectionalLightmap;
+    struct DirectionalLightmap;
+    struct HighFidelityLighting;
+    struct LightmapDrawRange;
+}
 namespace GEngine::Project
 {
     struct MaterialRecord;
@@ -181,6 +188,8 @@ namespace GEngine::Project
         bool ValidScale() const noexcept { return fallbackSkyScale>=0.f && fallbackSkyScale<=1.f; }
         bool operator==(const DirectionalLightmapReference&) const = default;
     };
+    enum class LightingQuality { Standard, HighFidelity, Balanced };
+    enum class TextureDetail { Full, Half, Quarter };
     struct SceneViewSettings
     {
         static constexpr std::array<unsigned,5> SampleLevels{1,2,4,8,16};
@@ -207,6 +216,29 @@ namespace GEngine::Project
         std::array<BloomSettings,4> bloom{};
         std::array<float,4> exposureEV{}; // Independent free views. A piloted scene camera supplies its own EV.
         std::array<ToneMapping,4> toneMapping{};
+        LightingQuality lightingQuality=LightingQuality::Standard;
+        // Only an explicitly selected supplement belongs in the saved scene.
+        std::string lightingSha256;
+        // These describe the view. The authored texture and light records
+        // remain independent and can be restored without a material reload.
+        TextureDetail textureDetail=TextureDetail::Full;
+        Component::LightShadowFilter shadowFilter=Component::LightShadowFilter::Profile;
+        bool ValidFilters() const noexcept {
+            return textureDetail>=TextureDetail::Full && textureDetail<=TextureDetail::Quarter &&
+                   shadowFilter<=Component::LightShadowFilter::Hard;
+        }
+        std::string LightingUri() const {
+            if(!directionalLightmap || !directionalLightmap->uri.starts_with("project://Assets/") ||
+               !directionalLightmap->uri.ends_with(".gelm"))return {};
+            const auto& uri=directionalLightmap->uri;
+            return uri.substr(0,uri.size()-5)+".gehf";
+        }
+        bool ValidLighting() const noexcept {
+            if(lightingQuality==LightingQuality::Standard)return lightingSha256.empty();
+            return (lightingQuality==LightingQuality::HighFidelity || lightingQuality==LightingQuality::Balanced) &&
+                directionalLightmap && !UsesIrradianceField() &&
+                lightingSha256.size()==64 && lightingSha256.find_first_not_of("0123456789abcdef")==std::string::npos;
+        }
         bool operator==(const SceneViewSettings&) const = default;
     };
     struct ProjectSolverDefaults {
@@ -247,6 +279,12 @@ namespace GEngine::Project
         // per step in saved order. The final step rejects unresolved previews.
         Result<bool> AdmitOpeningHierarchyStep(PreviewBindings&);
         Result<void> AdmitOpeningLights();
+        // Only for a fenced, suspended document. Poll until ready. Zero
+        // means keep this generation resident. On cancellation restore
+        // before resuming the document, including a partial preparation.
+        struct ParkedLighting { size_t gpu{}, backing{}; };
+        std::optional<ParkedLighting> ParkOpeningLighting(size_t backingLimit);
+        Result<void> RestoreOpeningLighting();
         Result<bool> AdmitOpeningStep(bool includePhysics=true, PreviewBindings* preview=nullptr);
         ~SceneDocument();
         SceneDocument(const SceneDocument&) = delete;
@@ -322,6 +360,7 @@ namespace GEngine::Project
         using BakeInputs = std::vector<std::pair<std::filesystem::path, std::array<unsigned char, 32>>>;
         BakeInputs AssetBakeInputs() const;
         void SetAssetInputsCurrent(bool current);
+        void RecheckLightingFiles();
         Result<std::uint64_t> PlaceEnvironment(EntityRecord, bool useSkyboxBackground=true);
         Result<void> SetEnvironment(std::uint64_t id,InstalledVisual);
         Result<void> SetLight(std::uint64_t id, const Component::RenderLightComponent&, std::optional<bool> enabled = std::nullopt);
@@ -340,6 +379,11 @@ namespace GEngine::Project
         float EffectiveAnisotropy() const { return effectiveAnisotropy_; }
         float MaximumAnisotropy() const { return maximumAnisotropy_; }
         Result<void> SetViewSettings(const SceneViewSettings&);
+        // Advance a live selection while the old lighting is displayed.
+        // On success true means published. Cancel when abandoning a request.
+        Result<bool> AdvanceLightingQuality(LightingQuality);
+        void CancelLightingQuality();
+        Result<void> SetLightingQuality(LightingQuality);
         // The host applies viewport storage outside rendering, before an edit or history item is committed.
         using PrepareShadow=std::function<Result<void>(EntityRenderId,const Component::RenderLightComponent&)>;
         void BindShadowTarget(PrepareShadow prepare) { prepareShadow_=std::move(prepare); }
@@ -373,7 +417,10 @@ namespace GEngine::Project
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
         Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false,
             std::shared_ptr<PreparedDirectionalLightmap> prepared={});
-        bool MatchesLightmapScene(std::string_view bakedScene) const;
+        bool MatchesLightmapScene(std::string_view bakedScene,const SceneViewSettings&) const;
+        bool ResolveLightmapRanges(const DirectionalLightmap&,const HighFidelityLighting*,
+                                   std::vector<LightmapDrawRange>&) const;
+        Result<void> CheckLightingForSave() const;
         PrepareShadow prepareShadow_;
         std::function<Result<void>(Component::RenderLightKind)> prepareLight_;
         struct Providers;

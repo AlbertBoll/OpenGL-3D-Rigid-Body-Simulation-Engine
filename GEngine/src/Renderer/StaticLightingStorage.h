@@ -11,29 +11,38 @@ namespace GEngine::StaticLighting
     // Shared across types and simultaneous scene owners. Count one GL payload
     // once, including pending replacements until the last owner releases it.
     inline std::atomic_size_t liveBytes{};
+    // Subset of liveBytes, only for applying legacy format limits. Never
+    // subtract this from either observation of physical memory pressure.
+    inline std::atomic_size_t surfaceBytes{};
 
     class Reservation final {
         size_t bytes{};
+        bool surface{};
         void (*retire)() noexcept = nullptr;
     public:
         Reservation() = default;
         Reservation(const Reservation&) = delete;
         Reservation& operator=(const Reservation&) = delete;
-        bool Acquire(size_t count, Capacity capacity, void (*drain)() noexcept) noexcept {
+        bool Acquire(size_t count, Capacity capacity, void (*drain)() noexcept, bool highFidelity=false) noexcept {
             if (bytes || !drain) return false;
             auto live = liveBytes.load();
-            while (capacity.Allows(live, count)) {
+            for (;;) {
+                const auto extra = surfaceBytes.load();
+                if (extra > live || (!highFidelity && !capacity.Allows(live - extra, count))) return false;
+                if ((extra || highFidelity) && !capacity.AllowsSurface(live, count, highFidelity)) return false;
                 if (liveBytes.compare_exchange_weak(live, live + count)) {
+                    surface = highFidelity;
+                    if (surface) surfaceBytes.fetch_add(count);
                     retire = drain;
                     bytes = count;
                     return true;
                 }
             }
-            return false;
         }
         ~Reservation() {
             if (retire) {
                 retire();
+                if (surface) surfaceBytes.fetch_sub(bytes);
                 liveBytes.fetch_sub(bytes);
             }
         }

@@ -20,7 +20,7 @@ namespace GEngine::Editor
         size_t capacity{},length{};
         Request request;
         std::future<void> writing;
-        bool verify{}, pending{}, incomplete{};
+        bool verify{}, pending{}, incomplete{}, greenOnly{};
         void ReleaseBuffer()
         {
             if (buffer) glDeleteBuffers(1, &buffer);
@@ -50,6 +50,9 @@ namespace GEngine::Editor
             if(incomplete || pending || writing.valid() || !bytes || bytes>(32u<<20) || r.Stopped() || r.driver.empty())return false;
             auto view=Manager::AssetsManager::ResolveTexture(handle);
             if(!view)return false;
+            const auto layout=Asset::AssetDetail::TextureBackend::DescribeStoredImage(*view);
+            greenOnly=layout && layout->greenOnly;
+            if(greenOnly && r.channels!=2)return false;
             auto name=Asset::AssetDetail::TextureBackend::Name(*view);
             if(!name)return false;
             if(capacity<bytes){
@@ -120,6 +123,16 @@ namespace GEngine::Editor
             if(!worker.OpeningPrefetchAvailable())return;
             auto job=std::make_shared<std::packaged_task<void()>>([this]{
                 auto bytes=std::span<const std::byte>(mapped,length);
+                // The original two-channel digest covers (0,G) at every mip.
+                // Restore that byte order within the existing worker allowance.
+                std::vector<std::byte> logical;
+                if(greenOnly){
+                    logical.resize(length);
+                    for(size_t i=0;i<length;i+=2){
+                        logical[i]=mapped[i+1];logical[i+1]=mapped[i];
+                    }
+                    bytes=logical;
+                }
                 const bool ok=verify?Project::DerivedTexture::MatchesStoredMips(request,bytes):Project::DerivedTexture::StoreMips(request,bytes);
                 Project::DerivedTexture::Trace(verify?(ok?"gpu-verified":"gpu-mismatch"):(ok?"mip-stored":"mip-skipped"),request,length);
             });

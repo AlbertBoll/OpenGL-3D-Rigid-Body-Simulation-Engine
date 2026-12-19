@@ -197,7 +197,7 @@ void ProjectContent::PollImports(bool editing)
             auto linked=s.doc.Resources().PrepareLocalProbeReceivers(s.doc.ActiveIndirectReceiver(),true);
             if(!linked)s.diagnostic=DescribeSceneResourceError(linked.error());
         }
-        if(s.requestedProbe.id || s.doc.ViewSettings().localProbe)s.PrepareProbe();
+        if(s.requestedProbe.id || s.doc.ViewSettings().localProbe)(void)s.PrepareProbe();
         return;
     }
     if(!editing){s.CancelSky();return;}
@@ -232,8 +232,13 @@ Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active, b
             if(!linked)return std::unexpected(Error{ErrorCode::InvalidDocument,s.doc.Project().file,DescribeSceneResourceError(linked.error())});
             if(!*linked)return false;
         }
+        if(s.doc.ViewSettings().localProbe){
+            auto ready=s.PrepareProbe(active?&active->state->thumbs:nullptr);
+            if(!ready || !*ready)return ready;
+        }
+        // Publish the receiver and its probe together. No trial draw may
+        // consume the remaining probe allowance with partial lighting.
         receiversReady=true;
-        if(s.doc.ViewSettings().localProbe && !s.PrepareProbe(active?&active->state->thumbs:nullptr))return false;
         s.Refresh();return true;
     }
     const auto [id,ref]=pending.front();
@@ -243,7 +248,7 @@ Result<bool> ProjectContent::PrepareOpeningSkies(const ProjectContent* active, b
     if(!s.doc.PendingSkies().empty() || s.doc.ViewSettings().localProbe || s.doc.ViewSettings().NeedsIndirectReceiver())return false;
     s.Refresh();return true;
 }
-bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
+Result<bool> ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
 {
     const auto& settings=doc.ViewSettings();
     const auto& p=settings.localProbe;
@@ -258,7 +263,13 @@ bool ProjectContent::State::PrepareProbe(const ThumbnailService* previous)
     if(!probeError.empty())return true;
     if(!doc.EnvironmentProducts(requestedProbe)){
         auto ready=thumbs.PrepareOpeningSky(requestedProbe,previous);
-        if(!ready){probeError=ready.error().detail;return true;}
+        if(!ready){
+            probeError=ready.error().detail;
+            // Preserve the existing stale/missing-source inspection path.
+            // A failed GPU admission must abort a transactional open.
+            if(ready.error().code==ErrorCode::Limit)return std::unexpected(ready.error());
+            return true;
+        }
         if(!*ready)return false;
         if(!doc.EnvironmentProducts(requestedProbe)){probeError="The capture needs a linear HDR panorama.";return true;}
     }

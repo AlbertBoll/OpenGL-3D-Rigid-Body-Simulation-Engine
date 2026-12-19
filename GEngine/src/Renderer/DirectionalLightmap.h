@@ -20,6 +20,7 @@ namespace GEngine
         };
         GpuMemoryCharge charge;
         unsigned texture{}, buffer{}, chartOffset{};
+        unsigned indexedSides{};
         bool sparseIndex{};
         bool hasCells{};
         bool spatial{};
@@ -34,6 +35,8 @@ namespace GEngine
         static Project::Result<std::shared_ptr<PreparedDirectionalLightmap>> Prepare(
             const Project::Descriptor&, const std::filesystem::path&, std::string_view sha256, size_t budget,
             const std::function<bool()>& cancelled={});
+        // Only a fully current CPU package can stand in for a live map.
+        static size_t RecoverableBytes(const PreparedDirectionalLightmap&);
         static Project::Result<std::shared_ptr<const DirectionalLightmap>> Load(
             const Project::Descriptor&, const std::filesystem::path&, std::string_view sha256, size_t budget,
             std::shared_ptr<PreparedDirectionalLightmap> prepared={});

@@ -54,6 +54,7 @@ namespace GEngine::Editor
             std::optional<Project::SceneAssetRef> sky;
             std::unique_ptr<void, CloseFile> file;
             std::vector<bool> opaque;
+            size_t filters{};
             size_t Scratch() const { return layout.Bytes() - prefix; }
         };
         struct Cursor {
@@ -83,11 +84,16 @@ namespace GEngine::Editor
         std::vector<Mesh> meshes, suspended;
         std::optional<Image> copying;
         std::optional<Asset::TextureResource> restoring;
+        Backend::PlanePacker packer;
+        std::set<Asset::TextureHandle> retained;
         std::future<Decoded> decoding;
         Cursor cursor;
         std::vector<std::byte> transfer, verification, decoded;
         size_t backingBytes{}, parkedBytes{}, readBytes{}, reusedBytes{}, meshBytes{}, heldBytes{}, recovered{};
         unsigned serial{};
+        Project::SceneDocument::ParkedLighting lighting;
+        bool checkingLighting{};
+        size_t filterBytes{};
         static auto Failure(std::string detail,Project::ErrorCode code=Project::ErrorCode::Io){
             return std::unexpected(Project::Error{code,{},std::move(detail)});
         }
@@ -128,15 +134,35 @@ namespace GEngine::Editor
         }
         bool Exclusive(const Image& image) const
         {
-            return resources.CanSuspendImage(image.handle, image.revision) &&
-                   (!image.sky || owner.OwnsPrivateSky(*image.sky));
+            if(!resources.CanSuspendImage(image.handle,image.revision) ||
+               (image.sky && !owner.OwnsPrivateSky(*image.sky)))return false;
+            if(!image.layout.planes[0] && !image.layout.opaque)return true;
+            auto view=resources.ProjectImageView(image.handle);
+            if(!view || Backend::HoldsPlane(*view))return false;
+            if(!image.layout.planes[0])return true;
+            // Never restore into a retained, reloaded or independently held
+            // carrier. Both physical allocations must still be this pair.
+            const auto& p=image.layout.planes;
+            for(auto h:p){
+                if(retained.contains(h))return false;
+                uint64_t revision{};
+                {
+                    auto carrier=resources.ProjectImageView(h);
+                    if(!carrier)return false;
+                    revision=carrier->Revision();
+                }
+                if(!resources.CanSuspendImage(h,revision))return false;
+            }
+            auto b=resources.ProjectImageView(p[0]),g=resources.ProjectImageView(p[1]);
+            return b && g && Backend::MatchesPlanes(*view,*b,*g);
         }
     public:
         SceneOpeningResidency(Project::SceneDocument& old, const std::filesystem::path& path,
                               const SceneTransitionPlan& plan, std::string_view driver)
             : owner(old), resources(old.Resources()), directory(path)
         {
-            std::set<Asset::TextureHandle> seen = plan.shared;
+            retained=plan.shared;
+            std::set<Asset::TextureHandle> seen = retained;
             auto add = [&](Asset::TextureHandle handle, const Project::MaterialCache::Image* source,
                            const Project::SceneAssetRef* sky) {
                 if (!seen.emplace(handle).second) return;
@@ -172,7 +198,9 @@ namespace GEngine::Editor
             // Avoid transfers first, then prefer the largest verified prefix.
             // A partially covered image needs only the missing mip tail.
             std::ranges::stable_sort(candidates, {}, [](const Image& e) {
-                return std::pair{e.Scratch() == 0 ? 2 : e.prefix ? 1 : 0, e.layout.Bytes()};
+                // Suspend views before their stores. Reverse restoration
+                // reconstructs RGB first and only then writes hidden alpha.
+                return std::pair{e.layout.planes[0] ? 3 : e.Scratch() == 0 ? 2 : e.prefix ? 1 : 0, e.layout.Bytes()};
             });
             std::ranges::sort(meshes, {}, &Mesh::bytes);
             parked.reserve(candidates.size());
@@ -183,14 +211,15 @@ namespace GEngine::Editor
                 std::ranges::any_of(parked, [&](const auto& e) { return e.handle == handle; });
         }
         size_t ParkedBytes() const { return parkedBytes; }
-        bool InFlight() const { return copying.has_value(); }
+        bool InFlight() const { return copying.has_value() || checkingLighting; }
         void Trace(std::string_view stage) const
         {
             if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
                 std::ofstream out(PathFromUtf8(path), std::ios::app);
                 out << "residency," << stage << ',' << parked.size() << ',' << suspended.size() << ','
                     << parkedBytes << ',' << reusedBytes << ',' << meshBytes << ',' << readBytes << ','
-                    << backingBytes << ',' << heldBytes << ',' << recovered << '\n';
+                    << backingBytes << ',' << heldBytes << ',' << recovered << ','
+                    << lighting.gpu << ',' << lighting.backing << ',' << filterBytes << '\n';
             }
         }
 
@@ -223,18 +252,29 @@ namespace GEngine::Editor
         Project::Result<bool> ParkSlice(Project::SceneDocument& incoming)
         {
             if (!copying) {
-                if (candidates.empty())
+                if (candidates.empty()) {
+                    // Last resort after reconstructable meshes and images.
+                    // Never depend on a mutable file after releasing a store.
+                    if (!lighting.gpu) {
+                        auto ready = owner.ParkOpeningLighting(BackingLimit - backingBytes - filterBytes);
+                        checkingLighting = !ready;
+                        if (!ready) return false;
+                        lighting = *ready;
+                        parkedBytes += lighting.gpu;
+                        if (lighting.gpu) return true;
+                    }
                     return Failure("No further exclusive stores fit the exact rollback budget.", Project::ErrorCode::Limit);
+                }
                 auto entry = std::move(candidates.back());
                 candidates.pop_back();
                 const auto& used = incoming.MaterialAssets().textures;
                 if (!Exclusive(entry) || std::ranges::any_of(used, [&](const auto& e) { return e.second.handle == entry.handle; })) {
-                    heldBytes += entry.layout.Bytes();
+                    heldBytes += entry.layout.ResidentBytes();
                     return false;
                 }
                 cursor = {};
                 if (entry.Scratch()) {
-                    if (entry.Scratch() > BackingLimit - backingBytes) return false;
+                    if (entry.Scratch() > BackingLimit - backingBytes - filterBytes) return false;
                     std::error_code ec;
                     const auto disk = std::filesystem::space(directory, ec);
                     if (!ec && disk.available >= entry.Scratch() + (32u << 20)) entry.file = NewFile();
@@ -277,7 +317,7 @@ namespace GEngine::Editor
         {
             auto& e = *copying;
             if (!Exclusive(e)) {
-                heldBytes += e.layout.Bytes();
+                heldBytes += e.layout.ResidentBytes();
                 copying.reset();
                 return false;
             }
@@ -288,8 +328,16 @@ namespace GEngine::Editor
                 ++e.revision;
                 backingBytes += cursor.offset;
                 reusedBytes += e.prefix;
-                parkedBytes += e.layout.Bytes();
+                parkedBytes += e.layout.ResidentBytes();
                 parked.push_back(std::move(e));
+                auto& saved = parked.back();
+                if (saved.sky && owner.OwnsPrivateSky(*saved.sky)) {
+                    if (auto generation = owner.EnvironmentProducts(*saved.sky)) {
+                        saved.filters = generation->ParkFilters(BackingLimit - backingBytes - filterBytes);
+                        filterBytes += saved.filters;
+                        parkedBytes += saved.filters;
+                    }
+                }
             }
             copying.reset();
             cursor = {};
@@ -304,6 +352,15 @@ namespace GEngine::Editor
         }
         template<class Worker> Project::Result<bool> Restore(Worker& worker)
         {
+            if (lighting.gpu || checkingLighting) {
+                if (auto result = owner.RestoreOpeningLighting(); !result) return std::unexpected(result.error());
+                parkedBytes -= lighting.gpu;
+                recovered += lighting.gpu;
+                lighting = {};
+                checkingLighting = false;
+                Trace("lighting-restored");
+                return false;
+            }
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
             for (unsigned slice = 0; slice < 4; ++slice) {
                 auto done = RestoreSlice(worker);
@@ -325,6 +382,16 @@ namespace GEngine::Editor
                 return suspended.empty();
             }
             auto& e = parked.back();
+            if (e.filters) {
+                auto generation = owner.EnvironmentProducts(*e.sky);
+                if (!generation) return Failure("The suspended environment generation changed.");
+                if (auto ok = generation->RestoreFilters(); !ok) return std::unexpected(ok.error());
+                filterBytes -= e.filters;
+                parkedBytes -= e.filters;
+                recovered += e.filters;
+                e.filters = 0;
+                return false;
+            }
             if (e.prefix && decoded.empty()) {
                 if (!decoding.valid()) {
                     auto job = std::make_shared<std::packaged_task<Decoded()>>([pin = e.pin, size = e.prefix] {
@@ -344,7 +411,23 @@ namespace GEngine::Editor
                 } catch (const std::exception& ex) { return Failure(ex.what()); }
             }
             if (!restoring) {
-                auto made = Backend::BeginStoredLevels(e.layout.desc, e.layout.blocks);
+                auto begin = [&]() -> std::expected<Asset::TextureResource,Asset::TextureError> {
+                    const auto& planes=e.layout.planes;
+                    if (!planes[0]) return Backend::BeginStoredLevels(e.layout.desc, e.layout.blocks, e.layout.greenOnly);
+                    auto b=resources.ProjectImageView(planes[0]),g=resources.ProjectImageView(planes[1]);
+                    if(!b || !g)return std::unexpected(Asset::TextureError{
+                        Asset::TextureErrorCode::InvalidView,{},"Missing material image during rollback."});
+                    // No restoration reservation. Prefer one charged upload
+                    // when it fits now, otherwise overlay bounded CPU stripes
+                    // directly on the two reinstated stores.
+                    const auto bytes=e.layout.Bytes();
+                    if(bytes<=(64u<<20) && GpuMemoryCharge::AvailableForNewStore()>=bytes+(4u<<20)){
+                        auto temporary=Backend::BeginStoredLevels(e.layout.desc);
+                        if(temporary)return temporary;
+                    }
+                    return Backend::JoinPlanes(e.layout,*b,*g);
+                };
+                auto made = begin();
                 if (!made) return Failure(made.error().message);
                 restoring.emplace(std::move(*made));
             }
@@ -366,13 +449,25 @@ namespace GEngine::Editor
                 cursor.Advance(e.layout, rows, !pinned && e.opaque[cursor.slice] ? size / 4 * 3 : size, pinned);
                 if (cursor.level < e.layout.Levels()) return false;
             }
+            if(e.layout.planes[0] && !Backend::Split(*restoring)){
+                auto b=resources.ProjectImageView(e.layout.planes[0]),g=resources.ProjectImageView(e.layout.planes[1]);
+                if(!b || !g)return Failure("Missing material plane storage during rollback.");
+                auto shared=packer.Share(*restoring,*b,*g,true);
+                if(!shared || !*shared){
+                    auto joined=Backend::JoinPlanes(e.layout,*b,*g);
+                    if(!joined)return Failure(joined.error().message);
+                    restoring.emplace(std::move(*joined));
+                    cursor={};
+                    return false;
+                }
+            }
             auto replaced = resources.ExchangePrivateImage(e.handle, e.revision, *restoring);
             if (!replaced || !*replaced) return Failure("Could not restore the exclusively owned image version.");
             for (auto& [uri, entry] : owner.MaterialAssets().textures)
                 if (entry.handle == e.handle && entry.residentRevision == e.revision - 1) entry.residentRevision = e.revision + 1;
             backingBytes -= cursor.offset;
-            parkedBytes -= e.layout.Bytes();
-            recovered += e.layout.Bytes();
+            parkedBytes -= e.layout.ResidentBytes();
+            recovered += e.layout.ResidentBytes();
             cursor = {};
             restoring.reset();
             std::vector<std::byte>().swap(decoded);

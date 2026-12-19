@@ -26,6 +26,10 @@
 #include <format>
 #include <unordered_set>
 #include <bcrypt.h>
+#include <thread>
+#include <atomic>
+#include <chrono>
+#include "../Renderer/HighFidelityLighting.inl"
 
 namespace GEngine::Project
 {
@@ -65,9 +69,85 @@ namespace GEngine::Project
         std::uint64_t checkedReflectionRevision{};
         bool reflectionMatches{};
         std::shared_ptr<const DirectionalLightmap> lightmap;
+        std::shared_ptr<const HighFidelityLighting> highFidelity;
         std::vector<LightmapDrawRange> lightmapDraws;
         std::uint64_t checkedLightmapRevision{};
         bool lightmapInputsCurrent{}, lightmapInputsDirty{};
+        bool highFidelityCurrent=true, assetReloadPending{};
+        std::uint64_t inputEpoch{};
+        // One pending selection per document. The UI thread keeps both
+        // immutable generations alive. The worker has no graphics context.
+        struct OpeningBackup {
+            Descriptor project;
+            std::filesystem::path basePath,visibilityPath;
+            std::string visibilityPin;
+            size_t limit{};
+            std::shared_ptr<PreparedDirectionalLightmap> base;
+            std::shared_ptr<const std::vector<unsigned char>> visibility;
+            void Prepare(std::string_view pin,std::stop_token stop) {
+                if(!basePath.empty()){
+                    auto prepared=DirectionalLightmap::Prepare(project,basePath,pin,limit,
+                        [&]{return stop.stop_requested();});
+                    if(prepared && DirectionalLightmap::RecoverableBytes(**prepared))base=std::move(*prepared);
+                }
+                if(visibilityPath.empty() || stop.stop_requested())return;
+                std::ifstream file(visibilityPath,std::ios::binary|std::ios::ate);
+                const std::streamoff n=file.tellg();
+                if(!file || n<=0 || size_t(n)>limit+256)return;
+                auto bytes=std::make_shared<std::vector<unsigned char>>(size_t(n));
+                SurfaceFile::Digest digest{};
+                file.seekg(0);
+                if(file.read(reinterpret_cast<char*>(bytes->data()),n) && file.peek()==EOF &&
+                   BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,bytes->data(),ULONG(n),digest.data(),32)>=0 &&
+                   SurfaceFile::Hex(digest)==visibilityPin)visibility=std::move(bytes);
+            }
+        };
+        struct LightingChange {
+            using Clock=std::chrono::steady_clock;
+            Clock::time_point started=Clock::now();
+            LightingQuality quality{};
+            std::uint64_t revision{},epoch{};
+            IndirectReceiver receiver{};
+            std::shared_ptr<const DirectionalLightmap> map;
+            std::shared_ptr<const HighFidelityLighting> previous;
+            bool programsReady{},publishing{};
+            // Read the worker outputs only after the completion flag.
+            bool inputsCurrent{};
+            std::shared_ptr<HighFidelityLighting::Prepared> prepared;
+            std::unique_ptr<OpeningBackup> backup;
+            std::optional<Error> error;
+            std::atomic<bool> done{};
+            // Destroy first. A cancel or document close joins before releasing
+            // immutable inputs, worker outputs or the last GPU owner.
+            std::jthread worker;
+            void Start(std::filesystem::path path,std::string pin,std::string basePin) {
+                worker=std::jthread([this,path=std::move(path),pin=std::move(pin),basePin=std::move(basePin)]
+                                    (std::stop_token stop){
+                    try {
+                        if(quality!=LightingQuality::Standard){
+                            const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
+                            auto result=HighFidelityLighting::Prepare(path,pin,basePin,*map,
+                                quality==LightingQuality::Balanced,shared,stop);
+                            if(result)prepared=std::move(*result);
+                            else error=result.error();
+                        }
+                        // A rollback pins the already published generation.
+                        // Its identity comes from the verified file digests,
+                        // independent of any subsequent edits to source assets.
+                        if(backup && prepared && !stop.stop_requested())backup->Prepare(basePin,stop);
+                        if(!backup && !error && !stop.stop_requested()){
+                            inputsCurrent=map->InputsMatch([&]{return stop.stop_requested();});
+                            if(!inputsCurrent && quality!=LightingQuality::Standard)
+                                error=Error{ErrorCode::Conflict,path,"Surface lighting needs the current baked assets."};
+                        }
+                    } catch(const std::exception& e) {
+                        error=Error{ErrorCode::Limit,path,e.what()};
+                    }
+                    done.store(true,std::memory_order_release);
+                });
+            }
+        };
+        std::unique_ptr<LightingChange> lightingChange, outgoingLighting;
         struct Sky {
             SceneRenderResources* resources{};
             Asset::TextureHandle texture;
@@ -381,14 +461,97 @@ namespace GEngine::Project
     }
     IndirectReceiver SceneDocument::ActiveIndirectReceiver() const
     {
-        return ReceiverFor(providers_->irradianceField,providers_->reflectionVisibility,
-                           providers_->lightmap,contents_.view.correlatedDirectSpecular);
+        const auto receiver=ReceiverFor(providers_->irradianceField,providers_->reflectionVisibility,
+                                        providers_->lightmap,contents_.view.correlatedDirectSpecular);
+        const auto& surface=providers_->highFidelity;
+        return surface ? WithDirectionalLightmap(receiver,surface->layout) : receiver;
     }
 #include "ReflectionBakeDependencies.inl"
+
+    bool SceneDocument::ResolveLightmapRanges(const DirectionalLightmap& map,
+        const HighFidelityLighting* surface,std::vector<LightmapDrawRange>& ranges) const
+    {
+        ranges.clear();
+        for(const auto& row:map.draws){
+            // Template meshes have a live renderer on the owner itself.
+            // Their indexed positions must match the bake just like imported draws.
+            if(row.node==UINT32_MAX && row.mesh==UINT32_MAX){
+                const auto id=Resolve(row.owner);
+                const auto* owner=Find(row.owner);
+                if(!id || !owner || !owner->mesh || row.primitive!=0)return false;
+                const auto renderer=Scene().RenderData().Get<Component::MeshRendererComponent>(*id);
+                if(!renderer || MeshDepthShape(Resources(),renderer->mesh,0,
+                                              providers_->reflectionShapes)!=row.geometry)return false;
+                ranges.push_back({*id,0,row.first,row.triangles,row.cells});
+                continue;
+            }
+            const auto* instance=ModelBinding(row.owner);
+            if(!instance)return false;
+            auto d=std::ranges::find_if(instance->draws,[&](const ModelDrawBinding& draw){
+                return draw.node==row.node && draw.mesh==row.mesh && draw.primitive==row.primitive;
+            });
+            if(d==instance->draws.end())return false;
+            auto id=Resolve(d->entity);
+            const auto* owner=Find(row.owner);
+            if(!id || !owner || !owner->model)return false;
+            const auto model=providers_->models.models.find(owner->model->asset.uri);
+            if(model==providers_->models.models.end() || row.mesh>=model->second.meshes.size())return false;
+            if(MeshDepthShape(Resources(),model->second.meshes[row.mesh],row.primitive,
+                              providers_->reflectionShapes)!=row.geometry)return false;
+            ranges.push_back({*id,row.primitive,row.first,row.triangles,row.cells});
+        }
+        if(surface)for(const auto& row:surface->sides){
+            // A supplemental side never acquires an ordinary chart address.
+            // Authenticate the exact bounded draw and its material before
+            // extending the sorted submission directory.
+            const auto* instance=ModelBinding(row.owner);
+            const auto* owner=Find(row.owner);
+            if(!owner || !owner->model || !instance)return false;
+            // Each model primitive has its own render entity. Siblings can
+            // use different material classes or have no lighting address.
+            const ModelDrawBinding* match=nullptr;
+            for(const auto& part:instance->draws){
+                if(part.node!=row.node || part.mesh!=row.mesh || part.primitive!=row.primitive)continue;
+                if(match)return false;
+                match=&part;
+            }
+            if(!match)return false;
+            const auto& draw=*match;
+            const auto id=Resolve(draw.entity);
+            if(!id)return false;
+            const auto* uri=&draw.defaultMaterialUri;
+            for(const auto& change:owner->model->overrides)
+                if(change.node==draw.node && change.mesh==draw.mesh && change.primitive==draw.primitive){
+                    uri=&change.material.uri;
+                    break;
+                }
+            const auto& materials=providers_->materials.materials;
+            const auto material=materials.find(*uri);
+            const auto expected=row.opaque ? MaterialKind::Standard : MaterialKind::Masked;
+            if(material==materials.end() || material->second.record.factors.kind!=expected)return false;
+            const auto& models=providers_->models.models;
+            const auto model=models.find(owner->model->asset.uri);
+            if(model==models.end() || row.mesh>=model->second.meshes.size())return false;
+            const auto mesh=model->second.meshes[row.mesh];
+            if(MeshDepthShape(Resources(),mesh,row.primitive,providers_->reflectionShapes)!=row.geometry)return false;
+            const auto source=Resources().GeometrySource(mesh);
+            if(!source || !source->source || row.primitive>=source->source->Submeshes().size() ||
+               source->source->Submeshes()[row.primitive].elementCount!=3ull*row.triangles)return false;
+            ranges.push_back({*id,row.primitive,HighFidelityLighting::MaskAddress+row.first,row.triangles,false});
+        }
+        std::ranges::sort(ranges,{},&LightmapDrawRange::entity);
+        if(surface)for(size_t i=1;i<ranges.size();i++)if(ranges[i-1].entity==ranges[i].entity)return false;
+        // Authenticate every supplemental owner above, even when this tier
+        // leaves those draws on their original Standard receiver.
+        if(surface && surface->panelsOnly)
+            std::erase_if(ranges,[](const auto& r){return r.first>=HighFidelityLighting::MaskAddress;});
+        return !ranges.empty();
+    }
 
     void SceneDocument::ApplyLocalProbe(FrameSubmissionDesc& target) const
     {
         target.localProbe.reset();
+        target.shadowFilter=contents_.view.shadowFilter;
         target.irradianceField=providers_->irradianceField;
         target.reflectionVisibility=target.environmentLighting ? providers_->reflectionVisibility : nullptr;
         target.reflectionGeometryCurrent=false;
@@ -406,6 +569,7 @@ namespace GEngine::Project
         target.fieldReceivers=(hasField || target.reflectionVisibility || providers_->lightmap || contents_.view.correlatedDirectSpecular)?
             Resources().LocalProbeReceivers(base):std::span<const LocalProbeReceiver>{};
         target.directionalLightmap.reset();
+        target.highFidelity.reset();
         target.lightmapReceivers={};
         target.cellLightmapReceivers={};
         target.lightmapDraws={};
@@ -417,39 +581,10 @@ namespace GEngine::Project
             }
             if(providers_->checkedLightmapRevision!=revision_){
                 auto& ranges=providers_->lightmapDraws;
-                ranges.clear();
-                if(providers_->lightmapInputsCurrent && MatchesLightmapScene(map->sourceScene)){
-                    for(const auto& row:map->draws){
-                        // Template meshes have a live renderer on the owner itself.
-                        // Their indexed positions must match the bake just like imported draws.
-                        if(row.node==UINT32_MAX && row.mesh==UINT32_MAX){
-                            const auto id=Resolve(row.owner);
-                            const auto* owner=Find(row.owner);
-                            if(!id || !owner || !owner->mesh || row.primitive!=0)break;
-                            const auto renderer=Scene().RenderData().Get<Component::MeshRendererComponent>(*id);
-                            if(!renderer || MeshDepthShape(Resources(),renderer->mesh,0,
-                                                          providers_->reflectionShapes)!=row.geometry)break;
-                            ranges.push_back({*id,0,row.first,row.triangles,row.cells});
-                            continue;
-                        }
-                        const auto* instance=ModelBinding(row.owner);
-                        if(!instance)break;
-                        auto d=std::ranges::find_if(instance->draws,[&](const ModelDrawBinding& draw){
-                            return draw.node==row.node && draw.mesh==row.mesh && draw.primitive==row.primitive;
-                        });
-                        if(d==instance->draws.end())break;
-                        auto id=Resolve(d->entity);
-                        const auto* owner=Find(row.owner);
-                        if(!id || !owner || !owner->model)break;
-                        const auto model=providers_->models.models.find(owner->model->asset.uri);
-                        if(model==providers_->models.models.end() || row.mesh>=model->second.meshes.size())break;
-                        if(MeshDepthShape(Resources(),model->second.meshes[row.mesh],row.primitive,
-                                          providers_->reflectionShapes)!=row.geometry)break;
-                        ranges.push_back({*id,row.primitive,row.first,row.triangles,row.cells});
-                    }
-                    if(ranges.size()!=map->draws.size())ranges.clear();
-                    std::ranges::sort(ranges,{},&LightmapDrawRange::entity);
-                }
+                if(!providers_->lightmapInputsCurrent || (providers_->highFidelity &&
+                   (!providers_->highFidelityCurrent || providers_->assetReloadPending)) ||
+                   !MatchesLightmapScene(map->sourceScene,contents_.view) ||
+                   !ResolveLightmapRanges(*map,providers_->highFidelity.get(),ranges))ranges.clear();
                 if(auto& logger=Log::GetCoreLogger()){
                     if(ranges.empty())logger->warn("Directional lightmap is stale. Using the scene diffuse provider.");
                     else logger->info("Directional lightmap bound {} static draws ({} GPU bytes).",ranges.size(),map->charge.Bytes());
@@ -458,6 +593,7 @@ namespace GEngine::Project
             }
             if(!providers_->lightmapDraws.empty()){
                 target.directionalLightmap=map;
+                target.highFidelity=providers_->highFidelity;
                 target.lightmapFallbackSkyScale=contents_.view.directionalLightmap->fallbackSkyScale;
                 // Only legacy mixed cell maps have a second mapped program.
                 target.lightmapReceivers=Resources().LocalProbeReceivers(map->hasCells ?
@@ -708,6 +844,9 @@ namespace GEngine::Project
             if(index==3*n){
                 if (preview && !preview->pending.empty())
                     return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Unresolved preview material " + preview->pending.begin()->first});
+                if(providers_->highFidelity &&
+                   !ResolveLightmapRanges(*providers_->lightmap,providers_->highFidelity.get(),providers_->lightmapDraws))
+                    return std::unexpected(Error{ErrorCode::Conflict,project_.file,"High Fidelity geometry or material does not match the bake."});
                 if(includePhysics)step=InitializePhysics(Scene(),contents_);
                 providers_->checkedReflectionRevision=0;
                 providers_->checkedLightmapRevision=0;
@@ -1342,8 +1481,23 @@ namespace GEngine::Project
         return inputs;
     }
 
+    void SceneDocument::RecheckLightingFiles()
+    {
+        ++providers_->inputEpoch;
+        // The watcher reports both sides of an atomic rename. Compare the
+        // active pins, never load an unrequested replacement from disk.
+        if(const auto& surface=providers_->highFidelity){
+            const auto base=ResolveProjectUri(project_.Root(),contents_.view.directionalLightmap->uri);
+            providers_->highFidelityCurrent=base && AssetSourceDigest(*base)==surface->baseDigest &&
+                AssetSourceDigest(surface->companion.path)==surface->companion.digest;
+            providers_->checkedLightmapRevision=0;
+        }
+    }
+
     void SceneDocument::SetAssetInputsCurrent(bool current)
     {
+        ++providers_->inputEpoch;
+        providers_->assetReloadPending=!current;
         providers_->checkedReflectionRevision = 0;
         providers_->checkedLightmapRevision = 0;
         providers_->lightmapInputsDirty = false;
@@ -1727,13 +1881,235 @@ namespace GEngine::Project
         if(auto r=PublishWorld(gravity,sleep);!r)return r;
         contents_.gravity=gravity;contents_.sleep=sleep;revision_=nextRevision_++;history_->Remember(std::move(item));return {};
     }
+    std::optional<SceneDocument::ParkedLighting> SceneDocument::ParkOpeningLighting(size_t backingLimit)
+    try {
+        auto& p=*providers_;
+        auto& job=p.outgoingLighting;
+        auto& surface=p.highFidelity;
+        const auto& view=contents_.view;
+        auto keep=[&]{job.reset();return ParkedLighting{};};
+        if(!surface || surface.use_count()!=1 || surface->grid.use_count()!=1 ||
+           p.lightingChange || !p.lightmap || surface->base!=p.lightmap ||
+           !view.directionalLightmap || view.lightingQuality==LightingQuality::Standard)return keep();
+        if(!job){
+            std::error_code ec;
+            const auto length=std::filesystem::file_size(surface->companion.path,ec);
+            if(ec || !length || length>backingLimit/2)return keep();
+            job=std::make_unique<Providers::LightingChange>();
+            job->quality=view.lightingQuality;
+            job->revision=revision_;
+            job->map=p.lightmap;
+            job->backup=std::make_unique<Providers::OpeningBackup>();
+            auto& backup=*job->backup;
+            backup.project=project_;
+            backup.limit=StaticLighting::Device().Ceiling();
+            if(length*2+2*(backup.limit+(16u<<20))<=backingLimit){
+                if(auto path=ResolveProjectUri(project_.Root(),view.directionalLightmap->uri))
+                    backup.basePath=std::move(*path);
+                if(view.reflectionVisibility && p.reflectionVisibility.use_count()==1){
+                    if(auto path=ResolveProjectUri(project_.Root(),view.reflectionVisibility->uri)){
+                        backup.visibilityPath=std::move(*path);
+                        backup.visibilityPin=view.reflectionVisibility->sha256;
+                    }
+                }
+            }
+            // No previous generation is offered for sharing. The CPU result
+            // must be self-contained even when the original grid was shared.
+            job->Start(surface->companion.path,view.lightingSha256,view.directionalLightmap->sha256);
+        }
+        if(!job->done.load(std::memory_order_acquire))return std::nullopt;
+        const auto& data=job->prepared;
+        size_t gpu=surface->grid->geometry.charge.Bytes()+surface->grid->coefficients.charge.Bytes()+
+                         surface->detail.charge.Bytes();
+        if(job->error || !data || data->reuse || job->revision!=revision_ || job->map!=p.lightmap ||
+           job->quality!=view.lightingQuality || data->panelsOnly!=surface->panelsOnly ||
+           data->companion.digest!=surface->companion.digest || data->baseDigest!=surface->baseDigest ||
+           !gpu || data->selected!=gpu)return keep();
+        size_t backing=(data->words.capacity()+data->geometry.capacity())*sizeof(unsigned)+
+                             data->sides.capacity()*sizeof(HighFidelityLighting::Side);
+        auto& backup=*job->backup;
+        // The active map, its surface supplement and this acknowledged
+        // worker must be the only readers. Never release a shared base.
+        if(p.lightmap.use_count()!=3)backup.base.reset();
+        if(p.reflectionVisibility.use_count()!=1)backup.visibility.reset();
+        if(backup.base)backing+=DirectionalLightmap::RecoverableBytes(*backup.base);
+        if(backup.visibility)backing+=backup.visibility->capacity();
+        if(backing>backingLimit)return keep();
+        // Last owner, after the scene transfer fence. Destruction drains
+        // and retires both the GL ledger and static lighting reservations.
+        surface.reset();
+        if(backup.base){
+            gpu+=p.lightmap->charge.Bytes();
+            job->map.reset();p.lightmap.reset();
+        }
+        if(backup.visibility){
+            gpu+=p.reflectionVisibility->charge.Bytes();
+            p.reflectionVisibility.reset();
+        }
+        return ParkedLighting{gpu,backing};
+    } catch(const std::exception&) {
+        providers_->outgoingLighting.reset();
+        return ParkedLighting{}; // Voluntary retirement, original still live.
+    }
+
+    Result<void> SceneDocument::RestoreOpeningLighting()
+    try {
+        auto& p=*providers_;
+        auto& job=p.outgoingLighting;
+        if(!job)return {};
+        if(!p.highFidelity){
+            const auto& view=contents_.view;
+            if(job->revision!=revision_ || p.lightmap!=job->map || job->quality!=view.lightingQuality ||
+               !job->prepared || !view.directionalLightmap)
+                return std::unexpected(Error{ErrorCode::Conflict,project_.file,"The suspended lighting owner changed."});
+            auto& backup=*job->backup;
+            // A suspended document is not drawn. Keep successfully restored
+            // stores charged across a pressure retry and resume at the first
+            // missing store. No reads from a mutable file during recovery.
+            if(backup.visibility && !p.reflectionVisibility){
+                auto loaded=ReflectionVisibility::Load(backup.visibilityPath,backup.visibilityPin,backup.visibility);
+                if(!loaded)return std::unexpected(loaded.error());
+                p.reflectionVisibility=std::move(*loaded);
+            }
+            if(backup.base && !p.lightmap){
+                const size_t reserved=p.reflectionVisibility?p.reflectionVisibility->charge.Bytes():0;
+                const auto budget=StaticLighting::Device().Ceiling();
+                auto loaded=DirectionalLightmap::Load(project_,backup.basePath,view.directionalLightmap->sha256,
+                    budget-std::min(budget,reserved),backup.base);
+                if(!loaded)return std::unexpected(loaded.error());
+                job->map=p.lightmap=std::move(*loaded);
+            }
+            // Same allocation, limits, paged upload and full readback as
+            // first admission. Failure leaves the pinned CPU data retryable.
+            auto result=HighFidelityLighting::Load(job->prepared->companion.path,view.lightingSha256,
+                view.directionalLightmap->sha256,job->map,job->quality==LightingQuality::Balanced,{},job->prepared);
+            if(!result)return std::unexpected(result.error());
+            p.highFidelity=std::move(*result);
+        }
+        job.reset();
+        return {};
+    } catch(const std::exception& e) {
+        return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
+    }
+
+    void SceneDocument::CancelLightingQuality()
+    {
+        providers_->lightingChange.reset();
+    }
+
+    Result<bool> SceneDocument::AdvanceLightingQuality(LightingQuality quality)
+    try {
+        if(auto safe=EnsurePaused();!safe)return std::unexpected(safe.error());
+        const auto& view=contents_.view;
+        auto& pending=providers_->lightingChange;
+        if(quality==view.lightingQuality){pending.reset();return true;}
+        if(!providers_->lightmap || view.LightingUri().empty() || view.UsesIrradianceField())
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Surface lighting needs a compatible directional lightmap."});
+        if(!pending){
+            auto job=std::make_unique<Providers::LightingChange>();
+            job->quality=quality;
+            job->revision=revision_;
+            job->epoch=providers_->inputEpoch;
+            job->map=providers_->lightmap;
+            job->previous=providers_->highFidelity;
+            job->receiver=ReceiverFor(providers_->irradianceField,providers_->reflectionVisibility,
+                                      job->map,view.correlatedDirectSpecular);
+            if(quality==LightingQuality::Standard)job->Start({}, {}, {});
+            else {
+                auto path=ResolveProjectUri(project_.Root(),view.LightingUri());
+                if(!path)return std::unexpected(path.error());
+                auto hint=HighFidelityLighting::Preview(*path,quality==LightingQuality::Balanced);
+                if(!hint)return std::unexpected(hint.error());
+                auto pin=HighFidelityLighting::Pin(*path);
+                if(!pin)return std::unexpected(pin.error());
+                job->receiver=WithDirectionalLightmap(job->receiver,*hint);
+                job->Start(*path,*pin,view.directionalLightmap->sha256);
+            }
+            pending=std::move(job);
+        }
+        auto& job=*pending;
+        if(job.quality!=quality || job.revision!=revision_ || job.epoch!=providers_->inputEpoch ||
+           job.map!=providers_->lightmap || job.previous!=providers_->highFidelity)
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Lighting change cancelled because the scene or assets changed."});
+        if(!job.programsReady){
+            auto ready=resources_->PrepareLocalProbeReceivers(job.receiver,true);
+            if(!ready)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,DescribeSceneResourceError(ready.error())});
+            job.programsReady=*ready;
+        }
+        if(!job.done.load(std::memory_order_acquire))return false;
+        if(job.error)return std::unexpected(*job.error);
+        if(!job.programsReady)return false;
+        // Only this synchronous commit may consume the prepared graph. Replay,
+        // opening and direct API calls use the same verified loader inline.
+        using Clock=Providers::LightingChange::Clock;
+        const auto begin=Clock::now();
+        auto result=[&] {
+            struct Publish {
+                bool& flag;
+                ~Publish(){flag=false;}
+            } guard{job.publishing};
+            job.publishing=true;
+            return SetLightingQuality(quality);
+        }();
+        if(!result)return std::unexpected(result.error());
+        if(auto& log=Log::GetCoreLogger()){
+            const auto end=Clock::now();
+            log->info("Lighting change applied. Prepare {:.2f} ms, publish {:.2f} ms.",
+                std::chrono::duration<double,std::milli>(begin-job.started).count(),
+                std::chrono::duration<double,std::milli>(end-begin).count());
+        }
+        pending.reset();
+        return true;
+    } catch(const std::exception& e) {
+        return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
+    }
+
+    Result<void> SceneDocument::SetLightingQuality(LightingQuality quality)
+    {
+        if(auto safe=EnsurePaused();!safe)return safe;
+        auto next=contents_.view;
+        if(next.lightingQuality==quality)return {};
+        next.lightingQuality=quality;
+        next.lightingSha256.clear();
+        if(quality!=LightingQuality::Standard){
+            if(next.LightingUri().empty())
+                return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Surface lighting needs a baked directional lightmap."});
+            auto path=ResolveProjectUri(project_.Root(),next.LightingUri());
+            if(!path)return std::unexpected(path.error());
+            auto digest=HighFidelityLighting::Pin(*path);
+            if(!digest)return std::unexpected(digest.error());
+            next.lightingSha256=std::move(*digest);
+        }
+        return SetViewSettings(next);
+    }
+
+    Result<void> SceneDocument::CheckLightingForSave() const
+    {
+        const auto& view=contents_.view;
+        if(view.lightingQuality==LightingQuality::Standard)return {};
+        const auto& surface=providers_->highFidelity;
+        const auto& map=providers_->lightmap;
+        std::vector<LightmapDrawRange> ranges;
+        const auto base=ResolveProjectUri(project_.Root(),view.directionalLightmap->uri);
+        if(!surface || !map || !base || providers_->assetReloadPending || !providers_->highFidelityCurrent ||
+           !MatchesLightmapScene(map->sourceScene,view) ||
+           !ResolveLightmapRanges(*map,surface.get(),ranges) || !map->InputsMatch() ||
+           AssetSourceDigest(*base)!=surface->baseDigest ||
+           AssetSourceDigest(surface->companion.path)!=surface->companion.digest)
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,
+                "Surface lighting is out of date. Restore the baked scene and files or select Standard before saving."});
+        return {};
+    }
+
     Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value,bool opening,
         std::shared_ptr<PreparedDirectionalLightmap> prepared)
     {
+        if(!value.ValidLighting() || !value.ValidFilters())
+            return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid lighting quality or bake identity."});
         Asset::SamplerHandle sampler{};
         float effective=effectiveAnisotropy_;
-        if(opening || value.anisotropy!=contents_.view.anisotropy){
-            auto cached=Manager::AssetsManager::GetSampler(WorldTextureSampler(value.anisotropy));
+        if(opening || value.anisotropy!=contents_.view.anisotropy || value.textureDetail!=contents_.view.textureDetail){
+            auto cached=Manager::AssetsManager::GetSampler(WorldTextureSampler(value.anisotropy,unsigned(value.textureDetail)));
             if(!cached)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,cached.error().message});
             auto actual=Manager::AssetsManager::ResolveSampler(*cached);
             if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
@@ -1783,17 +2159,57 @@ namespace GEngine::Project
         }
         if(lightmap && lightmap->charge.Bytes()>lightingBudget-reserved)
             return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
+        // Keep the old generation alive while staging and linking. Never
+        // release it to create room for an uncommitted replacement.
+        auto surface=providers_->highFidelity;
+        auto* change=providers_->lightingChange.get();
+        if(change && !change->publishing)change=nullptr;
+        if(value.lightingQuality==LightingQuality::Standard){
+            // A corrupt companion must never prevent returning to a good
+            // base. A replaced base, however, would not survive a reopen.
+            if(surface && lightmap==surface->base){
+                const auto base=ResolveProjectUri(project_.Root(),value.directionalLightmap->uri);
+                if(!base || AssetSourceDigest(*base)!=surface->baseDigest)
+                    return std::unexpected(Error{ErrorCode::Conflict,project_.file,
+                        "Restore the original .gelm before returning to Standard."});
+            }
+            surface.reset();
+        }
+        else if(!surface || lightmap!=surface->base || value.lightingSha256!=contents_.view.lightingSha256 ||
+                value.lightingQuality!=contents_.view.lightingQuality){
+            auto path=ResolveProjectUri(project_.Root(),value.LightingUri());
+            if(!path)return std::unexpected(path.error());
+            if(!lightmap || !MatchesLightmapScene(lightmap->sourceScene,value) ||
+               (opening ? !lightmap->inputsCurrent : providers_->assetReloadPending ||
+                !(change?change->inputsCurrent:lightmap->InputsMatch())))
+                return std::unexpected(Error{ErrorCode::Conflict,*path,"Surface lighting needs a current bake for this scene."});
+            auto loaded=HighFidelityLighting::Load(*path,value.lightingSha256,value.directionalLightmap->sha256,
+                lightmap,value.lightingQuality==LightingQuality::Balanced,surface,change?change->prepared:nullptr);
+            if(!loaded)return std::unexpected(loaded.error());
+            surface=std::move(*loaded);
+            if(!opening){
+                const auto base=ResolveProjectUri(project_.Root(),value.directionalLightmap->uri);
+                std::vector<LightmapDrawRange> checked;
+                if(!base || AssetSourceDigest(*base)!=surface->baseDigest ||
+                   AssetSourceDigest(surface->companion.path)!=surface->companion.digest ||
+                   !ResolveLightmapRanges(*lightmap,surface.get(),checked))
+                    return std::unexpected(Error{ErrorCode::Conflict,*path,"Surface lighting does not match the lightmap or live draws."});
+            }
+        }
         if(!opening && (field || visibility || lightmap || value.correlatedDirectSpecular) &&
            (field!=providers_->irradianceField || visibility!=providers_->reflectionVisibility ||
-            lightmap!=providers_->lightmap || value.correlatedDirectSpecular!=contents_.view.correlatedDirectSpecular)){
+            lightmap!=providers_->lightmap || surface!=providers_->highFidelity ||
+            value.correlatedDirectSpecular!=contents_.view.correlatedDirectSpecular)){
+            auto receiver=ReceiverFor(field,visibility,lightmap,value.correlatedDirectSpecular);
+            if(surface)receiver=WithDirectionalLightmap(receiver,surface->layout);
             for(;;){
-                auto ready=resources_->PrepareLocalProbeReceivers(
-                    ReceiverFor(field,visibility,lightmap,value.correlatedDirectSpecular));
+                auto ready=resources_->PrepareLocalProbeReceivers(receiver);
                 if(!ready)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,DescribeSceneResourceError(ready.error())});
                 if(*ready)break;
             }
         }
-        if(applyTargets_ && (value.samples!=contents_.view.samples || value.bloom!=contents_.view.bloom)){
+        if(applyTargets_ && (value.samples!=contents_.view.samples || value.bloom!=contents_.view.bloom ||
+                            value.shadows!=contents_.view.shadows)){
             if(auto applied=applyTargets_(value);!applied)return applied;
         }else if(value.samples!=contents_.view.samples && applySamples_)
             if(auto applied=applySamples_(value.samples);!applied)return applied;
@@ -1801,6 +2217,14 @@ namespace GEngine::Project
         providers_->irradianceField=std::move(field);
         if(providers_->reflectionVisibility!=visibility)providers_->checkedReflectionRevision=0;
         providers_->reflectionVisibility=std::move(visibility);
+        if(surface!=providers_->highFidelity){
+            providers_->checkedLightmapRevision=0;
+            providers_->highFidelityCurrent=true;
+            providers_->lightmapInputsDirty=!surface && !change && !providers_->assetReloadPending;
+            if(surface)providers_->lightmapInputsCurrent=true;
+            else if(change)providers_->lightmapInputsCurrent=change->inputsCurrent && !providers_->assetReloadPending;
+            providers_->highFidelity=std::move(surface);
+        }
         if(lightmap!=providers_->lightmap){
             providers_->checkedLightmapRevision=0;
             providers_->lightmapInputsDirty=false;

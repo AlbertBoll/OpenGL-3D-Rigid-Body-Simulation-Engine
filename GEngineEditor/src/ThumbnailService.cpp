@@ -101,8 +101,14 @@ namespace GEngine::Editor
             const bool scissor=glIsEnabled(GL_SCISSOR_TEST),gamma=glIsEnabled(GL_FRAMEBUFFER_SRGB);
             if(!fbo)glGenFramebuffers(1,&fbo);
             glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
-            bool ok=bool(src.Bind(0));
-            if(ok) {
+            using Backend=Asset::AssetDetail::TextureBackend;
+            const auto layout=Backend::DescribeStoredImage(src);
+            bool ok=false;
+            if(layout && (layout->opaque || layout->planes[0])){
+                dest.Bind(FramebufferBinding::Draw);
+                glDisable(GL_SCISSOR_TEST);glDisable(GL_FRAMEBUFFER_SRGB);
+                ok=Backend::BlitSharedPreview(src,dest.Description().Width,dest.Description().Height);
+            }else if(src.Bind(0)) {
                 GLint id{};glGetIntegerv(GL_TEXTURE_BINDING_2D,&id);
                 glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,id,0);
                 ok=glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
@@ -241,6 +247,7 @@ namespace GEngine::Editor
             unsigned mip{};
             float exposure{};
             EnvironmentFraming framing;
+            std::shared_ptr<EnvironmentGeneration::Panorama> panorama;
             bool raw{};
         } environmentInspector,environmentFaces;
         struct OriginalInspection {
@@ -256,7 +263,7 @@ namespace GEngine::Editor
             originalInspection={};
         }
         int skyUploadFrame=-1;
-        std::map<std::string,std::string,std::less<>> skyErrors;
+        std::map<std::string,Project::Error,std::less<>> skyErrors;
         SceneAssetRef activeProjectSky;
         std::shared_ptr<void> studioSkyLease;
         Result<bool> LoadSky(const SceneAssetRef&,std::shared_ptr<PreparedEnvironment> prepared={},bool opening=false,const State* active=nullptr);
@@ -570,6 +577,7 @@ namespace GEngine::Editor
         // The host has crossed the outgoing GPU fence. Release even finished
         // images before the transition plan samples available storage.
         s.sceneReply.reset();s.readingScene.clear();s.capture.reset();
+        s.environmentInspector={};s.environmentFaces={};s.ReleaseOriginal();
         s.sceneWriting=s.checkedActive=s.captureDue=s.saveCamera=s.recall=false;
         s.refreshOnOpen.clear();
         std::erase_if(s.cards,[](const auto& entry){return entry.second.scene;});

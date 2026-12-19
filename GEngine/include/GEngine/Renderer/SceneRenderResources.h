@@ -15,7 +15,12 @@ namespace GEngine
     // Each diffuse provider has three reflection variants, for each direct
     // kernel and each lightmap state. Only requested receivers are linked.
     enum class ReflectionReceiver { None, Depth, Radiance };
-    enum class LightmapLayout { None, Dense, Sparse, Cells, Spatial, Count };
+    enum class LightmapLayout {
+        None, Dense, Sparse, Cells, Spatial,
+        SurfaceSpatial, SurfaceRegions, SurfaceSparse,
+        SurfaceOpponent, SurfaceOpponentPanels, SurfaceSparsePanels,
+        EmissiveSurface, EmissiveSurfaceReflections, Count
+    };
     enum class IndirectReceiver { LocalProbe, DirectionalField, ClassifiedCells,
                                   Count=18u*static_cast<unsigned>(LightmapLayout::Count) };
     constexpr LightmapLayout LayoutOf(IndirectReceiver kind)
@@ -24,6 +29,7 @@ namespace GEngine
     }
     constexpr bool UsesDirectionalLightmap(IndirectReceiver kind) { return LayoutOf(kind)!=LightmapLayout::None; }
     constexpr bool UsesSparseLightmap(IndirectReceiver kind) { return LayoutOf(kind)>=LightmapLayout::Sparse; }
+    constexpr bool UsesSurfaceLighting(IndirectReceiver kind) { return LayoutOf(kind)>=LightmapLayout::SurfaceSpatial; }
     constexpr bool UsesLightmapCells(IndirectReceiver kind) { return LayoutOf(kind)==LightmapLayout::Cells; }
     constexpr IndirectReceiver WithDirectionalLightmap(IndirectReceiver base,LightmapLayout layout)
     {

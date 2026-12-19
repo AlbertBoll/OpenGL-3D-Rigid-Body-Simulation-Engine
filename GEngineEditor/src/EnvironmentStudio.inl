@@ -1,12 +1,16 @@
 Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shared_ptr<PreparedEnvironment> prepared,bool opening,const State* active)
 {
     if(doc.HasSky(ref) && !(skyLoad.ref==ref && skyLoad.request))return true;
-    auto fail=[&](std::string message)->Result<bool>{
+    auto fail=[&](std::string message,ErrorCode code=ErrorCode::InvalidDocument)->Result<bool>{
         if(skyErrors.size()>=16)skyErrors.erase(skyErrors.begin());
-        skyErrors[ref.uri]=message; skyLoad={};
-        return std::unexpected(Project::Error{ErrorCode::InvalidDocument,{},std::move(message)});
+        // Cache the reason as well as the message. An opening that polls a
+        // pending request more than once must still see a resource limit.
+        auto& reason=skyErrors[ref.uri];
+        reason=Project::Error{code,{},std::move(message)};
+        skyLoad={};
+        return std::unexpected(reason);
     };
-    if(auto i=skyErrors.find(ref.uri);i!=skyErrors.end())return std::unexpected(Project::Error{ErrorCode::InvalidDocument,{},i->second});
+    if(auto i=skyErrors.find(ref.uri);i!=skyErrors.end())return std::unexpected(i->second);
     if(skyLoad.ref.id && skyLoad.ref!=ref){auto previous=skyLoad.ref;(void)LoadSky(previous);return false;}
     auto& load=skyLoad;
     if(!load.ref.id)LoadingEvent("sky","requested",ref.uri);
@@ -72,7 +76,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
             return false;
         }
         if(load.read.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
-        try{auto r=load.read.get();if(!r)return fail(r.error().detail);load.prepared=std::make_shared<PreparedEnvironment>(std::move(*r));}
+        try{auto r=load.read.get();if(!r)return fail(r.error().detail,r.error().code);load.prepared=std::make_shared<PreparedEnvironment>(std::move(*r));}
         catch(const std::exception& e){return fail(e.what());}
     }
     if(skyUploadFrame==ImGui::GetFrameCount())return false;
@@ -84,7 +88,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
                 auto i=active->atlases.find(ref.uri);
                 if(i!=active->atlases.end() && i->second.record==source.record){
                     auto reused=doc.ReusePreviewEnvironment(active->doc,ref);
-                    if(!reused)return fail(reused.error().detail);
+                    if(!reused)return fail(reused.error().detail,reused.error().code);
                     if(*reused){
                         auto& atlas=atlases[ref.uri];atlas.record=source.record;atlas.cache=i->second.cache;
                         if(const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
@@ -102,7 +106,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
             if(const auto* trace=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
                 std::ofstream(PathFromUtf8(trace),std::ios::app)<<"environment,"<<(source.cachedProducts?"verified-cache":"source-bake")<<','<<ref.uri<<'\n';
             auto begin=EnvironmentProcessing::Begin(doc.Resources(),load.prepared,&doc.Project());
-            if(!begin)return fail(begin.error().detail);
+            if(!begin)return fail(begin.error().detail,begin.error().code);
             load.baking=std::move(*begin);
         }
         auto observe=[&](const char* stage){
@@ -114,7 +118,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
         // Scene admission and selection need the fence-complete lighting. Cache export can follow first presentation.
         const bool stopAtRenderable=!load.request;
         auto done=LoadingTrace()?load.baking->AdvanceBudgeted(stopAtRenderable,observe):load.baking->AdvanceBudgeted(stopAtRenderable);
-        if(!done)return fail(done.error().detail);
+        if(!done)return fail(done.error().detail,done.error().code);
         if(!*done)return false;
         if(load.request){
             auto current=ReadEnvironment(doc.Project(),ref.uri);
@@ -128,7 +132,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
         }
         auto product=load.baking->Completed();
         auto persist=[&]()->Result<void>{return load.reimport || load.save?WriteEnvironment(doc.Project(),ref.uri,source.record):Result<void>{};};
-        if(auto r=doc.RememberSky(ref,{},product,persist);!r)return fail(r.error().detail);
+        if(auto r=doc.RememberSky(ref,{},product,persist);!r)return fail(r.error().detail,r.error().code);
         if(load.reimport || load.save)Invalidate(ref,true);
         std::erase_if(atlases,[&](const auto& entry){return !doc.HasSky({entry.second.record.id,entry.first});});
         atlases[ref.uri].record=source.record;
@@ -156,7 +160,7 @@ Result<bool> ThumbnailService::State::LoadSky(const SceneAssetRef& ref,std::shar
     ThumbnailDisk::Entry strip;strip.w=6*FacePreviewSize;strip.h=FacePreviewSize;strip.pixels=std::move(source.strip);
     auto frame=FrameBuffer::Create(Storage(strip.w,strip.h));
     if(!frame || !RestoreThumbnail(*frame,strip))return fail("Could not prepare the source-face strip.");
-    if(auto r=doc.RememberSky(ref,std::move(*image));!r)return fail(r.error().detail);
+    if(auto r=doc.RememberSky(ref,std::move(*image));!r)return fail(r.error().detail,r.error().code);
     std::erase_if(atlases,[&](const auto& entry){return !doc.HasSky({entry.second.record.id,entry.first});});
     auto& atlas=atlases[ref.uri];atlas.record=source.record;atlas.buffer.emplace(std::move(*frame));
     auto view=atlas.buffer->ColorView();if(!view){doc.ForgetSky(ref);atlases.erase(ref.uri);return fail("Could not display the source faces.");}
@@ -224,7 +228,7 @@ void ThumbnailService::RequestEnvironmentBake(const SceneAssetRef& ref,Environme
     if(s.skyLoad.cancel)s.skyLoad.cancel->store(true);
     s.skyLoad={};s.skyErrors.erase(ref.uri);
     auto current=ReadEnvironment(s.doc.Project(),ref.uri);
-    if(!current || current->id!=ref.id){s.skyErrors[ref.uri]="The environment asset is unavailable.";return;}
+    if(!current || current->id!=ref.id){s.skyErrors[ref.uri]={ErrorCode::InvalidDocument,{},"The environment asset is unavailable."};return;}
     s.skyLoad.openingRecord=std::move(*current);
     if(reimport)record.panorama.revision.clear();
     s.skyLoad.ref=ref;s.skyLoad.request=std::move(record);s.skyLoad.reimport=reimport;s.skyLoad.save=save;
@@ -236,7 +240,7 @@ void ThumbnailService::CancelEnvironmentBake(const SceneAssetRef& ref,bool closi
         if(s.skyLoad.cancel)s.skyLoad.cancel->store(true);
         s.skyLoad={};
         if(closing)s.skyErrors.erase(ref.uri);
-        else s.skyErrors[ref.uri]="Environment preparation cancelled.";
+        else s.skyErrors[ref.uri]={ErrorCode::InvalidDocument,{},"Environment preparation cancelled."};
     }
 }
 bool ThumbnailService::EnvironmentPending(const SceneAssetRef& ref) const
@@ -250,7 +254,7 @@ float ThumbnailService::EnvironmentProgress(const SceneAssetRef& ref,std::string
         if(s.skyLoad.baking){detail=s.skyLoad.baking->Stage();return s.skyLoad.baking->Progress();}
         detail="Preparing source";return 0;
     }
-    if(auto e=s.skyErrors.find(ref.uri);e!=s.skyErrors.end()){detail=e->second;return -1;}
+    if(auto e=s.skyErrors.find(ref.uri);e!=s.skyErrors.end()){detail=e->second.detail;return -1;}
     detail="Ready";return 1;
 }
 const char* ThumbnailService::OriginalPanoramaStatus() const{
@@ -326,7 +330,7 @@ Result<void> ThumbnailService::DrawEnvironmentProduct(const SceneAssetRef& ref,E
     const bool raw=original && full.ready && !strip;
     if(p.generation.lock()!=generation || p.lightingRevision!=generation->LightingRevision() ||
        p.mode!=mode || p.mip!=mip || p.exposure!=ev || p.framing!=frame || p.raw!=raw){
-        auto rendered=generation->Preview(*p.target,mode,mip,ev,frame,raw?full.gpu.get():nullptr);if(!rendered)return rendered;
+        auto rendered=generation->Preview(*p.target,mode,mip,ev,p.panorama,frame,raw?full.gpu.get():nullptr);if(!rendered)return rendered;
         if(p.generation.lock()!=generation)LoadingEvent("environment-editor",strip?"faces-drawn":"preview-drawn",ref.uri);
         p.generation=generation;p.lightingRevision=generation->LightingRevision();
         p.mode=mode;p.mip=mip;p.exposure=ev;p.framing=frame;p.raw=raw;

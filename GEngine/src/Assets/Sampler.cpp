@@ -61,6 +61,7 @@ namespace GEngine::Asset
             || static_cast<unsigned>(d.mipFilter) > 2 || static_cast<unsigned>(d.wrapU) > 3
             || static_cast<unsigned>(d.wrapV) > 3 || static_cast<unsigned>(d.wrapW) > 3
             || static_cast<unsigned>(d.compare) > 8 || static_cast<unsigned>(d.anisotropy) > 2
+            || d.finestMip>31 || (d.finestMip && d.mipFilter==SamplerMipFilter::None)
             || !std::isfinite(d.maxAnisotropy) || d.maxAnisotropy < 1
             || !std::all_of(d.borderColor.begin(), d.borderColor.end(), [](float v) { return std::isfinite(v); }))
             return std::unexpected(SamplerError{SamplerErrorCode::InvalidDescription, "Invalid sampler description"});
@@ -104,6 +105,13 @@ namespace GEngine::Asset
             glGetSamplerParameteriv(state.name, parameter, &actual);
             if (actual != value)
                 return std::unexpected(SamplerError{SamplerErrorCode::Driver, "Driver rejected sampler state"});
+        }
+        if(d.finestMip){
+            glSamplerParameterf(state.name,GL_TEXTURE_MIN_LOD,float(d.finestMip));
+            float actual{};
+            glGetSamplerParameterfv(state.name,GL_TEXTURE_MIN_LOD,&actual);
+            if(actual!=float(d.finestMip))
+                return std::unexpected(SamplerError{SamplerErrorCode::Driver,"Driver rejected the texture detail level"});
         }
         glSamplerParameterfv(state.name, GL_TEXTURE_BORDER_COLOR, d.borderColor.data());
         if (HasAnisotropy()) glSamplerParameterf(state.name, GL_TEXTURE_MAX_ANISOTROPY_EXT, d.maxAnisotropy);

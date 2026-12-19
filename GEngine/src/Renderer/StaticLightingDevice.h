@@ -8,6 +8,7 @@ namespace GEngine::StaticLighting
     // Query only at resource admission on the owning GL thread.
     inline Capacity Device() noexcept {
         const char* requested = SDL_getenv("GENGINE_STATIC_LIGHTING_MIB");
+        const std::string_view option = requested ? requested : "";
         GLint total{}, available{};
         if (GLAD_GL_NVX_gpu_memory_info) {
             glGetIntegerv(GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX, &total);
@@ -15,7 +16,7 @@ namespace GEngine::StaticLighting
         }
         return { Requested(requested ? requested : ""), size_t(std::max(0, total))*1024,
                  size_t(std::max(0, available))*1024, size_t(GpuMemoryCharge::Usage().live),
-                 total > 0 && available >= 0 && available <= total };
+                 total > 0 && available >= 0 && available <= total, option.empty() || option == "auto" };
     }
 
     // No asynchronous page pool. Complete outstanding reads on final release

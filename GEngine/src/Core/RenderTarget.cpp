@@ -58,23 +58,6 @@ namespace GEngine
             }
         }
 
-        std::expected<FrameBuffer,FramebufferError> OverlayFor(const FrameBuffer& scene)
-        {
-            auto storage=scene.Description();
-            const auto depthFormat=storage.Depth;
-            storage.ColorCount=1; storage.Colors={FramebufferFormat::RGBA8};
-            storage.Depth=FramebufferFormat::None; storage.DepthRenderbuffer=false;
-            auto layer=FrameBuffer::Create(storage);
-            if (!layer || !*layer) return layer;
-            using Native=FramebufferDetail::Backend;
-            const GLenum attachment=depthFormat==FramebufferFormat::Depth24Stencil8 ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
-            if (auto depth=Native::Renderbuffer(scene)) glNamedFramebufferRenderbuffer(Native::Name(*layer),attachment,GL_RENDERBUFFER,depth);
-            else if (auto depth=Native::Depth(scene)) glNamedFramebufferTexture(Native::Name(*layer),attachment,depth,0);
-            if (glCheckNamedFramebufferStatus(Native::Name(*layer),GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
-                return std::unexpected(FramebufferError{FramebufferErrorCode::Incomplete,"Overlay cannot share scene depth",storage.Width,storage.Height,storage.Samples});
-            return layer;
-        }
-
         // The post chain temporarily owns texture unit 0. Leave all other targets/units alone.
         struct BloomTextureUnit {
             GLint active{},texture{},sampler{};
@@ -204,6 +187,7 @@ namespace GEngine
         {
             m_Render = std::move(other.m_Render); m_Resolved = std::move(other.m_Resolved);
             m_Display = std::move(other.m_Display); m_Overlay = std::move(other.m_Overlay);
+            m_OverlayActive=std::exchange(other.m_OverlayActive,false);
             m_BloomPrograms=std::move(other.m_BloomPrograms);
             m_BloomLevels=std::move(other.m_BloomLevels);
             m_LevelCount=std::exchange(other.m_LevelCount,0);
@@ -334,7 +318,10 @@ namespace GEngine
         if(next.sceneChanged)m_Render.Commit(std::move(next.scene));
         if(next.resolveChanged)m_Resolved.Commit(std::move(next.output));
         if(next.displayChanged)m_Display.Commit(std::move(next.display));
-        if(next.sceneChanged)m_Overlay=std::move(next.overlay);
+        if(next.sceneChanged){
+            m_Overlay.Commit(std::move(next.overlay));
+            m_OverlayActive=false;
+        }
         if(next.sceneChanged || next.resolveChanged)m_ResolvedValid=false;
         if(next.bloomPrograms)m_BloomPrograms=std::move(next.bloomPrograms);
         if(next.replaceLevels){m_BloomLevels=std::move(next.levels);m_LevelCount=next.levelCount;}
@@ -578,7 +565,7 @@ namespace GEngine
         const auto& selected=m_LevelCount?m_BloomPrograms->compose:(inspection?m_InspectionProgram:m_DisplayProgram);
         const GLuint shader=Asset::ShaderBackendAccess::Program(*selected);
         GLint previous{}; glGetIntegerv(GL_CURRENT_PROGRAM,&previous);
-        const unsigned samples=m_Overlay ? m_Overlay.Description().Samples : 0;
+        const unsigned samples=m_OverlayActive && m_Overlay ? m_Overlay.Description().Samples : 0;
         glUseProgram(shader); glUniform3f(0,static_cast<float>(samples),m_DisplayGain,static_cast<float>(m_ToneMapping));
         GLint previousStorage{};
         GLint64 previousOffset{},previousSize{};
@@ -614,14 +601,38 @@ namespace GEngine
         glUseProgram(previous);
         if(timing){PassTiming::Submitted(1,0);timing->Complete();}
     }
-    FramebufferResult RenderTarget::PrepareOverlay(bool needed)
+    std::expected<FrameBuffer,FramebufferError> RenderTarget::OverlayFor(const FrameBuffer& scene) const
     {
-        if (!needed || !IsLinearHdr()) { if(m_Overlay) m_Overlay={}; return {}; }
+        auto storage=scene.Description();
+        const auto depthFormat=storage.Depth;
+        storage.ColorCount=1; storage.Colors={FramebufferFormat::RGBA8};
+        storage.Depth=FramebufferFormat::None; storage.DepthRenderbuffer=false;
+        // Prepare a fresh FBO against the proposed depth. An unchanged,
+        // exclusively-owned color store can move at commit. Existing readers
+        // or an incompatible descriptor require a separately charged store.
+        auto layer=m_Overlay.Prepare(storage);
+        if (!layer || !*layer) return layer;
+        using Native=FramebufferDetail::Backend;
+        const GLenum attachment=depthFormat==FramebufferFormat::Depth24Stencil8 ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+        if (auto depth=Native::Renderbuffer(scene)) glNamedFramebufferRenderbuffer(Native::Name(*layer),attachment,GL_RENDERBUFFER,depth);
+        else if (auto depth=Native::Depth(scene)) glNamedFramebufferTexture(Native::Name(*layer),attachment,depth,0);
+        if (glCheckNamedFramebufferStatus(Native::Name(*layer),GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::Incomplete,"Overlay cannot share scene depth",storage.Width,storage.Height,storage.Samples});
+        return layer;
+    }
+    FramebufferResult RenderTarget::PrepareOverlay(bool needed, bool reserve)
+    {
+        if ((!needed && !reserve) || !IsLinearHdr()) {
+            m_OverlayActive=false;
+            if(m_Overlay) m_Overlay={};
+            return {};
+        }
         if (!m_Overlay) {
             auto layer=OverlayFor(m_Render);
             if (!layer) return std::unexpected(layer.error());
-            m_Overlay=std::move(*layer);
+            m_Overlay.Commit(std::move(*layer));
         }
+        m_OverlayActive=needed;
         return {};
     }
     std::uint64_t RenderTarget::OverlayBytes() const noexcept

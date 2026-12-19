@@ -153,7 +153,7 @@ namespace GEngine::Project
             f.num("nearPlane",v.nearPlane);f.num("farPlane",v.farPlane);
             f.num("visibleLayers",v.visibleLayers);f.boolean("primary",v.primary);
             if(f.src || v.toneMapping!=ToneMapping::PbrNeutral)
-                f.choice("toneMapping",v.toneMapping,{"PbrNeutral","RawClipping","AgX"});
+                f.choice("toneMapping",v.toneMapping,{"PbrNeutral","RawClipping","AgX","Filmic"});
             if(f.src || v.exposureEV!=0.f)f.num("exposureEV",v.exposureEV);
             if(!Component::ValidExposureEV(v.exposureEV))f.fail("Camera exposure must be between -8 and +8 EV");
         }
@@ -337,6 +337,13 @@ namespace GEngine::Project
                 w.vector("backgroundColor",view.backgroundColor,3);w.vector("gradientTop",view.gradientTop,3);w.vector("gradientBottom",view.gradientBottom,3);
                 for(auto color:{view.backgroundColor,view.gradientTop,view.gradientBottom})
                     if(!Math::IsFinite(color)||glm::any(glm::lessThan(color,Vec3f(0)))||glm::any(glm::greaterThan(color,Vec3f(1))))w.fail("Invalid background color");
+                // Preserve legacy file bytes for Standard. Surface lighting pins
+                // its exact supplemental bake as well as the base lightmap.
+                if(w.src || view.lightingQuality!=LightingQuality::Standard) {
+                    w.choice("lightingQuality",view.lightingQuality,{"Standard","High Fidelity","Balanced"});
+                    w.str("lightingSha256",view.lightingSha256,view.lightingQuality!=LightingQuality::Standard);
+                }
+                if(!view.ValidLighting())w.fail("Surface lighting requires a directional lightmap and its lighting digest.");
                 w.num("msaaSamples",view.samples);
                 if(w.src || view.exposureEV!=decltype(view.exposureEV){})
                     w.vector("exposureEV",view.exposureEV,view.exposureEV.size());
@@ -346,7 +353,7 @@ namespace GEngine::Project
                     constexpr std::array names{"view1","view2","view3","view4"};
                     for(size_t i=0;i<names.size();++i)
                         if(group.src || view.toneMapping[i]!=ToneMapping::PbrNeutral)
-                            group.choice(names[i],view.toneMapping[i],{"PbrNeutral","RawClipping","AgX"});
+                            group.choice(names[i],view.toneMapping[i],{"PbrNeutral","RawClipping","AgX","Filmic"});
                 },false);
                 if(w.src || view.bloom!=decltype(view.bloom){})w.object("bloom",[&](Fields& group){
                     constexpr std::array names{"view1","view2","view3","view4"};
@@ -360,6 +367,11 @@ namespace GEngine::Project
                     }
                 },false);
                 if(!SceneViewSettings::ValidSamples(view.samples))w.fail("MSAA samples must be 1, 2, 4, 8 or 16");
+                if(w.src || view.textureDetail!=TextureDetail::Full)
+                    w.choice("textureDetail",view.textureDetail,{"Full","Half","Quarter"});
+                if(w.src || view.shadowFilter!=Component::LightShadowFilter::Profile)
+                    w.choice("shadowFilter",view.shadowFilter,{"PerLight","PCF","ContactHardening","Hard"});
+                if(!view.ValidFilters())w.fail("Invalid texture detail or shadow filter");
                 w.num("textureAnisotropy",view.anisotropy);
                 if(!SceneViewSettings::ValidAnisotropy(view.anisotropy))w.fail("Texture anisotropy must be 1, 2, 4, 8 or 16");
                 w.num("visibleLayers",view.visibleLayers);w.vector("cascadeSplits",view.cascadeSplits,5);
@@ -492,7 +504,8 @@ namespace GEngine::Project
             auto i=std::ranges::lower_bound(inputs,id,{},&LightmapInput::Id);
             return i!=inputs.end() && i->Id()==id?&*i:nullptr;
         }
-        bool CollectLightmapInputs(const SceneContents& src,LightmapInputs& inputs)
+        bool CollectLightmapInputs(const SceneContents& src,LightmapInputs& inputs,
+                                   const SceneViewSettings& view)
         {
             using K=Component::RenderLightKind;
             inputs.reserve(src.entities.size());
@@ -503,7 +516,7 @@ namespace GEngine::Project
                 const auto& e=*row.record;
                 if(e.id==previous)return false;
                 previous=e.id;
-                if(!e.visibility.enabled || !(e.visibility.layers & src.view.visibleLayers))continue;
+                if(!e.visibility.enabled || !(e.visibility.layers & view.visibleLayers))continue;
                 const bool light=e.light && e.lightEnabled && e.light->intensity>0;
                 if(!light && !e.mesh && !e.model && !e.visual && !e.environment)continue;
                 bool movable=false;
@@ -549,7 +562,7 @@ namespace GEngine::Project
     bool SceneDocument::PreviewChangesLightmap(std::span<const EditorTransformEdit> edits) const
     {
         LightmapInputs inputs;
-        if(!CollectLightmapInputs(contents_,inputs))return true;
+        if(!CollectLightmapInputs(contents_,inputs,contents_.view))return true;
         for(const auto& edit:edits){
             const auto live=Scene().RenderData().Resolve(edit.entity);
             if(!live)return true;
@@ -558,7 +571,7 @@ namespace GEngine::Project
         }
         return false;
     }
-    bool SceneDocument::MatchesLightmapScene(std::string_view bytes) const
+    bool SceneDocument::MatchesLightmapScene(std::string_view bytes,const SceneViewSettings& candidate) const
     {
         Wire::Document doc(yyjson_read(bytes.data(),bytes.size(),0),yyjson_doc_free);
         if(!doc)return false;
@@ -568,10 +581,10 @@ namespace GEngine::Project
         Fields fields{*root,nullptr,nullptr,"lightmap source"};
         try { SceneFields(fields,baked); } catch(const std::exception&) { return false; }
         const auto& a=baked.view;
-        const auto& b=contents_.view;
+        const auto& b=candidate;
         if(a.skyDegrees!=b.skyDegrees || a.iblEnabled!=b.iblEnabled || a.iblIntensity!=b.iblIntensity)return false;
         LightmapInputs source,current;
-        if(!CollectLightmapInputs(baked,source) || !CollectLightmapInputs(contents_,current))return false;
+        if(!CollectLightmapInputs(baked,source,a) || !CollectLightmapInputs(contents_,current,b))return false;
         // Compare effective transport inputs by ID. Authored defaults may become
         // explicit on save and unrelated editor revisions can change row order.
         const auto entities=[](const LightmapInputs& inputs){
@@ -672,6 +685,7 @@ namespace GEngine::Project
         std::string actual;
         auto previous=Wire::Read(*file,&actual);if(!previous)return std::unexpected(previous.error());
         if(actual!=diskBytes_)return std::unexpected(Error{ErrorCode::Conflict,*file,"Scene file changed since it was opened or saved."});
+        if(auto ready=CheckLightingForSave();!ready)return ready;
         if(auto write=WriteScene(*file,contents_,&diskBytes_);!write)return write;
         savedRevision_=revision_;return {};
     }

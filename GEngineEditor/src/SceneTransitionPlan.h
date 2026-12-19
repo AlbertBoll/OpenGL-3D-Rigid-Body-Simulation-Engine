@@ -17,7 +17,7 @@ namespace GEngine::Editor
     // generations stay in Usage().live until their actual storage owners release them.
     struct SceneTransitionPlan
     {
-        struct Views { size_t bytes{}; unsigned count{}; };
+        struct Views { size_t bytes{}; unsigned count{}; size_t sampleOwners{}; };
         Project::SceneResourceInventory inventory;
         std::map<std::string, Project::MaterialCache::Image> retained;
         std::set<Asset::TextureHandle> shared;
@@ -78,6 +78,7 @@ namespace GEngine::Editor
             Project::MaterialCache::Image image;
             size_t bytes{};
             bool packed{};
+            std::array<Asset::TextureHandle,3> group{};
         };
         using ResidentImages = std::multimap<Digest, Resident>;
 
@@ -86,14 +87,27 @@ namespace GEngine::Editor
         static ResidentImages Snapshot(Project::SceneDocument* owner)
         {
             ResidentImages candidates;
+            std::map<Asset::TextureHandle,std::array<Asset::TextureHandle,3>> groups;
             if (owner) for (const auto& [uri, old] : owner->MaterialAssets().textures) {
                 if (!old.digest || !old.residentRevision) continue;
                 auto view = owner->Resources().ProjectImageView(old.handle);
                 if (!view || view->Revision() != old.residentRevision) continue;
-                auto layout = Asset::AssetDetail::TextureBackend::DescribeStoredImage(*view);
-                if (layout) candidates.emplace(*old.digest, Resident{old, layout->Bytes(),
-                    layout->desc.format == Asset::TextureFormat::PackedMaterialBG8});
+                using Backend=Asset::AssetDetail::TextureBackend;
+                auto layout = Backend::DescribeStoredImage(*view);
+                if (!layout) continue;
+                if (layout->planes[0]) {
+                    const auto& p=layout->planes;
+                    auto blue=owner->Resources().ProjectImageView(p[0]);
+                    auto green=owner->Resources().ProjectImageView(p[1]);
+                    if(!blue || !green || !Backend::MatchesPlanes(*view,*blue,*green))continue;
+                    const std::array group{old.handle,p[0],p[1]};
+                    for(auto handle:group)groups.emplace(handle,group);
+                }
+                candidates.emplace(*old.digest, Resident{old, layout->ResidentBytes(),
+                    layout->opaque || layout->desc.format == Asset::TextureFormat::PackedMaterialBG8});
             }
+            for(auto& [digest,entry]:candidates)
+                if(auto found=groups.find(entry.image.handle);found!=groups.end())entry.group=found->second;
             return candidates;
         }
 
@@ -105,6 +119,7 @@ namespace GEngine::Editor
             struct Group {
                 std::vector<const Entry*> aliases;
                 bool border{};
+                const Resident* match{};
             };
             std::multimap<Digest, Group> groups;
             optionalRepresentation = SDL_getenv("GENGINE_MATERIAL_COOK_CACHE") != nullptr;
@@ -117,7 +132,8 @@ namespace GEngine::Editor
                 it->second.aliases.push_back(&entry);
                 it->second.border |= next.border;
             }
-            for (const auto& [key, group] : groups) {
+            std::set<Asset::TextureHandle> matches;
+            for (auto& [key, group] : groups) {
                 const auto& image = group.aliases.front()->second;
                 auto [first, last] = candidates.equal_range(key);
                 const auto found = std::find_if(first, last, [&](const auto& candidate) {
@@ -126,7 +142,19 @@ namespace GEngine::Editor
                            Project::DerivedTexture::SamePixels(prior.image.record, image.texture);
                 });
                 if (found != last) {
-                    const auto& prior = found->second;
+                    group.match=&found->second;
+                    matches.emplace(group.match->image.handle);
+                }
+            }
+            // A scalar-only match would retain two entire RGBA images. Equally,
+            // retaining one parent could block safe retirement of its sibling.
+            // Transfer the complete group, or let the new document admit its
+            // own images with the original representations as fallback.
+            for (const auto& [key, group] : groups) {
+                const auto& image = group.aliases.front()->second;
+                if (group.match && std::ranges::all_of(group.match->group,
+                        [&](auto h){return !h || matches.contains(h);})){
+                    const auto& prior = *group.match;
                     for (const auto* alias : group.aliases) retained.emplace(alias->first, prior.image);
                     if (shared.emplace(prior.image.handle).second) sharedBytes += prior.bytes;
                     continue;
@@ -138,6 +166,11 @@ namespace GEngine::Editor
                 }
                 images += group.border ? image.expandedBytes : forecast;
                 expanded += image.expandedBytes;
+                // The header cannot prove that a packed image needs its own
+                // allocation. Keep the full forecast for retirement. An actual
+                // upload (even one used only during packing) still has to fit.
+                if (!group.border && image.texture.mips == Asset::TextureMipIntent::Generate &&
+                    minimum < image.expandedBytes) minimum = 0;
                 if (!optionalRepresentation) floor += minimum;
                 if (image.texture.mips == Asset::TextureMipIntent::Generate)
                     staging = std::max(staging, std::min(image.expandedBytes / 4, size_t{32} << 20));

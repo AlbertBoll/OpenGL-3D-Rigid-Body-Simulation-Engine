@@ -389,6 +389,11 @@ void ProjectContent::State::PollReload(bool editing)
 {
     using namespace std::chrono;
     auto events=watch.Poll();
+    if(const auto& view=doc.ViewSettings();!events.Empty() && view.lightingQuality!=Project::LightingQuality::Standard &&
+       (events.Contains(view.LightingUri()) || events.Contains(view.directionalLightmap->uri))){
+        doc.RecheckLightingFiles();
+        reloadRedraw=true;
+    }
     if (ownModelSave && !events.Empty()) {
         // Suppress just our small metadata write, and only on byte identity.
         // Concurrent source changes and overflow still go through the watcher.

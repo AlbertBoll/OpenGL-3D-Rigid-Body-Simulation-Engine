@@ -68,14 +68,14 @@ namespace GEngine::Editor
             int index=static_cast<int>(value);
             if (ImGui::Combo("##value",&index,names)) value=static_cast<T>(index);
         }
-        constexpr std::array ToneNames{"Khronos PBR Neutral", "None (Raw Clipping)", "AgX"};
+        constexpr std::array ToneNames{"Khronos PBR Neutral", "None (Raw Clipping)", "AgX", "Filmic"};
 
         bool DrawToneMapping(ToneMapping& mode,bool mixed=false)
         {
             E::PropertyRow row("Tone Mapping","Highlight rendering after exposure and Bloom.");
             bool selected=false;
             if(ImGui::BeginCombo("##tone",mixed?"Mixed":ToneNames[static_cast<size_t>(mode)])){
-                for(const auto option:{ToneMapping::RawClipping,ToneMapping::PbrNeutral,ToneMapping::AgX}){
+                for(const auto option:{ToneMapping::RawClipping,ToneMapping::PbrNeutral,ToneMapping::AgX,ToneMapping::Filmic}){
                     if(ImGui::Selectable(ToneNames[static_cast<size_t>(option)],!mixed && mode==option)){
                         selected=mixed || mode!=option;mode=option;
                     }
@@ -788,7 +788,28 @@ namespace GEngine::Editor
         std::uint64_t liveRevision{};
         std::uint64_t transformPreviewRevision{};
         bool hasTransformPreview{},previewChangesLightmap{};
-        bool lightmapFallback{};
+        bool lightmapFallback{}, baseColorPreview{};
+        bool UsesEmissiveSurfaces() const
+        {
+            const auto layout=LayoutOf(document->ActiveIndirectReceiver());
+            return layout==LightmapLayout::EmissiveSurface || layout==LightmapLayout::EmissiveSurfaceReflections;
+        }
+        bool NeedsUnlitPreview() const
+        {
+            if(!lightmapFallback)return false;
+            if(UsesEmissiveSurfaces())return true;
+            // Saving a placement change requires Standard. It drops the
+            // companion, but the stale map still has no incident light to
+            // show. Never put the generic fallback under the camera EV.
+            const auto& view=document->ViewSettings();
+            return view.lightingQuality==LightingQuality::Standard && view.directionalLightmap &&
+                view.directionalLightmap->fallbackSkyScale==0.f && !view.iblEnabled && !view.localProbe &&
+                !view.UsesIrradianceField() && !view.reflectionVisibility &&
+                std::ranges::none_of(document->Entities(),[](const auto& e){
+                    return e.light && e.lightEnabled && e.light->intensity>0;
+                });
+        }
+        std::string lightingError;
         SceneViewport& Pane(unsigned slot){return slot?*auxiliary[slot-1]:static_cast<SceneViewport&>(*this);}
         bool Captured()const {return dragging || marquee.owner || rightPending || GetInputManager()->PointerCapture()==Manager::InputLayer::View;}
         E::EntitySelection selection;
@@ -944,6 +965,9 @@ namespace GEngine::Editor
         };
         std::optional<Pilot> pilot;
         std::optional<Project::SceneViewSettings> pendingView;
+        std::optional<LightingQuality> lightingEdit;
+        std::uint64_t qualityRevision{};
+        std::array<std::array<EntityRenderId,4>,4> shadowOwners{};
         std::uint64_t appliedViewRevision=~std::uint64_t{};
         bool authoredProjectSky{};
         float authoredSkyScale=1.f;
@@ -965,6 +989,7 @@ namespace GEngine::Editor
         std::optional<bool> replay;
         std::array<bool,SceneViewSettings::SampleLevels.size()> admittedSamples{};
         unsigned shadowMapLimit{};
+        float anisotropyLimit{1.f};
         std::array<unsigned,3> sampledShadowSizes{};
         struct ShadowReadback {EntityRenderId light;unsigned resolution{},projections{},updated{};};
         std::array<ShadowReadback,4+MaxViewSpotShadows> shadowReadback{};
@@ -1710,25 +1735,53 @@ namespace GEngine::Editor
                     s.worldRevision=s.propertyRevision=0;
                 }
             }
+            // Link at most one newly admitted receiver per update. Continue
+            // presenting the previous document until validation, allocation
+            // and the settings transaction all succeed.
+            if(s.lightingEdit && !opening && !showingBrowser && !confirmClose &&
+               s.document->Resources().Publication().CanPublish()){
+                if(s.qualityRevision!=s.document->Revision() || s.mode!=E::EditorMode::Edit || s.pilot){
+                    s.document->CancelLightingQuality();
+                    s.lightingError="Lighting change cancelled because the scene changed.";
+                    s.lightingEdit.reset();
+                }else{
+                    auto ready=s.document->AdvanceLightingQuality(*s.lightingEdit);
+                    if(!ready){
+                        s.message=s.lightingError=ready.error().detail;
+                        s.document->CancelLightingQuality();
+                        s.lightingEdit.reset();
+                    }else if(*ready){
+                        s.lightingEdit.reset();
+                        s.lightingError.clear();
+                        s.message="Lighting updated.";
+                    }
+                }
+            }
             if(auto samples=std::exchange(s.sampleEdit,{})){
                 auto settings=s.document->ViewSettings();settings.samples=*samples;
                 if(Accepted(s.document->SetViewSettings(settings),s.message)){
                     s.sampleError.clear();s.message="Viewport anti-aliasing updated.";
                 }else s.sampleError=s.message;
             }
-            if (s.pendingView) {
-                if (GetShadowQuality().requested==s.pendingView->shadows)
-                    Accepted(s.document->SetViewSettings(*s.pendingView),s.message);
-                else if (GetShadowQualityError()) {s.message=GetShadowQualityError()->message;s.viewDraft=s.document->ViewSettings();}
-                s.pendingView.reset();
+            if(auto change=std::exchange(s.pendingView,{})){
+                if(s.document->Revision()!=s.qualityRevision || s.mode!=E::EditorMode::Edit)
+                    s.message="Quality change cancelled because the scene changed.";
+                else if(Accepted(s.document->SetViewSettings(*change),s.message)){
+                    s.sampleError.clear();
+                    s.message="Rendering quality updated.";
+                }else {
+                    s.sampleError=s.message;
+                    s.viewDraft=s.document->ViewSettings();
+                }
             }
             if (s.appliedViewRevision!=s.document->Revision() || s.appliedSkyGeneration!=s.document->SkyGeneration()) {
                 s.appliedSkyGeneration=s.document->SkyGeneration();
                 s.appliedViewRevision=s.document->Revision();
                 s.RefreshSceneEnvironment();
                 if (const auto& settings=s.document->ViewSettings(); settings.shadows!=GetShadowQuality().requested) {
-                    if (auto request=RequestShadowQuality(settings.shadows);request) s.pendingView=settings;
-                    else s.message=request.error().message;
+                    // Project handoff can replace the host independently.
+                    // Edits and history use the bound transaction below.
+                    if(auto request=RequestShadowQuality(settings.shadows);!request)s.message=request.error().message;
                 }
             }
         }
@@ -1928,6 +1981,9 @@ namespace GEngine::Editor
                         const auto panel = session ? session->Pane(i).pixels : progress->panelPixels[i].Width ?
                             progress->panelPixels[i] : EditorViewportPixelSize{client.Width, client.Height};
                         const auto size = resolution.Target(panel);
+                        if (view.lightingQuality == LightingQuality::HighFidelity && view.samples > 1)
+                            workspace.sampleOwners = std::max(workspace.sampleOwners,
+                                size_t(size.Width) * size.Height * view.samples * sizeof(std::uint32_t));
                         if (i == (session ? session->activeView : saved.active)) progress->pixels = size;
                         const bool extent = !i && size.Width == m_RenderTarget->GetWidth() && size.Height == m_RenderTarget->GetHeight();
                         const bool replacement = !extent || view.samples != m_RenderTarget->GetSamples();
@@ -1981,6 +2037,10 @@ namespace GEngine::Editor
             preparing->worker.FinishOpeningJobs();
             pendingSession=std::make_unique<Session>(std::move(next),std::move(*preparing->submission),preparing->editorView,
                 std::move(preparing->worker),std::move(library));
+            // An emissive transport field supplies its own direct illumination.
+            // With no analytic lamps the automatic inspection sun would otherwise
+            // be added to the authored exposure. Leave the manual toggle available.
+            if(pendingSession->UsesEmissiveSurfaces())pendingSession->inspection=false;
             // Keep the original watch alive until the session has its own.
             const bool changed=preparing->watch.Changed(*pendingSession->document);
             preparing.reset();
@@ -2024,6 +2084,7 @@ namespace GEngine::Editor
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&textureEdge);glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&cubeEdge);
             glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&layers);
             next.shadowMapLimit=layers>=6?unsigned(std::min(textureEdge,cubeEdge)):0;
+            next.anisotropyLimit=Asset::GpuSampler::MaximumAnisotropy();
             const auto requested=next.document->ViewSettings().samples;
             // Prove the current attachment combination with the same allocator and completeness/readback checks.
             // A 1x1 probe admits exact single/multisample and resolve storage once per open.
@@ -2062,9 +2123,42 @@ namespace GEngine::Editor
             if(auto applied=Session::ConfigureViews(*this, requested, &next.document->ViewSettings(), true);!applied){
                 fail(applied.error().message);return;
             }
-            next.document->BindViewportTargets([this](const SceneViewSettings& settings)->Result<void>{
-                if(auto result=Session::ConfigureViews(*this,settings.samples,&settings);!result)
-                    return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},std::string(result.error().message)});
+            next.document->BindViewportTargets([this,view=pendingSession.get()](const SceneViewSettings& settings)->Result<void>{
+                // Stage the host pair and the visible per-view shadow owners,
+                // then commit the whole MSAA / post set last. A failure leaves
+                // the previous settings and targets usable, including on undo.
+                std::string reason;
+                const auto configure=[&](const ShadowQualityState& candidate)->FramebufferResult{
+                    if(candidate.fallbackReason && settings.shadows!=GetShadowQuality().requested){
+                        reason="Requested shadow resolution unavailable. Previous settings kept.";
+                        return std::unexpected(*candidate.fallbackReason);
+                    }
+                    const bool replacing=candidate.resolution!=GetShadowQuality().resolution;
+                    struct Reservations {
+                        FrameSubmission& pool;
+                        bool publish{};
+                        ~Reservations(){pool.FinishShadowQuality(publish);}
+                    } changes{view->submission};
+                    if(replacing)for(unsigned slot=0;slot<4;++slot)if(view->openViews&(1u<<slot)){
+                        for(auto id:view->shadowOwners[slot]){
+                            if(!id)continue;
+                            auto lamp=view->document->Scene().RenderData().Get<Component::RenderLightComponent>(id);
+                            if(!lamp || !lamp->castShadows || lamp->shadow.quality!=Component::LightShadowQuality::World)continue;
+                            if(auto ready=view->submission.ReserveProjectShadow(id,*lamp,view->Pane(slot).view,
+                                    candidate.resolution,settings.shadows.byteBudget,candidate.memory.allocatedDepthBytes,true);!ready){
+                                reason=DescribeSubmissionError(ready.error());
+                                return std::unexpected(FramebufferError{FramebufferErrorCode::Allocation,"Shadow targets unavailable"});
+                            }
+                        }
+                    }
+                    auto result=Session::ConfigureViews(*this,settings.samples,&settings);
+                    changes.publish=bool(result);
+                    return result;
+                };
+                auto result=settings.shadows==GetShadowQuality().requested ? configure(GetShadowQuality()) :
+                    ApplyQualityTargets(settings.shadows,configure);
+                if(!result)return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},
+                    reason.empty()?std::string(result.error().message):std::move(reason)});
                 return {};
             });
             if (next.content.OpeningAssetsChanged()) {
@@ -2317,12 +2411,6 @@ namespace GEngine::Editor
         desc.viewport.logicalSize = {pane.logical.Width,pane.logical.Height};
         desc.viewport.pixelSize = {color->GetWidth(),color->GetHeight()};
         desc.viewport.framingPixelSize = {pane.framingPixels.Width,pane.framingPixels.Height};
-        auto snapshot = CameraSnapshot::Create(desc);
-        if (!snapshot) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Camera",{},"Editor viewport",{},"Invalid viewport pose or dimensions"}); return; }
-        pane.snapshot = *snapshot;
-        pane.pickValid=false;
-        auto camera = FrameCamera::FromSnapshot(pane.view,*snapshot);
-        s.submission.PrepareProjectLightView(camera);
         const auto authored=s.document->ViewSettings().cascadeSplits;
         const auto splits=E::CameraCascadeSplits(authored,.1,1000,desc.nearPlane,desc.farPlane).value_or(authored);
         FrameSubmissionDesc targets{*color,*picking,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer,
@@ -2346,12 +2434,27 @@ namespace GEngine::Editor
         // without disturbing the document cache needed by cancel and undo.
         if(s.hasTransformPreview && s.previewChangesLightmap && targets.directionalLightmap){
             targets.directionalLightmap.reset();
+            targets.highFidelity.reset();
             targets.lightmapDraws={};
             targets.lightmapReceivers={};
             targets.cellLightmapReceivers={};
             targets.reflectionGeometryCurrent=false;
         }
         s.lightmapFallback=settings.directionalLightmap && !targets.directionalLightmap;
+        if(s.NeedsUnlitPreview()){
+            // Neutral diagnostic only. Never save it to the view or camera,
+            // and never display stale lighting for a transformed receiver.
+            targets.previewBaseColor=piloting || s.mode!=E::EditorMode::Edit || !s.inspection;
+            desc.exposureEV=0.f;
+            if(targets.previewBaseColor)desc.toneMapping=ToneMapping::RawClipping;
+        }
+        if(slot==s.activeView)s.baseColorPreview=targets.previewBaseColor;
+        auto snapshot = CameraSnapshot::Create(desc);
+        if (!snapshot) { FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Camera",{},"Editor viewport",{},"Invalid viewport pose or dimensions"}); return; }
+        pane.snapshot = *snapshot;
+        pane.pickValid=false;
+        auto camera = FrameCamera::FromSnapshot(pane.view,*snapshot);
+        s.submission.PrepareProjectLightView(camera);
         if (slot == s.activeView && (s.tracedLightingRevision != s.document->Revision() || s.tracedSelection != s.selected ||
             s.tracedLightmap != bool(targets.directionalLightmap) || s.tracedReflection != targets.reflectionGeometryCurrent)) {
             s.tracedLightingRevision = s.document->Revision();
@@ -2447,7 +2550,7 @@ namespace GEngine::Editor
                s.content.Thumbnails().NeedsCapture() && pane.completedDisplay==drawnStorage &&
                pane.completedGeneration==generation && generation==pane.extentGeneration &&
                s.mode==E::EditorMode::Edit && !s.Captured() && !s.pilot &&
-               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightmapFallback &&
+               !s.hasTransformPreview && !s.pendingView && !s.sampleEdit && !s.lightingEdit && !s.lightmapFallback &&
                !s.content.Dirty() && !s.content.SceneDragActive() && targets.pickingEnabled)
                 s.content.Thumbnails().CaptureScene(*color,desc);
         };
@@ -2497,6 +2600,8 @@ namespace GEngine::Editor
             pane.draws=result->submission.submittedDrawCalls;pane.triangles=result->submission.submittedTriangles;
             pane.selectionBytes=result->submission.selectionScratchBytes;pane.dirtyShadows=0;
             for(const auto& sh:result->submission.ownedShadows)pane.dirtyShadows+=sh.dirtyMask!=0;
+            for(size_t i=0;i<s.shadowOwners[slot].size();++i)
+                s.shadowOwners[slot][i]=result->submission.ownedShadows[i].light;
         }
         if(result && slot==s.activeView){
             s.viewLighting=result->submission.lighting;s.lightCapacityMessage.clear();
@@ -3321,7 +3426,7 @@ namespace GEngine::Editor
             progress->displayed=false;
             UpdateOpeningTasks();
         }
-        const bool historyAvailable=editing && !session->content.Dirty() && !session->dragging && !session->pendingView && !session->sampleEdit && !session->replay;
+        const bool historyAvailable=editing && !session->content.Dirty() && !session->dragging && !session->pendingView && !session->sampleEdit && !session->lightingEdit && !session->replay;
         const auto replay=[&](bool redo) {
             if (!historyAvailable) return;
             session->replay=redo;
@@ -3587,7 +3692,11 @@ namespace GEngine::Editor
                 DrawBackgroundTasks(*shaderReload, &s.content, openingFailure);
                 ImGui::SameLine();
                 if(s.lightmapFallback){
-                    ImGui::TextDisabled(s.hasTransformPreview && s.previewChangesLightmap ? "Transform preview uses scene lighting." :
+                    if(s.baseColorPreview)ImGui::TextDisabled("Bake inactive. Showing base colors only.");
+                    else if(s.NeedsUnlitPreview())ImGui::TextDisabled("Bake inactive. Inspection preview at 0 EV.");
+                    else if(doc.ViewSettings().lightingQuality!=LightingQuality::Standard)
+                        ImGui::TextDisabled("Surface lighting inactive. Preview uses scene lighting.");
+                    else ImGui::TextDisabled(s.hasTransformPreview && s.previewChangesLightmap ? "Transform preview uses scene lighting." :
                         "Baked lighting is out of date. Using scene lighting.");
                     ImGui::SameLine();
                 }
@@ -4739,24 +4848,15 @@ namespace GEngine::Editor
         if (s.worldRevision!=doc.Revision()) {
             s.gravityDraft=doc.WorldGravity();s.sleepDraft=doc.WorldSleep();
             s.viewDraft=doc.ViewSettings();s.worldRevision=doc.Revision();
+            s.lightingError.clear();
         }
         D::Header("Scene settings",s.sceneName.c_str(),D::Icon::Settings);
         auto requestQuality=[&](const SceneViewSettings& next){
-            if(next.shadows==doc.ViewSettings().shadows){Accepted(doc.SetViewSettings(next),s.message);return;}
-            if(auto r=RequestShadowQuality(next.shadows);r)s.pendingView=next;
-            else {s.message=r.error().message;s.viewDraft.shadows=doc.ViewSettings().shadows;}
-        };
-        auto qualityCombo=[&](bool world){
-            constexpr std::array<unsigned,3> presetAnisotropy{2,8,16};
-            auto next=doc.ViewSettings();
-            int quality=int(next.shadows.quality);
-            if(world && next.shadows.quality!=ShadowQuality::Custom && next.anisotropy!=presetAnisotropy[quality])
-                quality=int(ShadowQuality::Custom);
-            if(ImGui::Combo("##quality",&quality,"Low\0Medium\0High\0Custom\0")){
-                next.shadows.quality=ShadowQuality(quality);
-                if(world && next.shadows.quality!=ShadowQuality::Custom)next.anisotropy=presetAnisotropy[quality];
-                requestQuality(next);
-            }
+            // Apply at the next safe boundary, including combined target and
+            // shadow changes. Never overwrite an intervening document edit.
+            if(next==doc.ViewSettings())return;
+            s.qualityRevision=doc.Revision();
+            s.pendingView=next;
         };
         if(D::WorldSection("Environment",D::Icon::Environments,true)){
             ImGui::BeginDisabled(!editing);
@@ -4794,10 +4894,126 @@ namespace GEngine::Editor
                 }
             }
             D::WorldSubheading("Quality");
-            ImGui::BeginDisabled(!editing || s.pendingView.has_value() || s.sampleEdit.has_value());
+            ImGui::BeginDisabled(!editing || s.pendingView || s.sampleEdit || s.lightingEdit);
+            const auto& applied=doc.ViewSettings();
+            using Filter=Component::LightShadowFilter;
             {
-                E::PropertyRow row("Quality Profile","Scene rendering and shadow quality.");
-                qualityCombo(true);
+                E::PropertyRow row("Quality Profile","Sets shadows, filtering, texture detail and MSAA. Lighting and viewport resolution stay independent.");
+                struct Preset {
+                    const char* name;
+                    ShadowQuality shadows;
+                    Filter filter;
+                    TextureDetail texture;
+                    unsigned samples,af;
+                };
+                constexpr Preset choices[]{
+                    {"Performance",ShadowQuality::Low,Filter::Hard,TextureDetail::Quarter,1,1},
+                    {"Low",ShadowQuality::Low,Filter::Pcf,TextureDetail::Half,2,2},
+                    {"Medium",ShadowQuality::Medium,Filter::Pcf,TextureDetail::Full,4,8},
+                    {"High",ShadowQuality::High,Filter::Profile,TextureDetail::Full,4,16},
+                    {"Ultra",ShadowQuality::High,Filter::Profile,TextureDetail::Full,8,16}
+                };
+                auto match=std::ranges::find_if(choices,[&](const Preset& p){
+                    return p.shadows==applied.shadows.quality && p.filter==applied.shadowFilter &&
+                        p.texture==applied.textureDetail && p.samples==applied.samples && p.af==applied.anisotropy;
+                });
+                const bool custom=match==std::end(choices);
+                if(ImGui::BeginCombo("##quality",custom?"Custom":match->name)){
+                    for(const auto& p:choices){
+                        const auto i=std::ranges::find(SceneViewSettings::SampleLevels,p.samples)-SceneViewSettings::SampleLevels.begin();
+                        if(!s.admittedSamples[i] || p.af>s.anisotropyLimit)continue;
+                        auto next=applied;
+                        next.shadows.quality=p.shadows;
+                        const auto plan=PlanShadowQuality(next.shadows);
+                        if(!plan || plan->resolution>s.shadowMapLimit || plan->estimatedBytes>next.shadows.byteBudget)continue;
+                        if(ImGui::Selectable(p.name,&p==match)){
+                            next.samples=p.samples;next.anisotropy=p.af;
+                            next.shadowFilter=p.filter;next.textureDetail=p.texture;
+                            requestQuality(next);
+                        }
+                    }
+                    if(ImGui::Selectable("Custom",custom) && !custom){
+                        // Expose the size control at the same requested extent.
+                        auto next=applied;
+                        next.shadows.customResolution=PlanShadowQuality(applied.shadows)->resolution;
+                        next.shadows.quality=ShadowQuality::Custom;
+                        requestQuality(next);
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+            {
+                E::PropertyRow row("Lighting Quality","Balanced uses baked surface lighting. High Fidelity also uses available reflection and surface detail data. Both require a matching bake.");
+                constexpr std::array modes{LightingQuality::Standard,LightingQuality::Balanced,LightingQuality::HighFidelity};
+                constexpr std::array labels{"Standard","Balanced","High Fidelity"};
+                const auto level=std::ranges::find(modes,applied.lightingQuality)-modes.begin();
+                if(ImGui::BeginCombo("##LightingQuality",labels[level])){
+                    for(size_t i=0;i<modes.size();++i)if(ImGui::Selectable(labels[i],i==level) && i!=level){
+                        s.qualityRevision=doc.Revision();
+                        s.lightingEdit=modes[i];
+                        s.lightingError.clear();
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+            ImGui::EndDisabled();
+            if(s.lightingEdit){
+                ImGui::TextDisabled("Preparing lighting...");
+                ImGui::SameLine();
+                if(D::Button("Cancel##lighting",D::ButtonKind::Compact)){
+                    doc.CancelLightingQuality();
+                    s.lightingEdit.reset();
+                }
+            }
+            if(!s.lightingError.empty())ImGui::TextWrapped("%s",s.lightingError.c_str());
+            else if(s.NeedsUnlitPreview())
+                ImGui::TextWrapped(applied.lightingQuality==LightingQuality::Standard ?
+                    "Bake inactive. Save this draft and bake the edited scene to restore lighting." :
+                    "Bake inactive. Undo the changes or select Standard to save a draft for a new bake.");
+            else if(s.lightmapFallback && applied.lightingQuality!=LightingQuality::Standard)
+                ImGui::TextWrapped("Surface lighting is inactive. Restore the bake or select Standard.");
+            ImGui::BeginDisabled(!editing || s.pendingView || s.sampleEdit || s.lightingEdit);
+            {
+                E::PropertyRow row("Shadow Quality","Resolution for directional and point lights that inherit world quality.");
+                int value=int(applied.shadows.quality);
+                if(ImGui::Combo("##shadowTier",&value,"Low\0Medium\0High\0Custom\0")){
+                    auto next=applied;
+                    next.shadows.quality=ShadowQuality(value);
+                    if(next.shadows.quality==ShadowQuality::Custom)
+                        next.shadows.customResolution=PlanShadowQuality(applied.shadows)->resolution;
+                    requestQuality(next);
+                }
+            }
+            if(applied.shadows.quality==ShadowQuality::Custom){
+                E::PropertyRow row("Shadow Size","Width and height of each cascade or cubemap face, in pixels.");
+                const auto current=applied.shadows.customResolution;
+                const auto label=std::format("{} × {} px",current,current);
+                if(ImGui::BeginCombo("##resolution",label.c_str())){
+                    constexpr std::array<unsigned,6> edges{256,512,1024,2048,4096,8192};
+                    auto option=[&](unsigned edge,bool existing){
+                        auto choice=applied.shadows;choice.customResolution=edge;
+                        const auto plan=PlanShadowQuality(choice);
+                        const bool admitted=plan && plan->estimatedBytes<=choice.byteBudget && edge<=s.shadowMapLimit;
+                        if(!admitted && !existing)return;
+                        ImGui::BeginDisabled(!admitted);
+                        auto title=std::format("{} × {} px{}",edge,edge,admitted?"":" (unavailable)");
+                        if(ImGui::Selectable(title.c_str(),edge==current) && edge!=current){
+                            auto next=applied;next.shadows=choice;requestQuality(next);
+                        }
+                        ImGui::EndDisabled();
+                    };
+                    if(std::ranges::find(edges,current)==edges.end())option(current,true);
+                    for(auto edge:edges)option(edge,edge==current);
+                    ImGui::EndCombo();
+                }
+            }
+            {
+                E::PropertyRow row("Shadow Filter","Per Light respects each light. An override keeps authored source sizes. Contact hardening needs a nonzero source.");
+                int value=int(applied.shadowFilter);
+                if(ImGui::Combo("##shadowFilter",&value,"Per Light\0PCF\0Contact Hardening\0Hard\0")){
+                    auto next=applied;next.shadowFilter=Filter(value);
+                    requestQuality(next);
+                }
             }
             const auto requested=doc.ViewSettings().samples;
             {
@@ -4811,15 +5027,23 @@ namespace GEngine::Editor
                 }
             }
             {
-                E::PropertyRow row("Texture Quality","Anisotropic filtering keeps mipmapped surfaces sharp at grazing angles.");
+                E::PropertyRow row("Texture Detail","Finest sampled mip for world-filtered textures. Source textures stay resident. Explicit samplers are preserved.");
+                int detail=int(applied.textureDetail);
+                if(ImGui::Combo("##textureDetail",&detail,"Full\0Half\0Quarter\0")){
+                    auto next=applied;next.textureDetail=TextureDetail(detail);
+                    requestQuality(next);
+                }
+            }
+            {
+                E::PropertyRow row("Anisotropy","Anisotropic filtering keeps mipmapped surfaces sharp at grazing angles.");
                 constexpr std::array textureLabels{"Off (1x)","2x","4x","8x","16x"};
                 auto settings=doc.ViewSettings();
                 const auto level=std::ranges::find(SceneViewSettings::AnisotropyLevels,settings.anisotropy)-SceneViewSettings::AnisotropyLevels.begin();
                 if(ImGui::BeginCombo("##anisotropy",textureLabels[level])){
                     for(size_t i=0;i<textureLabels.size();++i){
                         const auto value=SceneViewSettings::AnisotropyLevels[i];
-                        if(ImGui::Selectable(textureLabels[i],settings.anisotropy==value)){
-                            settings.anisotropy=value;Accepted(doc.SetViewSettings(settings),s.message);
+                        if(value<=s.anisotropyLimit && ImGui::Selectable(textureLabels[i],settings.anisotropy==value)){
+                            settings.anisotropy=value;requestQuality(settings);
                         }
                     }
                     ImGui::EndCombo();
@@ -4896,6 +5120,8 @@ namespace GEngine::Editor
             const auto filtering=doc.ViewSettings().anisotropy;
             if(doc.EffectiveAnisotropy()!=filtering)
                 ImGui::TextWrapped("Texture filtering: %ux requested, %gx active",filtering,doc.EffectiveAnisotropy());
+            if(auto plan=PlanShadowQuality(doc.ViewSettings().shadows);plan && plan->resolution!=GetShadowQuality().resolution)
+                ImGui::TextWrapped("Shadow resolution: %u px requested, %u px active",plan->resolution,GetShadowQuality().resolution);
             if(!s.sampleError.empty())ImGui::TextWrapped("%s",s.sampleError.c_str());
             D::WorldSubheading("Visibility");
             ImGui::BeginDisabled(!editing);
@@ -4906,34 +5132,8 @@ namespace GEngine::Editor
             if(!s.lightCapacityMessage.empty())ImGui::TextWrapped("%s",s.lightCapacityMessage.c_str());
         }
         if (D::WorldSection("Shadows",D::Icon::Lights,false)) {
-            ImGui::BeginDisabled(!editing || s.pendingView.has_value());
+            ImGui::BeginDisabled(!editing || s.pendingView || s.sampleEdit || s.lightingEdit);
             const auto& applied=doc.ViewSettings();
-            {E::PropertyRow row("Quality","Shared profile for directional and point shadows.");qualityCombo(false);}
-            if(applied.shadows.quality==ShadowQuality::Custom){
-                E::PropertyRow row("Resolution","Width and height of each cascade or cubemap face, in pixels.");
-                const auto current=applied.shadows.customResolution;
-                const auto label=std::format("{} × {} px",current,current);
-                if(ImGui::BeginCombo("##resolution",label.c_str())){
-                    constexpr std::array<unsigned,6> edges{256,512,1024,2048,4096,8192};
-                    auto option=[&](unsigned edge,bool existing){
-                        auto choice=applied.shadows;choice.customResolution=edge;
-                        const auto plan=PlanShadowQuality(choice);
-                        const bool admitted=plan && plan->estimatedBytes<=choice.byteBudget && edge<=s.shadowMapLimit;
-                        if(!admitted && !existing)return;
-                        ImGui::BeginDisabled(!admitted);
-                        auto title=std::format("{} × {} px{}",edge,edge,admitted?"":" (unavailable)");
-                        if(ImGui::Selectable(title.c_str(),edge==current) && edge!=current){
-                            auto next=applied;next.shadows=choice;requestQuality(next);
-                        }
-                        ImGui::EndDisabled();
-                    };
-                    if(std::ranges::find(edges,current)==edges.end())option(current,true);
-                    for(auto edge:edges)option(edge,edge==current);
-                    ImGui::EndCombo();
-                }
-            }
-            if(auto plan=PlanShadowQuality(applied.shadows);plan && plan->resolution!=GetShadowQuality().resolution)
-                ImGui::TextWrapped("Shadow resolution: %u px requested, %u px active",plan->resolution,GetShadowQuality().resolution);
             if(ImGui::TreeNodeEx("Cascade distribution",ImGuiTreeNodeFlags_SpanAvailWidth)){
                 DrawCascadeDistribution(s.viewDraft.cascadeSplits,s.cascadeBoundary,s.draggedBoundary);
                 if(D::Button("Reset to Default",D::ButtonKind::Compact))s.viewDraft.cascadeSplits=SceneViewSettings{}.cascadeSplits;

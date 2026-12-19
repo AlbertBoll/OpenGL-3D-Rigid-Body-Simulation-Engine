@@ -11,6 +11,7 @@
 #include <set>
 #include <unordered_map>
 #include "../Renderer/RenderCpuBacking.h"
+#include "SceneWorldGraph.h"
 
 namespace GEngine
 {
@@ -213,10 +214,6 @@ namespace GEngine
         void Advance(std::uint64_t& revision) {
             Asset::AssetDetail::RequireInvariant(revision!=UINT64_MAX);++revision;
         }
-        template<RenderDataComponent T> std::optional<T> ReadRenderComponent(const entt::registry& registry,entt::entity entity) {
-            if(const auto*value=registry.try_get<T>(entity))return *value;
-            return {};
-        }
         bool FiniteMatrix(const Mat4& matrix) {
             for(int c=0;c<4;++c)for(int r=0;r<4;++r)if(!std::isfinite(matrix[c][r]))return false;
             return true;
@@ -292,7 +289,6 @@ namespace GEngine
         const auto& old=previous?*previous:empty;
 
         struct Observed {
-            entt::entity entity;
             RenderPresentationInput input;
             EntityRenderId parent;
             bool anchor{};
@@ -301,25 +297,32 @@ namespace GEngine
             std::optional<RenderCameraComponent> camera;
             std::optional<RenderLightComponent> light;
         };
-        std::vector<Observed> observations;observations.reserve(count);
+        // The world walk just checked every generation, relationship and
+        // component identity. Consume that same order before any scene edits.
+        // Keep the cold graph rebuild separate from the common handle check.
+        const auto& registry=std::as_const(m_Registry);
+        const auto& transforms=registry.storage<Transform3DComponent>();
+        const auto& bodies=registry.storage<RigidBody3DComponent>();
+        const auto& meshRows=registry.storage<MeshRendererComponent>();
+        const auto& visibilityRows=registry.storage<VisibilityComponent>();
+        const auto& cameras=registry.storage<RenderCameraComponent>();
+        const auto& lights=registry.storage<RenderLightComponent>();
+        const auto* world=registry.ctx().find<RenderCpu::C3WorldGraph>();
+        Asset::AssetDetail::RequireInvariant(world&&world->order.size()==count);
+        const auto nodeAt=[&](std::size_t i) -> const RenderCpu::C3WorldNode& {
+            return world->nodes[world->order[i]];
+        };
+        const auto meshAt=[&](entt::entity entity) -> const MeshRendererComponent* {
+            return meshRows.contains(entity)?&meshRows.get(entity):nullptr;
+        };
         bool rebuild=!previous||old.entities.size()!=count;
-        for(std::size_t i=0;i<count;++i)
+        for(std::size_t i=0;i<count&&!rebuild;++i)
         {
-            const auto id=authoritative->transforms[i].entity;
-            const auto entity=*m_RenderData.Resolve(id);
-            Observed o{entity,ObserveRenderPresentation(entity)};
-            if(const auto* parent=m_Registry.try_get<RelationshipComponent>(entity);parent&&parent->ParentHandle!=0)o.parent=parent->ParentIdentity;
-            o.anchor=m_Registry.all_of<RigidBody3DComponent>(entity);
-            o.mesh=ReadRenderComponent<MeshRendererComponent>(m_Registry,entity);
-            o.visibility=ReadRenderComponent<VisibilityComponent>(m_Registry,entity);
-            o.camera=ReadRenderComponent<RenderCameraComponent>(m_Registry,entity);
-            o.light=ReadRenderComponent<RenderLightComponent>(m_Registry,entity);
-            if(!rebuild) {
-                const auto& before=old.entities[i];
-                if(before.identity!=id || bool(before.mesh)!=bool(o.mesh)
-                    || (o.mesh&&(before.mesh->mesh!=o.mesh->mesh||before.mesh->material!=o.mesh->material)))rebuild=true;
-            }
-            observations.push_back(std::move(o));
+            const auto& node=nodeAt(i);
+            const auto& before=old.entities[i];
+            const auto* mesh=meshAt(node.handle);
+            rebuild=before.identity!=node.identity || bool(before.mesh)!=bool(mesh)
+                || (mesh&&(before.mesh->mesh!=mesh->mesh||before.mesh->material!=mesh->material));
         }
 
         CachedRenderScene rebuilt;
@@ -337,7 +340,7 @@ namespace GEngine
                 if(const auto found=old.index.find(id);found!=old.index.end())row=old.entities[found->second];
                 row.identity=id;row.meshGroup=row.materialGroup=SIZE_MAX;
                 rebuilt.index.emplace(id,i);
-                if(const auto& mesh=observations[i].mesh)
+                if(const auto* mesh=meshAt(nodeAt(i).handle))
                 {
                     auto [mi,newMesh]=meshes.emplace(mesh->mesh,rebuilt.meshes.size());
                     if(newMesh)rebuilt.meshes.push_back({mesh->mesh});
@@ -416,7 +419,28 @@ namespace GEngine
         const CachedRenderEntity blank;
         for(std::size_t i=0;i<count;++i)
         {
-            const auto& o=observations[i];const auto id=authoritative->transforms[i].entity;
+            // Read presentation and authoring exactly once into a local row.
+            // No scene-sized copy of optional lights, cameras or body poses.
+            const auto& node=nodeAt(i);
+            const auto id=node.identity;
+            const auto entity=node.handle;
+            Observed o;
+            o.parent=node.parentIdentity;
+            o.anchor=bodies.contains(entity);
+            if(o.anchor || m_EditorTransformPreviewCount)
+                o.input=ObserveRenderPresentation(entity);
+            else {
+                // With no body or preview the authored transform is the
+                // complete presentation, including the backend failure case.
+                const auto& local=transforms.get(entity);
+                o.input.translation=local.Translation;
+                o.input.rotation=local.QuatRotation;
+                o.input.scale=local.Scale;
+            }
+            if(const auto* mesh=meshAt(entity))o.mesh=*mesh;
+            if(visibilityRows.contains(entity))o.visibility=visibilityRows.get(entity);
+            if(cameras.contains(entity))o.camera=cameras.get(entity);
+            if(lights.contains(entity))o.light=lights.get(entity);
             const CachedRenderEntity* prior = nullptr;
             if (!rebuild) prior = &old.entities[i];
             else if (const auto it = old.index.find(id); it != old.index.end()) prior = &old.entities[it->second];
@@ -446,7 +470,7 @@ namespace GEngine
             cache.parentWorld=parentWorld;
             if(sampleChanged||cache.parent!=before.parent||cache.anchor!=before.anchor||!SameMatrix(cache.parentWorld,before.parentWorld))
                 cache.world=cache.parentOrdinal==SIZE_MAX?cache.sample:cache.parentWorld*cache.sample;
-            const auto uuid=m_Registry.get<IDComponent>(o.entity).ID;
+            const auto uuid=node.uuid;
             if(!FiniteMatrix(cache.world))return std::unexpected(TransformError{TransformErrorCode::NonFiniteTransform,uuid});
             cache.mesh=o.mesh;cache.visibility=o.visibility;cache.camera=o.camera;cache.light=o.light;
             if((cache.camera&&(!std::isfinite(cache.camera->verticalFovRadians)||!std::isfinite(cache.camera->orthographicHeight)

@@ -332,7 +332,7 @@ namespace GEngine::Editor
         std::optional<LocalLightingProbe> probeDraft,probeSource;
         SceneAssetRef requestedProbe;
         std::string probeError;
-        bool PrepareProbe(const ThumbnailService* previous=nullptr);
+        Result<bool> PrepareProbe(const ThumbnailService* previous=nullptr);
         void DrawProbe(bool editing,std::string& message);
         ImRect envDropArea;
         std::array<ImRect,6> faceAreas{};

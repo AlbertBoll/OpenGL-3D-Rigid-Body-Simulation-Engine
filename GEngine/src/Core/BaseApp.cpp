@@ -214,14 +214,30 @@ namespace GEngine
     {
         if(!m_PendingShadowQuality) return;
         const auto desc=*m_PendingShadowQuality;m_PendingShadowQuality.reset();
+        if(auto result=ApplyQualityTargets(desc,{});!result){
+            m_ShadowQualityError=result.error();
+            ReportFramebufferError("shadow quality (previous targets retained)",result.error());
+        }
+    }
+
+    FramebufferResult BaseApp::ApplyQualityTargets(const ShadowQualityDesc& desc,
+        const std::function<FramebufferResult(const ShadowQualityState&)>& complete)
+    {
+        GLContextThread::RequireOwner(m_ShadowOwner,"shadow quality transaction");
+        if(!m_Initialize || !m_RenderTarget || m_PendingShadowQuality)
+            return std::unexpected(FramebufferError{FramebufferErrorCode::InvalidOperation,"Scene view is not ready for quality changes"});
         const auto plan=PlanShadowQuality(desc);
+        if(!plan)return std::unexpected(plan.error());
         if(plan->resolution==m_ShadowQuality.resolution && plan->estimatedBytes<=desc.byteBudget) {
-            m_ShadowQuality.requested=desc;m_ShadowQuality.effective=desc.quality;
-            m_ShadowQuality.fallbackReason.reset();m_ShadowQualityError.reset();return;
+            auto next=m_ShadowQuality;
+            next.requested=desc;next.effective=desc.quality;next.fallbackReason.reset();
+            if(complete)if(auto result=complete(next);!result)return result;
+            m_ShadowQuality=std::move(next);m_ShadowQualityError.reset();return {};
         }
         const bool legacy=m_Startup==ApplicationStartup::LegacyScene;
         auto next=CreateShadowTargets(desc,legacy || bool(*m_CascadeShadowFrameBuffer),legacy || bool(*m_PointShadowFrameBuffer));
-        if(!next) {m_ShadowQualityError=next.error();ReportFramebufferError("shadow quality (previous targets retained)",next.error());return;}
+        if(!next)return std::unexpected(next.error());
+        if(complete)if(auto result=complete(next->state);!result)return result;
         next->state.successfulReplacements=m_ShadowQuality.successfulReplacements+1;
         m_CascadeShadowFrameBuffer=std::move(next->cascade);
         m_PointShadowFrameBuffer=std::move(next->point);
@@ -232,6 +248,7 @@ namespace GEngine
         GENGINE_CORE_INFO("Shadows: {} {}x{}, allocated depth={} MiB (driver overhead unknown)",
             ShadowQualityLabel(m_ShadowQuality.effective),m_ShadowQuality.resolution,m_ShadowQuality.resolution,
             m_ShadowQuality.memory.allocatedDepthBytes/(1024*1024));
+        return {};
     }
 
     FramebufferResult BaseApp::EnsureProjectShadows(bool cascade,bool point)

@@ -135,6 +135,27 @@ namespace GEngine
                 if (!offset) return fail(ErrorCode::InvalidDocument, "Invalid lightmap side mask, offset or chart.");
                 map->sparseIndex=true;
                 map->chartOffset=*offset;
+                // A mesh emitter companion needs a one-to-one side directory.
+                // Other spatial maps may legitimately use runs and charts.
+                if(spatial && !charts){
+                    auto word=[tables](unsigned i){
+                        unsigned v;
+                        std::memcpy(&v,tables+4ull*i,4);
+                        return v;
+                    };
+                    const auto first=3u*((triangles+15u)/16u);
+                    bool indexed=true;
+                    for(unsigned i=0;i<first && indexed;i+=3){
+                        const unsigned count=std::min(16u,triangles-i/3*16);
+                        const auto front=0x55555555u>>(32-2*count);
+                        indexed=word(i)==word(i+1) && (word(i)&front)==front;
+                    }
+                    for(unsigned i=first;i<*offset && indexed;i++){
+                        const auto id=i-first;
+                        indexed=word(i)==(0x80000000u|((id/w)<<12)|(id%w));
+                    }
+                    if(indexed)map->indexedSides=*offset-first;
+                }
             } else if (pairs) {
                 for (unsigned i=0; i<triangles; ++i) {
                     const auto sides=u32();
@@ -213,6 +234,16 @@ namespace GEngine
         }
     }
 
+    size_t DirectionalLightmap::RecoverableBytes(const PreparedDirectionalLightmap& source)
+    {
+        if (!source.storage || !source.storage->resource.inputsCurrent) return 0;
+        const auto& map=source.storage->resource;
+        size_t n=source.bytes.capacity()+map.sourceScene.capacity()+map.draws.capacity()*sizeof(Draw)+
+                 map.inputs.capacity()*sizeof(Input);
+        for(const auto& input:map.inputs)n+=input.path.native().capacity()*sizeof(std::filesystem::path::value_type);
+        return n;
+    }
+
     Project::Result<std::shared_ptr<const DirectionalLightmap>> DirectionalLightmap::Load(
         const Project::Descriptor& project, const std::filesystem::path& path, std::string_view sha256, size_t budget,
         std::shared_ptr<PreparedDirectionalLightmap> prepared)
@@ -230,8 +261,19 @@ namespace GEngine
         }
         if(!prepared->storage || prepared->projectFile!=project.file || prepared->path!=path || prepared->sha256!=sha256)
             return fail(ErrorCode::Conflict,"Prepared lightmap does not match this scene.");
-        auto storage=std::move(prepared->storage);
+        // An ordinary open consumes its unique package. A rollback ticket
+        // retains its verified metadata across failed admissions and retries.
+        auto storage=prepared.use_count()==1 ? std::move(prepared->storage) :
+            std::make_shared<StaticLighting::Allocation<DirectionalLightmap>>();
         std::shared_ptr<DirectionalLightmap> map(storage,&storage->resource);
+        if(prepared->storage){
+            const auto& original=prepared->storage->resource;
+            map->chartOffset=original.chartOffset;map->sparseIndex=original.sparseIndex;
+            map->indexedSides=original.indexedSides;
+            map->hasCells=original.hasCells;map->spatial=original.spatial;
+            map->sourceScene=original.sourceScene;map->draws=original.draws;
+            map->inputs=original.inputs;map->inputsCurrent=original.inputsCurrent;
+        }
         const auto& bytes=prepared->bytes;
         const auto tableBytes=prepared->tableBytes,textureBytes=prepared->textureBytes;
         if(tableBytes+textureBytes>allowed || bytes.size()>std::max(48*StaticLighting::MiB,allowed+16*StaticLighting::MiB))

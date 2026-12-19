@@ -1,0 +1,580 @@
+// Included by SceneDocumentResources.cpp. GEHF0001 is a little-endian,
+// content-addressed companion. No file pointer reaches a shader before this
+// pass has checked the full graph against the active GELM triangle domain.
+#include "HighFidelityLighting.h"
+#include "../Project/SceneResourceInventory.h"
+#include "StaticLightingDevice.h"
+#include <bit>
+#include <fstream>
+#include <cstring>
+#include "SurfaceCutIndex.inl"
+
+namespace GEngine
+{
+    namespace SurfaceFile
+    {
+        using Words = std::span<const unsigned>;
+        using Digest = std::array<unsigned char,32>;
+        static_assert(sizeof(unsigned)==4 && std::endian::native==std::endian::little);
+
+        std::string Hex(const Digest& digest) {
+            std::string result;
+            for(auto b:digest)result+=std::format("{:02x}",b);
+            return result;
+        }
+
+        bool Finite(unsigned word) {
+            return std::isfinite(std::bit_cast<float>(word));
+        }
+        bool FinitePair(unsigned word) {
+            return (word&0x7c00u)!=0x7c00u && (word&0x7c000000u)!=0x7c000000u;
+        }
+#include "EmissiveSurface.inl"
+        bool ValidCoefficients(Words data,unsigned stride,bool opponent=false) {
+            if(opponent){
+                if(stride!=6 || data.size()%6)return false;
+                // Three nonnegative finite half DC values. The upper half
+                // of word 1 is a pair of exponent codes, never a float.
+                for(size_t i=0;i<data.size();i+=6){
+                    if(!FinitePair(data[i]) || (data[i]&0x80008000u) ||
+                       (data[i+1]&0xffffu)>=0x7c00u)return false;
+                    for(size_t k=i+2;k<i+6;k++){
+                        for(unsigned shift:{0u,16u}){
+                            const unsigned q=data[k]>>shift;
+                            if((q&255u)==128u || (q&0xf00u)==0x800u || (q&0xf000u)==0x8000u)return false;
+                        }
+                    }
+                }
+                return true;
+            }
+            if(stride==14 || stride==6)return std::ranges::all_of(data,FinitePair);
+            if(stride!=10 || data.size()%10)return false;
+            // RGB DC and nonnegative scale, then eight signed RGB10 vectors.
+            for(size_t i=0;i<data.size();i+=10){
+                if(!FinitePair(data[i]) || !FinitePair(data[i+1]) || (data[i+1]>>31))return false;
+                for(size_t j=i+2;j<i+10;j++){
+                    if(data[j]>>30)return false;
+                    for(int shift=0;shift<30;shift+=10)if(((data[j]>>shift)&1023u)==512u)return false;
+                }
+            }
+            return true;
+        }
+
+        // One bit per triangle side. Pointers occupy exactly the range
+        // between the masks and the first oriented panel.
+        bool ValidGrid(Words b) {
+            const size_t total=b.size();
+            if(total<16 || b[0]!=0x32564c53u || (b[1]!=2 && b[1]!=3) || b[2]!=total || b[15]!=1 ||
+               !b[3] || !b[5] || !b[7] || !b[8] || !b[13] || !b[14] ||
+               (b[1]==3 ? b[6]!=6 : b[6]!=14 && b[6]!=10))return false;
+            const size_t count=b[7], faces=b[8], panels=b[14];
+            const size_t blocks=(size_t(b[3])+15)/16;
+            size_t ptr=16+2*blocks;
+            const size_t begin=ptr+b[13];
+            if(begin+16*panels!=b[9] || b[9]+2*count!=b[10] || b[10]+count*b[6]!=b[11] ||
+               b[11]>=b[12] || b[12]>=total)return false;
+            const bool compact=b[1]==3;
+            const size_t patterns=compact?b[b[11]]:0;
+            const size_t firstFace=b[11]+(compact?patterns+1:0);
+            const size_t after=firstFace+faces*(compact?1:2);
+            if(patterns>8192 || after>b[12] || (!compact && after!=b[12]))return false;
+            for(size_t i=0;i<blocks;i++){
+                if(ptr!=b[17+2*i])return false;
+                ptr+=std::popcount(b[16+2*i]);
+            }
+            if(ptr!=begin || ((b[3]&15u) && b[14+2*blocks]>>(2*(b[3]&15u))))return false;
+            for(size_t i=16+2*blocks;i<begin;i++){
+                if(compact && (b[i]&0x80000000u))continue; // Validated with the tree below.
+                if(b[i]<begin || b[i]>=b[9] || (b[i]-begin)%16)return false;
+            }
+            for(size_t i=b[9];i<b[10];i++)if(!Finite(b[i]))return false;
+            if(!ValidCoefficients(b.subspan(b[10],b[11]-b[10]),b[6],compact))return false;
+            size_t at=b[12], face=firstFace, explicitFace=after;
+            for(size_t j=begin;j<b[9];j+=16){
+                for(size_t k=0;k<9;k++)if(!Finite(b[j+k]))return false;
+                size_t nx=b[j+9], ny=b[j+10], v=b[j+13], n=b[j+15];
+                const auto rate=std::bit_cast<float>(b[j+11]);
+                if(!nx || !ny || !Finite(b[j+11]) || rate<=0 || rate>=128 || b[j+12]!=at ||
+                   at>=total || nx>(total-at-1)/ny || n>65535 || b[j+14]!=face ||
+                   face+(compact?n:2*n)>after ||
+                   (j==begin && v) || v>=count)return false;
+                const size_t upper=j+16<b[9]?b[j+29]:count;
+                if(upper<=v || upper-v>65535 || upper>count)return false;
+                for(size_t k=0;k<n;k++){
+                    size_t offset=face;
+                    if(compact){
+                        const unsigned code=b[face++];
+                        if((code>>29)<6){
+                            const unsigned pair=(code>>16)&8191u;
+                            if(pair>=patterns)return false;
+                            const unsigned edges=b[b[11]+1+pair];
+                            const int x=code&65535u;
+                            const auto inside=[&](int id){return id>=0 && size_t(id)<upper-v;};
+                            const auto delta=[](unsigned u){return int((u&65535u)^32768u)-32768;};
+                            if(!inside(x) || !inside(x+delta(edges)) || !inside(x+delta(edges>>16)))return false;
+                            continue;
+                        }
+                        if((code>>29)!=6 || explicitFace+2>b[12] ||
+                           (code&0x1fffffffu)!=(explicitFace-after)/2)return false;
+                        offset=explicitFace;
+                        explicitFace+=2;
+                    }else face+=2;
+                    const unsigned a=b[offset], c=b[offset+1];
+                    if((a&65535u)>=upper-v || (a>>16)>=upper-v ||
+                       (c&65535u)>=upper-v || (c>>16)>5)return false;
+                }
+                const size_t entries=at+nx*ny+1;
+                if(b[at]!=entries)return false;
+                for(size_t k=at+1;k<entries;k++)if(b[k]<b[k-1])return false;
+                at=b[entries-1];
+                if(at>total)return false;
+                for(size_t k=entries;k<at;k++)if(!(b[k]>>16) || (b[k]&65535u)>=n)return false;
+            }
+            return at==total && face==after && explicitFace==b[12];
+        }
+
+        // Transpose a bin's 4x4 coverage bits into 16 contiguous columns.
+        // The same n words hold 16*n bits followed by n 16-bit face IDs.
+        // A column can straddle words. An odd n shares its last word with
+        // ID zero. Ascending set bits preserve the authored tie breaker.
+        void PackBins(Words grid,std::span<unsigned> geometry) {
+            const size_t gap=grid[11]-grid[10];
+            const size_t first=grid[9]-size_t(16)*grid[14];
+            for(size_t j=first;j<grid[9];j+=16){
+                const size_t at=grid[j+12],end=at+size_t(grid[j+9])*grid[j+10];
+                for(size_t bin=at;bin<end;++bin){
+                    const size_t begin=grid[bin],n=grid[bin+1]-begin;
+                    if(!n)continue;
+                    auto dst=geometry.subspan(begin-gap,n);
+                    std::ranges::fill(dst,0u);
+                    for(size_t k=0;k<n;++k){
+                        const auto entry=grid[begin+k];
+                        dst[(n+k)/2]|=(entry&65535u)<<(16*((n+k)%2));
+                        for(unsigned bits=entry>>16;bits;bits&=bits-1){
+                            const size_t bit=n*std::countr_zero(bits)+k;
+                            dst[bit/32]|=1u<<(bit%32);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Version 3 folds disjoint roots into the same mask as the
+        // panels. Branches use canonical pre-order, an exact table of
+        // plane directions, and one shared child payload per split.
+        bool ValidPackedRegions(Words b,Words r) {
+            if(r.size()<18 || r[0]!=0x31505342u || r[1]!=r.size() ||
+               r[6]!=6 || r[7]!=b.size() || r[8]!=16 || r[11]!=3 ||
+               r[r.size()-1]!=r[0] || r[r.size()-2]!=b.size())return false;
+            const size_t normals=r[2], roots=r[3], nodes=r[4], count=r[5];
+            if(normals>=0x08000000u || !roots || roots>=b[13] || nodes>=0x40000000u ||
+               !count || count>=0x40000000u || r[9]!=16+3*normals ||
+               r[10]!=r[9]+3*nodes || r[10]+6*count+2!=r.size())return false;
+            for(size_t i=12;i<16;i++)if(r[i])return false;
+            for(size_t i=16;i<r[9];i++)if(!Finite(r[i]))return false;
+            size_t next=0,site=0,used=0;
+            auto walk=[&](auto&& self,unsigned kind,unsigned id,unsigned depth)->bool {
+                if(depth>30)return false;
+                if(!kind)return true;
+                if(kind==1)return id==site++ && site<=count;
+                if(kind!=2 || id!=next || next>=nodes)return false;
+                const size_t start=r[9]+3*next++;
+                const unsigned flags=r[start], value=r[start+2];
+                const unsigned left=flags&3u,right=(flags>>2)&3u;
+                if((flags>>5)>=normals || !Finite(r[start+1]) || (!left && !right) ||
+                   ((left==0 || right==0) && (left==2 || right==2) && value))return false;
+                // The first branch is the next node. Two adjacent leaves
+                // have consecutive IDs. An omitted half stays unsupported.
+                if(!self(self,left,left==1?value:id+1,depth+1))return false;
+                const auto second=right==1?value+(left==1):(left==2?value:id+1);
+                return self(self,right,second,depth+1);
+            };
+            const size_t begin=16+2*((size_t(b[3])+15)/16);
+            for(size_t i=begin;i<begin+b[13];i++){
+                if(!(b[i]&0x80000000u))continue;
+                if(!walk(walk,(b[i]&0x40000000u)?1u:2u,b[i]&0x3fffffffu,0))return false;
+                ++used;
+            }
+            return used==roots && next==nodes && site==count &&
+                   ValidCoefficients(r.subspan(r[10],6*count),6,true);
+        }
+
+        // A disjoint residual has no panel on the same side. Canonical
+        // pre-order traversal rules out cycles, sharing and unreachable data.
+        bool ValidRegions(Words b,Words r) {
+            if(b[1]==3)return ValidPackedRegions(b,r);
+            const size_t length=r.size(), offset=b.size();
+            if(length<18)return false;
+            const size_t count=r[5], nodes=r[4], blocks=r[2], roots=r[3];
+            if(r[0]!=0x31505342u || r[1]!=length || !count || count>=0x40000000u ||
+               nodes>=0x40000000u || !roots || roots>2*size_t(b[3]) || blocks!=(size_t(b[3])+15)/16 ||
+               r[6]!=(b[6]==10?10u:6u) || r[7]!=offset || r[8]!=16+2*blocks ||
+               r[9]!=size_t(r[8])+roots || r[10]!=r[9]+6*nodes || r[10]+count*r[6]+2!=length ||
+               r[length-1]!=r[0] || r[length-2]!=offset)return false;
+            if(r[11])return false;
+            for(size_t j=12;j<16;j++)if(r[j])return false;
+            size_t ptr=r[8];
+            for(size_t j=16;j<r[8];j+=2){
+                if((r[j]&b[j]) || ptr!=r[j+1])return false;
+                ptr+=std::popcount(r[j]);
+            }
+            if(ptr!=r[9] || ((b[3]&15u) && r[r[8]-2]>>(2*(b[3]&15u))))return false;
+            size_t next=0,site=0;
+            auto walk=[&](auto&& self,unsigned id,unsigned depth)->bool {
+                if(depth>=31)return false;
+                if(!id)return true;
+                if(id&0x80000000u)return (id&0x7fffffffu)==site++ && site<=count;
+                if((id&0x3fffffffu)!=next+1 || next>=nodes)return false;
+                const unsigned* p=r.data()+r[9]+6*next++;
+                for(size_t i=0;i<4;i++)if(!Finite(p[i]))return false;
+                return self(self,p[4],depth+1) && self(self,p[5],depth+1);
+            };
+            for(size_t j=r[8];j<r[9];j++)if(!r[j] || !walk(walk,r[j],0))return false;
+            return site==count && next==nodes && ValidCoefficients(r.subspan(r[10],count*r[6]),r[6]);
+        }
+
+        // Each side owns its finite list of segment cuts and directional
+        // samples. A sample can contribute only on its own side of every cut.
+        bool ValidMasks(Words m,size_t triangles) {
+            if(m.size()<8 || m[1]!=2*triangles || !triangles)return false;
+            // SLM2 also permits a 64-direction distance certificate per
+            // site. The descriptor and all legacy SLM1 addresses are stable.
+            constexpr unsigned radial=0x80000000u;
+            const bool extended=m[0]==0x324d4c53u;
+            if(!extended && m[0]!=0x314d4c53u)return false;
+            bool hasRadial=false;
+            const size_t faces=8, segments=m[2], count=m[3];
+            const size_t edges=faces+19ull*m[1], taps=edges+4*segments;
+            if(!count || !Finite(m[4]) || std::bit_cast<float>(m[4])<=0 ||
+               m[5]!=faces || m[6]!=edges || m[7]!=taps || taps+16*count!=m.size())return false;
+            std::vector<std::pair<unsigned,unsigned>> cuts,sites;
+            for(size_t p=faces;p<edges;p+=19){
+                for(size_t j=0;j<15;j++)if(!Finite(m[p+j]))return false;
+                const size_t first=m[p+15], site=m[p+17];
+                const auto code=m[p+16],length=code&~radial;
+                if(first+length>segments || site+m[p+18]>count)return false;
+                if(code&radial){
+                    if(!extended || !length || length!=4ull*m[p+18])return false;
+                    hasRadial=true;
+                }
+                if(length)cuts.emplace_back(m[p+15],code);
+                if(m[p+18])sites.emplace_back(m[p+17],m[p+18]);
+            }
+            // File order follows the original draw directory. Ranges
+            // must still partition each store without gaps or overlap.
+            const auto partitions=[](auto& ranges,size_t end) {
+                std::ranges::sort(ranges);
+                size_t next=0;
+                for(auto [start,n]:ranges){
+                    if(start!=next)return false;
+                    next+=n&0x7fffffffu;
+                }
+                return next==end;
+            };
+            if(hasRadial!=extended || !partitions(cuts,segments) || !partitions(sites,count))return false;
+            // Validate float segments only after proving non-overlap. Every
+            // byte in a distance record encodes a radius in [0, maximum].
+            for(auto [start,code]:cuts)if(!(code&radial)){
+                const size_t p=edges+4ull*start;
+                for(auto word:m.subspan(p,4ull*code))if(!Finite(word))return false;
+            }
+            for(size_t p=taps;p<m.size();p+=16){
+                if(!Finite(m[p]) || !Finite(m[p+1]))return false;
+                for(size_t i=p+2;i<p+16;i++)if(!FinitePair(m[i]))return false;
+            }
+            return true;
+        }
+    }
+
+    HighFidelityLighting::Store::~Store() {
+        if(buffer)glDeleteBuffers(1,&buffer);
+        // Reservation drains the context before releasing the live count.
+    }
+
+    bool HighFidelityLighting::Store::Upload(std::span<const unsigned> data) {
+        // Bound the transfer with a real staging buffer. Neither a large
+        // initial-data pointer nor a second full-size GL store is needed.
+        struct Stage {
+            GpuMemoryCharge charge;
+            unsigned buffer{};
+            ~Stage() {
+                if(buffer) {
+                    glDeleteBuffers(1,&buffer);
+                    glFinish();
+                }
+            }
+        } stage;
+        const auto n=data.size_bytes();
+        const auto page=StaticLighting::SurfacePage(n);
+        const auto room=GpuMemoryCharge::Forecast(n);
+        if(!n || !room.sampled || n+2*page>room.available ||
+           !reservation.Acquire(n,StaticLighting::Device(),StaticLighting::Drain,true) ||
+           !charge.Resize(GpuMemoryKind::Environment,n) ||
+           !stage.charge.Resize(GpuMemoryKind::Transfer,page))return false;
+        const auto c=StaticLighting::Device();
+        if(!c.pressureKnown || !c.dedicated || c.managed>c.dedicated ||
+           c.dedicated-c.managed<c.Headroom()+page || c.available<c.Headroom()+n+2*page ||
+           glGetError()!=GL_NO_ERROR)return false;
+        std::vector<unsigned> verify(page/sizeof(unsigned));
+        auto create=[](unsigned& handle,size_t size,GLbitfield flags){
+            glCreateBuffers(1,&handle);
+            if(!handle)return false;
+            glNamedBufferStorage(handle,GLsizeiptr(size),nullptr,flags);
+            GLint64 actual=0;
+            glGetNamedBufferParameteri64v(handle,GL_BUFFER_SIZE,&actual);
+            return actual==GLint64(size) && glGetError()==GL_NO_ERROR;
+        };
+        if(!create(buffer,n,0) || !create(stage.buffer,page,GL_DYNAMIC_STORAGE_BIT))return false;
+        for(size_t i=0;i<data.size();i+=verify.size()){
+            const auto bytes=sizeof(unsigned)*std::min(verify.size(),data.size()-i);
+            const auto offset=sizeof(unsigned)*i;
+            // Both stores are already charged. Still allow for transient
+            // driver staging and sample the board again before every write.
+            const auto now=StaticLighting::Device();
+            if(!now.pressureKnown || now.dedicated!=c.dedicated || now.managed>now.dedicated ||
+               std::min(now.available,now.dedicated-now.managed)<now.Headroom()+page)return false;
+            glNamedBufferSubData(stage.buffer,0,GLsizeiptr(bytes),data.data()+i);
+            glCopyNamedBufferSubData(stage.buffer,buffer,0,GLintptr(offset),GLsizeiptr(bytes));
+            glGetNamedBufferSubData(buffer,GLintptr(offset),GLsizeiptr(bytes),verify.data());
+            // Reading the copied range into client memory already waits
+            // for that copy. The stage and generation still drain at retirement.
+            if(glGetError()!=GL_NO_ERROR || std::memcmp(verify.data(),data.data()+i,bytes))return false;
+        }
+        return true;
+    }
+
+    Project::Result<std::string> HighFidelityLighting::Pin(const std::filesystem::path& path) {
+        // Discover the claimed digest on explicit selection only. Load()
+        // verifies it over the header, base identity and all data together.
+        std::ifstream file(path,std::ios::binary|std::ios::ate);
+        SurfaceFile::Digest digest{};
+        if(!file || file.tellg()<88 || !file.seekg(-32,std::ios::end) ||
+           !file.read(reinterpret_cast<char*>(digest.data()),digest.size()))
+            return std::unexpected(Project::Error{Project::ErrorCode::Io,path,
+                "High Fidelity needs the matching .gehf file beside the baked lightmap."});
+        return SurfaceFile::Hex(digest);
+    }
+
+    namespace SurfaceFile
+    {
+        LightmapLayout Layout(bool sparse,bool regions,bool opponent,bool panelsOnly,bool emissive) {
+            if(emissive)return panelsOnly ? LightmapLayout::EmissiveSurface : LightmapLayout::EmissiveSurfaceReflections;
+            if(sparse)return panelsOnly ? LightmapLayout::SurfaceSparsePanels : LightmapLayout::SurfaceSparse;
+            if(opponent)return panelsOnly ? LightmapLayout::SurfaceOpponentPanels : LightmapLayout::SurfaceOpponent;
+            return regions && !panelsOnly ? LightmapLayout::SurfaceRegions : LightmapLayout::SurfaceSpatial;
+        }
+    }
+
+    Project::Result<LightmapLayout> HighFidelityLighting::Preview(const std::filesystem::path& path,bool panelsOnly)
+    {
+        const auto surface=Project::PreviewSurface(path,panelsOnly);
+        if(!surface)return std::unexpected(surface.error());
+        return SurfaceFile::Layout(surface->sparse,surface->regions,surface->opponent,panelsOnly,surface->emissive);
+    }
+
+    struct HighFidelityLighting::Prepared {
+        DirectionalLightmap::Input companion;
+        SurfaceFile::Digest baseDigest{}, pin{};
+        LightmapLayout layout{};
+        bool panelsOnly{}, reuse{};
+        size_t selected{}, gridOffset{}, gridWords{};
+        std::vector<Side> sides;
+        std::vector<unsigned> words, geometry;
+    };
+
+    Project::Result<std::shared_ptr<HighFidelityLighting::Prepared>> HighFidelityLighting::Prepare(
+        const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
+        const DirectionalLightmap& map,bool panelsOnly,const HighFidelityLighting* shared,std::stop_token stop)
+    try {
+        using namespace SurfaceFile;
+        using Project::ErrorCode;
+        const auto fail=[&](ErrorCode code,const char* reason) {
+            return std::unexpected(Project::Error{code,path,reason});
+        };
+        const auto invalid=fail(ErrorCode::InvalidDocument,"The surface bake is incomplete or incompatible. Restore the matching .gehf file.");
+        const auto cancelled=fail(ErrorCode::Conflict,"Lighting change cancelled.");
+        std::ifstream file(path,std::ios::binary|std::ios::ate);
+        const std::streamoff length=file.tellg();
+        if(!file || length<88 || length>UINT32_MAX || length%4)return invalid;
+        // Check size before staging. The fixed descriptor and draw records
+        // are never counted as graphics memory.
+        std::array<unsigned,14> header{};
+        file.seekg(0);
+        if(!file.read(reinterpret_cast<char*>(header.data()),sizeof(header)) ||
+           std::memcmp(header.data(),"GEHF0001",8))return invalid;
+        Digest base{};
+        std::memcpy(base.data(),header.data()+2,base.size());
+        const size_t gridWords=header[10], regionWords=header[11], maskWords=header[12], rows=header[13];
+        const size_t payload=4*(gridWords+regionWords+maskWords);
+        if(Hex(base)!=basePin || gridWords<16 || rows>65535 || bool(rows)!=bool(maskWords) ||
+           (map.spatial?maskWords!=0:!maskWords || regionWords!=0) ||
+           88+60*rows+payload!=size_t(length))return invalid;
+        const size_t selected=panelsOnly ? 4*gridWords : payload;
+        MEMORYSTATUSEX memory{sizeof(MEMORYSTATUSEX)};
+        if(!GlobalMemoryStatusEx(&memory) || 2*size_t(length)>std::min(memory.ullAvailPhys,memory.ullAvailPageFile))
+            return fail(ErrorCode::Limit,"Insufficient free memory to verify the High Fidelity bake.");
+        if(stop.stop_requested())return cancelled;
+        std::vector<unsigned> bytes(size_t(length)/4);
+        file.seekg(0);
+        if(!file.read(reinterpret_cast<char*>(bytes.data()),length) || file.peek()!=EOF ||
+           !std::equal(header.begin(),header.end(),bytes.begin()))return invalid;
+        if(stop.stop_requested())return cancelled;
+        Digest digest{};
+        auto data=reinterpret_cast<unsigned char*>(bytes.data());
+        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,data,ULONG(length-32),digest.data(),32)<0 ||
+           std::memcmp(digest.data(),data+length-32,32) || Hex(digest)!=pin)
+            return fail(ErrorCode::Conflict,"The High Fidelity bake changed or is damaged. Restore the matching file.");
+        auto candidate=std::make_shared<Prepared>();
+        candidate->baseDigest=base;
+        candidate->companion.path=path;
+        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,data,ULONG(length),
+                      candidate->companion.digest.data(),32)<0)return invalid;
+        if(stop.stop_requested())return cancelled;
+        auto& sides=candidate->sides;
+        size_t triangles=0;
+        for(size_t i=0;i<rows;i++){
+            const auto* row=bytes.data()+14+15*i;
+            auto& entry=sides.emplace_back();
+            std::memcpy(&entry.owner,row,8);
+            entry.node=row[2];entry.mesh=row[3];entry.primitive=row[4];
+            entry.opaque=(row[5]&0x80000000u)!=0;
+            entry.first=row[5]&0x7fffffffu;entry.triangles=row[6];
+            std::memcpy(entry.geometry.data(),row+7,32);
+            if(!entry.owner || !entry.triangles || entry.first!=triangles ||
+               entry.triangles>=MaskAddress-triangles)return invalid;
+            triangles+=entry.triangles;
+        }
+        const Words grid(bytes.data()+14+15*rows,gridWords);
+        std::span<unsigned> detail(bytes.data()+14+15*rows+gridWords,regionWords+maskWords);
+        if(map.draws.empty())return invalid;
+        const auto& last=map.draws.back();
+        if(grid[3]!=size_t(last.first)+last.triangles || grid[4]!=map.chartOffset ||
+           grid[5]!=map.draws.size())return invalid;
+        const bool emissive=grid[1]==4;
+        if(emissive){
+            if(rows || !regionWords || !ValidEmissiveSurface(grid,detail,map,stop))
+                return stop.stop_requested()?cancelled:invalid;
+        }else if(!ValidGrid(grid) || (!regionWords && grid[6]!=14) ||
+                 (regionWords && !ValidRegions(grid,detail)) ||
+                 (maskWords && !ValidMasks(detail,triangles)))return invalid;
+        // Both tiers verify the complete graph before omitting any payload.
+        if(stop.stop_requested())return cancelled;
+        candidate->panelsOnly=panelsOnly;
+        candidate->layout=Layout(rows!=0,regionWords!=0,grid[1]==3,panelsOnly,emissive);
+        candidate->pin=digest;
+        candidate->selected=selected;
+        candidate->gridOffset=14+15*rows;
+        candidate->gridWords=gridWords;
+        candidate->reuse=shared && shared->companion.digest==candidate->companion.digest;
+        if(!panelsOnly && maskWords)CutIndex{}.Prepare(detail);
+        if(stop.stop_requested())return cancelled;
+        if(!candidate->reuse){
+            // Geometry addresses span the original grid. The shader removes
+            // the coefficient gap from post-coefficient addresses only.
+            const size_t lo=grid[10],hi=grid[11];
+            auto& geometry=candidate->geometry;
+            geometry.resize(gridWords-(hi-lo));
+            std::copy_n(grid.data(),lo,geometry.data());
+            std::copy(grid.begin()+hi,grid.end(),geometry.begin()+lo);
+            if(!emissive)PackBins(grid,geometry);
+        }
+        candidate->words=std::move(bytes);
+        return candidate;
+    } catch(const std::exception& e) {
+        return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
+    }
+
+    Project::Result<std::shared_ptr<const HighFidelityLighting>> HighFidelityLighting::Load(
+        const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
+        std::shared_ptr<const DirectionalLightmap> map,bool panelsOnly,
+        const std::shared_ptr<const HighFidelityLighting>& previous,
+        std::shared_ptr<Prepared> prepared)
+    try {
+        using namespace SurfaceFile;
+        using Project::ErrorCode;
+        const auto fail=[&](ErrorCode code,const char* reason) {
+            return std::unexpected(Project::Error{code,path,reason});
+        };
+        const auto pressure=fail(ErrorCode::Limit,"Insufficient GPU space for High Fidelity and the current scene. Close unused views or GPU applications.");
+        const auto invalid=fail(ErrorCode::InvalidDocument,"The High Fidelity bake is incomplete or incompatible. Restore the matching .gehf file.");
+        if(!map || !map->texture || !map->buffer || !map->sparseIndex || map->hasCells ||
+           map->draws.empty() || (!prepared && !map->inputsCurrent && !map->InputsMatch()))
+            return fail(ErrorCode::Conflict,"High Fidelity requires a current compatible directional lightmap.");
+        const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
+        if(!prepared){
+            auto result=Prepare(path,pin,basePin,*map,panelsOnly,shared,{});
+            if(!result)return std::unexpected(result.error());
+            prepared=std::move(*result);
+        }
+        const size_t length=prepared->words.size()*sizeof(unsigned);
+        if(prepared->companion.path!=path || prepared->panelsOnly!=panelsOnly ||
+           Hex(prepared->pin)!=pin || Hex(prepared->baseDigest)!=basePin ||
+           (prepared->reuse && (!shared || prepared->companion.digest!=shared->companion.digest)))return invalid;
+        const auto device=StaticLighting::Device();
+        const auto live=StaticLighting::liveBytes.load();
+        const auto forecast=GpuMemoryCharge::Forecast(size_t(length));
+        if(!device.pressureKnown || !device.dedicated || device.managed<live ||
+           device.managed>device.dedicated || !forecast.sampled)return pressure;
+        // Even a shared transition must keep the currently published resources.
+        if(!device.automatic && live>device.requested)
+            return pressure;
+        const auto selected=prepared->selected,gridWords=prepared->gridWords;
+        const size_t total=selected-(prepared->reuse ? 4*gridWords : 0);
+        if(total>forecast.available || (!device.automatic && total>device.requested-live))return pressure;
+        auto candidate=std::make_shared<HighFidelityLighting>();
+        candidate->layout=prepared->layout;
+        candidate->panelsOnly=panelsOnly;
+        candidate->baseDigest=prepared->baseDigest;
+        // Keep the authenticated CPU package intact for a retry if a
+        // subsequent GL admission or verification fails during rollback.
+        candidate->companion=prepared->companion;
+        candidate->sides=prepared->sides;
+        auto payload=Words(prepared->words).subspan(prepared->gridOffset,selected/4);
+        const auto grid=payload.first(gridWords);
+        const auto detail=payload.subspan(gridWords);
+        struct Job { Store* store; Words data; };
+        std::array<Job,3> jobs{Job{&candidate->detail,detail}};
+        if(prepared->reuse)candidate->grid=previous->grid;
+        else {
+            auto dataSet=std::make_shared<Grid>();
+            jobs[1]={&dataSet->geometry,prepared->geometry};
+            jobs[2]={&dataSet->coefficients,grid.subspan(grid[10],grid[11]-grid[10])};
+            candidate->grid=std::move(dataSet);
+        }
+        std::ranges::sort(jobs,[](const auto& a,const auto& b){return a.data.size()>b.data.size();});
+        size_t peak=0,paid=0;
+        for(const auto& job:jobs){
+            if(job.data.empty())continue;
+            const auto n=job.data.size_bytes();
+            peak=std::max(peak,paid+n+StaticLighting::SurfaceTransfer(n));
+            paid+=n;
+        }
+        GLint64 block=0;
+        GLint bindings=0,fragments=0;
+        glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&block);
+        glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
+        glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragments);
+        if(block<=0 || jobs.front().data.size_bytes()>size_t(block) ||
+           bindings<=int(Detail) || fragments<8 || glGetError()!=GL_NO_ERROR)
+            return fail(ErrorCode::Limit,"This GPU cannot bind the High Fidelity lighting buffers.");
+        const auto now=StaticLighting::Device();
+        if(paid!=total || now.dedicated!=device.dedicated || now.managed>now.dedicated ||
+           !now.pressureKnown || StaticLighting::liveBytes.load()!=live ||
+           std::min(now.available,now.dedicated-now.managed)<now.Headroom()+peak)return pressure;
+        for(const auto& job:jobs)
+            if(!job.data.empty() && !job.store->Upload(job.data))return pressure;
+        const auto final=StaticLighting::Device();
+        if(!final.pressureKnown || final.available<final.Headroom() || final.managed>final.dedicated ||
+           final.dedicated-final.managed<final.Headroom() || final.dedicated!=now.dedicated ||
+           StaticLighting::liveBytes.load()!=live+total || glGetError()!=GL_NO_ERROR)return pressure;
+        if(auto& logger=Log::GetCoreLogger())
+            logger->info("{} verified {} GPU bytes in {} stores. Transfer peak {}. "
+                         "Available {} before and {} after. Reserve {}. Total live lighting {}. Shared grid {}.",
+                         panelsOnly?"Balanced":"High Fidelity",selected,detail.empty()?2:3,peak,
+                         now.available,final.available,final.Headroom(),live+total,prepared->reuse);
+        candidate->base=std::move(map);
+        return candidate;
+    } catch(const std::exception& e) {
+        return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
+    }
+}

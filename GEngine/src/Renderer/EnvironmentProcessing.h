@@ -38,6 +38,10 @@ namespace GEngine
         float RadianceScale() const;
         std::string_view SourceRevision() const;
         std::size_t Bytes() const;
+        // Only the exclusive owner of a fenced, suspended sky may
+        // exchange its auxiliary products for verified CPU backing.
+        std::size_t ParkFilters(std::size_t limit) const;
+        Project::Result<void> RestoreFilters() const;
         unsigned MipCount() const;
         Project::EnvironmentSizes Sizes() const;
         bool Restored() const;
@@ -46,8 +50,11 @@ namespace GEngine
         // samples use RadianceScale(); the shared integration LUT uses its native scale.
         Project::Result<void> BindLighting(unsigned irradianceUnit,unsigned specularUnit,unsigned brdfUnit) const;
         Project::Result<void> BindProbe(unsigned irradianceUnit,unsigned specularUnit) const;
+        // An inspector owns its own optional panorama upload. Neither
+        // direct lighting nor IBL uses this two-dimensional product.
+        struct Panorama;
         Project::Result<void> Preview(const FrameBuffer&,EnvironmentPreview,unsigned mip,float exposure,
-            EnvironmentFraming framing={},const EnvironmentOriginalPanorama* original=nullptr) const;
+            std::shared_ptr<Panorama>&,EnvironmentFraming framing={},const EnvironmentOriginalPanorama* original=nullptr) const;
     private:
         friend class EnvironmentProcessing;
         friend class EnvironmentShaderRefresh;

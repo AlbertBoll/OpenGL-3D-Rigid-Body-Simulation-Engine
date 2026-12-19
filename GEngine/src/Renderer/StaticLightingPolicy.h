@@ -9,6 +9,11 @@ namespace GEngine::StaticLighting
     inline constexpr size_t Legacy = 32 * MiB;
     inline constexpr size_t Maximum = 256 * MiB;
 
+    // Surface uploads stage one page, finish the GPU copy and validate the
+    // destination before reuse. Reserve the page and a transient upload copy.
+    constexpr size_t SurfacePage(size_t count) noexcept { return std::min(count, MiB); }
+    constexpr size_t SurfaceTransfer(size_t count) noexcept { return 2 * SurfacePage(count); }
+
     // The selected value limits allocations. It never preallocates the allowance.
     // Explicit smaller tiers are ceilings. Do not round a typo up to Auto.
     constexpr size_t Requested(std::string_view text) noexcept {
@@ -23,6 +28,18 @@ namespace GEngine::StaticLighting
     struct Capacity {
         size_t requested{}, dedicated{}, available{}, managed{};
         bool pressureKnown{};
+        // Keep the old file-reader limits for legacy formats. Automatic
+        // surface residency is limited by pressure and the actual device.
+        bool automatic{};
+
+        constexpr bool AllowsSurface(size_t live, size_t incoming, bool paged=false) const noexcept {
+            if (!incoming || !pressureKnown || !dedicated || managed > dedicated || live > managed ||
+                (!automatic && (live > requested || incoming > requested - live))) return false;
+            const auto room = std::min(available, dedicated - managed);
+            if (room < Headroom() || incoming > room - Headroom()) return false;
+            const size_t transfer = paged ? SurfaceTransfer(incoming) : incoming;
+            return transfer <= room - Headroom() - incoming;
+        }
 
         constexpr size_t Ceiling() const noexcept {
             // Unverified adapters retain the legacy path. The next tier needs

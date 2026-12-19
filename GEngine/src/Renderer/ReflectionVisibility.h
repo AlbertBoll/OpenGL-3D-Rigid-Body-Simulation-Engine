@@ -5,6 +5,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace GEngine
 {
@@ -23,6 +24,7 @@ namespace GEngine
         static bool SupportsRadiance();
         ~ReflectionVisibility();
         static Project::Result<std::shared_ptr<const ReflectionVisibility>> Load(
-            const std::filesystem::path& path, std::string_view sha256);
+            const std::filesystem::path& path, std::string_view sha256,
+            std::shared_ptr<const std::vector<unsigned char>> pinned = {});
     };
 }

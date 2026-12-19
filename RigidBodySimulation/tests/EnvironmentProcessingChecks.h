@@ -79,8 +79,22 @@ namespace Rbs
         std::ifstream input(*file,std::ios::binary);
         const std::string fragment{std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>()};
         const auto start=fragment.find("layout(binding = 19) uniform samplerCube geIrradiance;");
-        const auto end=fragment.find("#endif",start);
-        if(start==std::string::npos || end==std::string::npos)return false;
+        if(start==std::string::npos)return false;
+        // The view-light block now contains nested feature guards. Keep them
+        // intact so GLSL selects the production environment-only receiver.
+        auto end=start;
+        unsigned nested=0;
+        for(;;){
+            end=fragment.find_first_not_of(" \t\r\n",end);
+            if(end==std::string::npos)return false;
+            const auto line=std::string_view(fragment).substr(end);
+            if(line.starts_with("#if"))++nested; // #if, #ifdef, #ifndef
+            else if(line.starts_with("#endif")){
+                if(!nested)break;
+                --nested;
+            }
+            end=fragment.find('\n',end);
+        }
         const std::string source="#version 450 core\n"+fragment.substr(start,end-start)+R"(
 layout(local_size_x=1) in;
 layout(std430,binding=3) buffer Results { vec4 values[]; };
@@ -285,7 +299,9 @@ void main(){
             }
             FrameBufferSpecification desc;desc.Width=desc.Height=128;desc.ColorCount=1;desc.Colors[0]=FramebufferFormat::RGBA8;
             auto framebuffer=FrameBuffer::Create(desc);if(!framebuffer)return error(framebuffer.error().message);
-            if(auto drawn=candidate->Preview(*framebuffer,EnvironmentPreview::Brdf,0,0);!drawn)return drawn;
+            std::shared_ptr<EnvironmentGeneration::Panorama> inspection;
+            if(auto drawn=candidate->Preview(*framebuffer,EnvironmentPreview::Brdf,0,0,inspection);!drawn)return drawn;
+            if(inspection)return error("The BRDF preview retained an unnecessary panorama upload.");
             std::vector<std::byte> lut(128*128*4);
             if(!framebuffer->ReadColor(0,lut))return error("Could not read the shared BRDF reference.");
             if(auto output=std::ofstream(directory/(record.brdfEdge==128?"brdf.rgba":std::to_string(record.brdfEdge)+"-brdf.rgba"),std::ios::binary);!output.write(reinterpret_cast<const char*>(lut.data()),lut.size()))

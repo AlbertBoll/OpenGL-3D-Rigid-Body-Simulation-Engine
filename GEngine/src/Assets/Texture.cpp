@@ -39,6 +39,28 @@ namespace GEngine::Asset
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, {}, "Unsupported format/color-space combination"});
         }
         GLenum Target(TextureKind kind) { return kind == TextureKind::Cube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D; }
+        struct ReadbackState
+        {
+            static constexpr std::array<GLenum,8> settings{GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH,
+                GL_PACK_IMAGE_HEIGHT, GL_PACK_SKIP_PIXELS, GL_PACK_SKIP_ROWS, GL_PACK_SKIP_IMAGES,
+                GL_PACK_SWAP_BYTES, GL_PACK_LSB_FIRST};
+            std::array<GLint,8> saved{};
+            GLint buffer{};
+            ReadbackState()
+            {
+                glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&buffer);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+                for (size_t i=0; i<settings.size(); ++i) {
+                    glGetIntegerv(settings[i],&saved[i]);
+                    glPixelStorei(settings[i],i ? 0 : 1);
+                }
+            }
+            ~ReadbackState()
+            {
+                for (size_t i=0; i<settings.size(); ++i) glPixelStorei(settings[i],saved[i]);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
+            }
+        };
         struct UploadState
         {
             GLenum target;
@@ -87,6 +109,19 @@ namespace GEngine::Asset
         GpuMemoryCharge charge;
         GLuint name = 0;
         GLenum blockFormat{};
+        bool greenOnly{};
+        // Keep the actual allocation alive through independent registry changes.
+        // The driver can charge host commit per view even for identical storage.
+        struct Store {
+            GpuMemoryCharge charge;
+            GLuint name{};
+            ~Store(){if(name)glDeleteTextures(1,&name);}
+        };
+        std::shared_ptr<Store> shared;
+        std::array<std::shared_ptr<Store>,2> sources;
+        std::array<TextureHandle,2> planes{};
+        GLuint sampled[2]{};
+        std::unique_ptr<TextureResource> logical;
         GLint unitLimit = 0;
         Storage() { glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &unitLimit); }
         SDL_GLContext context = SDL_GL_GetCurrentContext();
@@ -95,7 +130,8 @@ namespace GEngine::Asset
             if (!name) return;
             GLContextThread::RequireCurrent("Texture retirement");
             AssetDetail::RequireInvariant(SDL_GL_GetCurrentContext() == context);
-            glDeleteTextures(1, &name);
+            if(!shared && !sources[0])glDeleteTextures(1, &name);
+            if(sampled[0] || sampled[1])glDeleteTextures(2,sampled);
         }
     };
     TextureResource::TextureResource() noexcept = default;
@@ -226,6 +262,11 @@ namespace GEngine::Asset
     {
         if(!view.m_Image || !*view.m_Image)return {};
         const auto& image=*view.m_Image;
+        return DescribeStoredImage(image);
+    }
+    std::optional<AssetDetail::TextureBackend::StoredImage> AssetDetail::TextureBackend::DescribeStoredImage(const TextureResource& image)
+    {
+        if(!image)return {};
         const auto& d=image.Description();
         const bool sky = d.kind == TextureKind::Cube && d.format == TextureFormat::RGB16Float;
         const bool image2D = d.kind == TextureKind::Image2D &&
@@ -234,15 +275,24 @@ namespace GEngine::Asset
             return {};
         const bool blocks=image.m_Storage->blockFormat!=0;
         if(!glGetTextureSubImage || (blocks && !glGetCompressedTextureSubImage))return {};
-        return StoredImage{d,blocks};
+        const auto& s=*image.m_Storage;
+        return StoredImage{d,blocks,s.greenOnly,s.planes,bool(s.shared)};
     }
     std::expected<void,TextureError> AssetDetail::TextureBackend::ReadStoredRows(const TextureView& view,
         const StoredImage& layout,int level,int row,int count,std::span<std::byte> destination)
     {
-        GLContextThread::RequireCurrent("Scene switch image readback");
-        const auto actual=DescribeStoredImage(view);
-        if(!actual || actual->desc!=layout.desc || actual->blocks!=layout.blocks ||
-           view.m_Image->m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 || level>=layout.Levels())
+        if (!view.m_Image)
+            return std::unexpected(TextureError{TextureErrorCode::InvalidView,{},"Missing scene image."});
+        return ReadStoredRows(*view.m_Image,layout,level,row,count,destination);
+    }
+    std::expected<void,TextureError> AssetDetail::TextureBackend::ReadStoredRows(const TextureResource& image,
+        const StoredImage& layout,int level,int row,int count,std::span<std::byte> destination)
+    {
+        GLContextThread::RequireCurrent("Stored image readback");
+        const auto actual=DescribeStoredImage(image);
+        if(!actual || actual->desc!=layout.desc || actual->blocks!=layout.blocks || actual->greenOnly!=layout.greenOnly ||
+           actual->planes!=layout.planes || actual->opaque!=layout.opaque ||
+           image.m_Storage->context!=SDL_GL_GetCurrentContext() || level<0 || level>=layout.Levels())
             return std::unexpected(TextureError{TextureErrorCode::InvalidView,{},"Scene switch image version changed."});
         const int h=std::max(1,layout.desc.height>>level),w=std::max(1,layout.desc.width>>level);
         const bool sky = layout.desc.kind == TextureKind::Cube;
@@ -251,26 +301,28 @@ namespace GEngine::Asset
            (layout.blocks && ((row%4)!=0 || (count%4!=0 && row+count!=h))) ||
            destination.size()!=layout.RowBytes(level)*(layout.blocks?(count+3)/4:count))
             return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid scene switch image rows."});
-        constexpr std::array<GLenum,8> keys{GL_PACK_ALIGNMENT,GL_PACK_ROW_LENGTH,GL_PACK_IMAGE_HEIGHT,GL_PACK_SKIP_PIXELS,
-            GL_PACK_SKIP_ROWS,GL_PACK_SKIP_IMAGES,GL_PACK_SWAP_BYTES,GL_PACK_LSB_FIRST};
-        GLint buffer{};std::array<GLint,8> previous{};
-        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&buffer);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
-        for(size_t i=0;i<keys.size();++i){glGetIntegerv(keys[i],&previous[i]);glPixelStorei(keys[i],i?0:1);}
-        const auto name=view.m_Image->m_Storage->name;
-        if(layout.blocks)glGetCompressedTextureSubImage(name,level,0,row,0,w,count,1,GLsizei(destination.size()),destination.data());
+        ReadbackState pack;
+        const auto name=image.m_Storage->name;
+        if(layout.planes[0]){
+            return TransferPlanes(image,level,row,w,count,destination,{});
+        }
+        else if(layout.blocks)glGetCompressedTextureSubImage(name,level,0,row,0,w,count,1,GLsizei(destination.size()),destination.data());
         else if (sky) glGetTextureSubImage(name, level, 0, row % h, row / h, w, count, 1, GL_RGB,
             GL_HALF_FLOAT, GLsizei(destination.size()), destination.data());
         else glGetTextureSubImage(name,level,0,row,0,w,count,1,layout.desc.format==TextureFormat::PackedMaterialBG8?GL_RG:GL_RGBA,
             GL_UNSIGNED_BYTE,GLsizei(destination.size()),destination.data());
-        for(size_t i=0;i<keys.size();++i)glPixelStorei(keys[i],previous[i]);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER,buffer);
         if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Scene switch image readback failed."});
+        // GL_RG reads the raw R8 store as (green,0), ignoring the sample swizzle.
+        if(layout.greenOnly)for(size_t i=0;i<destination.size();i+=2)std::swap(destination[i],destination[i+1]);
+        if(layout.opaque)for(size_t i=3;i<destination.size();i+=4)destination[i]=std::byte{255};
         return {};
     }
-    std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc,bool nativeBlocks)
+    std::expected<TextureResource,TextureError> AssetDetail::TextureBackend::BeginStoredLevels(const TextureDesc& desc,bool nativeBlocks,bool greenOnly)
     {
         GLContextThread::RequireCurrent("Stored texture mip allocation");
+        if(greenOnly && (nativeBlocks || desc.format!=TextureFormat::PackedMaterialBG8 ||
+                         desc.mips!=TextureMipIntent::Generate || desc.width>65536))
+            return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Invalid single-channel material."});
         if (!nativeBlocks && desc.usage == TextureUsage::Sampled) {
             const bool sky = desc.kind == TextureKind::Cube && desc.format == TextureFormat::RGB16Float &&
                              desc.mips == TextureMipIntent::Generate;
@@ -292,6 +344,11 @@ namespace GEngine::Asset
         auto bytes=AllocationBytes(desc,*format);
         const int levels=std::bit_width(unsigned(std::max(desc.width,desc.height)));
         auto internal=static_cast<GLenum>(format->internal);
+        if(greenOnly){
+            internal=GL_R8;
+            bytes/=2;
+            texture.m_Storage->greenOnly=true;
+        }
         if(nativeBlocks){
             internal=desc.format==TextureFormat::PackedMaterialBG8?GL_COMPRESSED_RG_RGTC2:
                 desc.colorSpace==TextureColorSpace::SRGB?GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM:GL_COMPRESSED_RGBA_BPTC_UNORM;
@@ -309,7 +366,7 @@ namespace GEngine::Asset
         if(!name)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Stored texture name allocation failed."});
         glTextureStorage2D(name,levels,internal,desc.width,desc.height);
         if(desc.format==TextureFormat::PackedMaterialBG8){
-            const GLint mapping[]{GL_ZERO,GL_GREEN,GL_RED,GL_ONE};
+            const GLint mapping[]{GL_ZERO,greenOnly?GL_RED:GL_GREEN,greenOnly?GL_ZERO:GL_RED,GL_ONE};
             glTextureParameteriv(name,GL_TEXTURE_SWIZZLE_RGBA,mapping);
         }
         glTextureParameteri(name,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
@@ -357,14 +414,37 @@ namespace GEngine::Asset
         }else{
             if(bytes.size()!=size_t(w)*count*format->channels)
                 return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip byte count."});
-            glTextureSubImage2D(name,level,0,row,w,count,format->external,GL_UNSIGNED_BYTE,bytes.data());
+            if(Split(texture)){
+                ReadbackState pack;
+                return TransferPlanes(texture,level,row,w,count,{},bytes);
+            }
+            if(texture.m_Storage->greenOnly){
+                // Bounded stripes work for both cache upload and scene rollback.
+                // Recheck every source byte before exposing the replacement.
+                std::array<std::byte,65536> stripe;
+                const int rows=int(stripe.size()/w);
+                for(int first=0;first<count;first+=rows){
+                    const int height=std::min(rows,count-first);
+                    const auto* source=bytes.data()+2*size_t(first)*w;
+                    for(int i=0;i<height*w;++i){
+                        if(source[2*i]!=std::byte{})
+                            return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Material blue channel changed."});
+                        stripe[i]=source[2*i+1];
+                    }
+                    glTextureSubImage2D(name,level,0,row+first,w,height,GL_RED,GL_UNSIGNED_BYTE,stripe.data());
+                }
+            }else glTextureSubImage2D(name,level,0,row,w,count,format->external,GL_UNSIGNED_BYTE,bytes.data());
         }
         if(glGetError()!=GL_NO_ERROR)return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Stored mip upload failed."});
         return {};
     }
 
+#include "MaterialPlanes.inl"
+
     std::expected<TextureResource,TextureError> TextureResource::ExpandPackedMaterial() const
     {
+        if (*this && (m_Storage->sources[0] || m_Storage->shared))
+            return AssetDetail::TextureBackend::LogicalCopy(*this);
         if (!*this || m_Desc.format != TextureFormat::PackedMaterialBG8)
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription, {}, "Expected a packed material image."});
         GLContextThread::RequireCurrent("Packed material border conversion");
@@ -421,11 +501,14 @@ namespace GEngine::Asset
                 const int rows=std::min(stripe,h-y);
                 // Raw RG stores logical blue/green. BGRA transfer reconstructs (0,G,B,255).
                 // Both ends use the same GPU buffer. No mapping, CPU readback or fence wait.
-                glGetTextureSubImage(m_Storage->name,level,0,y,0,w,rows,1,GL_BGRA,GL_UNSIGNED_BYTE,bytes,nullptr);
-                glTexSubImage2D(GL_TEXTURE_2D,level,0,y,w,rows,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+                // A green-only page needs no CPU expansion either. GREEN supplies (0,G,0,1).
+                glGetTextureSubImage(m_Storage->name,level,0,y,0,w,rows,1,m_Storage->greenOnly?GL_RED:GL_BGRA,GL_UNSIGNED_BYTE,bytes,nullptr);
+                glTexSubImage2D(GL_TEXTURE_2D,level,0,y,w,rows,m_Storage->greenOnly?GL_GREEN:GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
             }
             if(m_Desc.mips==TextureMipIntent::None || (w==1 && h==1))break;
         }
+        if(glGetError()!=GL_NO_ERROR)
+            return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Material border conversion failed."});
         full->m_Desc.mips=m_Desc.mips;
         if(m_Desc.mips==TextureMipIntent::Generate)glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
         return full;
@@ -438,7 +521,11 @@ namespace GEngine::Asset
             (desc.mips!=TextureMipIntent::None && desc.mips!=TextureMipIntent::Generate))
             return std::unexpected(TextureError{TextureErrorCode::InvalidDescription,{},"Staging requires a sampled RGBA8 image."});
         StagedRgbaUpload upload;upload.m_Mips=desc.mips;desc.mips=TextureMipIntent::None;
-        auto image=TextureResource::Create(desc);if(!image)return std::unexpected(image.error());
+        const bool immutable = desc.kind==TextureKind::Image2D && desc.format==TextureFormat::RGBA8 &&
+            upload.m_Mips==TextureMipIntent::Generate && glTextureStorage2D && glTextureView;
+        if(immutable)desc.mips=upload.m_Mips;
+        auto image=immutable ? AssetDetail::TextureBackend::BeginStoredLevels(desc) : TextureResource::Create(desc);
+        if(!image)return std::unexpected(image.error());
         desc.mips=upload.m_Mips;
         if(!image->m_Storage->charge.Resize(desc.kind==TextureKind::Cube?GpuMemoryKind::Environment:GpuMemoryKind::Texture,AllocationBytes(desc,*Convert(desc))))
             return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Staged image and mip levels exceed the available GPU memory budget."});
@@ -547,7 +634,36 @@ namespace GEngine::Asset
         if (view.m_Image && view.m_Image->m_Storage)
         {
             AssetDetail::RequireInvariant(view.m_Image->m_Storage->context == SDL_GL_GetCurrentContext());
-            return view.m_Image->m_Storage->name;
+            auto& s=*view.m_Image->m_Storage;
+            if(s.shared){
+                if(!s.sampled[0]){
+                    const auto& d=view.m_Image->Description();
+                    GLuint sample{};
+                    glGenTextures(1,&sample);
+                    glTextureView(sample,GL_TEXTURE_2D,s.name,Convert(d)->internal,0,StoredImage{d}.Levels(),0,1);
+                    glTextureParameteri(sample,GL_TEXTURE_SWIZZLE_A,GL_ONE);
+                    glTextureParameteri(sample,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+                    if(GLAD_GL_EXT_texture_filter_anisotropic){
+                        GLfloat af=1;glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&af);
+                        glTextureParameterf(sample,GL_TEXTURE_MAX_ANISOTROPY_EXT,af);
+                    }
+                    if(glGetError()!=GL_NO_ERROR){
+                        glDeleteTextures(1,&sample);
+                        return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Opaque material view failed."});
+                    }
+                    s.sampled[0]=sample;
+                }
+                return s.sampled[0];
+            }
+            if(!s.sources[0])return s.name;
+            // A non-scalar consumer needs all four logical channels at once.
+            if(!s.logical){
+                auto copy=LogicalCopy(*view.m_Image);
+                if(!copy)return std::unexpected(copy.error());
+                s.logical.reset(new(std::nothrow) TextureResource(std::move(*copy)));
+                if(!s.logical)return std::unexpected(TextureError{TextureErrorCode::Allocation,{},"Material copy failed."});
+            }
+            return Name(*s.logical);
         }
         if (view.m_Attachment)
         {

@@ -351,7 +351,7 @@ namespace GEngine::RenderDetail
         return bind(*entry);
     }
     std::expected<ShadowPool::Cache*,SubmissionError> ShadowPool::Acquire(const ShadowProjection& p,
-        Cache* previous,std::uint64_t budget,std::uint64_t externalBytes)
+        Cache* previous,std::uint64_t budget,std::uint64_t externalBytes,bool preserve)
     {
         const bool spot=p.kind==Kind::Spot;
         // A resolution change must leave this light's last usable image intact
@@ -361,7 +361,7 @@ namespace GEngine::RenderDetail
                 entry.view==p.view && (!previous || entry.touched>previous->touched))previous=&entry;
         }
         std::shared_ptr<SpotPage> page;
-        const auto reusable=[&](const Cache& entry){return &entry!=previous && !entry.used &&
+        const auto reusable=[&](const Cache& entry){return !preserve && &entry!=previous && !entry.used && !entry.staged &&
             entry.touched+1<serial_ && entry.image.use_count()==1;};
         if(spot){
             for(const auto& weak:spotPages_){
@@ -430,11 +430,13 @@ namespace GEngine::RenderDetail
         return free;
     }
     std::expected<void,SubmissionError> ShadowPool::Reserve(const ShadowProjection& p,
-        std::uint64_t budget,std::uint64_t externalBytes)
+        std::uint64_t budget,std::uint64_t externalBytes,bool stageQuality)
     {
-        for(const auto& entry:cache_)
-            if(entry.image && entry.kind==p.kind && entry.light==p.light && entry.view==p.view && entry.resolution==p.resolution)
+        for(auto& entry:cache_)
+            if(entry.image && entry.kind==p.kind && entry.light==p.light && entry.view==p.view && entry.resolution==p.resolution){
+                entry.staged|=stageQuality;
                 return {};
+            }
         // Spots can share an existing page. A new cube or cascade array
         // needs all of its layers while the last valid generation is live.
         if(p.kind!=Kind::Spot){
@@ -444,9 +446,25 @@ namespace GEngine::RenderDetail
                 "Shadow edit requires {} MiB of GPU memory. {} MiB available. Previous settings kept.",
                 bytes>>20,room>>20),SubmissionCode::InvalidShadowSettings});
         }
-        auto reserved=Acquire(p,nullptr,budget,externalBytes);
+        auto reserved=Acquire(p,nullptr,budget,externalBytes,stageQuality);
         if(!reserved)return std::unexpected(reserved.error());
+        (*reserved)->staged=(*reserved)->newTarget=stageQuality;
         return {};
+    }
+
+    void ShadowPool::FinishQuality(bool publish) noexcept
+    {
+        // No draw or submission runs inside this frame-boundary transaction.
+        // On refusal only remove pages allocated for this attempt. On success
+        // release replaced depth for the same owner, retaining external leases.
+        if(publish)for(const auto& next:cache_)if(next.staged)
+            for(auto& prior:cache_)
+                if(!prior.staged && prior.image && prior.light==next.light && prior.view==next.view &&
+                   prior.kind==next.kind && prior.resolution!=next.resolution)prior={};
+        for(auto& entry:cache_)if(entry.staged){
+            if(!publish && entry.newTarget)entry={};
+            else entry.staged=entry.newTarget=false;
+        }
     }
     void ShadowPool::Commit(unsigned slot,FrameSubmissionStats::OwnedShadow& out,bool retain)
     {

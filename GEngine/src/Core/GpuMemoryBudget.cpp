@@ -14,12 +14,15 @@ namespace GEngine
             decltype(usage.byKind) atPeak{};
             decltype(usage.byKind) refusedByKind{};
             ~PeakCapture(){
-                const auto* output=SDL_getenv("GENGINE_PASS_TIMING_OUTPUT");
-                const auto* opening = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE");
-                if (!usage.peak || ((!output || !*output) && (!opening || !*opening))) return;
+                if (!usage.peak) return;
                 try{
-                    const auto directory = output && *output ? std::filesystem::path(output) :
-                        PathFromUtf8(opening).parent_path();
+                    // On Windows the next SDL_getenv may reuse the same buffer.
+                    std::filesystem::path directory;
+                    if (const auto* output = SDL_getenv("GENGINE_PASS_TIMING_OUTPUT"); output && *output)
+                        directory = PathFromUtf8(output);
+                    else if (const auto* opening = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"); opening && *opening)
+                        directory = PathFromUtf8(opening).parent_path();
+                    else return;
                     std::ofstream stream(directory / "gpu-memory.csv");
                     stream<<"limit,peak,liveAtExit,refusals,texture,mesh,shadow,viewport,thumbnail,submission,transfer,environment"
                           <<",refusedTexture,refusedMesh,refusedShadow,refusedViewport,refusedThumbnail,refusedSubmission,refusedTransfer,refusedEnvironment,lastRequest,lastAvailable\n"
@@ -82,7 +85,21 @@ namespace GEngine
     bool GpuMemoryCharge::Resize(GpuMemoryKind kind,std::uint64_t bytes) noexcept {
         if (kind >= GpuMemoryKind::Count || (bytes_ && kind != kind_)) return false;
         if (bytes == bytes_) return true;
-        const auto available = bytes_ + (bytes > bytes_ ? GrowthRoom(bytes - bytes_ >= 4 * StaticLighting::MiB).available : 0);
+        const bool large = bytes > bytes_ && bytes - bytes_ >= 4 * StaticLighting::MiB;
+        const auto room = bytes > bytes_ ? GrowthRoom(large) : GpuGrowthRoom{};
+        const auto available = bytes_ + room.available;
+        // Record the actual decision sample. A later device query after rollback
+        // cannot distinguish external pressure from a logical limit.
+        if (bytes > available || (large && (kind == GpuMemoryKind::Viewport || kind == GpuMemoryKind::Shadow))) {
+            if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"); path && *path) {
+                try {
+                    std::ofstream(PathFromUtf8(path),std::ios::app)
+                        << "admit," << unsigned(kind) << ',' << bytes_ << ',' << bytes << ',' << usage.live << ','
+                        << room.logical << ',' << room.sampled << ',' << room.device << ',' << room.reserve << ','
+                        << available << ',' << (bytes <= available) << '\n';
+                } catch (...) { /* Diagnostics never affect admission. */ }
+            }
+        }
         if (bytes > available) {
             ++usage.refused;
             ++capture.refusedByKind[static_cast<std::size_t>(kind)];

@@ -139,6 +139,7 @@ std::size_t EnvironmentShaderRefresh::Commit()
         published.diffuse.Swap(staged.diffuse);
         published.specular.Swap(staged.specular);
         published.sourcePreview.Swap(staged.sourcePreview);
+        published.preview.swap(staged.preview);
         published.lut.swap(staged.lut);
         published.kernels->luts = s.kernels->luts;
         published.restored = false;

@@ -11,6 +11,7 @@ struct SceneOpening
     // Image order is fixed by the inventory. Each surface becomes eligible at
     // its last dependency, even if an earlier surface is waiting on a shader.
     std::vector<std::vector<std::string>> surfacesAfter;
+    std::set<Asset::TextureHandle> unusedImages;
     std::deque<std::string> readySurfaces;
     EntityRenderId editorView{};
     std::optional<ModelCache::Published> model;
@@ -40,7 +41,15 @@ struct SceneOpening
     size_t initialLive{};
     bool planned{}, balanced{}, viewReady{}, exhausted{};
     const std::vector<std::filesystem::path> libraryRoots;
-    struct Image { TextureRecord record; OpeningImage pixels; DerivedTexture::Request derived; Clock::duration workerTime{}; };
+    struct Image {
+        TextureRecord record;
+        OpeningImage pixels;
+        DerivedTexture::Request derived;
+        Clock::duration workerTime{};
+        bool greenOnly{}, generated{};
+        std::vector<std::byte> tail;
+    };
+    std::optional<Asset::TextureResource> mipSource;
     std::optional<Asset::TextureResource> storedTexture;
     unsigned storedLevel{};
     int storedRow{};
@@ -59,8 +68,11 @@ struct SceneOpening
     const std::filesystem::path derivedDirectory;
     const std::string mipDriver;
     DerivedMipTransfer mipTransfer;
+    Asset::AssetDetail::TextureBackend::PlanePacker packer;
+    size_t sharedImages{},sharedImageBytes{};
+    Clock::duration sharingTime{};
     SceneTransferBoundary captureBoundary;
-    std::array<bool,3> checkedMipFormat{};
+    std::array<bool,4> checkedMipFormat{};
     // Destroy/join the queue before releasing anything borrowed by a request.
     std::atomic_bool cancelled{};
     ThumbnailService worker;
@@ -143,10 +155,14 @@ struct SceneOpening
 
     // Forecast is a target for voluntary reclamation. Only definitive requirements
     // can refuse admission. Never carry unused credit into the next allocation.
-    Result<bool> EnsureSpace(size_t target, size_t required, size_t lighting = 0)
+    Result<bool> EnsureSpace(size_t target, size_t required, size_t lighting = 0, size_t deferred = 0)
     {
         const auto room = GpuMemoryCharge::Forecast(lighting);
-        if (residency && !exhausted && (target > room.available || residency->InFlight())) {
+        // First shader use can make already charged buffers board-resident.
+        // This is an advisory device forecast only. Never charge them twice
+        // to the logical ledger or use this estimate for a hard refusal.
+        const bool pressure = room.sampled && deferred && room.device < room.reserve + target + deferred;
+        if (residency && !exhausted && (pressure || target > room.available || residency->InFlight())) {
             auto released = residency->MakeRoom(*doc);
             if (released) {
                 if (*released) {
@@ -254,7 +270,11 @@ struct SceneOpening
             mipTransfer.incomplete = false;
         }
         mipTransfer.ReleaseBuffer();
-        auto ready = EnsureSpace(plan.AfterUploads(), std::max(plan.EnvironmentPeak(), plan.firstSpot));
+        // Neither driver staging nor SSBO readback proves residency for
+        // the first lit draw. Allow for the complete lighting payload and
+        // the largest reusable multisample visibility image on switches.
+        const auto firstUse = plan.lighting + plannedViews.sampleOwners;
+        auto ready = EnsureSpace(plan.AfterUploads(), std::max(plan.EnvironmentPeak(), plan.firstSpot), 0, firstUse);
         if (ready && *ready && traceLoading) {
             TracePlan("before-sky", GpuMemoryCharge::Forecast());
             if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
@@ -272,7 +292,14 @@ struct SceneOpening
 
     void QueueSurfaces()
     {
-        for (auto& uri : surfacesAfter[imagesReady]) readySurfaces.push_back(std::move(uri));
+        for (auto& uri : surfacesAfter[imagesReady]) {
+            const auto& cache=doc->MaterialAssets().textures;
+            for(const auto& slot:plan.inventory.materials.at(uri).bindings) if(slot){
+                const auto i=cache.find(slot->asset.uri);
+                if(i!=cache.end())unusedImages.erase(i->second.handle);
+            }
+            readySurfaces.push_back(std::move(uri));
+        }
     }
 
     std::vector<SceneAssetRef> FollowingModels(const SceneAssetRef& first) const
@@ -390,7 +417,23 @@ struct SceneOpening
             if(!decoded)return std::unexpected(decoded.error());
             if(!derived.baseKey.empty() && !derived.nativeBlocks)DerivedTexture::Trace(derived.baseHit?"base-hit":(derived.baseStored?"base-stored":"base-miss"),
                 derived,decoded->Pixels().size());
-            return Image{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{}};
+            Image next{std::move(*t),std::move(*decoded),std::move(derived),traceLoading?Clock::now()-start:Clock::duration{}};
+            auto& saved=next.derived;
+            const auto& im=next.pixels.image;
+            if(next.pixels.format==Asset::TextureFormat::PackedMaterialBG8 && !saved.nativeBlocks &&
+               next.record.mips==Asset::TextureMipIntent::Generate && im.width<=65536 && ZeroBlue(next.pixels.Pixels())){
+                if(!saved.mips.empty())next.greenOnly=saved.channels==2 && ZeroBlue(saved.mips);
+                else {
+                    // Keep CPU scratch within this image ticket, including an in-place
+                    // packed decode that can still own the original RGBA allocation.
+                    const auto bytes=DerivedTexture::MipBytes(im.width,im.height,2);
+                    if(bytes && bytes<=(32u<<20) && size_t(im.width)*im.height*4+bytes<=imageBudget){
+                        try { next.tail.resize(bytes); }
+                        catch(const std::bad_alloc&) { /* Keep the ordinary two-channel image. */ }
+                    }
+                }
+            }
+            return next;
         });
     }
 
@@ -411,6 +454,107 @@ struct SceneOpening
             prefetched = task->get_future();
             prefetchRef = ref;
         }
+    }
+
+    static bool ZeroBlue(std::span<const std::byte> bg){
+        if(bg.empty() || bg.size()%2)return false;
+        size_t i=0;
+        for(;i+8<=bg.size();i+=8){
+            std::uint64_t word;
+            std::memcpy(&word,bg.data()+i,sizeof(word));
+            if(word&0x00ff00ff00ff00ffull)return false;
+        }
+        for(;i<bg.size();i+=2)if(bg[i]!=std::byte{})return false;
+        return true;
+    }
+
+    // A cache miss must use the same driver-generated RG8 mips as a cache hit.
+    // Read only the lower levels of the unpublished source. Never regenerate
+    // them in R8, where the implementation's filter can differ. Bound each
+    // slice by the existing upload budget and leave the incumbent untouched.
+    Result<bool> ReadPackedMips()
+    {
+        using Backend=Asset::AssetDetail::TextureBackend;
+        const Backend::StoredImage layout{mipSource->Description()};
+        while(storedLevel<unsigned(layout.Levels())){
+            const auto stride=layout.RowBytes(storedLevel);
+            const int height=std::max(1,layout.desc.height>>storedLevel);
+            const int rows=std::min(height-storedRow,int(remainingBytes/stride));
+            const auto bytes=rows*stride;
+            if(!rows || !AdmitUpload(bytes))return false;
+            auto part=std::span(image->tail).subspan(storedOffset,bytes);
+            auto copied=Backend::ReadStoredRows(*mipSource,layout,storedLevel,storedRow,rows,part);
+            if(!copied)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},copied.error().message});
+            if(!ZeroBlue(part))return true; // Preserve the full original on any nonzero byte.
+            storedOffset+=bytes;
+            storedRow+=rows;
+            if(storedRow==height){++storedLevel;storedRow=0;}
+        }
+        // The base and exact mip tail now reconstruct the complete image.
+        // Release the private source before admitting the final store.
+        mipSource.reset();
+        auto& saved=image->derived;
+        saved.mips=std::move(image->tail);
+        saved.channels=2;
+        image->greenOnly=image->generated=true;
+        return true;
+    }
+
+    // Only new images of the same material are eligible. Their first
+    // dependent surface has not been published. Never repurpose an incumbent,
+    // a retained image, or a store with external leases.
+    Result<void> SharePlanes(const SceneAssetRef& ref,Asset::TextureHandle handle)
+    {
+        if(unusedImages.size()<2 || plan.inventory.images.at(ref.uri).border)return {};
+        auto& cache=doc->MaterialAssets().textures;
+        auto& r=doc->Resources();
+        Asset::TextureHandle color{},normal{};
+        for(const auto& uri:surfacesAfter[imagesReady+1]){
+            const auto& slots=plan.inventory.materials.at(uri).bindings;
+            if(!slots[0] || !slots[1] || !slots[2] || !slots[3] ||
+               slots[2]->asset.uri!=ref.uri || slots[3]->asset.uri!=ref.uri)continue;
+            const auto& a=cache.at(slots[0]->asset.uri);
+            const auto& b=cache.at(slots[1]->asset.uri);
+            if(a.handle==b.handle || !unusedImages.contains(a.handle) || !unusedImages.contains(b.handle) ||
+               !r.CanSuspendImage(a.handle,a.residentRevision) || !r.CanSuspendImage(b.handle,b.residentRevision))continue;
+            color=a.handle;
+            normal=b.handle;
+            break;
+        }
+        if(!color)return {};
+        uint64_t revision{};
+        size_t storedBytes{};
+        {
+            auto view=r.ProjectImageView(handle);
+            if(!view)return {};
+            const auto layout=Asset::AssetDetail::TextureBackend::DescribeStoredImage(*view);
+            if(!layout)return {};
+            storedBytes=layout->ResidentBytes();
+            revision=view->Revision();
+        }
+        if(!r.CanSuspendImage(handle,revision))return {};
+        const auto start=traceLoading?Clock::now():Clock::time_point{};
+        Asset::TextureResource packed;
+        auto take=r.ExchangePrivateImage(handle,revision,packed);
+        if(!take || !*take)return {};
+        bool shared=false;
+        {
+            auto blue=r.ProjectImageView(color),green=r.ProjectImageView(normal);
+            if(blue && green){
+                auto done=packer.Share(packed,*blue,*green);
+                if(!done)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},done.error().message});
+                shared=*done;
+            }
+        }
+        auto replaced=r.ExchangePrivateImage(handle,revision+1,packed);
+        if(!replaced || !*replaced)
+            return std::unexpected(Project::Error{Project::ErrorCode::Conflict,{},"Could not publish material storage."});
+        if(traceLoading)sharingTime+=Clock::now()-start;
+        if(shared){
+            ++sharedImages;
+            sharedImageBytes+=storedBytes;
+        }
+        return {};
     }
 
     Result<bool> Texture(const SceneAssetRef& ref)
@@ -467,6 +611,7 @@ struct SceneOpening
         if (!balanced) return false;
         PrefetchNext(ref);
         auto handle=pixels.existing;
+        if(handle)unusedImages.erase(handle);
         std::shared_ptr<const DerivedTexture::Backing> backing = image->derived.backing;
         if(pixels.previousDocument){
             // A worker result is not permission to claim a later registry version.
@@ -497,18 +642,25 @@ struct SceneOpening
             d.width=im.width;d.height=im.height;d.colorSpace=t.colorSpace;d.mips=t.mips;d.orientation=t.orientation;
             d.format=pixels.format;
             if(image->derived.nativeBlocks){d.width=image->derived.width;d.height=image->derived.height;}
-            if(!upload && !storedTexture){
+            if(mipSource){
+                auto done=ReadPackedMips();
+                if(!done || !*done)return done;
+            }
+            if(!upload && !storedTexture && !mipSource){
                 const auto channels=d.format==Asset::TextureFormat::PackedMaterialBG8?2u:4u;
                 const auto bytes=image->derived.nativeBlocks?image->derived.mips.size():
                     data.size()+(d.mips==Asset::TextureMipIntent::Generate?DerivedTexture::MipBytes(d.width,d.height,channels):0);
-                auto ready=AdmitStorage(bytes);if(!ready || !*ready)return ready;
+                auto ready=AdmitStorage(image->greenOnly?bytes/2:bytes);if(!ready || !*ready)return ready;
             }
             std::expected<Asset::TextureHandle,SceneResourceError> published;
-            if(!image->derived.mips.empty()){
+            if(mipSource){
+                published=doc->Resources().PublishProjectImage(std::move(*mipSource));
+                mipSource.reset();
+            }else if(!image->derived.mips.empty()){
                 auto& saved=image->derived;
                 if(!storedTexture){
                     if(!AdmitUpload(0))return false;
-                    auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d,saved.nativeBlocks);
+                    auto next=Asset::AssetDetail::TextureBackend::BeginStoredLevels(d,saved.nativeBlocks,image->greenOnly);
                     if(!next)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},next.error().message});
                     storedTexture.emplace(std::move(*next));storedLevel=0;storedRow=0;storedOffset=0;
                 }
@@ -532,10 +684,10 @@ struct SceneOpening
                 }
                 if(!AdmitUpload(0))return false;
                 published=doc->Resources().PublishProjectImage(std::move(*storedTexture));storedTexture.reset();
-                DerivedTexture::Trace(!saved.nativeBlocks?"mip-used":saved.channels==2?"bc5-used":
+                DerivedTexture::Trace(image->generated?"green-generated":image->greenOnly?"green-used":!saved.nativeBlocks?"mip-used":saved.channels==2?"bc5-used":
                     t.colorSpace==Asset::TextureColorSpace::SRGB?"bc7-srgb-used":"bc7-linear-used",saved,saved.mips.size());
             }else
-            if(data.size()<=UploadBytes){
+            if(data.size()<=UploadBytes && image->tail.empty()){
                 if(!AdmitUpload(data.size()))return false;
                 transferredImageBytes+=data.size();
                 published=doc->Resources().PublishProjectImage(d,data);
@@ -560,19 +712,30 @@ struct SceneOpening
                 if(!AdmitUpload(0))return false;
                 auto gpu=upload->Finish();upload.reset();
                 if(!gpu)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},std::string(gpu.error().message)});
+                if(!image->tail.empty() && glGetTextureSubImage && glTextureStorage2D){
+                    mipSource.emplace(std::move(*gpu));
+                    storedLevel=1;storedRow=0;storedOffset=0;
+                    return false;
+                }
                 published=doc->Resources().PublishProjectImage(std::move(*gpu));
             }
             if(!published)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},DescribeSceneResourceError(published.error())});
             handle=*published;++cache.uploads;
+            if(d.format==Asset::TextureFormat::RGBA8 && !plan.inventory.images.at(ref.uri).border)
+                unusedImages.insert(handle);
             auto& saved=image->derived;
-            const size_t format=saved.channels==2?0:(t.colorSpace==Asset::TextureColorSpace::SRGB?1:2);
-            const bool verify=!saved.nativeBlocks && !saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
+            const size_t format=image->greenOnly?3:saved.channels==2?0:(t.colorSpace==Asset::TextureColorSpace::SRGB?1:2);
+            const bool verify=!image->generated && !saved.nativeBlocks && !saved.mips.empty() && !checkedMipFormat[format] && SDL_getenv("GENGINE_REVIEW_VERIFY_STORED_MIPS");
             if(saved.capture || verify){
                 if (mipTransfer.Start(saved, handle, verify)) {
                     if (verify) checkedMipFormat[format] = true;
                     ++mipCaptures;
                     mipCaptureBytes += mipTransfer.length;
                 }
+            }
+            if(d.format==Asset::TextureFormat::PackedMaterialBG8 && !saved.nativeBlocks){
+                auto result=SharePlanes(ref,handle);
+                if(!result)return std::unexpected(result.error());
             }
         }
         auto publishedView = doc->Resources().ProjectImageView(handle);
@@ -718,6 +881,8 @@ struct SceneOpening
                    <<meshRequests<<','<<meshHits<<','<<meshWrites<<','
                    <<std::chrono::duration<double,std::milli>(meshWorkerTime).count()<<','
                    <<plan.inventory.materials.size()<<','<<promoted<<'\n';
+                log<<"image-sharing,"<<sharedImages<<','<<sharedImageBytes<<','
+                   <<std::chrono::duration<double,std::milli>(sharingTime).count()<<'\n';
                 log<<"image-work,"<<std::chrono::duration<double,std::milli>(imageWorkerTime).count()<<','
                    <<std::chrono::duration<double,std::milli>(imageAdmissionTime).count()<<','<<transferredImageBytes<<'\n';
             }

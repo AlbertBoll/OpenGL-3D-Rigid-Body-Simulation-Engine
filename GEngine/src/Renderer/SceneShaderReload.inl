@@ -51,13 +51,16 @@ namespace SceneShaders
     Recipe SurfaceRecipe(const SceneShaderRecipe& recipe, Asset::ShaderVariantKey key)
     {
         Recipe result;
-        result.inspectPacked = [](const Asset::Shader& shader) { return InspectPacked(shader); };
+        result.inspectPacked = [blocks=recipe.SurfaceBlocks(),profile=key.value==1](const Asset::Shader& shader) {
+            return InspectPacked(shader,false,{},blocks,profile);
+        };
         result.receiver = recipe.kind == SceneMaterialKind::Lit && recipe.authored.has_value();
         result.primary = result.receiver;
         if (result.receiver)
         {
             const auto mode = recipe.authored == MaterialKind::Standard ? "Opaque" : "Masked and transparent";
-            const auto lighting = !recipe.localProbe ? "surface" : UsesDirectionalLightmap(recipe.receiver) ?
+            const auto lighting = !recipe.localProbe ? "surface" : UsesSurfaceLighting(recipe.receiver) ?
+                "Surface lighting" : UsesDirectionalLightmap(recipe.receiver) ?
                 "lightmap" : DiffuseReceiver(recipe.receiver) == IndirectReceiver::LocalProbe ? "local probe" : "irradiance field";
             result.label = std::format("{} {}{} ({}.{})", mode, lighting, key.value ? " profile" : "",
                                        int(recipe.receiver), key.value);
@@ -517,7 +520,7 @@ SceneShaderReload::SceneShaderReload(const std::filesystem::path& cacheDirectory
         "debug_line.frag", "debug_line.vert", "depth_prepass.frag", "depth_prepass.vert",
         "display.comp", "environment.vert", "fullscreen.vert", "helper.vert",
         "selection_composite.frag", "selection_resolve.frag", "selection_tiles.comp", "shadow_directional.geom",
-        "shadow_indirect.frag", "shadow_indirect.vert", "shadow_point.geom", "surface.vert",
+        "shadow_indirect.frag", "shadow_indirect.vert", "shadow_point.geom", "sun_bounds.comp", "surface.vert",
         "unlit.frag",
     };
     state->published = state->observed = Snapshot(directory, state->roots);

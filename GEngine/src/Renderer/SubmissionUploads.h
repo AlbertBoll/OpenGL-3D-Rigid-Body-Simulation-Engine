@@ -5,6 +5,7 @@
 #include "SubmissionGpuLayout.h"
 #include "Core/GpuMemoryBudget.h"
 #include "Renderer/FrameSubmission.h"
+#include "../Assets/TextureBackend.h"
 #include <glad/glad.h>
 #include <bit>
 #include <cstring>
@@ -50,12 +51,16 @@ namespace GEngine::RenderBackend
             if(role==roles.end())return {};
             std::uint32_t mask=0;
             constexpr std::string_view names[]{"albedoMap","normalMap","metallicMap","roughnessMap","aoMap","emissiveMap"};
+            const ResolvedMaterialTexture* color=nullptr;
+            const ResolvedMaterialTexture* normal=nullptr;
             const ResolvedMaterialTexture* metal=nullptr;
             const ResolvedMaterialTexture* rough=nullptr;
             const auto slots=decl.Textures();
             for(std::size_t j=0;j<slots.size();++j)if(m.Textures()[j].texture){
                 const auto found=std::ranges::find(names,slots[j].declaration.name);
                 if(found!=std::end(names))mask|=1u<<unsigned(found-std::begin(names));
+                if(found==std::begin(names))color=&m.Textures()[j];
+                if(found==std::begin(names)+1)normal=&m.Textures()[j];
                 if(found==std::begin(names)+2)metal=&m.Textures()[j];
                 if(found==std::begin(names)+3)rough=&m.Textures()[j];
             }
@@ -63,9 +68,27 @@ namespace GEngine::RenderBackend
             // independent of the presence or position of the AO texture.
             if(role->typedMaterial && (mask&2u) && HasTangentFrame(resource))
                 mask|=64u;
+            using Backend=Asset::AssetDetail::TextureBackend;
             if(metal && rough && metal->texture.Get()==rough->texture.Get() &&
-               metal->sampler.Identity()==rough->sampler.Identity() && metal->sampler.Revision()==rough->sampler.Revision())
-                mask|=128u;
+               metal->sampler.Identity()==rough->sampler.Identity() &&
+               metal->sampler.Revision()==rough->sampler.Revision()){
+                if(!Backend::Split(*metal->texture))mask|=128u;
+                else if(color && normal && role->typedMaterial && role->kind==SceneMaterialKind::Lit &&
+                    m.Pipeline().Description().alpha==AlphaMode::Opaque &&
+                    color->sampler.Get()==metal->sampler.Get() && normal->sampler.Get()==rough->sampler.Get() &&
+                    Backend::MatchesPlanes(Asset::TextureView(metal->texture),Asset::TextureView(color->texture),
+                                           Asset::TextureView(normal->texture))){
+                    bool uv=false,bg=false;
+                    const auto params=decl.Parameters();
+                    for(size_t i=0;i<params.size();++i){
+                        const auto& name=params[i].declaration.name;
+                        const auto value=m.PackedWords()[m.Parameters()[i].wordOffset];
+                        if(name=="mappingMode")uv=value==0;
+                        if(name=="materialChannels")bg=(value&15u)==6u;
+                    }
+                    if(uv && bg)mask|=256u;
+                }
+            }
             return Key{m.Instance(),m.PublicationRevision(),m.Revision(),mask,std::bit_cast<std::uint32_t>(role->opacity),role->typedMaterial};
         }
         bool Matches(const RenderFrame& frame,std::span<const ScenePipeline> roles) const
@@ -159,6 +182,11 @@ namespace GEngine::RenderBackend
                         return UploadError("typed material coverage layout",SubmissionCode::UnsupportedPipeline);
                 }
                 std::copy(material.PackedWords().begin(),material.PackedWords().end(),destination+MaterialHeaderWords);
+                // Even the independent fetch path (e.g. an older hot-reloaded
+                // shader) selects alpha from the same two physical stores.
+                if(result.keys[i].coverage&256u)for(size_t j=0;j<parameters.size();++j)
+                    if(parameters[j].declaration.name=="materialChannels")
+                        destination[MaterialHeaderWords+material.Parameters()[j].wordOffset]|=15u;
             }
             return result;
         }

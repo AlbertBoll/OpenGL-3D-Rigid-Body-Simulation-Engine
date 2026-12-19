@@ -177,6 +177,17 @@ void ProjectEditorHost::RenderOpeningViewport()
     constexpr Vec4f neutralBackground{.135f,.145f,.16f,1};
     targets.backgroundColor = &neutralBackground;
     targets.pickingEnabled = false;
+    // A switch can borrow the primary target. Keep its layer across ink-free
+    // previews. On startup stage the known grid attachment once transfers
+    // have drained and the plan fits even with overlapping sky and shadows.
+    targets.reserveOverlay = color.OverlayBytes() != 0;
+    if (!targets.reserveOverlay && !session && pendingSession && p.earlyLights &&
+        pendingSession->showGrid && !pendingSession->grid.empty() && color.IsLinearHdr() &&
+        color.GetWidth() == int(p.pixels.Width) && color.GetHeight() == int(p.pixels.Height)) {
+        const auto bytes = std::uint64_t(p.pixels.Width) * p.pixels.Height * color.GetSamples() *
+                           FramebufferTexelBytes(FramebufferFormat::RGBA8);
+        targets.reserveOverlay = bytes <= GpuMemoryCharge::Forecast().available && CheckViewAllocation(bytes);
+    }
     targets.hideSkybox = true;
     targets.texelScaledPointShadows = true;
     targets.smoothPunctualFalloff = true;

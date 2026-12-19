@@ -1,4 +1,5 @@
 #version 450 core
+#ifndef GENGINE_MESH_COMPUTE
 //out vec4 FragColor;
 
 layout(location = 0) out vec4 FragColor;
@@ -122,6 +123,8 @@ uniform uint materialChannels;
 #endif
 #endif
 
+#endif
+
 const float PI = 3.14159265359;
 
 vec3 unitOr(vec3 v, vec3 fallback)
@@ -130,14 +133,58 @@ vec3 unitOr(vec3 v, vec3 fallback)
     return squared > 1e-24 ? v * inversesqrt(squared) : fallback;
 }
 
-vec3 getNormalFromMap(vec2 uvs)
+#ifndef GENGINE_MESH_COMPUTE
+// A sample-frequency invocation does not require ordinary interpolants
+// to be at the sample. Match the material and basis to the surface address.
+#ifdef GENGINE_MESH_LIGHTS
+#define GE_SURFACE_INPUT(varyingValue) interpolateAtSample(varyingValue,gl_SampleID)
+#else
+#define GE_SURFACE_INPUT(varyingValue) (varyingValue)
+#endif
+
+#ifdef GENGINE_MESH_LIGHTS
+float meFilterRoughness(float roughness,vec3 smoothN) {
+    // Projected-space geometric GGX filtering. Use the maximum eigenvalue
+    // of the smooth-normal covariance over one MSAA stratum. Texture
+    // normals retain their own anisotropically filtered detail.
+    vec3 nx=dFdx(smoothN),ny=dFdy(smoothN);
+    float xx=dot(nx,nx),xy=dot(nx,ny),yy=dot(ny,ny);
+    float width=xx+yy+sqrt((xx-yy)*(xx-yy)+4.*xy*xy);
+    // Twice the largest eigenvalue with box variance 1/(12 * samples).
+    float kernel=width/(12.*float(max(1,gl_NumSamples)));
+    float alpha=clamp(roughness,0.,1.);
+    alpha*=alpha;
+    return sqrt(sqrt(min(1.,alpha*alpha+min(.18,kernel))));
+}
+
+vec3 meValidNormal(vec3 N,vec3 V,vec3 g) {
+    // When a smooth normal sends the reflected ray below the surface,
+    // find the shortest correction towards the face in that normal plane.
+    // Solve reflect(-V, normalize(N+t*g)).g = z. Keep the grazing limit
+    // used by Cycles, including at nearly tangent view angles.
+    float faceView=clamp(dot(V,g),0.,1.);
+    float faceNormal=dot(N,g),nv=dot(N,V);
+    float z=min(.9*faceView,.01);
+    float gap=faceView+z-2.*nv*faceNormal;
+    if(faceNormal<=0. || faceView<=0.)N=g;
+    else if(gap>0.){
+        float a=faceView-z,b=nv-z*faceNormal;
+        float d=sqrt(b*b+a*gap);
+        float t=b<0. ? (d-b)/max(a,1.e-12) : gap/max(b+d,1.e-12);
+        N=unitOr(N+t*g,g);
+    }
+    return N;
+}
+#endif
+
+vec3 getNormalFromMap(vec2 uvs,vec3 encoded)
 {
-    vec3 tangentNormal = texture(normalMap, uvs).xyz * 2.0 - 1.0;
+    vec3 tangentNormal = encoded * 2.0 - 1.0;
 #ifdef GENGINE_SHARED_OPAQUE_MATERIAL
     // Called only for a bound normal map. The original basic declaration used
     // a derivative basis, a negative bitangent and the authored green sign.
     if ((materialChannels & 127u) == 0u && (frameTextureMask & 32u) == 0u && normalConvention == 0) {
-        vec3 n = unitOr(fs_in.Normal, vec3(0, 1, 0));
+        vec3 n = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
         vec3 t = unitOr(dFdx(fs_in.FragPos) * dFdy(uvs).t - dFdy(fs_in.FragPos) * dFdx(uvs).t, vec3(0));
         vec3 b = -unitOr(cross(n, t), vec3(0));
         tangentNormal.xy *= normalStrength;
@@ -155,14 +202,14 @@ vec3 getNormalFromMap(vec2 uvs)
     vec2 st2 = dFdy(uvs);
 
     // Preserve the existing material bitangent convention.
-    vec3 N = unitOr(fs_in.Normal, vec3(0, 1, 0));
+    vec3 N = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
 #ifdef GENGINE_EXTENDED_PBR
     float determinant = st1.s*st2.t - st1.t*st2.s;
     vec3 dPdu = (Q1*st2.t - Q2*st1.t) * sign(determinant);
     vec3 dPdv = (Q2*st1.s - Q1*st2.s) * sign(determinant);
     if ((frameTextureMask & 64u) != 0u) {
-        dPdu=fs_in.WorldTangent;
-        dPdv=fs_in.WorldBitangent;
+        dPdu=GE_SURFACE_INPUT(fs_in.WorldTangent);
+        dPdv=GE_SURFACE_INPUT(fs_in.WorldBitangent);
     }
     dPdu -= N * dot(N, dPdu);
     if (dot(dPdu, dPdu) <= 1e-24) return N;
@@ -488,12 +535,20 @@ float surfaceLuminance(vec3 n,float dc,vec3 first,vec4 b,vec4 c)
 }
 #endif
 
+#ifdef GENGINE_SURFACE_LIGHTING
+bool baseLightmap(bool onlyVisibility,vec3 surfaceDx,vec3 surfaceDy,vec3 n, out vec3 irradiance, out float fallbackWeight,
+#else
 bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
+#endif
                         vec3 reflectedAxis, bool needsBroad, out vec3 broadRadiance)
 {
     // The bake stores a second, affine UV set per chart. Derivatives come
     // from world position so adjacent charts never introduce an atlas-sized LOD.
+#ifdef GENGINE_SURFACE_LIGHTING
+    vec3 p=fs_in.FragPos, dx=surfaceDx, dy=surfaceDy;
+#else
     vec3 p=fs_in.FragPos, dx=dFdx(p), dy=dFdy(p);
+#endif
     uint tri=geLightmapFirst+uint(gl_PrimitiveID);
 #ifdef GENGINE_SPATIAL_LIGHTMAP
     uint block=3u*(tri>>4u);
@@ -512,7 +567,11 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
         uint tag=geLightmapWords[row], axis=tag&3u;
         float density=uintBitsToFloat(geLightmapWords[row+1u]);
         vec2 bias=uintBitsToFloat(uvec2(geLightmapWords[row+2u],geLightmapWords[row+3u]));
+#ifdef GENGINE_SURFACE_LIGHTING
+        texel=chartPlane(interpolateAtSample(fs_in.FragPos,gl_SampleID),axis)*abs(density)+bias;
+#else
         texel=chartPlane(interpolateAtCentroid(fs_in.FragPos),axis)*abs(density)+bias;
+#endif
         if(density>0.){
             du=chartPlane(dx,axis)*density/size;
             dv=chartPlane(dy,axis)*density/size;
@@ -522,6 +581,9 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
             geChartExterior=chartExterior(tag,texel,reflectedAxis);
 #endif
     }
+#ifdef GENGINE_SURFACE_LIGHTING
+    if(onlyVisibility)return false;
+#endif
     vec2 uv=texel/size;
     vec4 a=textureGrad(geDirectionalLightmap,vec3(uv,0.),du,dv);
     vec4 b=textureGrad(geDirectionalLightmap,vec3(uv,1.),du,dv);
@@ -534,6 +596,9 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     broadRadiance=needsBroad ? tint*surfaceLuminance(reflectedAxis,dc,first,b,c) : vec3(0.);
     fallbackWeight=0.;
 #else
+#ifdef GENGINE_SURFACE_LIGHTING
+    if(onlyVisibility)return false;
+#endif
 #ifdef GENGINE_SPARSE_LIGHTMAP
     uint lane=2u*(tri&15u)+(gl_FrontFacing ? 0u : 1u);
     uint mask=geLightmapWords[2u*(tri>>4u)];
@@ -560,7 +625,11 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     vec2 size=vec2(textureSize(geDirectionalLightmap,0).xy);
     // The pixel centre can fall outside a thin triangle. Keep the lookup
     // on its sheet, with the original plane derivatives for the mip footprint.
+#ifdef GENGINE_SURFACE_LIGHTING
+    vec2 uv=(chartPlane(interpolateAtSample(fs_in.FragPos,gl_SampleID),axis)*density+bias)/size;
+#else
     vec2 uv=(chartPlane(interpolateAtCentroid(fs_in.FragPos),axis)*density+bias)/size;
+#endif
     vec2 du=chartPlane(dx,axis)*density/size, dv=chartPlane(dy,axis)*density/size;
 #ifdef GENGINE_LIGHTMAP_CELLS
     // Cells on intersected sheets only certify their own support. Point
@@ -597,6 +666,324 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
 #endif
     return true;
 }
+
+#ifdef GENGINE_SURFACE_LIGHTING
+// The side index selects one oriented panel. Each bin holds a short
+// list of triangles with a 4x4 rejection mask. Never extrapolate across
+// a cut. A miss retains the validated GELM answer for this same sample.
+layout(std430,binding=9) readonly buffer SurfaceGeometry { uint geGeometry[]; };
+layout(std430,binding=10) readonly buffer SurfaceLight { uint geCoefficients[]; };
+// The profile program only sees base-map triangle addresses. The
+// complete program handles the separate opaque side domain as well.
+#if defined(GENGINE_SURFACE_SOLID) && !defined(PROFILE_SHADOW_RECEIVER)
+#define GE_OPAQUE_SIDE
+bool sideIrradiance(uint first,vec3 n,out vec3 orientedNormal,out vec3 sh[9]);
+#endif
+#ifdef GENGINE_SURFACE_REGIONS
+layout(std430,binding=11) readonly buffer SurfaceRegions { uint geRegions[]; };
+bool packedRegion(uint root,vec3 p,out uvec3 ids){
+    uint kind=(root&0x40000000u)!=0u ? 1u:2u;
+    uint id=root&0x3fffffffu;
+    for(int depth=0;depth<=30;++depth){
+        if(kind==0u)return false;
+        if(kind==1u){
+            ids=uvec3(geRegions[10]+id*6u);
+            return true;
+        }
+        uint at=geRegions[9]+3u*id;
+        uint flags=geRegions[at],dest=geRegions[at+2u];
+        uint basis=16u+3u*(flags>>5u);
+        vec3 dir=uintBitsToFloat(uvec3(geRegions[basis],geRegions[basis+1u],geRegions[basis+2u]));
+        float v=dot(p,dir)-uintBitsToFloat(geRegions[at+1u]);
+        if((flags&16u)!=0u && abs(v)<.000002*(1.+max(abs(p.x),max(abs(p.y),abs(p.z)))))return false;
+        uint a=flags&3u;
+        if(v<0.){
+            kind=a;
+            id=a==1u?dest:id+1u;
+        }else{
+            kind=(flags>>2u)&3u;
+            id=kind==1u?dest+uint(a==1u):(a==2u?dest:id+1u);
+        }
+    }
+    return false;
+}
+bool findRegion(uint block,uint bit,vec3 p,out uvec3 ids){
+    uint mask=geRegions[block];
+    if((mask&bit)==0u)return false;
+    uint code=geRegions[geRegions[block+1u]+uint(bitCount(mask&(bit-1u)))];
+    for(int depth=0;depth<=30;++depth){
+        if(code==0u)return false;
+        if((code&0x80000000u)!=0u){
+            ids=uvec3(geRegions[10]+(code&0x7fffffffu)*geRegions[6]);
+            return true;
+        }
+        uint at=geRegions[9]+6u*((code&0x3fffffffu)-1u);
+        vec4 cut=uintBitsToFloat(uvec4(geRegions[at],geRegions[at+1u],geRegions[at+2u],geRegions[at+3u]));
+        float v=dot(p,cut.xyz)-cut.w;
+        if((code&0x40000000u)!=0u && abs(v)<.000002*(1.+max(abs(p.x),max(abs(p.y),abs(p.z)))))return false;
+        code=geRegions[at+(v<0.?4u:5u)];
+    }
+    return false;
+}
+#endif
+vec3 panelPoint(uint i){
+    return uintBitsToFloat(uvec3(geGeometry[i],geGeometry[i+1u],geGeometry[i+2u]));
+}
+vec2 panelVertex(uint i){
+    return uintBitsToFloat(uvec2(geGeometry[i],geGeometry[i+1u]));
+}
+float panelCross(vec2 a,vec2 b){return a.x*b.y-a.y*b.x;}
+struct SurfaceAddress {
+    uvec3 ids;
+    vec3 weights;
+    bool region;
+    bool valid;
+};
+SurfaceAddress geAddress;
+bool locateSurface(vec3 p,out uvec3 ids,out vec3 weights,out bool region){
+    region=false;
+    uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+    if(tri>=geGeometry[3])return false;
+    uint blk=16u+(tri>>4u)*2u;
+    uint bit=1u<<((tri&15u)*2u+(gl_FrontFacing?0u:1u));
+    uint mask=geGeometry[blk];
+    if((mask&bit)==0u){
+        weights=vec3(1,0,0);
+#if defined(GENGINE_SURFACE_REGIONS) && !defined(GENGINE_SURFACE_OPPONENT)
+        region=true;
+        return findRegion(blk,bit,p,ids);
+#else
+        return false;
+#endif
+    }
+    uint sheet=geGeometry[geGeometry[blk+1u]+uint(bitCount(mask&(bit-1u)))];
+#ifdef GENGINE_SURFACE_REGIONS
+    if((sheet&0x80000000u)!=0u){
+        weights=vec3(1,0,0);
+        region=true;
+        return packedRegion(sheet,p,ids);
+    }
+#elif defined(GENGINE_SURFACE_OPPONENT)
+    // Balanced uses the matching GELM at an optional region root.
+    if((sheet&0x80000000u)!=0u)return false;
+#endif
+    vec3 d=p-panelPoint(sheet);
+    vec3 u=panelPoint(sheet+3u),v=panelPoint(sheet+6u);
+    vec2 xy=vec2(dot(d,u),dot(d,v));
+    uvec2 dims=uvec2(geGeometry[sheet+9u],geGeometry[sheet+10u]);
+    vec2 pos=xy*uintBitsToFloat(geGeometry[sheet+11u]);
+    uvec2 cell=uvec2(clamp(floor(pos),vec2(0),vec2(dims-1u)));
+    uint gap=geGeometry[11]-geGeometry[10];
+    uint bin=geGeometry[sheet+12u]+cell.x+cell.y*dims.x-gap;
+    uint stop=geGeometry[bin+1u]-gap;
+    uint first=geGeometry[9],baseVertex=geGeometry[sheet+13u],baseFace=geGeometry[sheet+14u]-gap;
+    uvec2 fine=uvec2(clamp(floor((pos-vec2(cell))*4.),vec2(0.),vec2(3.)));
+    uint begin=geGeometry[bin]-gap;
+    uint n=stop-begin;
+    if(n==0u)return false;
+    // Address the whole-word stride separately so even very large
+    // valid bins never need a 64-bit bit address.
+    uint subcell=(fine.y*4u+fine.x)&15u;
+    uint base=begin+(n>>5u)*subcell;
+    uint column=subcell*(n&31u);
+    uint cursor=column&~31u;
+    uint bits=geGeometry[base+(cursor>>5u)]&(~0u<<(column&31u));
+    for(;;){
+        while(bits==0u){
+            cursor+=32u;
+            if(cursor>=column+n)return false;
+            bits=geGeometry[base+(cursor>>5u)];
+        }
+        uint k=cursor+uint(findLSB(bits))-column;
+        if(k>=n)return false;
+        bits&=bits-1u;
+        uint idsWord=geGeometry[begin+((n+k)>>1u)];
+        uint index=(idsWord>>(16u*((n+k)&1u)))&65535u;
+        uint pair0,pair1;
+#ifdef GENGINE_SURFACE_OPPONENT
+        {
+            uint code=geGeometry[baseFace+index];
+            uint lut=geGeometry[10];
+            if((code>>29u)<6u){
+                int delta=int(geGeometry[lut+1u+((code>>16u)&8191u)]);
+                int a=int(code&65535u);
+                pair0=uint(a)|(uint(a+bitfieldExtract(delta,0,16))<<16u);
+                pair1=uint(a+bitfieldExtract(delta,16,16))|((code>>29u)<<16u);
+            }else{
+                uint at=lut+1u+geGeometry[lut]+geGeometry[8]+2u*(code&0x1fffffffu);
+                pair0=geGeometry[at];
+                pair1=geGeometry[at+1u];
+            }
+        }
+#else
+        {
+            uint at=baseFace+2u*index;
+            pair0=geGeometry[at];
+            pair1=geGeometry[at+1u];
+        }
+#endif
+        uvec3 i=baseVertex+uvec3(pair0&65535u,pair0>>16u,pair1&65535u);
+        const float guards[6]=float[6](0.,.00001,.0001,.001,.01,.05);
+        float threshold=guards[pair1>>16u];
+        uvec3 dest=first+i*2u;
+        vec2 a=panelVertex(dest.x);
+        vec2 ab=panelVertex(dest.y)-a;
+        vec2 ac=panelVertex(dest.z)-a;
+        vec2 ap=xy-a;
+        float det=panelCross(ab,ac);
+        float b=panelCross(ap,ac);
+        float c=panelCross(ab,ap);
+        vec3 w=vec3(det-b-c,b,c);
+        if(min(min(w.x,w.y),w.z)>=threshold*det && det>0.){
+            w=max(w,vec3(0.));
+            weights=w/(w.x+w.y+w.z);
+            ids=i*geGeometry[6];
+            return true;
+        }
+    }
+    return false;
+}
+
+vec2 mixSurface(uvec3 i,vec3 w){
+    return unpackHalf2x16(geCoefficients[i.x])*w.x+unpackHalf2x16(geCoefficients[i.y])*w.y+unpackHalf2x16(geCoefficients[i.z])*w.z;
+}
+// A per-site scale is applied before linear interpolation. Keep RGB
+// channels independent, including the signed directional coefficients.
+vec3 signedRGB(uint packedWord){
+    int x=int(packedWord);
+    return vec3(bitfieldExtract(x,0,10),bitfieldExtract(x,10,10),bitfieldExtract(x,20,10));
+}
+vec4 dcScale(uint a,uint b){return vec4(unpackHalf2x16(a),unpackHalf2x16(b));}
+// Version 3 preserves FP16 RGB DC. The eight signed directional
+// terms carry luma and two independent opponent residuals each. The
+// residuals are orthogonal to linear Rec.709 luma before positivity.
+struct OpponentBlock { vec3 dc; vec3 y; float chroma; };
+OpponentBlock opponentBlock(uint a,uint b){
+    vec3 dc=vec3(unpackHalf2x16(a),unpackHalf2x16(b&65535u).x);
+    float m=dot(dc,vec3(.2126,.7152,.0722));
+    float base=max(m,exp2(-22.));
+    vec3 tint=m>0. ? dc/m : vec3(1.);
+    vec2 scales=base*exp2((vec2((b>>16u)&255u,b>>24u)-vec2(180.,178.))/vec2(32.,16.));
+    return OpponentBlock(dc,tint*(scales.x/127.),scales.y/7.);
+}
+vec3 opponentAC(OpponentBlock block,uint code){
+    int a=int(code);
+    vec2 rb=block.chroma*vec2(bitfieldExtract(a,8,4),bitfieldExtract(a,12,4));
+    float g=dot(rb,vec2(-.2126,-.0722))/.7152;
+    return block.y*float(bitfieldExtract(a,0,8))+vec3(rb.x,g,rb.y);
+}
+#ifdef GENGINE_SURFACE_REGIONS
+void regionLight(uint id,out vec3 sh[9]){
+#ifdef GENGINE_SURFACE_OPPONENT
+    {
+        OpponentBlock block=opponentBlock(geRegions[id],geRegions[id+1u]);
+        sh[0]=block.dc;
+        for(uint i=0u;i<4u;++i){
+            uint codes=geRegions[id+i+2u];
+            sh[2u*i+1u]=opponentAC(block,codes);
+            sh[2u*i+2u]=opponentAC(block,codes>>16u);
+        }
+        return;
+    }
+#else
+    if(geRegions[6]==10u){
+        vec4 record=dcScale(geRegions[id],geRegions[id+1u]);
+        sh[0]=record.rgb;
+        for(uint i=1u;i<9u;++i)sh[i]=signedRGB(geRegions[id+i+1u])*(record.w/511.);
+    }else{
+        vec2 a=unpackHalf2x16(geRegions[id]),b=unpackHalf2x16(geRegions[id+1u]),c=unpackHalf2x16(geRegions[id+2u]);
+        vec2 d=unpackHalf2x16(geRegions[id+3u]),e=unpackHalf2x16(geRegions[id+4u]),f=unpackHalf2x16(geRegions[id+5u]);
+        sh[0]=vec3(a,b.x);
+        vec3 tint=sh[0]/max(1.e-8,dot(sh[0],vec3(.2126,.7152,.0722)));
+        sh[1]=tint*b.y;sh[2]=tint*c.x;sh[3]=tint*c.y;
+        sh[4]=tint*d.x;sh[5]=tint*d.y;sh[6]=tint*e.x;
+        sh[7]=tint*e.y;sh[8]=tint*f.x;
+    }
+#endif
+}
+#endif
+void panelLight(uvec3 id,vec3 w,out vec3 sh[9]){
+#ifdef GENGINE_SURFACE_OPPONENT
+    {
+        OpponentBlock x=opponentBlock(geCoefficients[id.x],geCoefficients[id.x+1u]);
+        OpponentBlock y=opponentBlock(geCoefficients[id.y],geCoefficients[id.y+1u]);
+        OpponentBlock z=opponentBlock(geCoefficients[id.z],geCoefficients[id.z+1u]);
+        sh[0]=x.dc*w.x+y.dc*w.y+z.dc*w.z;
+        for(uint i=0u;i<4u;++i){
+            uvec3 t=id+(i+2u);
+            uint a=geCoefficients[t.x],b=geCoefficients[t.y],c=geCoefficients[t.z];
+            sh[2u*i+1u]=opponentAC(x,a)*w.x+opponentAC(y,b)*w.y+opponentAC(z,c)*w.z;
+            sh[2u*i+2u]=opponentAC(x,a>>16u)*w.x+opponentAC(y,b>>16u)*w.y+opponentAC(z,c>>16u)*w.z;
+        }
+        return;
+    }
+#else
+#ifdef GENGINE_SPATIAL_LIGHTMAP
+    // Only a spatial map may carry regions. The reader requires full
+    // 14-word coefficients for all other version-two surfaces.
+    if(geGeometry[6]==10u){
+        vec4 x=dcScale(geCoefficients[id.x],geCoefficients[id.x+1u]);
+        vec4 y=dcScale(geCoefficients[id.y],geCoefficients[id.y+1u]);
+        vec4 z=dcScale(geCoefficients[id.z],geCoefficients[id.z+1u]);
+        sh[0]=x.rgb*w.x+y.rgb*w.y+z.rgb*w.z;
+        vec3 weighted=vec3(x.w,y.w,z.w)*w/511.;
+        for(uint i=1u;i<9u;++i){
+            uvec3 t=id+(i+1u);
+            sh[i]=signedRGB(geCoefficients[t.x])*weighted.x+signedRGB(geCoefficients[t.y])*weighted.y+signedRGB(geCoefficients[t.z])*weighted.z;
+        }
+        return;
+    }
+#endif
+    for(uint j=0u;j<4u;++j){
+        vec2 a=mixSurface(id+3u*j,w),b=mixSurface(id+3u*j+1u,w),c=mixSurface(id+3u*j+2u,w);
+        sh[2u*j]=vec3(a,b.x);
+        sh[2u*j+1u]=vec3(b.y,c);
+    }
+    sh[8]=vec3(mixSurface(id+12u,w),mixSurface(id+13u,w).x);
+#endif
+}
+
+bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
+                        vec3 reflectedAxis, bool needsBroad, out vec3 broadRadiance)
+{
+    vec3 sdx=dFdx(fs_in.FragPos),sdy=dFdy(fs_in.FragPos),g=cross(sdx,sdy);
+    vec3 w,sh[9];
+    uvec3 ids;
+    bool region;
+#ifdef GE_OPAQUE_SIDE
+    // Independent opaque primitives have no valid GELM offset, even on a
+    // miss. Return to the material's original provider without an atlas read.
+    if(geLightmapFirst>=0x40000000u){
+        vec3 oriented;
+        fallbackWeight=0.;
+        broadRadiance=vec3(0.);
+        if(!sideIrradiance(geLightmapFirst-0x40000000u+1u,n,oriented,sh))return false;
+        irradiance=bakedIrradiance(oriented,sh);
+        if(needsBroad)broadRadiance=bakedIrradiance(reflectedAxis,sh);
+        return true;
+    }
+#endif
+    bool hit=geAddress.valid;
+    if(hit){
+        ids=geAddress.ids;
+        w=geAddress.weights;
+        region=geAddress.region;
+    }
+    bool found=false;
+    if(!hit || !needsBroad)
+        found=baseLightmap(hit,sdx,sdy,n,irradiance,fallbackWeight,reflectedAxis,needsBroad,broadRadiance);
+    if(!hit)return found;
+#ifdef GENGINE_SURFACE_REGIONS
+    if(region)regionLight(ids.x,sh);
+    else
+#endif
+        panelLight(ids,w,sh);
+    irradiance=bakedIrradiance(dot(g,fs_in.Normal)<0.?-n:n,sh);
+    broadRadiance=needsBroad?bakedIrradiance(reflectedAxis,sh):vec3(0.);
+    fallbackWeight=0.;
+    return true;
+}
+#endif
 
 bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight)
 {
@@ -897,22 +1284,175 @@ vec3 visibleLocalReflection(vec3 globalLight,vec3 N,vec3 facing,vec3 V,float r,f
 }
 #endif
 
+#if defined(GENGINE_SURFACE_MASK) || defined(GE_OPAQUE_SIDE)
+// Use only finite, visible taps from this triangle side. The cuts and
+// directional samples are independent of the source texture UV islands.
+layout(std430,binding=11) readonly buffer SurfaceMasks { uint geMask[]; };
+vec2 maskXY(uint i){return uintBitsToFloat(uvec2(geMask[i],geMask[i+1u]));}
+vec3 maskXYZ(uint i){return uintBitsToFloat(uvec3(geMask[i],geMask[i+1u],geMask[i+2u]));}
+float cutArea(vec2 p,vec2 q){return p.x*q.y-p.y*q.x;}
+bool crossCut(vec2 x,vec2 y,vec2 a,vec2 b,vec2 dir,float e){
+    float s=cutArea(dir,a-x),t=cutArea(dir,b-x);
+    if(min(s,t)>e || max(s,t)<-e)return false;
+    vec2 ab=b-a;
+    float c=cutArea(ab,x-a),d=cutArea(ab,y-a);
+    float tol=.000012*length(ab);
+    return min(c,d)<=tol && max(c,d)>=-tol;
+}
+bool blockedCut(vec2 x,vec2 y,uint start,uint count){
+    const float eps=.000012;
+    vec2 low=min(x,y)-eps,high=max(x,y)+eps,dir=y-x;
+    float e=eps*length(dir);
+    if((count&0x40000000u)!=0u){
+        uint buckets=(count&0x20000000u)!=0u?8u:4u;
+        count&=65535u;
+        uint groups=(count+31u)>>5u;
+        vec2 lower=maskXY(start),ratio=maskXY(start+2u);
+        // Saturate to the edge bins. Four masks describe all possible
+        // X/Y overlaps for a group of 32 original directed segments.
+        vec4 v=vec4(high,low)-lower.xyxy;
+        uvec4 cell=uvec4(clamp(v*ratio.xyxy,vec4(0.),vec4(float(buckets-1u))))&(buckets-1u);
+        uvec4 base=start+4u+(cell+uvec4(0,1,2,3)*buckets)*groups;
+        uint pairs=start+4u+4u*buckets*groups;
+        uint points=pairs+count;
+        for(uint g=0u;g<groups;g++){
+            uint bits=geMask[base.x+g]&geMask[base.y+g]&geMask[base.z+g]&geMask[base.w+g];
+            while(bits!=0u){
+                uint pair=geMask[pairs+(g<<5u)+uint(findLSB(bits))];
+                bits&=bits-1u;
+                vec2 a=maskXY(points+2u*(pair&65535u)),b=maskXY(points+2u*(pair>>16u));
+                if(any(lessThan(max(a,b),low))||any(greaterThan(min(a,b),high)))continue;
+                if(crossCut(x,y,a,b,dir,e))return true;
+            }
+        }
+        return false;
+    }
+    for(uint j=0u;j<count;++j){
+        uint i=start+4u*j;
+        vec2 a=maskXY(i),b=maskXY(i+2u);
+        if(any(lessThan(max(a,b),low))||any(greaterThan(min(a,b),high)))continue;
+        if(crossCut(x,y,a,b,dir,e))return true;
+    }
+    return false;
+}
+// SLM2 stores a conservative radial bound for a dense triangle side.
+// The diamond coordinate runs counterclockwise from the positive U axis.
+// The offline projection rounds every distance down before packing it.
+bool withinSector(vec2 delta,float distance2,float radius,uint start){
+    vec2 v=abs(delta);
+    float t=v.y/max(v.x+v.y,1.e-20);
+    float arc=delta.x>=0. ? (delta.y>=0. ? t : 4.-t) : (delta.y>=0. ? 2.-t : 2.+t);
+    uint i=min(uint(16.*arc),63u);
+    uint bound=(geMask[start+(i>>2u)]>>(8u*(i&3u)))&255u;
+    float reach=float(bound)*(radius/255.);
+    return distance2<reach*reach;
+}
+bool sideIrradiance(uint first,vec3 n,out vec3 orientedNormal,out vec3 sh[9]){
+    if(first==0u)return false;
+    uint lane=2u*(first-1u+uint(gl_PrimitiveID))+(gl_FrontFacing?0u:1u);
+    if(lane>=geMask[1u])return false;
+    uint a=geMask[5u]+19u*lane;
+    uint stop=geMask[a+18u];
+    if(stop==0u)return false;
+    vec3 u=maskXYZ(a+3u),v=maskXYZ(a+6u),oriented=cross(u,v);
+    vec3 d=interpolateAtSample(fs_in.FragPos,gl_SampleID)-maskXYZ(a);
+    if(abs(dot(d,oriented))>.0003)return false;
+    vec2 p=vec2(dot(d,u),dot(d,v)),origin=maskXY(a+9u);
+    vec2 ab=maskXY(a+11u)-origin,ac=maskXY(a+13u)-origin,ap=p-origin;
+    float det=cutArea(ab,ac);
+    if(abs(det)<=1.e-8)return false;
+    vec2 bary=vec2(cutArea(ap,ac),cutArea(ab,ap))/det;
+    if(min(bary.x,bary.y)<0. || bary.x+bary.y>1.)return false;
+    uint cuts=geMask[6u]+4u*geMask[a+15u],count=geMask[a+16u];
+    uint begin=geMask[7u]+16u*geMask[a+17u];
+    float r=uintBitsToFloat(geMask[4u]);
+    float total=0.;
+    vec2 coeff[14];
+    for(int j=0;j<14;++j)coeff[j]=vec2(0.);
+    for(uint i=0u;i<stop;++i){
+        uint z=begin+16u*i;
+        vec2 xy=maskXY(z);
+        float d2=dot(p-xy,p-xy);
+        if(d2>=r*r)continue;
+        if((count&0x80000000u)!=0u){
+            if(!withinSector(p-xy,d2,r,cuts+16u*i))continue;
+        }else if(blockedCut(p,xy,cuts,count))continue;
+        float weight=1.-d2/(r*r);
+        weight*=weight;
+        total+=weight;
+        for(int j=0;j<14;++j)coeff[j]+=weight*unpackHalf2x16(geMask[z+2u+uint(j)]);
+    }
+    if(total<=0.)return false;
+    for(int j=0;j<4;++j){
+        sh[2*j]=vec3(coeff[j*3],coeff[j*3+1].x)/total;
+        sh[2*j+1]=vec3(coeff[j*3+1].y,coeff[j*3+2])/total;
+    }
+    sh[8]=vec3(coeff[12],coeff[13].x)/total;
+    orientedNormal=dot(oriented,fs_in.Normal)<0.?-n:n;
+    return true;
+}
+#endif
+#ifdef GENGINE_SURFACE_MASK
+uniform uint geMaskFirst;
+struct SideLighting {
+    vec3 diffuse;
+    vec3 broad;
+    float blend;
+    bool found;
+};
+SideLighting lightCoverage(vec3 n,vec3 v,float r){
+    SideLighting l=SideLighting(vec3(0.),vec3(0.),0.,false);
+    float blend=0.;
+#ifdef GENGINE_REFLECTION_VISIBILITY
+    if(geLocalModes.x==0)blend=smoothstep(.17,.4,r);
+#ifdef GENGINE_REFLECTION_RADIANCE
+    // Keep the same angular crossover and curvature rejection as the
+    // opaque receiver. Do not replace a narrow lobe with band-limited SH.
+    if(geHasReflectionRadiance && geLocalModes.x!=0 && geVisibilityCapture.w>0. &&
+       all(equal(geLocalOrigin.xyz,geVisibilityCapture.xyz))){
+        vec3 smoothNormal=unitOr(fs_in.Normal,n);
+        vec3 du=dFdx(smoothNormal),dv=dFdy(smoothNormal);
+        vec3 dx=dFdx(fs_in.FragPos),dy=dFdy(fs_in.FragPos);
+        float texel=2.*min(geVisibilityHalf.x,geVisibilityHalf.z)/float(textureSize(geReflectionDepth,0).x);
+        float turn2=texel*texel*(dot(du,du)+dot(dv,dv));
+        float width2=max(1.e-18,r*r*r*r*(dot(dx,dx)+dot(dy,dy)));
+        blend=smoothstep(.4,.7,r)*(1.-smoothstep(.25*width2,width2,turn2));
+    }
+#endif
+    if(geVisibilityHalf.x<=0. || any(greaterThan(abs(interpolateAtCentroid(fs_in.FragPos)-geVisibilityCenter),geVisibilityHalf)))
+        blend=0.;
+#endif
+    vec3 axis,sh[9];
+    if(!sideIrradiance(geMaskFirst,n,axis,sh))return l;
+    l.diffuse=bakedIrradiance(axis,sh);
+    l.found=true;
+    if(blend>0.){
+        vec3 ray=reflect(-v,n);
+#ifdef GENGINE_REFLECTION_RADIANCE
+        ray=dominantReflection(axis,ray,r);
+#endif
+        l.broad=bakedIrradiance(ray,sh);
+        l.blend=blend;
+    }
+    return l;
+}
+void applyCoverage(SideLighting side,inout vec3 ambient,inout vec3 reflected){
+    if(!side.found)return;
+    ambient=side.diffuse;
+    if(side.blend>0.)reflected=mix(reflected,side.broad,side.blend);
+}
+#endif
+
 vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float roughness,
                  float ao, vec2 yaw, float radiance, float lastMip)
 {
     float r = clamp(roughness, 0.0, 1.0);
+#ifdef GENGINE_SURFACE_MASK
+    SideLighting side=lightCoverage(N,V,r);
+#endif
     vec2 ab = textureLod(geBrdfLut, vec2(clamp(dot(N,V), 0.0, 1.0), r), 0.0).rg;
     vec3 specularWeight = clamp(F0 * ab.x + ab.y, 0.0, 1.0);
     vec3 diffuseWeight = (1.0 - specularWeight) * (1.0 - metallic) * albedo;
-    // The irradiance cube stores E/pi. Both cubes share a radiance scale; the LUT is dimensionless.
-    vec3 diffuse = textureLod(geIrradiance, environmentDirection(N, yaw), 0.0).rgb;
-#ifdef GENGINE_LOCAL_PROBE
-    // Only the open-sky approximation needs calibration. Charts and local
-    // diffuse captures already contain E/pi from the authored lighting rig.
-    diffuse *= geFallbackSkyScale;
-#endif
-    vec3 reflected = environmentDirection(reflect(-V,N), yaw);
-    vec3 specular = textureLod(gePrefiltered, reflected, r * lastMip).rgb;
 #ifdef GENGINE_REFLECTION_VISIBILITY
     vec3 geometric=unitOr(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos)),N);
     vec3 facing=dot(geometric,fs_in.Normal)<0.0 ? -N : N;
@@ -961,6 +1501,33 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
     }
 #endif
 #endif
+#if defined(GENGINE_SURFACE_LIGHTING) && defined(GENGINE_LOCAL_PROBE) && !defined(GENGINE_IRRADIANCE_FIELD) && !defined(GENGINE_STATIC_SUPPORT_DIAGNOSTIC)
+    if(chartReflection && chartBlend==1. && fallbackWeight==0. && geVisibilityHalf.x>0.){
+        vec2 facingAB=textureLod(geBrdfLut,vec2(clamp(dot(facing,V),0.0,1.0),r),0.0).rg;
+        vec3 sw=clamp(F0*facingAB.x+facingAB.y,0.0,1.0);
+        vec3 dw=diffuseWeight;
+        vec3 added=vec3(0.);
+#ifdef GENGINE_REFLECTION_RADIANCE
+        if(broadMix>0.){
+            vec3 multiple=scatteredWeight(facingAB,sw,F0)*broadMix;
+            added=multiple*mapped;
+            dw=(1.-sw-multiple)*(1.-metallic)*albedo;
+        }
+#endif
+        return (dw*mapped + sw*broad + added)*ao;
+    }
+#endif
+#endif
+    // The irradiance cube stores E/pi. Both cubes share a radiance scale; the LUT is dimensionless.
+    vec3 diffuse = textureLod(geIrradiance, environmentDirection(N, yaw), 0.0).rgb;
+#ifdef GENGINE_LOCAL_PROBE
+    // Only the open-sky approximation needs calibration. Charts and local
+    // diffuse captures already contain E/pi from the authored lighting rig.
+    diffuse *= geFallbackSkyScale;
+#endif
+    vec3 reflected = environmentDirection(reflect(-V,N), yaw);
+    vec3 specular = textureLod(gePrefiltered, reflected, r * lastMip).rgb;
+#ifdef GENGINE_REFLECTION_VISIBILITY
     if(geVisibilityHalf.x>0.0){
 #if defined(GENGINE_DIRECTIONAL_LIGHTMAP) && defined(GENGINE_LOCAL_PROBE) && !defined(GENGINE_IRRADIANCE_FIELD)
         // The existing sharp-to-broad crossover also applies to charts.
@@ -1113,10 +1680,19 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
 #ifdef GENGINE_DIRECTIONAL_LIGHTMAP
         if(hasLightmap)ambientLight=mix(mapped,ambientLight,compatibleFade(mapped,ambientLight,fallbackWeight));
 #endif
+#ifdef GENGINE_SURFACE_MASK
+        applyCoverage(side,ambientLight,reflectedLight);
+#endif
         return (diffuseWeight * ambientLight + specularWeight * reflectedLight + scatterLight) * ao;
     }
 #endif
+#ifdef GENGINE_SURFACE_MASK
+    vec3 ambient=diffuse*radiance,exterior=specular*radiance;
+    applyCoverage(side,ambient,exterior);
+    return (diffuseWeight*ambient+specularWeight*exterior)*ao;
+#else
     return (diffuseWeight * diffuse + specularWeight * specular) * (ao * radiance);
+#endif
 }
 #endif
 
@@ -1164,10 +1740,32 @@ GE_FILTER_OFFSETS vec3 gridSamplingDisk[20] = vec3[]
 uniform mat4 u_view;
 uniform vec2 u_tiling;
 
+#if defined(GENGINE_MESH_LIGHTS) && defined(GENGINE_TYPED_MATERIAL)
+// Each sample represents one stratum. Integrate across its UV footprint
+// before the linear resolve. Scaling both gradients keeps the aspect
+// ratio and uses the original anisotropic sampler and authored mip chain.
+vec4 meTexel(sampler2D image,vec2 st) {
+    float width=inversesqrt(float(max(1,gl_NumSamples)));
+    return textureGrad(image,st,dFdx(st)*width,dFdy(st)*width);
+}
+vec4 meSurfaceTexel(sampler2D image,vec2 uv,vec3 localPosition,vec3 localNormal) {
+    if(frameMapping!=0)return geSampleSurface(image,uv,localPosition,localNormal);
+    return meTexel(image,uv*frameTiling);
+}
+#else
+#define meTexel texture
+#define meSurfaceTexel geSampleSurface
+#endif
+
 vec4 geBaseSample()
 {
 #ifdef GENGINE_TYPED_MATERIAL
-    return frameHasBaseColor ? geSampleSurface(albedoMap, fs_in.TexCoords,
+#if defined(GENGINE_SURFACE_MASK) || defined(GENGINE_MESH_LIGHTS)
+    vec2 uv=interpolateAtSample(fs_in.TexCoords,gl_SampleID);
+    return frameHasBaseColor ? meSurfaceTexel(albedoMap, uv,
+#else
+    return frameHasBaseColor ? meSurfaceTexel(albedoMap, fs_in.TexCoords,
+#endif
         fs_in.LocalPosition, fs_in.LocalNormal) : vec4(1.0);
 #else
     return texture(albedoMap, fs_in.TexCoords * u_tiling);
@@ -1377,15 +1975,50 @@ float geDiskSample(sampler2DArray page, vec3 at, vec3 p, vec2 gradient, float te
     return mix(nearest,smoothLit,blend);
 }
 
+// Spatial GELM and the corresponding surface programs keep the full
+// finite-source kernel even in the single-directional-light variant.
+#if defined(PROFILE_SHADOW_RECEIVER) && (defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SPATIAL_BOUNDS))
+#define GE_SINGLE_SUN
+#endif
+#if defined(PROFILE_NO_FINITE_SUN) && !(defined(GE_SINGLE_SUN) && defined(GENGINE_SPATIAL_LIGHTMAP))
+#define GE_PROFILE_POINT_SUN
+#endif
+#if defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SURFACE_MASK) || defined(GENGINE_SPATIAL_BOUNDS)
+#define GE_SUN_BOUNDS
+layout(std430,binding=5) readonly buffer SurfaceBounds { uint geFarDepth[]; };
+bool geEntirelyBlocked(int layer,vec3 p,float texel,vec2 gradient,float clearance){
+    int tileInfo=int(geSplits[5].w);
+    if(layer<0 || layer>=(tileInfo&7))return false;
+    int size=tileInfo>>3;
+    ivec2 q=ivec2(p.xy/texel)>>4;
+    // This tile and its neighbours enclose every search, centre, contour
+    // and gather tap (12 texels plus the outer bilinear tap). Edges where
+    // the sampler might address a border take the regular path.
+    if(any(lessThan(q,ivec2(1))) || any(greaterThanEqual(q,ivec2(size-1))))return false;
+    int j=(layer*size+q.y)*size+q.x;
+    uint farthest=0u;
+    for(int y=-1;y<=1;y++){
+        int i=j+y*size;
+        farthest=max(farthest,max(geFarDepth[i-1],max(geFarDepth[i],geFarDepth[i+1])));
+    }
+    // Every residual must stay positive even at the maximum slope.
+    // The extra clearance excludes the original contact exceptions.
+    return p.z-uintBitsToFloat(farthest)>14.*texel*dot(abs(gradient),vec2(1.))+3.*clearance+1.e-5;
+}
+#endif
 float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
 {
     mat4 matrix=geOwnerCascades[int(owner)*5+layer];
     vec4 settings=geOwnerFilters[owner];
-#ifdef PROFILE_NO_FINITE_SUN
+#ifdef GE_PROFILE_POINT_SUN
     vec3 receiverPoint=fs_in.FragPos;
 #else
     bool finiteSun=settings.x>=1.5 && settings.x!=3. && settings.y>0.;
+#if defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SURFACE_MASK)
+    vec3 receiverPoint=finiteSun ? interpolateAtSample(fs_in.FragPos,gl_SampleID) : fs_in.FragPos;
+#else
     vec3 receiverPoint=finiteSun ? interpolateAtCentroid(fs_in.FragPos) : fs_in.FragPos;
+#endif
 #endif
     vec3 p=(matrix*vec4(receiverPoint,1)).xyz*.5+.5;
     if(any(lessThan(p,vec3(0))) || any(greaterThan(p,vec3(1))))return 1.0;
@@ -1414,7 +2047,7 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
             lit+=step(receiver,textureLod(page,at+vec3(vec2(x,y)*texel,0),0.0).r);
         return lit/9.;
     }
-#ifdef PROFILE_NO_FINITE_SUN
+#ifdef GE_PROFILE_POINT_SUN
     // The only remaining case is ContactHardening with zero angular extent.
     return step(receiver,textureLod(page,at,0.).r);
 #else
@@ -1444,6 +2077,9 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
     // across one texel. Otherwise a grazing receiver can look like a gap.
     float cellDepth=max(texel/uvPerMetre.x,texel/uvPerMetre.y)/metresPerDepth;
     float clearance=cellDepth+dot(abs(gradient),vec2(texel));
+#ifdef GE_SUN_BOUNDS
+    if(owner==0u && geSplits[5].w>0. && geEntirelyBlocked(layer,p,texel,gradient,clearance))return 0.;
+#endif
     if(z0>p.z+clearance){
         vec2 f=fract(p.xy/texel-.5);
         vec2 inset=min(f,1.-f);
@@ -1497,11 +2133,47 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
     if(all(lessThan(radius,min(cell,1.-cell)*texel)))return step(centre,0.);
     float blend=smoothstep(1.,2.,min(radius.x,radius.y)/texel);
     float lit=0.;
+#if defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SURFACE_MASK)
+    // Pair opposite azimuths on equal-area annuli. This keeps the first
+    // moment centered and the pattern stable in shadow space.
+    const vec2 pairs[16]=vec2[16](
+    vec2(0.176776695, 0.000000000),
+    vec2(-0.110954197, 0.285375483),
+    vec2(-0.291470641, -0.267010983),
+    vec2(0.419431759, -0.206946852),
+    vec2(0.046364492, 0.528299474),
+    vec2(-0.562934669, -0.163873606),
+    vec2(0.387805203, -0.505823215),
+    vec2(0.355457334, 0.585149625),
+    vec2(-0.717727120, 0.126955822),
+    vec2(0.149866317, -0.755837342),
+    vec2(0.683519910, 0.434799417),
+    vec2(-0.683322866, 0.501816561),
+    vec2(-0.229459956, -0.853579597),
+    vec2(0.913186778, 0.099196310),
+    vec2(-0.438770415, 0.844825735),
+    vec2(-0.649713502, -0.739339141));
+    if(blend<=0.){
+        for(int i=0;i<16;++i){
+            vec2 d=pairs[i]*radius;
+            lit+=geDiskSample(page,vec3(p.xy+d,at.z),p,gradient,texel,0.);
+            lit+=geDiskSample(page,vec3(p.xy-d,at.z),p,gradient,texel,0.);
+        }
+    }else{
+        for(int i=0;i<16;++i){
+            vec2 d=pairs[i]*radius;
+            lit+=geDiskSample(page,vec3(p.xy+d,at.z),p,gradient,texel,blend);
+            lit+=geDiskSample(page,vec3(p.xy-d,at.z),p,gradient,texel,blend);
+        }
+    }
+    return lit/32.;
+#else
     for(int i=0;i<int(geSplits[3].w);++i){
         vec2 uv=p.xy+geShadowDisk[i]*radius;
         lit+=geDiskSample(page,vec3(uv,at.z),p,gradient,texel,blend);
     }
     return lit/12.;
+#endif
 #endif
 }
 
@@ -1850,54 +2522,725 @@ vec3 uniformDirect(DirectSurface s)
     return sum;
 }
 
-void main()
-{      
+#else
+#define GENGINE_MESH_LIGHTS 1
+#define GENGINE_MESH_REFLECTIONS 1
+struct DirectSurface {vec3 N,V,F0,diffuse;float alphaSquared;};
+vec3 geSunPlane;
+#endif
 
+// Opaque and cutout materials write the same per-sample record. These
+// declarations are absent from all non-reflecting and non-mesh programs.
+#if defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MESH_COMPUTE)
+#ifdef GENGINE_MESH_COMPUTE
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0,rgba16f) writeonly uniform image2DMS meResult;
+layout(binding=1,rgba32f) uniform image2DMSArray meSamples;
+layout(location=0) uniform int meTileOrigin;
+ivec2 meLocal;
+int meLane;
+#else
+layout(location=1) out uint meVisible;
+layout(binding=0,r32ui) readonly uniform uimage2DMS meWinners;
+layout(binding=1,rgba32f) writeonly uniform image2DMSArray meSamples;
+// Zero is ordinary forward shading. Negative records the primitive.
+// Positive shades the indicated region without changing the viewport.
+uniform int meTile;
+#endif
+#endif
+
+#ifdef GENGINE_MESH_LIGHTS
+// Mesh emitters use the same primitive ownership as the spatial GELM.
+// Each oriented face has its own reconstruction, including masked sheets.
+layout(std430,binding=9) readonly buffer SurfaceGeometry {uint meGeometry[];};
+layout(std430,binding=10) readonly buffer SurfaceLight {uint meTransport[];};
+vec3 meVector(uint k) {
+    return uintBitsToFloat(uvec3(meGeometry[k],meGeometry[k+1u],meGeometry[k+2u]));
+}
+vec3 meRadiance(uint v) {
+    // The file stores linear RGB9E5 in units of 1/256.
+    return vec3((uvec3(v)>>uvec3(0,9,18))&511u)*exp2(float(v>>27u)-32.);
+}
+struct MeshStencil {uvec4 site; vec4 weight;};
+
+void meColumn(uint k,float y,float height,out uvec2 ids,out vec2 weights) {
+    uint first=meGeometry[k],n=meGeometry[k+1u]-1u;
+    float t=clamp(y/max(height,1.e-9),0.,1.)*float(n);
+    uint j=min(uint(t),n);
+    ids=first+uvec2(j,min(j+1u,n));
+    weights=vec2(1.-fract(t),fract(t));
+}
+float meHeight(float x,float peak,float n){
+    return clamp(x<peak ? x/max(peak,1.e-12) : (n-x)/max(n-peak,1.e-12),0.,1.);
+}
+MeshStencil meStencil(uint side,vec3 p){
+    uint word=meGeometry[16u+side];
+    if((word>>31u)==0u)return MeshStencil(uvec4(word),vec4(1,0,0,0));
+    uint k=meGeometry[12]+12u*(word&0x7fffffffu);
+    vec3 d=p-meVector(k);
+    uint n=meGeometry[k+11u];
+    float x=clamp(dot(meVector(k+3u),d),0.,float(n));
+    float y=dot(meVector(k+6u),d);
+    float peak=uintBitsToFloat(meGeometry[k+9u]);
+    uint j=min(uint(x),n-1u);
+    uint c=meGeometry[13]+2u*(meGeometry[k+10u]+j);
+    MeshStencil s;
+    meColumn(c,y,meHeight(float(j),peak,float(n)),s.site.xy,s.weight.xy);
+    meColumn(c+2u,y,meHeight(float(j+1u),peak,float(n)),s.site.zw,s.weight.zw);
+    float f=x-float(j);
+    s.weight*=vec4(1.-f,1.-f,f,f);
+    return s;
+}
+
+// Optional delta dictionary and fine contact tiles occupy the end of
+// the geometry buffer. An empty directory preserves the original layout.
+uint meDictionary(){
+    uint k=meGeometry[14]+8u*meGeometry[8];
+    if(k>=meGeometry[10])return 0u;
+    uint tag=meGeometry[k];
+    return tag==0x31434456u || tag==0x32434456u || tag==0x33434456u ? k+1u : 0u;
+}
+uint meCodes(uint book){
+    if(book==0u)return 0u;
+    uint maximum=meGeometry[book-1u]==0x31434456u ? 256u : 255u;
+    return maximum-min(maximum,meGeometry[8]);
+}
+uint meByte(uint offset){
+    return (meTransport[meGeometry[15]+(offset>>2u)]>>((offset&3u)*8u))&255u;
+}
+float meContact(uint side,vec3 p,uint book,out MeshStencil tile){
+    uint start=book!=0u ? book+meCodes(book) : meGeometry[14]+8u*meGeometry[8];
+    uint face=meGeometry[16u+side];
+    if(start==meGeometry[10] || (face>>31u)==0u)return 0.;
+    uint patchId=face&0x7fffffffu;
+    uint lo=meGeometry[start+4u+patchId],end=meGeometry[start+5u+patchId];
+    if(lo==end)return 0.;
+    uint k=meGeometry[12]+12u*patchId;
+    vec3 d=p-meVector(k);
+    vec2 uv=vec2(dot(d,normalize(meVector(k+3u))),dot(d,normalize(meVector(k+6u))));
+    uv=max(uv/uintBitsToFloat(meGeometry[start+2u]),vec2(0.));
+    if(!all(lessThan(uv,vec2(65536.))))return 0.;
+    uint key=uint(uv.x)|(uint(uv.y)<<16u);
+    uint first=start+5u+meGeometry[9],hi=end;
+    while(lo<hi){
+        uint mid=(lo+hi)>>1u;
+        if(meGeometry[first+2u*mid]<key)lo=mid+1u;
+        else hi=mid;
+    }
+    if(lo==end || meGeometry[first+2u*lo]!=key)return 0.;
+    uint n=meGeometry[start+3u],w=n+1u,mask=meGeometry[first+2u*lo+1u];
+    vec2 f=fract(uv)*float(n),b=fract(f),a=1.-b;
+    uvec2 cell=min(uvec2(f),uvec2(n-1u));
+    uint i=meGeometry[start+1u]+lo*w*w+cell.x+cell.y*w;
+    tile.site=i+uvec4(0u,1u,w,w+1u);
+    tile.weight=vec4(a.x*a.y,b.x*a.y,a.x*b.y,b.x*b.y);
+    // The base remains valid everywhere. Blend into it over two grid
+    // intervals at open edges, including the corners of concave regions.
+    uvec2 q=uvec2(greaterThan(2.*f,vec2(n)));
+    vec2 edge=smoothstep(vec2(0.),vec2(2.),min(f,float(n)-f));
+    float t=(mask&(1u<<q.x))!=0u ? 1. : edge.x;
+    if((mask&(4u<<q.y))==0u)t*=edge.y;
+    if((mask&(16u<<(q.x+2u*q.y)))==0u)t*=1.-(1.-edge.x)*(1.-edge.y);
+    return t;
+}
+MeshStencil meSurface(uint side,vec3 p,uint book,out MeshStencil tile,out bool overlap){
+    float f=meContact(side,p,book,tile);
+    overlap=f>0. && f<1.;
+    if(f>=1.)return tile;
+    MeshStencil base=meStencil(side,p);
+    if(overlap){
+        tile.weight*=f;
+        base.weight*=1.-f;
+    }
+    return base;
+}
+
+#ifdef GENGINE_MESH_REFLECTIONS
+layout(std430,binding=11) readonly buffer SurfaceRegions {uint meScene[];};
+vec3 mePoint(uint k) {
+    return uintBitsToFloat(uvec3(meScene[k],meScene[k+1u],meScene[k+2u]));
+}
+// Off-screen diffuse radiance in the reflection direction. Escape links
+// are strictly increasing and authenticated by the file reader.
+// Re-test a previous hit for an initial search distance. A hint is
+// never accepted as a hit. The original traversal applies sidedness,
+// cutouts and tie ordering. If the estimate excluded everything, run
+// once more from the root with an unrestricted distance.
+float meEstimateLimit(uint face,vec3 p,vec3 r){
+    if(face==0u)return 1.e30;
+    vec3 e=mePoint(face+3u),g=mePoint(face+6u),d=p-mePoint(face);
+    vec3 h=cross(r,g),q=cross(d,e);
+    float det=dot(e,h);
+    if(abs(det)<1.e-12)return 1.e30;
+    float u=dot(d,h)/det,v=dot(r,q)/det,t=dot(g,q)/det;
+    if(u<0. || v<0. || u+v>1. || t<=0.)return 1.e30;
+    return min(1.e30,t+1.e-4*max(t,1.));
+}
+vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter,inout uint hint){
+    emitter=false;
+    vec3 inv=1./mix(r,vec3(1.e-15),lessThan(abs(r),vec3(1.e-15)));
+    float distanceToHit=meEstimateLimit(hint,p,r);
+    uint nearest=0xffffffffu;
+    uint nodes=meScene[1],triangles=4u+8u*nodes;
+    for(;;){
+        uint i=0u;
+        while(i<nodes){
+            uint k=4u+8u*i;
+            vec3 a=(mePoint(k)-p)*inv,b=(mePoint(k+3u)-p)*inv;
+            vec3 lo=min(a,b),hi=max(a,b);
+            if(max(max(0.,lo.z),max(lo.x,lo.y))>min(min(distanceToHit,hi.z),min(hi.x,hi.y))){
+                i=meScene[k+6u];continue;
+            }
+            ++i;
+            uint leaf=meScene[k+7u];
+            uint j=triangles+12u*(leaf&0xfffffffu);
+            for(uint f=0u;f<(leaf>>28u);++f,j+=12u){
+                uint tag=meScene[j+9u],side=tag&0x3fffffffu;
+                if(side==owner || ((tag>>31u)!=0u && side+1u==owner))continue;
+                vec3 e=mePoint(j+3u),g=mePoint(j+6u);
+                vec3 h=cross(r,g);
+                float det=dot(e,h);
+                if(abs(det)<1.e-12 || (det<0. && (tag>>31u)==0u))continue;
+                vec3 d=p-mePoint(j);
+                float u=dot(d,h)/det;
+                if(u<0. || u>1.)continue;
+                vec3 q=cross(d,e);
+                float v=dot(r,q)/det;
+                if(v<0. || v+u>1.)continue;
+                float t=dot(g,q)/det;
+                if(t<=0. || t>=distanceToHit)continue;
+                if((tag>>31u)!=0u){
+                    uvec2 cell=min(uvec2(8.*vec2(u,v)),uvec2(7u));
+                    uint bit=8u*cell.y+cell.x;
+                    if((meScene[j+10u+(bit>>5u)]&(1u<<(bit&31u)))==0u)continue;
+                }
+                distanceToHit=t;
+                hint=j;
+                nearest=side+uint(det<0.);
+                emitter=(tag&0x40000000u)!=0u;
+            }
+        }
+        if(nearest!=0xffffffffu)break;
+        if(distanceToHit>=1.e30)return vec3(0.);
+        distanceToHit=1.e30;
+    }
+    MeshStencil tile;
+    bool overlap;
+    // The glossy branch already integrates finite emitters directly.
+    // Preserve the hit and next-ray bound, skipping its radiance lookup.
+    if(emitter && !includeEmitters)return vec3(0.);
+    MeshStencil s=meSurface(nearest,p+r*distanceToHit,meDictionary(),tile,overlap);
+    uint offset=triangles+12u*meScene[2];
+    vec3 color=vec3(0.);
+    for(int j=0;j<4;++j)color+=meRadiance(meScene[offset+s.site[j]])*s.weight[j];
+    if(overlap)for(int j=0;j<4;++j)color+=meRadiance(meScene[offset+tile.site[j]])*tile.weight[j];
+    return color;
+}
+#endif
+
+// In half-vector slopes u the GGX projected density is
+// a^2 / (pi (a^2+|u|^2)^2). Green's theorem gives the edge integral
+// cross(u,du) / (2 pi (a^2+|u|^2)). Evaluate each straight segment
+// analytically. Homogeneous coordinates avoid an unstable divide by N.H.
+float meEdge(vec3 A,vec3 B,vec3 N,float a2){
+    float x=dot(N,cross(A,B)),a=dot(N,A),b=dot(N,B);
+    vec3 d=B*a-A*b;
+    float ordinate=sqrt(max(1.e-30,x*x+a2*dot(d,d)));
+    return x/ordinate*atan(ordinate,dot(A,B)+(a2-1.)*a*b);
+}
+
+// Project onto the visible part of the cap. Keep the arc on the horizon
+// rather than replacing the entire arc by one chord in slope space.
+float meBoundary(DirectSurface s,vec3 L,float nl,float radius){
+    const vec2 circle[16]=vec2[16](
+        vec2(1,0),vec2(.92387953,.38268343),vec2(.70710678,.70710678),vec2(.38268343,.92387953),
+        vec2(0,1),vec2(-.38268343,.92387953),vec2(-.70710678,.70710678),vec2(-.92387953,.38268343),
+        vec2(-1,0),vec2(-.92387953,-.38268343),vec2(-.70710678,-.70710678),vec2(-.38268343,-.92387953),
+        vec2(0,-1),vec2(.38268343,-.92387953),vec2(.70710678,-.70710678),vec2(.92387953,-.38268343));
+    vec3 fallback=abs(L.z)<.8?vec3(0,0,1):vec3(0,1,0);
+    vec3 T=unitOr(s.N-nl*L,normalize(cross(fallback,L))),B=cross(L,T);
+    float k=sqrt(max(0.,1.-radius*radius));
+    vec3 prev=L*k+radius*T;
+    vec3 last=s.V+prev;
+    float sum=0.;
+    for(int i=1;i<=16;++i){
+        vec2 axis=circle[i&15];
+        vec3 l=L*k+radius*(axis.x*T+axis.y*B);
+        float n=dot(l,s.N);
+        float old=dot(prev,s.N);
+        if((n<0.)!=(old<0.)){
+            vec3 edge=s.V+unitOr(mix(prev,l,old/(old-n)),T);
+            sum+=meEdge(last,edge,s.N,s.alphaSquared);
+            last=edge;
+        }
+        vec3 at=s.V+(n>=0.?l:unitOr(l-n*s.N,T));
+        sum+=meEdge(last,at,s.N,s.alphaSquared);
+        last=at;prev=l;
+    }
+    return clamp(sum/(2.*PI),0.,1.);
+}
+
+float meVisibility(float nl,float nv,float a2){
+    return .5/max(1.e-12,nl*sqrt(a2+(1.-a2)*nv*nv)+nv*sqrt(a2+(1.-a2)*nl*nl));
+}
+vec3 meFresnel(DirectSurface s,vec3 H){
+    float f=1.-clamp(dot(s.V,H),0.,1.);
+    return s.F0+(1.-s.F0)*(f*f*f*f*f);
+}
+
+// The measured visible aperture controls both the energy and the lobe.
+// In the far-field limit use the differential GGX density, with a smooth
+// transition to integration as the aperture resolves the specular peak.
+vec3 meSource(DirectSurface s,vec3 p,uint id,float fraction,float specularWeight,uint correction,uint tint){
+    uint k=meGeometry[14]+8u*id;
+    vec3 delta=meVector(k)-p;
+    float r=uintBitsToFloat(meGeometry[k+3u]);
+    float d2=dot(delta,delta);
+    if(d2<1.e-20 || fraction<=0.)return vec3(0.);
+    vec3 L=delta*inversesqrt(d2);
+    float ratio=r*r/max(r*r,d2);
+    float extent=d2<=r*r ? 2. : ratio/(1.+sqrt(max(0.,1.-ratio)));
+    // The measured, radiance-weighted vector is shorter for broad
+    // apertures. Keep both length and direction. Offsets are expressed
+    // in units of the enclosing cap's chord in world space.
+    float concentration=1.;
+    if(correction!=0u){
+        vec3 v=L+sqrt(2.*extent)*unpackSnorm4x8(correction).xyz;
+        concentration=min(1.,length(v));
+        L=unitOr(v,L);
+    }
+    float nl=clamp(dot(s.N,L),-1.,1.);
+    float cap=min(1.,extent*fraction);
+    if(cap<=0.)return vec3(0.);
+    float omega=2.*PI*cap;
+    float sine=sqrt(cap*(2.-cap));
+    if(nl<=-sine)return vec3(0.);
+    // Average of the projected cosine. Away from the horizon this is
+    // exactly the area of the ellipse. At the horizon integrate the
+    // positive part of a disk, continuous through tangency.
+    float mean=max(0.,nl);
+    float shift=0.;
+    if(nl<sine){
+        float z=clamp(nl/sine,-1.,1.),h=sqrt(max(0.,1.-z*z));
+        float arc=acos(-z)+z*h;
+        shift=(2./3.)*sine*h*h*h;
+        mean=max(0.,(nl*arc+shift)/PI);
+        shift/=max(1.e-6,arc);
+    }
+    mean=correction!=0u ? concentration*max(0.,nl) : mean*(1.-.5*cap);
+    vec3 H=unitOr(s.V+L,s.N);
+    vec3 F=meFresnel(s,H);
+    vec3 flux=(1.-F)*s.diffuse*(mean*omega);
+    float nv=clamp(dot(s.N,s.V),0.,1.);
+    if(specularWeight>0. && nv>0.){
+        float a2=s.alphaSquared;
+        vec3 R=reflect(-s.V,s.N);
+        float gap=max(0.,2.-2.*dot(L,R));
+        float scale=max(1.e-10,4.*a2*nv*nv+gap);
+        float weight=max(1.-smoothstep(sine,2.*sine,nl),smoothstep(.01,.08,2.*cap/scale));
+        vec3 spec=vec3(0.);
+        if(weight<1.){
+            vec3 ortho=cross(s.N,H);
+            float nh=clamp(dot(s.N,H),0.,1.);
+            float w=dot(ortho,ortho)+a2*nh*nh;
+            float D=a2/(PI*w*w);
+            spec=F*min(1.,mean*omega*D*meVisibility(nl,nv,a2));
+        }
+        if(weight>0.){
+            // Equal projected area for the 16-gon, with no change in flux.
+            float rad=min(1.,sine*1.01300156);
+            float mass=meBoundary(s,L,nl,rad);
+            // Evaluate the slowly varying Fresnel and masking terms toward
+            // the reflection direction, confined to the source aperture.
+            float f=min(sqrt(2.*cap/max(1.e-12,gap)),2.*cap/(2.*cap+4.*a2+max(0.,gap-2.*cap)));
+            vec3 l=unitOr(mix(L,R,f),L);
+            if(nl<sine)l=unitOr(l+max(0.,nl+shift-dot(s.N,l))*s.N,L);
+            vec3 h=unitOr(l+s.V,s.N);
+            float z=clamp(dot(s.N,l),0.,1.);
+            float fac=4.*z*meVisibility(z,nv,a2)*max(0.,dot(s.V,h))/max(1.e-8,dot(s.N,h));
+            spec=mix(spec,meFresnel(s,h)*min(1.,mass*fac),weight);
+        }
+        flux+=spec*specularWeight;
+    }
+    vec3 color=tint!=0u ? unpackUnorm4x8(tint).rgb : meVector(k+4u);
+    return color*flux;
+}
+
+#ifdef GENGINE_MESH_REFLECTIONS
+// Integrate a visible GGX distribution of secondary directions. Rotate
+// between strata within a pixel. The sequence has no frame or screen seed.
+vec3 meGlossyRay(DirectSurface s,uint owner,vec3 p,vec3 g) {
+    float nv=clamp(dot(s.N,s.V),0.,1.);
+    if(nv<=0.)return vec3(0.);
+    float a=sqrt(s.alphaSquared);
+    float root=sqrt(s.alphaSquared+(1.-s.alphaSquared)*nv*nv);
+    vec3 stretched=(a*(s.V-s.N*nv)+s.N*nv)/root;
+    vec3 axis=abs(s.N.z)<.8 ? vec3(0,0,1):vec3(1,0,0);
+    vec3 x=unitOr(s.V-nv*s.N,normalize(cross(axis,s.N))),y=cross(s.N,x);
+    vec3 sum=vec3(0.);
+    // One deterministic spherical-cap quadrature across the MSAA samples.
+    // The reflected first hit contributes diffuse radiance. The direct
+    // angular integral handles emitters, including subpixel sources.
+    // At 4x the golden-angle directions two steps apart differ by
+    // about 20 degrees. Keep their previous faces as search bounds.
+    uvec2 hints=uvec2(0);
+    const int count=14;
+#ifdef GENGINE_MESH_COMPUTE
+    const int samples=4;
+    int stratum=meLane;
+#else
+    int samples=max(1,gl_NumSamples);
+    int stratum=gl_SampleID;
+#endif
+    for(int j=0;j<count;++j){
+        float i=float(j*samples+stratum);
+        float u=(i+.5)/float(samples*count);
+        float phi=2.39996323*i;
+        float z=1.-(1.+nv/root)*u;
+        vec3 wi=z*s.N+sqrt(max(0.,1.-z*z))*(cos(phi)*x+sin(phi)*y);
+        vec3 h=stretched+wi;
+        h=unitOr(a*h+(1.-a)*dot(s.N,h)*s.N,s.N);
+        vec3 l=reflect(-s.V,h);
+        float nl=dot(l,s.N);
+        if(nl<=0. || dot(l,g)<=0.)continue;
+        // Smith G2 divided by the view G1 already included in the VNDF.
+        float G=nl*(nv+root)/max(1.e-10,nl*root+nv*sqrt(s.alphaSquared+(1.-s.alphaSquared)*nl*nl));
+        bool emitter;
+        uint hint=hints[j&1];
+        vec3 q=meReflection(owner,p,l,false,emitter,hint);
+        hints[j&1]=hint;
+        if(!emitter)sum+=q*meFresnel(s,h)*G;
+    }
+    return sum/float(count);
+}
+#endif
+
+// Match only identical emitter records. Stencils keep separate sums in
+// source order so visibility, directional offsets, and tint remain exact.
+uint meFour(uint offset){
+    uint k=meGeometry[15]+(offset>>2u);
+    uint shift=(offset&3u)*8u;
+    uint value=meTransport[k]>>shift;
+    if(shift!=0u)value|=meTransport[k+1u]<<(32u-shift);
+    return value;
+}
+struct MeshCursor {
+    uint t,end,next;
+    uvec3 value;
+};
+void meAdvance(inout MeshCursor cursor,uint book,uint n,bool angular,bool colored) {
+    uint t=cursor.t;
+    if(t>=cursor.end){
+        cursor.value=uvec3(0xffffffffu);
+        return;
+    }
+    uint code=meByte(t++);
+    uint correction=0u,tint=0u;
+    if(angular && code==255u){
+        uint word=meFour(t);
+        if(colored && (word&255u)==128u){
+            tint=word>>8u;
+            t+=4u;
+            code=meByte(t++);
+            if(code==255u)word=meFour(t);
+        }
+        if(code==255u){
+            correction=0x1000000u|(word&0xffffffu);
+            code=word>>24u;
+            t+=4u;
+        }
+    }
+    uint pair;
+    if(code<n)pair=meGeometry[book+code];
+    else pair=(code-n)|(meByte(t++)<<8u);
+    uint id=cursor.next+(pair&255u);
+    cursor.next=id+1u;
+    cursor.t=t;
+    cursor.value=uvec3((id<<8u)|(pair>>8u),correction,tint);
+}
+MeshCursor meStart(uint site,float weight) {
+    uint k=site*3u;
+    return MeshCursor(meTransport[k],weight>0.?meTransport[k+3u]:0u,0u,uvec3(0));
+}
+void meGather(DirectSurface s,vec3 p,float specularWeight,uint book,uint n,bool angular,bool colored,
+              MeshStencil a,inout vec3 direct) {
+    MeshCursor a0=meStart(a.site.x,a.weight.x),a1=meStart(a.site.y,a.weight.y);
+    MeshCursor a2=meStart(a.site.z,a.weight.z),a3=meStart(a.site.w,a.weight.w);
+    vec3 l0=vec3(0.),l1=l0,l2=l0,l3=l0;
+    bvec4 consume=bvec4(true);
+    for(;;){
+        if(consume.x)meAdvance(a0,book,n,angular,colored);
+        if(consume.y)meAdvance(a1,book,n,angular,colored);
+        if(consume.z)meAdvance(a2,book,n,angular,colored);
+        if(consume.w)meAdvance(a3,book,n,angular,colored);
+        uvec3 left=a0.value.x<=a1.value.x ? a0.value:a1.value;
+        uvec3 right=a2.value.x<=a3.value.x ? a2.value:a3.value;
+        uvec3 code=left.x<=right.x ? left:right;
+        if(code.x==0xffffffffu)break;
+        consume=bvec4(a0.value==code,a1.value==code,a2.value==code,a3.value==code);
+        float x=float(code.x&255u)/255.;
+        vec3 flux=meSource(s,p,code.x>>8u,x*x,specularWeight,code.y,code.z);
+        if(consume.x)l0+=flux;
+        if(consume.y)l1+=flux;
+        if(consume.z)l2+=flux;
+        if(consume.w)l3+=flux;
+    }
+    direct+=l0*a.weight.x;
+    direct+=l1*a.weight.y;
+    direct+=l2*a.weight.z;
+    direct+=l3*a.weight.w;
+}
+
+// Keep the narrow-lobe integration separate from the broad indirect
+// response so each sample can be evaluated either here or in compute.
+#ifdef GENGINE_MESH_REFLECTIONS
+vec4 meSecondary(DirectSurface s,uint side,vec3 p,vec3 g,vec3 R,float roughness,float mirror){
+    float blend=0.;
+    vec3 spec=vec3(0.);
+    if(roughness<.48 && mirror<1.){
+        spec=meGlossyRay(s,side,p,g);
+        blend=1.-smoothstep(.12,.48,roughness);
+    }
+    if(mirror>0.){
+        // A nonzero mirror component implies roughness < .045, inside
+        // the interval where the narrow lobe replaces the broad one.
+        bool emitter;
+        uint hint=0u;
+        vec3 reflected=meReflection(side,p,R,true,emitter,hint);
+        spec=mix(spec,reflected*meFresnel(s,s.N),mirror);
+        blend=1.;
+    }
+    return vec4(spec,blend);
+}
+#endif
+
+#ifdef GENGINE_MESH_COMPUTE
+vec3 meEvaluate(DirectSurface s,vec3 p,float roughness,uint side) {
+#else
+vec3 meEvaluate(DirectSurface s,vec3 p,float roughness) {
+    uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+    uint block=3u*(tri>>4u);
+    uint bit=1u<<(2u*(tri&15u)+uint(!gl_FrontFacing));
+    uint mask=geLightmapWords[block];
+    if((mask&bit)==0u)return vec3(0.);
+    uint side=geLightmapWords[block+2u]+uint(bitCount(mask&(bit-1u)))-3u*((meGeometry[3]+15u)/16u);
+#endif
+    uint book=meDictionary();
+    MeshStencil tile;
+    bool overlap;
+    MeshStencil a=meSurface(side,p,book,tile,overlap);
+    vec3 direct=vec3(0.),bounce=vec3(0.),broad=vec3(0.);
+    vec3 R=reflect(-s.V,s.N);
+    vec3 g=geSunPlane;
+    float mirror=0.;
+#ifdef GENGINE_MESH_REFLECTIONS
+    // Zero roughness is a delta distribution. Below the minimum GGX
+    // width, interpolate in slope space between the traced mirror and
+    // the narrowest finite lobe. The same weight removes emitter energy
+    // from the direct path so each light is integrated only once.
+    if(dot(g,R)>0.)mirror=1.-smoothstep(0.,.045*.045,roughness*roughness);
+#endif
+    uint links=meGeometry[15];
+    uint n=meCodes(book);
+    uint formatTag=book==0u ? 0u : meGeometry[book-1u];
+    bool colored=formatTag==0x33434456u;
+    bool angular=colored || formatTag==0x32434456u;
+    for(int tap=0;tap<(overlap?8:4);++tap){
+        int j=tap&3;
+        float weight=tap<4 ? a.weight[j] : tile.weight[j];
+        if(weight<=0.)continue;
+        uint k=3u*(tap<4 ? a.site[j] : tile.site[j]);
+        vec3 q=meRadiance(meTransport[k+1u]);
+        vec3 m=unpackSnorm4x8(meTransport[k+2u]).xyz;
+        // First angular moment of cosine-weighted, multiply-scattered
+        // incident light. Normalize about the measured face response.
+        float alignment=dot(g,m);
+        vec3 slope=m-g*alignment;
+        bounce+=weight*q*max(0.,1.+2.*dot(slope,s.N));
+        broad+=weight*q*max(0.,1.+2.*dot(slope,R));
+        if(n>0u)continue;
+        uint begin=meTransport[k],end=meTransport[k+3u];
+        vec3 light=vec3(0.);
+        if(!angular && meGeometry[8]<=256u){
+            for(uint t=begin;t<end;++t){
+                uint pair=meTransport[links+t];
+                float x=float((pair>>8u)&255u)/255.;
+                light+=meSource(s,p,pair&255u,x*x,1.-mirror,0u,0u);
+                float y=float(pair>>24u)/255.;
+                if(y>0.)light+=meSource(s,p,(pair>>16u)&255u,y*y,1.-mirror,0u,0u);
+            }
+        }else{
+            for(uint t=begin;t<end;t+=colored?4u:angular?3u:2u){
+                uint correction=angular?meTransport[links+t+2u]:0u;
+                uint tint=colored?meTransport[links+t+3u]:0u;
+                light+=meSource(s,p,meTransport[links+t],uintBitsToFloat(meTransport[links+t+1u]),1.-mirror,correction,tint);
+            }
+        }
+        direct+=light*weight;
+    }
+    if(n>0u){
+        for(int layer=0;layer<(overlap?2:1);++layer)
+            meGather(s,p,1.-mirror,book,n,angular,colored,layer==0?a:tile,direct);
+    }
+    float f=1.-clamp(dot(s.N,s.V),0.,1.);
+    vec3 F=s.F0+(max(vec3(1.-roughness),s.F0)-s.F0)*(f*f*f*f*f);
+    vec3 spec=F*broad;
+#ifdef GENGINE_MESH_REFLECTIONS
+#ifdef GENGINE_MESH_COMPUTE
+    vec4 secondary=imageLoad(meSamples,ivec3(meLocal,6),meLane);
+#else
+    vec4 secondary=meSecondary(s,side,p,g,R,roughness,mirror);
+#endif
+    spec=mix(spec,secondary.rgb,secondary.a);
+#endif
+    return direct+(1.-F)*s.diffuse*PI*bounce+spec;
+}
+#endif
+
+void main()
+{
+#ifdef GENGINE_MESH_COMPUTE
+    // x and y are physical pixel addresses. z covers every MSAA stratum.
+    // A cleared position has no surface at this sample. Leave its original
+    // color, depth and stencil unchanged.
+    meLocal=ivec2(gl_GlobalInvocationID.xy);
+    meLane=int(gl_GlobalInvocationID.z);
+    ivec2 target=meLocal+ivec2(meTileOrigin,0);
+    if(any(greaterThanEqual(meLocal,imageSize(meSamples).xy)) ||
+       any(greaterThanEqual(target,imageSize(meResult))))return;
+    vec4 point=imageLoad(meSamples,ivec3(meLocal,0),meLane);
+    if(point.w==0.)return;
+    vec4 light=imageLoad(meSamples,ivec3(meLocal,5),meLane);
+    if(point.w<0.){
+#ifndef GENGINE_REFLECTION_PASS
+        imageStore(meResult,target,meLane,vec4(light.xyz,1.));
+#endif
+        return;
+    }
+    uint side=floatBitsToUint(point.w)-0x3f800000u;
+    vec4 n=imageLoad(meSamples,ivec3(meLocal,1),meLane);
+    vec4 v=imageLoad(meSamples,ivec3(meLocal,2),meLane);
+    vec4 f=imageLoad(meSamples,ivec3(meLocal,3),meLane);
+    vec4 d=imageLoad(meSamples,ivec3(meLocal,4),meLane);
+    DirectSurface surface=DirectSurface(n.xyz,v.xyz,f.xyz,d.xyz,n.w);
+    geSunPlane=vec3(f.w,d.w,light.w);
+#ifdef GENGINE_REFLECTION_PASS
+    vec3 R=reflect(-surface.V,surface.N);
+    float mirror=dot(geSunPlane,R)>0. ? 1.-smoothstep(0.,.045*.045,v.w*v.w) : 0.;
+    vec4 secondary=meSecondary(surface,side,point.xyz,geSunPlane,R,v.w,mirror);
+    imageStore(meSamples,ivec3(meLocal,6),meLane,secondary);
+#else
+    vec3 color=meEvaluate(surface,point.xyz,v.w,side)+light.xyz;
+    imageStore(meResult,target,meLane,vec4(clamp(color,0.,65504.),1.));
+#endif
+#else
+#ifdef GENGINE_MESH_REFLECTIONS
+    if(meTile<0){
+        meVisible=geLightmapFirst+uint(gl_PrimitiveID)+1u;
+        FragColor=vec4(0.);
+        return;
+    }
+#endif
+
+#ifdef GENGINE_SURFACE_LIGHTING
+    // Geometry depends on sample ownership and position only. Complete
+    // the address walk before keeping material and BRDF inputs live.
+    geAddress.valid=locateSurface(interpolateAtSample(fs_in.FragPos,gl_SampleID),
+                                  geAddress.ids,geAddress.weights,geAddress.region);
+#endif
 #ifdef GENGINE_VIEW_LIGHTS
     geSunPlane=unitOr(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos)),unitOr(fs_in.Normal,vec3(0,1,0)));
 #endif
-    vec2 uvs = vec2(fs_in.TexCoords.x * u_tiling.x, fs_in.TexCoords.y * u_tiling.y);
-    vec3 albedo     = geBaseSample().rgb;
+    vec2 surfaceUV=GE_SURFACE_INPUT(fs_in.TexCoords);
+    vec2 uvs=surfaceUV*u_tiling;
+    vec4 baseTexel = geBaseSample();
+    vec3 albedo = baseTexel.rgb;
 #ifdef GENGINE_TYPED_MATERIAL
     albedo *= baseColor.rgb;
     float metallic = metallicFactor;
     float roughness = roughnessScale;
+    vec4 normalTexel;
+#ifdef GENGINE_SHARED_OPAQUE_MATERIAL
+    bool paired = (frameTextureMask & 256u) != 0u;
+    if (paired) {
+        // Opaque UV materials only. Both samples have the same sampler
+        // and gradients as the scalar maps. sRGB leaves alpha linear.
+        normalTexel = meTexel(normalMap,uvs);
+        metallic *= baseTexel.a;
+        roughness *= normalTexel.a;
+    } else
+#else
+    const bool paired = false;
+#endif
     if ((frameTextureMask & 128u) != 0u) {
-        vec4 packedMR=geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal);
+        vec4 packedMR=meSurfaceTexel(metallicMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal);
         metallic*=packedMR[SCALAR_CHANNEL(0u)];
         roughness*=packedMR[SCALAR_CHANNEL(2u)];
     } else {
     if ((frameTextureMask & 4u) != 0u)
-        metallic *= geSampleSurface(metallicMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(0u)];
+        metallic *= meSurfaceTexel(metallicMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(0u)];
     if ((frameTextureMask & 8u) != 0u)
-        roughness *= geSampleSurface(roughnessMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
+        roughness *= meSurfaceTexel(roughnessMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
     }
     float ao = (frameTextureMask & 16u) != 0u ? mix(1.0,
-        geSampleSurface(aoMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
-    vec3 N = unitOr(fs_in.Normal, vec3(0, 1, 0));
+        meSurfaceTexel(aoMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
+    vec3 N = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
     if ((frameTextureMask & 2u) != 0u && normalStrength > 0.0) {
         if (frameMapping == 1)
             N = unitOr(fs_in.NormalMatrix * geTriplanarNormal(normalMap, fs_in.LocalPosition,
                 fs_in.LocalNormal, normalStrength, normalConvention == 0 ? -1.0 : 1.0), N);
-        else N = getNormalFromMap(uvs);
+        else {
+            if(!paired)normalTexel=meTexel(normalMap,uvs);
+            N = getNormalFromMap(uvs,normalTexel.xyz);
+        }
     }
 #else
     float metallic  = texture(metallicMap, uvs).r;
     float roughness = texture(roughnessMap, uvs).r * roughnessScale;
     float ao        = texture(aoMap, uvs).r;
-    vec3 N = getNormalFromMap(uvs);
+    vec3 N = getNormalFromMap(uvs,meTexel(normalMap,uvs).xyz);
 #endif
 #ifdef GENGINE_VIEW_LIGHTS
     // w=1 gives the vector to the eye. w=0 gives the parallel camera back axis.
     vec4 eye = geSplits[6];
-    vec3 V = unitOr(eye.xyz - fs_in.FragPos * eye.w, N);
+    vec3 V = unitOr(eye.xyz - GE_SURFACE_INPUT(fs_in.FragPos) * eye.w, N);
 #else
     vec3 V = unitOr(viewPos - fs_in.FragPos, N);
 #endif
+#ifdef GENGINE_MESH_LIGHTS
+    if(!gl_FrontFacing)N=-N;
+    roughness=meFilterRoughness(roughness,unitOr(fs_in.Normal,geSunPlane));
+    N=meValidNormal(N,V,geSunPlane);
+#endif
     DirectSurface surface = directSurface(N, V, albedo, metallic, roughness);
+#ifndef GE_SINGLE_SUN
     preparePrimaryShadows(surface.N);
+#endif
     vec3 color = 0.05 * albedo * ao;
 #ifdef GENGINE_VIEW_LIGHTS
+#ifdef GENGINE_MESH_LIGHTS
+    // The authenticated field includes direct emission and indirect transport.
+    // Neither the legacy ambient nor a second environment belongs to that sum.
+    // Retain helper lanes for all material and normal derivatives. The
+    // transport result itself feeds no derivative or texture coordinate.
+#ifdef GENGINE_MESH_REFLECTIONS
+    vec4 tileP;
+    if(meTile>0){
+        uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+        uint block=3u*(tri>>4u);
+        uint bit=1u<<(2u*(tri&15u)+uint(!gl_FrontFacing));
+        uint mask=geLightmapWords[block];
+        uint side=geLightmapWords[block+2u]+uint(bitCount(mask&(bit-1u)))-3u*((meGeometry[3]+15u)/16u);
+        // Authenticated side addresses have at most 30 bits. This
+        // exponent bias maps them to finite, normal floats exactly.
+        float id=(mask&bit)==0u ? -1. : uintBitsToFloat(side+0x3f800000u);
+        tileP=vec4(interpolateAtSample(fs_in.FragPos,gl_SampleID),id);
+        color=vec3(0.);
+    }else
+#endif
+    color=gl_HelperInvocation ? vec3(0.) :
+        meEvaluate(surface,interpolateAtSample(fs_in.FragPos,gl_SampleID),roughness);
+#else
     // Unused yzw lanes of the last two cascade slots carry view-owned sampling inputs.
     // A zero mip count retains the legacy ambient for unassigned or disabled environments.
     if (gl_MaxTextureImageUnits >= 19 && geSplits[14].w > 0.0)
@@ -1921,11 +3264,23 @@ void main()
     else
         color=fieldIrradiance(surface.N)*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
 #endif
+#endif
+#ifdef GE_SINGLE_SUN
+    // The frame admitted one unrestricted directional light and no
+    // local records. Keep the same BRDF, cascade blend and owner filter.
+    if((!frameLights || frameDirectional) && dot(surface.N,lightDir)>0.){
+        float visible=1.;
+        if(geSplits[1].z!=0. && geReceiveShadows && geShadowOwners.x==0u)
+            visible=geDirectionalVisibility(geSunPages[0],0u);
+        color+=directBRDF(surface,lightDir)*directionallightColor*visible;
+    }
+#else
     if (any(notEqual(geShadowOwners, uvec4(0xffffffffu))) || geSplits[0].w>0.) gePrepareSurfaceShadows(surface.N);
 #ifdef PROFILE_SHADOW_RECEIVER
     color += geSplits[0].z != 0.0 ? viewDirect(surface) : uniformDirect(surface);
 #else
     color += viewDirect(surface);
+#endif
 #endif
 #else
     color += uniformDirect(surface);
@@ -1934,12 +3289,17 @@ void main()
     #ifdef GENGINE_TYPED_MATERIAL
     #ifdef GENGINE_EXTENDED_PBR
     color += ((frameTextureMask & 32u) != 0u)
-        ? emissive * geSampleSurface(emissiveMap, fs_in.TexCoords, fs_in.LocalPosition, fs_in.LocalNormal).rgb
+        ? emissive * meSurfaceTexel(emissiveMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal).rgb
         : emissive;
     #else
     color += emissive;
     #endif
     #endif
+#if defined(GENGINE_VIEW_LIGHTS) && !defined(GENGINE_DIRECTIONAL_LIGHTMAP)
+    // A stale emissive field has no usable night lighting. The Editor can
+    // explicitly request a material preview with coverage and picking intact.
+    if(geSplits[14].y!=0.)color=albedo;
+#endif
     // Keep all accepted lighting contributions in FP32 until the attachment write.
     // Explicit legacy RGBA8 receivers retain their historical display response.
     color = geLinearHdr ? clamp(color, vec3(0.0), vec3(65504.0)) : pow(color, vec3(1.0/1.8));
@@ -1947,9 +3307,29 @@ void main()
 #ifdef GENGINE_IRRADIANCE_FIELD
     if(geShowUnsupported && !geFieldSupported)color=vec3(1.0,0.0,1.0);
 #endif
+#ifdef GENGINE_MESH_REFLECTIONS
+    if(meTile>0 && !gl_HelperInvocation){
+        // Texture filtering and normal derivatives above use the original
+        // quad. Only the winning sample can publish its material inputs.
+        ivec2 at=ivec2(gl_FragCoord.xy);
+        ivec2 local=at-ivec2(meTile-1,0);
+        uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+        if(local.x>=0 && local.x<imageSize(meSamples).x &&
+           imageLoad(meWinners,at,gl_SampleID).x==tri+1u){
+            imageStore(meSamples,ivec3(local,0),gl_SampleID,tileP);
+            imageStore(meSamples,ivec3(local,1),gl_SampleID,vec4(surface.N,surface.alphaSquared));
+            imageStore(meSamples,ivec3(local,2),gl_SampleID,vec4(surface.V,roughness));
+            imageStore(meSamples,ivec3(local,3),gl_SampleID,vec4(surface.F0,geSunPlane.x));
+            imageStore(meSamples,ivec3(local,4),gl_SampleID,vec4(surface.diffuse,geSunPlane.y));
+            imageStore(meSamples,ivec3(local,5),gl_SampleID,vec4(color,geSunPlane.z));
+        }
+    }
+#endif
     FragColor = vec4(color, 1.0);
+#endif
 }
 
+#ifndef GENGINE_MESH_COMPUTE
 float ShadowCalculation(vec3 fragPosWorldSpace)
 {
 
@@ -2001,4 +3381,4 @@ float ShadowCalculation(vec3 fragPosWorldSpace)
         
     return shadow;
 }
-
+#endif

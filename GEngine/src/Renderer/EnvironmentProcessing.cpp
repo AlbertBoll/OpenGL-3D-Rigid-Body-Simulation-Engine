@@ -7,6 +7,7 @@
 #include "../Assets/TextureBackend.h"
 #include "../Assets/ShaderBackend.h"
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <fstream>
 #include <format>
@@ -47,6 +48,29 @@ namespace GEngine
                 if(!name || glGetError()!=GL_NO_ERROR)return Failure("The graphics driver could not allocate the environment image.");
                 return {};
             }
+        };
+        // Keep only the authenticated preview slice, never the entire
+        // product cache. The cap spans documents and staged generations.
+        // On CPU pressure retain the normal directly uploaded product.
+        struct PreviewPixels {
+            static constexpr size_t Limit=96u<<20; // two 4096 x 2048 RGB16F previews
+            static inline std::atomic_size_t held{};
+            std::unique_ptr<std::byte[]> data;
+            size_t bytes{};
+            ~PreviewPixels(){held.fetch_sub(bytes);}
+            static std::shared_ptr<const PreviewPixels> Copy(std::span<const std::byte> pixels) try {
+                const auto n=pixels.size();
+                if(n<(4u<<20) || n>Limit)return {};
+                auto result=std::make_shared<PreviewPixels>();
+                auto used=held.load();
+                do {
+                    if(n>Limit-used)return {};
+                } while(!held.compare_exchange_weak(used,used+n));
+                result->bytes=n;
+                result->data=std::make_unique_for_overwrite<std::byte[]>(n);
+                std::memcpy(result->data.get(),pixels.data(),n);
+                return result;
+            } catch(const std::bad_alloc&){return {};}
         };
         struct IntegrationLut {Texture image;unsigned rows{};};
         struct Kernel {
@@ -259,13 +283,108 @@ namespace GEngine
         std::uint64_t revision{};
         bool restored{},building{};
         Texture diffuse,specular,sourcePreview;
+        std::shared_ptr<const PreviewPixels> preview;
+        std::vector<std::byte> parked;
         Asset::TextureHandle sky;
         unsigned skyEdge{},mips{};
         float scale=1.f;
     };
+    namespace {
+        // Same face / level order and transfer representation as the
+        // verified product cache. The registered sky has its own ticket.
+        // Leave shared BRDF LUTs and CPU-backed previews untouched.
+        bool ExchangeFilters(const EnvironmentGeneration::Storage& s,Texture& diffuse,Texture& specular,
+                             Texture& preview,std::span<std::byte> payload,bool restore){
+            const auto slices=Slices(s.record);
+            size_t largest{};
+            for(const auto& part:slices)if(part.kind && (part.kind!=3 || !s.preview))
+                largest=std::max(largest,part.bytes);
+            std::vector<std::byte> check(largest);
+            TransferState pack(true,0),unpack(false,0);
+            for(const auto& part:slices){
+                if(!part.kind || (part.kind==3 && s.preview))continue;
+                if(part.bytes>payload.size())return false;
+                const auto id=part.kind==1?diffuse.name:part.kind==2?specular.name:preview.name;
+                const auto read=[&](void* dst){
+                    glGetTextureSubImage(id,part.mip,0,0,part.face,part.edge,part.height(),1,GL_RGB,GL_HALF_FLOAT,
+                                         GLsizei(part.bytes),dst);
+                };
+                if(!restore)read(payload.data());
+                else if(part.kind==3)glTextureSubImage2D(id,0,0,0,part.edge,part.height(),GL_RGB,GL_HALF_FLOAT,payload.data());
+                else glTextureSubImage3D(id,part.mip,0,0,part.face,part.edge,part.height(),1,GL_RGB,GL_HALF_FLOAT,payload.data());
+                read(check.data());
+                if(glGetError()!=GL_NO_ERROR || std::memcmp(check.data(),payload.data(),part.bytes))return false;
+                payload=payload.subspan(part.bytes);
+            }
+            return payload.empty();
+        }
+    }
+
+    std::size_t EnvironmentGeneration::ParkFilters(std::size_t limit) const try {
+        auto& s=*storage;
+        if(storage.use_count()!=1 || !s.project || s.building || !s.parked.empty())return 0;
+        const auto bytes=s.diffuse.charge.Bytes()+s.specular.charge.Bytes()+s.sourcePreview.charge.Bytes();
+        if(bytes>limit || bytes<(4u<<20) || bytes>(16u<<20) || !glGetTextureSubImage)return 0;
+        std::vector<std::byte> data(bytes);
+        if(!ExchangeFilters(s,s.diffuse,s.specular,s.sourcePreview,data,false))return 0;
+        s.parked.swap(data);
+        s.diffuse.Reset();s.specular.Reset();s.sourcePreview.Reset();
+        return bytes;
+    }catch(const std::bad_alloc&){return 0;}
+
+    Project::Result<void> EnvironmentGeneration::RestoreFilters() const try {
+        auto& s=*storage;
+        if(s.parked.empty())return {};
+        const auto& r=s.record;
+        Texture diffuse,specular,preview;
+        const auto cube=[](Texture& texture,unsigned edge,unsigned mips){
+            return texture.Allocate(GL_TEXTURE_CUBE_MAP,GL_RGB16F,edge,edge,mips,GpuMemoryKind::Environment);
+        };
+        if(auto ok=cube(diffuse,r.irradianceEdge,1);!ok)return ok;
+        if(auto ok=cube(specular,r.specularEdge,s.mips);!ok)return ok;
+        if(!s.preview){
+            const auto size=PreviewWidth(r);
+            if(auto ok=preview.Allocate(GL_TEXTURE_2D,GL_RGB16F,size,size/2,1,GpuMemoryKind::Environment);!ok)return ok;
+        }
+        if(!ExchangeFilters(s,diffuse,specular,preview,s.parked,true))
+            return Failure("Could not verify the previous scene's environment products.");
+        s.diffuse.Swap(diffuse);s.specular.Swap(specular);s.sourcePreview.Swap(preview);
+        std::vector<std::byte>().swap(s.parked);
+        return {};
+    }catch(const std::bad_alloc&){return Failure("Insufficient memory to restore environment products.");}
+
+    struct EnvironmentGeneration::Panorama {
+        std::weak_ptr<const PreviewPixels> source;
+        Texture image;
+        Project::Result<void> Upload(const std::shared_ptr<const PreviewPixels>& pixels,unsigned width) {
+            const size_t stride=size_t(width)*6;
+            const unsigned height=width/2;
+            if(!width || stride*height!=pixels->bytes)return Failure("Invalid panorama preview extent.");
+            // Physical RGB16F storage can use four channels. Leave room
+            // for the upload slice as well as the normal device reserve.
+            if(size_t(width)*height*8+InteractiveSlice>GpuMemoryCharge::Forecast().available)
+                return Failure("Not enough GPU space for the full panorama preview. Close an unused view and retry.");
+            auto ready=image.Allocate(GL_TEXTURE_2D,GL_RGB16F,width,height,1,GpuMemoryKind::Environment);
+            if(!ready)return ready;
+            std::vector<std::byte> check(InteractiveSlice);
+            TransferState upload(false,0),read(true,0);
+            for(unsigned y=0;y<height;){
+                const auto rows=TransferRows(width,6,height-y,check.size());
+                const auto* data=pixels->data.get()+y*stride;
+                glTextureSubImage2D(image.name,0,0,y,width,rows,GL_RGB,GL_HALF_FLOAT,data);
+                glGetTextureSubImage(image.name,0,0,y,0,width,rows,1,GL_RGB,GL_HALF_FLOAT,GLsizei(check.size()),check.data());
+                if(glGetError()!=GL_NO_ERROR || std::memcmp(data,check.data(),rows*stride)!=0)
+                    return Failure("Could not verify the panorama preview upload.");
+                y+=rows;
+            }
+            source=pixels;
+            return {};
+        }
+    };
     EnvironmentGeneration::EnvironmentGeneration():storage(std::make_shared<Storage>()){}
     EnvironmentGeneration::~EnvironmentGeneration(){if(skyOwner_ && storage->sky)(void)skyOwner_->RetireProjectImage(storage->sky);}
     Project::Result<std::shared_ptr<EnvironmentGeneration>> EnvironmentGeneration::RetainFor(SceneRenderResources& destination) const try{
+        if(!storage->parked.empty())return Failure("This sky is suspended during scene opening.");
         auto lease=std::make_shared<EnvironmentGeneration>();
         if(auto r=destination.RetainProjectImage(*skyOwner_,storage->sky);!r)return Failure(DescribeSceneResourceError(r.error()));
         lease->storage=storage;
@@ -283,7 +402,7 @@ namespace GEngine
     Project::Result<void> EnvironmentGeneration::BindLighting(unsigned irradiance,unsigned specular,unsigned brdf) const{
         GLContextThread::RequireCurrent("Bind published environment maps");
         const auto& maps=*storage;
-        if(!maps.kernels || maps.kernels->context!=SDL_GL_GetCurrentContext() ||
+        if(!maps.parked.empty() || !maps.kernels || maps.kernels->context!=SDL_GL_GetCurrentContext() ||
            irradiance==specular || irradiance==brdf || specular==brdf ||
            std::max({irradiance,specular,brdf})>=static_cast<unsigned>(maps.kernels->textureUnits))
             return Failure("Environment maps require three distinct texture units in their owning graphics context.",Project::ErrorCode::InvalidDocument);
@@ -295,7 +414,7 @@ namespace GEngine
     Project::Result<void> EnvironmentGeneration::BindProbe(unsigned irradiance,unsigned specular) const{
         GLContextThread::RequireCurrent("Bind local lighting maps");
         const auto& maps=*storage;
-        if(!maps.kernels || maps.kernels->context!=SDL_GL_GetCurrentContext() || irradiance==specular ||
+        if(!maps.parked.empty() || !maps.kernels || maps.kernels->context!=SDL_GL_GetCurrentContext() || irradiance==specular ||
            std::max(irradiance,specular)>=static_cast<unsigned>(maps.kernels->textureUnits))
             return Failure("Local lighting requires two distinct texture units in the capture's graphics context.",Project::ErrorCode::InvalidDocument);
         glBindTextureUnit(irradiance,maps.diffuse.name);
@@ -303,14 +422,18 @@ namespace GEngine
         return {};
     }
     std::size_t EnvironmentGeneration::Bytes() const{
-        std::size_t bytes=storage->diffuse.charge.Bytes()+storage->specular.charge.Bytes()+storage->sourcePreview.charge.Bytes();
+        // The generation retention limit includes the preview in either
+        // location. Only a live GL store pays the GPU charge.
+        std::size_t bytes=storage->diffuse.charge.Bytes()+storage->specular.charge.Bytes()+
+            (storage->preview?storage->preview->bytes:storage->sourcePreview.charge.Bytes());
         for(unsigned n=storage->skyEdge;n;n>>=1)bytes+=std::size_t(n)*n*36;
         return bytes;
     }
     Project::Result<void> EnvironmentGeneration::Preview(const FrameBuffer& dest,EnvironmentPreview mode,unsigned mip,float ev,
-        EnvironmentFraming framing,const EnvironmentOriginalPanorama* original) const{
+        std::shared_ptr<Panorama>& inspection,EnvironmentFraming framing,const EnvironmentOriginalPanorama* original) const try {
         auto& s=*storage;auto& k=*s.kernels;
         GLContextThread::RequireCurrent("Environment inspection");
+        if(!s.parked.empty())return Failure("This sky is suspended during scene opening.");
         PassState state;
         const auto shader=Native(k.convert);
         const bool lut=mode==EnvironmentPreview::Brdf;
@@ -321,7 +444,15 @@ namespace GEngine
         if (!sky) return Failure(sky.error().message);
         const auto image=mode==EnvironmentPreview::Irradiance?s.diffuse.name:mode==EnvironmentPreview::Prefiltered?s.specular.name:*sky;
         const bool raw=mode==EnvironmentPreview::Panorama && original && original->storage_->ready;
-        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,raw?original->storage_->texture.name:s.sourcePreview.name);
+        const bool inspect=mode==EnvironmentPreview::Panorama && !raw && s.preview;
+        if(inspect && (!inspection || inspection->source.lock()!=s.preview)){
+            auto next=std::make_shared<Panorama>();
+            if(auto ready=next->Upload(s.preview,s.sizes.panorama);!ready)return ready;
+            inspection=std::move(next);
+        }
+        if(!inspect)inspection.reset();
+        const auto panorama=raw?original->storage_->texture.name:inspect?inspection->image.name:s.sourcePreview.name;
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,panorama);
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,image);
         glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,s.lut->image.name);
         Set(shader,"mode",lut?4:raw?8:mode==EnvironmentPreview::Cubemap?2:mode==EnvironmentPreview::Panorama?6:mode==EnvironmentPreview::FaceStrip?7:1);
@@ -331,7 +462,7 @@ namespace GEngine
         const auto d=dest.Description();Rectangle(k,FramebufferDetail::Backend::Name(dest),shader,d.Width,d.Height,0,d.Height);
         if(glGetError()!=GL_NO_ERROR)return Failure("The environment inspector could not draw this product.");
         return {};
-    }
+    }catch(const std::bad_alloc&){return Failure("Insufficient memory to display the panorama preview.");}
     struct EnvironmentProcessing::Work {
         enum class Step { Sky,Targets,Convert,Filter,Integrate,Lut,Diffuse,Specular,Preview,Source,Upload,Brdf,Bake,Restore,Mips,DrainRestore,Readback,Copy,Done } step=Step::Sky;
         GLuint skyName{}; // Private to the in-flight bake or export.
@@ -458,6 +589,16 @@ namespace GEngine
         }
         if(w.step==Step::Diffuse || w.step==Step::Specular || w.step==Step::Preview){
             const bool diffuse=w.step==Step::Diffuse, preview=w.step==Step::Preview;
+            // The verified cache starts with the exact half-float inspector
+            // image. No rendering pass samples it. Advance past just this
+            // slice and upload every cubemap face and mip as before.
+            if(preview && w.cached()){
+                const auto& first=w.slices.front();
+                if(first.kind!=3 || first.offset || first.bytes>w.source->cachedProducts->size())
+                    return Failure("Invalid environment preview cache range.");
+                g.preview=PreviewPixels::Copy(std::span(*w.source->cachedProducts).first(first.bytes));
+                if(g.preview){w.nextSlice();w.step=Step::Brdf;return false;}
+            }
             auto& target=diffuse?g.diffuse:preview?g.sourcePreview:g.specular;
             const auto width=diffuse?r.irradianceEdge:preview?PreviewWidth(r):r.specularEdge;
             if(auto ok=target.Allocate(preview?GL_TEXTURE_2D:GL_TEXTURE_CUBE_MAP,GL_RGB16F,width,preview?width/2:width,

@@ -23,6 +23,9 @@ namespace GEngine::RenderBackend
     static_assert(std::is_standard_layout_v<PackedLight> && alignof(PackedLight)==16 && sizeof(PackedLight)==64);
     static_assert(offsetof(PackedLight,directionOuterCos)==16 && offsetof(PackedLight,radianceInnerCos)==32 && offsetof(PackedLight,meta)==48);
     inline constexpr unsigned LightRecordBinding=2, LightTileBinding=3;
+    // Only live during shadow reduction and scene color. Keep Standard
+    // inside OpenGL's minimum of eight storage binding points.
+    inline constexpr unsigned SunBoundsBinding=5;
     inline constexpr const char* ViewLightBlock=R"(
 #define GENGINE_VIEW_LIGHTS 1
 layout(std430,binding=2) readonly buffer GEngineViewLights { GEngineLight geLightRecords[]; };

@@ -472,6 +472,7 @@ namespace GEngine
             GeometryArena::Range sceneRange{};
             int lightmapFirst=-1;
             bool lightmapCells=false;
+            unsigned pixelOwner{};
         };
         struct alignas(16) SceneObjectRow {
             RenderBackend::MatrixWords model{};
@@ -592,11 +593,14 @@ namespace GEngine
                 if(objects)glDeleteBuffers(1,&objects);
                 objects=0;capacity=0;++rangeVersion;byKey.clear();unused.clear();ordinals.clear();slots.resize(1);rows.resize(1);
             }
-            bool Prepare(PreparedDraw* draws,std::size_t count,const RenderBackend::MaterialBatch& materials) {
+            bool Prepare(PreparedDraw* draws,std::size_t count,const RenderBackend::MaterialBatch& materials,bool assignMaskOwners) {
                 ++epoch;ResetClockCounters();changed.clear();
                 if(!capable || count<96 || count>maxRows){DropTable();return false;}
                 ordinals.resize(count);
                 bool membership=false;
+                // Baked side owners occupy [1, MaskAddress). Give ordinary UV
+                // masks a disjoint primitive range in the existing 31-bit slot.
+                unsigned nextOwner=HighFidelityLighting::MaskAddress;
                 for(std::size_t i=0;i<count;++i) {
                     auto& p=draws[i];const auto& draw=*p.draw;
                     const auto range=GeometryArena::Resolve(*p.resources->Mesh().Get());
@@ -623,7 +627,15 @@ namespace GEngine
                     row.range={range.firstIndex+GLuint(draw.submesh.firstElement),GLuint(draw.submesh.elementCount),std::bit_cast<GLuint>(range.baseVertex),GLuint(p.submesh)};
                     // A checked surface address occupies at most 31 bits. The
                     // other bit carries the original receive-shadows flag.
-                    const auto address=p.lightmapFirst<0 ? unsigned(-1-p.lightmapFirst) : unsigned(p.lightmapFirst);
+                    const auto triangles=unsigned(draw.submesh.elementCount/3);
+                    if(assignMaskOwners && p.lightmapFirst==-1 && p.resources->Material().Pipeline().Alpha()==AlphaMode::Masked &&
+                       materials.words[std::size_t(materials.offsets[draw.resources])*4+8]==0 &&
+                       triangles<=2u*HighFidelityLighting::MaskAddress-nextOwner && triangles){
+                        p.pixelOwner=nextOwner;
+                        nextOwner+=triangles;
+                    }
+                    const auto address=p.pixelOwner?p.pixelOwner:
+                        p.lightmapFirst<0 ? unsigned(-1-p.lightmapFirst) : unsigned(p.lightmapFirst);
                     row.surface={materials.offsets[draw.resources],draw.layers,
                         (address<<1u)|unsigned(draw.receiveShadows),draw.submesh.materialSlot};
                     row.entityId=SceneHandle(draw.entity);row.meshId=SceneHandle(draw.mesh);row.materialId=SceneHandle(draw.material);
@@ -1565,20 +1577,23 @@ namespace GEngine
         // its buffers. Never speculate on that space or stall for the GPU.
         struct ReplayAdmission {
             std::weak_ptr<const HighFidelityLighting> field;
-            unsigned width{},height{};
+            unsigned width{},height{},samples{};
+            bool tryCompact{},compactUnavailable{};
             GLsync pending{};
             ~ReplayAdmission(){Clear();}
             void Clear() noexcept {
                 if(pending)glDeleteSync(pending);
                 pending=nullptr;
                 field.reset();
-                width=height=0;
+                width=height=samples=0;
+                tryCompact=compactUnavailable=false;
             }
-            void Submitted(const std::shared_ptr<const HighFidelityLighting>& lighting,unsigned w,unsigned h){
+            void Submitted(const std::shared_ptr<const HighFidelityLighting>& lighting,unsigned w,unsigned h,
+                           unsigned rate,bool compact){
                 pending=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
                 if(!pending)return;
                 field=lighting;
-                width=w;height=h;
+                width=w;height=h;samples=rate;tryCompact=compact;
             }
             bool Completed(){
                 if(!width)return false;
@@ -1706,14 +1721,18 @@ namespace GEngine
             }
         };
         std::unique_ptr<EmissiveReplay> emission;
+#include "CompactVisibility.inl"
         struct SampleOwners {
             GpuMemoryCharge memory;
+            Shader coverage;
+            bool reportedReplay{}, reportedSunReplay{};
             GLuint texture{};
             unsigned width{},height{},samples{};
             ~SampleOwners(){Clear();}
             void Clear(){
                 if(texture)glDeleteTextures(1,&texture);
                 texture=width=height=samples=0;
+                reportedReplay=reportedSunReplay=false;
                 memory={};
             }
             std::expected<bool,SubmissionError> Prepare(unsigned w,unsigned h,unsigned n){
@@ -1996,6 +2015,7 @@ namespace GEngine
         m_Storage->cameraDepths.clear();m_Storage->activeCameraDepth={};m_Storage->inputs[0]={};
         m_Storage->replayAdmission.Clear();
         m_Storage->emission.reset();
+        m_Storage->compact.reset();
         m_Storage->pool.RetireViews();
         ResetViewHistory();
     }
@@ -2015,6 +2035,10 @@ namespace GEngine
         // Drop optional acceleration before evicting reusable shadow pages.
         auto freed=m_Storage->sampleOwners.memory.Bytes();
         m_Storage->replayAdmission.Clear();
+        if(auto& compact=m_Storage->compact){
+            freed+=compact->memory.Bytes();
+            compact.reset();
+        }
         if(auto& replay=m_Storage->emission){
             freed+=replay->memory.Bytes();
             replay.reset();
@@ -2042,6 +2066,7 @@ namespace GEngine
         RetireSceneShadowDepths(registry);
         m_Storage->replayAdmission.Clear();
         m_Storage->emission.reset();
+        m_Storage->compact.reset();
         m_Storage->sampleOwners.Clear();
         m_Storage->sunBounds.Clear();
         m_Storage->primary.RetireInk();
@@ -2972,8 +2997,11 @@ namespace GEngine
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,0,storage.materialUpload.Name());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,storage.instanceUpload.Name());
         bool sceneReady=false;
+        const bool compactMasks=desc.highFidelity && !desc.highFidelity->sides.empty() &&
+            target.Samples==4 && Storage::CompactVisibility::Requested(desc.preferCompact);
         try {
-            if(projectShadows && desc.instancingEnabled)sceneReady=storage.sceneResident.Prepare(draws.get(),count,*materialBatch);
+            if(projectShadows && desc.instancingEnabled)
+                sceneReady=storage.sceneResident.Prepare(draws.get(),count,*materialBatch,compactMasks);
         } catch(const std::bad_alloc&) { storage.sceneResident.DropTable(); }
         if(sceneReady && glGetError()!=GL_NO_ERROR)return Error("persistent scene upload",Code::Driver);
         std::optional<SceneBindings> sceneBindings;
@@ -3574,13 +3602,23 @@ namespace GEngine
             lights->records->packed.size()==1 && packedFrame.splits[0][2]==0.f && packedFrame.splits[0][3]==0.f &&
             (packedFrame.shadowOwners[0]==0u || packedFrame.shadowOwners[0]==~0u) &&
             packedFrame.shadowOwners[1]==~0u && packedFrame.shadowOwners[2]==~0u && packedFrame.shadowOwners[3]==~0u;
+        // One unrestricted directional owner can use the sparse finite-sun
+        // profiles. Other light sets retain the original compatibility checks.
+        const bool sparseSun=oneSun && finiteSun(0) && desc.highFidelity &&
+            desc.highFidelity->layout==LightmapLayout::SurfaceSparse;
         const auto supplemental=[](const PreparedDraw& d){
             return d.lightmapFirst>=int(HighFidelityLighting::MaskAddress);
+        };
+        const auto profileFor=[&](const PreparedDraw& d,const Shader& complete){
+            // UV-only replay already uses a complete lighting program. Never
+            // select a point-source substitute if the disk variant is absent.
+            const bool disk=sparseSun && d.lightmapFirst!=-1 && !d.lightmapCells && !supplemental(d);
+            return ShaderAccess::ProfileReceiver(complete,disk);
         };
         const auto useProfile=[&](const PreparedDraw& d){
             if(supplemental(d))return false;
             if((spatial || desc.highFidelity) && d.lightmapFirst>=0 && !d.lightmapCells)
-                return oneSun && (profileView || spatial);
+                return oneSun && (profileView || spatial || sparseSun);
             return profileView;
         };
         const PreparedMaterialBinding* previousSurface = nullptr;
@@ -3625,18 +3663,25 @@ namespace GEngine
             return pipeline.Depth().write && pipeline.Depth().compare==DepthCompare::Less &&
                 !pipeline.Blend().enabled && Location(completeReceiver(d),"meTile")>=0;
         };
-        const bool canReplay=reflectedField && hdr && target.Samples==4 && projectShadows &&
+        const bool compactRequested=reflectedField && sceneReady && Storage::CompactVisibility::Requested(desc.preferCompact) &&
+            (target.Samples==1 || target.Samples==2 || target.Samples==4);
+        const bool canReplay=reflectedField && hdr && (target.Samples==4 || compactRequested) && projectShadows &&
             !directional && !point && !spot && (!lights || lights->records->packed.empty()) &&
             !opaqueGroups.empty() && std::ranges::all_of(opaqueGroups,replayGroup) &&
             std::ranges::all_of(maskedGroups,replayGroup);
         auto& admission=storage.replayAdmission;
         if(admission.width && (!canReplay || admission.width!=target.Width ||
-           admission.height!=target.Height || admission.field.lock()!=desc.highFidelity)){
+           admission.height!=target.Height || admission.field.lock()!=desc.highFidelity ||
+           admission.samples!=target.Samples || admission.tryCompact!=compactRequested ||
+           (storage.compact && (!stats.lighting.materialsReused ||
+            !storage.compact->Matches({draws.get(),count},storage.sceneResident))))){
             storage.emission.reset();
+            storage.compact.reset();
             admission.Clear();
         }
         enum class Coverage { Direct, Record, Shade };
         Coverage coverageMode=Coverage::Direct;
+        const Shader* compactCoverage=nullptr;
         const auto colorDraw=[&](InstanceGroup group,RenderPass pass)->std::expected<void,SubmissionError> {
             const auto& prepared=draws[group.index]; const auto kind=prepared.role->kind;
             const bool sky=kind==SceneMaterialKind::Sky, helper=kind==SceneMaterialKind::Helper || kind==SceneMaterialKind::PointLight;
@@ -3647,8 +3692,12 @@ namespace GEngine
             const auto& complete=completeReceiver(prepared);
             if(desc.highFidelity && prepared.lightmapFirst!=-1 && &complete==&*material.Program())
                 return Error("High Fidelity material receiver unavailable",Code::Context);
-            const auto* profile = projectShadows && (pass==RenderPass::Opaque || pass==RenderPass::Masked) ? ShaderAccess::ProfileReceiver(complete) : nullptr;
-            const bool cutout=prepared.lightmapFirst<=-2;
+            const bool pixelMask=pass==RenderPass::Masked && prepared.lightmapFirst==-1;
+            // An unmapped mask's second program requires a populated owner
+            // texture. Never warm or substitute it on a direct draw.
+            const auto* profile = projectShadows && (pass==RenderPass::Opaque || pass==RenderPass::Masked) &&
+                (!pixelMask || coverageMode!=Coverage::Direct) ? profileFor(prepared,complete) : nullptr;
+            const bool cutout=prepared.lightmapFirst<=-2 || pixelMask;
             const bool specialized=cutout ? coverageMode==Coverage::Shade : useProfile(prepared);
             const Shader* selected=profile && specialized ? profile : &complete;
             const Shader* prepare = nullptr;
@@ -3667,16 +3716,21 @@ namespace GEngine
                     prepare = profile;
                 }
             }
+            if(storage.compact && (pass==RenderPass::Opaque || pass==RenderPass::Masked)){
+                selected=pass==RenderPass::Opaque ? &storage.compact->opaque : &storage.compact->masked;
+                prepare=nullptr;
+            }
+            if(coverageMode==Coverage::Record && compactCoverage)selected=compactCoverage;
             const auto& shader=*selected;
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
             const bool initialize=kind==SceneMaterialKind::Lit && firstReceiverUse(shader);
-            if(prepared.lightmapFirst<=-2){
+            if(prepared.lightmapFirst<=-2 || (pixelMask && coverageMode!=Coverage::Direct)){
                 const auto location=Location(shader,"geMaskFirst");
                 if(pass!=RenderPass::Masked || group.count!=1 || (activeBatch && !activeBatch->scene) || location<0)
                     return Error("invalid High Fidelity coverage draw",Code::InvalidDraw);
-                glUniform1ui(location,unsigned(-1-prepared.lightmapFirst));
-                if(coverageMode!=Coverage::Shade)SetUniform(shader,"geRecordCoverage",coverageMode==Coverage::Record);
+                glUniform1ui(location,pixelMask?prepared.pixelOwner:unsigned(-1-prepared.lightmapFirst));
+                if(coverageMode!=Coverage::Shade && &shader!=compactCoverage)SetUniform(shader,"geRecordCoverage",coverageMode==Coverage::Record);
             }else if(prepared.lightmapFirst>=0){
                 SetUniform(shader,"geLightmapFirst",unsigned(prepared.lightmapFirst));
                 if(initialize)SetUniform(shader,"geLightmapCharts",desc.directionalLightmap->chartOffset);
@@ -3751,7 +3805,7 @@ namespace GEngine
                 glUniform4f(Location(shader,"geSkyDisplay"),std::cos(angle),std::sin(angle),desc.skyIntensity,hdr?-1.f:desc.projectSkySrgb?1.f:0.f);
             }
             // The Profile program samples the view's pooled shadow pages on fixed units.
-            if(kind==SceneMaterialKind::Lit && &shader != profile && assignUnits)
+            if(kind==SceneMaterialKind::Lit && (&shader != profile || pixelMask) && assignUnits)
             {
                 const auto unit=static_cast<unsigned>(material.Textures().size());
                 if(desc.cascadeShadow) {
@@ -3938,9 +3992,26 @@ namespace GEngine
         }
         if(canReplay && admission.Completed()){
             using Replay=Storage::EmissiveReplay;
-            if(storage.emission){
+            if(compactRequested && !admission.compactUnavailable){
+                if(storage.compact){
+                    if(!Replay::Fits(0)){
+                        // A just-retired local atlas can make the forecast
+                        // look sufficient again. Avoid rebuilding it every
+                        // other frame for the same field and viewport.
+                        if(storage.compact->local)admission.compactUnavailable=true;
+                        storage.compact.reset();
+                    }
+                }else{
+                    auto scratch=std::make_unique<Storage::CompactVisibility>();
+                    auto ready=scratch->Prepare(target.Width,target.Height,target.Samples,desc.preferCompact,
+                        {draws.get(),count},storage.sceneResident,*materialBatch);
+                    if(!ready)return std::unexpected(ready.error());
+                    if(*ready)storage.compact=std::move(scratch);
+                    else admission.compactUnavailable=true;
+                }
+            }else if(storage.emission){
                 if(!Replay::Fits(0))storage.emission.reset();
-            }else if(Replay::Fits(Replay::Bytes(target.Width,target.Height))){
+            }else if(target.Samples==4 && Replay::Fits(Replay::Bytes(target.Width,target.Height))){
                 auto scratch=std::make_unique<Replay>();
                 auto ready=scratch->Prepare(target.Width,target.Height);
                 if(!ready)return std::unexpected(ready.error());
@@ -4074,11 +4145,12 @@ namespace GEngine
                         if(!range.vao){++i;continue;}
                         const auto& material=first.resources->Material();
                         const auto& program=completeReceiver(first);
-                        const auto* profile=projectShadows?ShaderAccess::ProfileReceiver(program):nullptr;
+                        const auto* profile=projectShadows && !(pass==RenderPass::Masked && first.lightmapFirst==-1)
+                            ?profileFor(first,program):nullptr;
                         if((profile&&(!ShaderAccess::Submitted(*profile)||!ShaderAccess::Submitted(program))) ||
                            Location(profile&&useProfile(first)?*profile:program,"u_EntityID")>=0){++i;continue;}
                         const bool scenePackets=sceneReady && first.sceneSlot && Location(profile&&useProfile(first)?*profile:program,"geSceneDraw")>=0;
-                        if(first.lightmapFirst<=-2 && !scenePackets){++i;continue;}
+                        if((first.lightmapFirst<=-2 || first.pixelOwner) && !scenePackets){++i;continue;}
                         const auto start=commands.size();
                         for(std::size_t j=i;j<groups.size();++j) {
                             const auto& d=draws[groups[j].index];
@@ -4092,7 +4164,7 @@ namespace GEngine
                                (!scenePackets || (d.lightmapFirst<0)!=(first.lightmapFirst<0) ||
                                 d.lightmapFirst==-1 || first.lightmapFirst==-1 || supplemental(first)!=supplemental(d) ||
                                 &completeReceiver(d)!=&program))break;
-                            if(d.lightmapCells!=first.lightmapCells || groups[j].count!=1 ||
+                            if(bool(d.pixelOwner)!=bool(first.pixelOwner) || d.lightmapCells!=first.lightmapCells || groups[j].count!=1 ||
                                (scenePackets ? (!d.sceneSlot || !SamePacketState(first,d)) :
                                 (!SameSurfaceState(first,d) || materialBatch->offsets[d.draw->resources]!=materialBatch->offsets[first.draw->resources])))break;
                             const auto current=j==i?range:GeometryArena::Resolve(*d.resources->Mesh().Get());
@@ -4133,7 +4205,29 @@ namespace GEngine
                     coverageMode=Coverage::Direct;
                     return {};
                 };
-                if(storage.emission && !groups.empty()){
+                if(storage.compact){
+                    auto& compact=*storage.compact;
+                    const auto fbo=FramebufferDetail::Backend::Name(desc.color.Buffer());
+                    Storage::EmissiveReplay::Pass restoreImages(fbo);
+                    if(!compact.Attach(fbo,pass==RenderPass::Opaque))
+                        return Error("compact visibility target",Code::Driver);
+                    std::size_t cursor=0;
+                    if(auto result=submit(0,groups.size(),cursor,Coverage::Direct);!result)
+                        return std::unexpected(result.error());
+                    if(pass==RenderPass::Masked){
+                        glNamedFramebufferTexture(fbo,GL_COLOR_ATTACHMENT1,0,0);
+                        glNamedFramebufferDrawBuffer(fbo,GL_NONE);
+                        FieldBinding table(2,compact.table),buckets(3,compact.buckets);
+                        std::optional<FieldBinding> incident,probes,reflectedBatches;
+                        if(compact.incident)incident.emplace(6,compact.incident);
+                        if(compact.local){
+                            probes.emplace(4,compact.local->regions);
+                            reflectedBatches.emplace(5,compact.local->batches);
+                        }
+                        compact.Evaluate(FramebufferDetail::Backend::Color(desc.color.Buffer()));
+                        if(glGetError()!=GL_NO_ERROR)return Error("compact evaluation",Code::Driver);
+                    }
+                }else if(storage.emission && !groups.empty()){
                     auto& replay=*storage.emission;
                     const auto fbo=FramebufferDetail::Backend::Name(desc.color.Buffer());
                     const auto color=FramebufferDetail::Backend::Color(desc.color.Buffer());
@@ -4165,29 +4259,51 @@ namespace GEngine
                     materialTile=0;
                 }else{
                     auto& owners=storage.sampleOwners;
-                    const auto eligible=[&](const InstanceGroup& group){
+                    const auto eligible=[&](const InstanceGroup& group,bool includeOrdinary){
                         const auto& d=draws[group.index];
+                        if(d.lightmapFirst>-2 && !(includeOrdinary && d.pixelOwner && d.sceneSlot))return false;
                         const auto& pipeline=d.resources->Material().Pipeline();
-                        return d.lightmapFirst<=-2 && group.count==1 && pipeline.Depth().write &&
-                            pipeline.Depth().compare==DepthCompare::Less && !pipeline.Blend().enabled &&
-                            ShaderAccess::ProfileReceiver(completeReceiver(d));
+                        if(group.count!=1 || !pipeline.Depth().write ||
+                           pipeline.Depth().compare!=DepthCompare::Less || pipeline.Blend().enabled)return false;
+                        const auto* profile=profileFor(d,completeReceiver(d));
+                        return profile && (d.lightmapFirst<=-2 || Location(*profile,"geMaskFirst")>=0);
                     };
+                    // Preserve the existing admission decision and memory margin.
+                    // Ordinary masks can join an admitted run, never trigger one.
+                    const auto bakedMask=[&](const InstanceGroup& group){return eligible(group,false);};
                     bool split=false;
                     if(pass==RenderPass::Masked){
-                        if(profileView && desc.highFidelity && target.Samples>1 &&
-                           std::ranges::count_if(groups,eligible)>=8){
+                        if((profileView || sparseSun) && desc.highFidelity && target.Samples>1 &&
+                           std::ranges::count_if(groups,bakedMask)>=8){
                             auto ready=owners.Prepare(target.Width,target.Height,target.Samples);
                             if(!ready)return std::unexpected(ready.error());
                             split=*ready;
+                            // Only typed UV cutouts share the compact vertex and material
+                            // layout. Keep the complete receiver for any mixed mapping.
+                            const auto compatible=[&](const InstanceGroup& group){
+                                if(!bakedMask(group))return true;
+                                const auto& d=draws[group.index];
+                                const auto offset=materialBatch->offsets[d.draw->resources];
+                                return d.role->typedMaterial && materialBatch->words[std::size_t(offset)*4+8]==0;
+                            };
+                            if(split && compactMasks && sceneReady && std::ranges::all_of(groups,compatible)){
+                                if(!owners.coverage.IsLinked()){
+                                    auto linked=SceneShaders::Create(Storage::CompactVisibility::Visibility(
+                                        Storage::CompactVisibility::Raster::MaskOwners));
+                                    if(!linked)return std::unexpected(SubmissionError{"masked sample coverage",linked.error()});
+                                    owners.coverage=std::move(*linked);
+                                }
+                                compactCoverage=&owners.coverage;
+                            }
                         }else if(!desc.highFidelity || desc.highFidelity->sides.empty() || target.Samples<=1)
                             owners.Clear();
                     }
                     std::size_t next=0;
                     bool clear=true;
                     for(std::size_t i=0;i<groups.size();){
-                        const bool record=split && eligible(groups[i]);
+                        const bool record=split && eligible(groups[i],compactCoverage!=nullptr);
                         auto end=i+1;
-                        while(end<groups.size() && (!split || eligible(groups[end])==record))++end;
+                        while(end<groups.size() && (!split || eligible(groups[end],compactCoverage!=nullptr)==record))++end;
                         if(record){
                             // Draw consecutive compatible groups in original order. The
                             // same depth, stencil, sample interpolation and alpha test
@@ -4220,6 +4336,18 @@ namespace GEngine
                             auto shaded=submit(i,end,next,Coverage::Shade);
                             glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_ONLY,GL_R32UI);
                             if(!shaded)return std::unexpected(shaded.error());
+                            auto& reported=sparseSun ? owners.reportedSunReplay : owners.reportedReplay;
+                            if(compactCoverage && !reported){
+                                const auto ordinary=std::count_if(groups.begin()+i,groups.begin()+end,
+                                    [&](const auto& group){return draws[group.index].pixelOwner!=0;});
+                                if(ordinary){
+                                    reported=true;
+                                    if(auto& log=Log::GetCoreLogger())log->info(
+                                        "Compact masked replay active {}x{} {}x, {} ordinary UV groups{}",
+                                        target.Width,target.Height,target.Samples,ordinary,
+                                        sparseSun ? ", finite sun" : "");
+                                }
+                            }
                         }else if(auto result=submit(i,end,next,Coverage::Direct);!result)return std::unexpected(result.error());
                         i=end;
                     }
@@ -4501,7 +4629,7 @@ namespace GEngine
         stats.selectionScratchBytes+=history.ownerEdges.Bytes();
         State::Get().DepthFunc(GL_LESS); State::Get().DepthMask(GL_TRUE); State::Get().ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); Toggle(GL_BLEND,false);
         if(canReplay && !admission.width && GLAD_GL_NVX_gpu_memory_info)
-            admission.Submitted(desc.highFidelity,target.Width,target.Height);
+            admission.Submitted(desc.highFidelity,target.Width,target.Height,target.Samples,compactRequested);
         if(const auto error=glGetError();error!=GL_NO_ERROR)
             return std::unexpected(SubmissionError{std::format("frame submission: driver diagnostic 0x{:x}",error),Code::Driver});
         // Rebuild the same deterministic table on cache hits; absent requests

@@ -51,7 +51,7 @@ namespace SceneShaders
     Recipe SurfaceRecipe(const SceneShaderRecipe& recipe, Asset::ShaderVariantKey key)
     {
         Recipe result;
-        result.inspectPacked = [blocks=recipe.SurfaceBlocks(),profile=key.value==1](const Asset::Shader& shader) {
+        result.inspectPacked = [blocks=recipe.SurfaceBlocks(),profile=key.value==1 || key.value==2](const Asset::Shader& shader) {
             return InspectPacked(shader,false,{},blocks,profile);
         };
         result.receiver = recipe.kind == SceneMaterialKind::Lit && recipe.authored.has_value();

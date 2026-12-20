@@ -1692,7 +1692,9 @@ namespace GEngine::Editor
             GetFrameTime().rawDelta.count()*1000.,m_Pacing.measureWait?m_Pacing.waitMs:-1.,
             m_Pacing.limiter,m_Pacing.interval,GetManualFrameRateLimit());
         else if(session)session->performance.BreakInterval();
-        m_Pacing.measureWait=profiling;
+        // Arm the next tick before the UI can switch Unlimited to a cap.
+        // BaseApp takes the timer samples only when manual pacing is enabled.
+        m_Pacing.measureWait=true;
         if(session){
             session->measuring=profiling;
             auto* system=session->document->Scene().GetPhysicsSystem();
@@ -1881,11 +1883,13 @@ namespace GEngine::Editor
             TraceOpening("refused-or-cancelled");
             traceFirstFrame = restoreViews = cancelOpening = false;
             browser.diagnostic = std::exchange(restoreDiagnostic, {});
+            auto back = std::move(progress->returnOnFailure);
             progress.reset();
             pendingDescriptor.reset();
             opening.reset();
             loadingStep = 0;
             if (std::exchange(closeAfterRecovery, false)) OnCloseRequested();
+            else if (back) Request(std::move(*back));
             return;
         }
         if (std::exchange(cancelOpening, false)) { fail("Opening cancelled."); return; }
@@ -1901,12 +1905,14 @@ namespace GEngine::Editor
             if (session) {
                 if (!session->content.RetireScenePreview()) { --loadingStep; return; }
                 TraceOpening("preview-released");
+                // Resident compact handles are readers of the outgoing scene.
+                // Release them after the transfer fence and before testing retirement.
+                session->submission.RetireSceneViewCaches(session->view.registry);
+                TraceOpening("outgoing-view-caches-retired");
                 if (!session->document->Resources().PrepareRetirement()) {
                     fail("The current scene is still in use by a reader.");
                     return;
                 }
-                session->submission.RetireSceneViewCaches(session->view.registry);
-                TraceOpening("outgoing-view-caches-retired");
             }
             return;
         case 1: {
@@ -1919,6 +1925,11 @@ namespace GEngine::Editor
                     PathFromUtf8(*seed).parent_path(),InstantiateSandbox);
             }
             if (!descriptor) { fail(Describe(descriptor.error())); return; }
+            if (auto profile = LoadEditorProfile(*descriptor); !profile) {
+                if (auto& log = Log::GetCoreLogger()) log->warn("Ignoring Editor profile: {}", Describe(profile.error()));
+            }
+            if (opening->sceneUri.empty() && !descriptor->editor.startupScene.empty())
+                opening->sceneUri = descriptor->editor.startupScene;
             if(!opening->sceneUri.empty()){
                 auto file=ResolveProjectUri(descriptor->Root(),opening->sceneUri);
                 std::error_code ec;
@@ -1926,6 +1937,44 @@ namespace GEngine::Editor
                     fail("The selected project scene is unavailable.");return;
                 }
                 descriptor->startupScene=opening->sceneUri;
+            }
+            // A large surface field can prevent two documents from coexisting.
+            // Use the normal single-document lifecycle only for clean switches.
+            // A failed/cancelled open returns to the saved source, without a retry loop.
+            if (session && descriptor->editor.preferCompact && !session->pilot &&
+                descriptor->file == session->document->Project().file &&
+                !session->content.HasUnsavedAssets() && !session->document->Dirty() &&
+                !session->document->WorkingPosesDiffer()) {
+                const auto capacity = StaticLighting::Device();
+                const auto largeField = [&](const SceneViewSettings& view) {
+                    if (view.lightingQuality == LightingQuality::Standard) return false;
+                    auto file = ResolveProjectUri(descriptor->Root(), view.LightingUri());
+                    std::error_code ec;
+                    const auto bytes = file ? fs::file_size(*file, ec) : 0;
+                    return !ec && capacity.pressureKnown && bytes > capacity.Headroom();
+                };
+                auto incoming = SceneDocument::ReadPreview(*descriptor,descriptor->startupScene);
+                if (!incoming) { fail(Describe(incoming.error())); return; }
+                if (largeField(session->document->ViewSettings()) || largeField(incoming->view)) {
+                    const auto& previous = session->document->Project();
+                    progress->returnOnFailure = OpenRequest{previous.file, {}, previous.startupScene};
+                    auto& layout = progress->startup;
+                    layout.maximized = session->maximized;
+                    layout.sceneDock = session->sceneDock;
+                    layout.dockExtent = session->dockExtent;
+                    layout.dockReferences = session->dockReferences;
+                    CloseProject();
+                    TraceOpening("clean-scene-retired");
+                }
+            }
+            if (descriptor->editor.width) {
+                progress->saved = ReadWorkspace(preferences, &*descriptor);
+                if (!session && progress->saved) {
+                    auto& layout = progress->startup;
+                    layout.openViews = progress->saved->mask;
+                    layout.activeView = progress->saved->active;
+                    layout.layout = progress->saved->layout;
+                }
             }
             pendingDescriptor = std::move(*descriptor);
             if(traceFirstFrame){openingTraceScene=pendingDescriptor->startupScene;TraceOpening("descriptor");}
@@ -2222,6 +2271,10 @@ namespace GEngine::Editor
                 log->info("Scene presented {} (managed GPU bytes {}, textures {}, shadows {}, allocation refusals {})",
                     session->document->Project().startupScene,memory.live,memory.byKind[size_t(GpuMemoryKind::Texture)],
                     memory.byKind[size_t(GpuMemoryKind::Shadow)],memory.refused);
+                if (session->document->Project().editor.preferCompact)
+                    log->info("Project viewport {}x{} {}x MSAA, {}x AF, swap interval {}, FPS limit {}",
+                        m_RenderTarget->GetWidth(),m_RenderTarget->GetHeight(),m_RenderTarget->GetSamples(),
+                        session->document->ViewSettings().anisotropy,SDL_GL_GetSwapInterval(),GetManualFrameRateLimit());
             }
             progress.reset(); opening.reset(); pendingDescriptor.reset();
             TraceOpening("input-enabled");
@@ -5253,11 +5306,13 @@ namespace GEngine::Editor
     void ProjectEditorHost::DrawDisplay()
     {
         auto& s=*session;
+        bool changed=false;
         if(ImGui::Checkbox("VSync",&display.vsync)){
+            changed=true;
             if(SDL_GL_SetSwapInterval(display.vsync?1:0)!=0)s.message=std::string("VSync request: ")+SDL_GetError();
             SaveDisplay();
         }
-        if(m_Pacing.interval!=int(display.vsync))
+        if(!changed && m_Pacing.interval!=int(display.vsync))
             E::ReadOnly("Active swap interval",std::to_string(m_Pacing.interval).c_str(),"The display uses a different interval than requested.");
         {
             E::PropertyRow row("Frame Rate Limit","The manual limiter runs only when the actual swap interval is zero.");
@@ -5266,16 +5321,21 @@ namespace GEngine::Editor
             const auto selected=std::ranges::find(caps,display.limit);
             if(ImGui::BeginCombo("##cap",selected!=caps.end()?labels[selected-caps.begin()]:"Custom")){
                 for(size_t i=0;i<caps.size();++i)if(ImGui::Selectable(labels[i],caps[i]==display.limit)){
-                    display.limit=caps[i];SetManualFrameRateLimit(display.limit);SaveDisplay();
+                    changed=true;display.limit=caps[i];SetManualFrameRateLimit(display.limit);SaveDisplay();
                 }
                 ImGui::EndCombo();
             }
         }
-        if(display.limit && !m_Pacing.limiter)
-            ImGui::TextDisabled("Frame limit inactive");
+        const auto limit=GetManualFrameRateLimit();
+        const double wait=m_Pacing.measureWait?m_Pacing.waitMs:-1.;
+        E::ReadOnly("Manual limiter",changed?"Updating":E::ManualLimiterStatus(limit,m_Pacing.interval,m_Pacing.limiter,wait),
+            "The limiter waits only when a frame finishes early. No wait means the frame already used the available time.");
+        if(!changed && limit && m_Pacing.interval!=0)
+            ImGui::TextWrapped("VSync controls pacing. Turn it off to use the %u FPS limit.",limit);
         if(ImGui::TreeNode("Runtime information##Display")){
             E::ReadOnly("Swap interval",std::to_string(m_Pacing.interval).c_str());
-            E::ReadOnly("Manual limiter",m_Pacing.limiter?"Active":"Inactive");
+            if(!changed && m_Pacing.limiter && wait>=0.)
+                E::ReadOnly("Last limiter wait",std::format("{:.2f} ms",wait).c_str());
             ImGui::TreePop();
         }
         {

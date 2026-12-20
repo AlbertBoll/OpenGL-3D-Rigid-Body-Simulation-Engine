@@ -673,7 +673,7 @@ namespace GEngine::EditorCore
                     Metric("Frame",double(f->serial),"%.0f");Metric("Effective MSAA",f->msaa,"%.0fx");
                     Metric("Swap interval",std::to_string(f->swap).c_str());
                     Metric("Frame limit",f->limit?Value(f->limit,"%.0f FPS").text:"Unlimited");
-                    Metric("Manual limiter",f->limiter?"Active":"Inactive");
+                    Metric("Manual limiter",ManualLimiterStatus(f->limit,f->swap,f->limiter,f->wait));
                     Metric("GPU sample frame",f->queryFrame?Value(double(f->queryFrame),"%.0f").text:"Unavailable");
                 });
                 ImGui::EndTable();

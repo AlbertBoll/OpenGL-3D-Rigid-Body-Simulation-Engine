@@ -1,0 +1,66 @@
+{
+  "kind": "BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE",
+  "recorded_utc": "2026-12-19T13:37:11+00:00",
+  "authority": "Owner manual visual review",
+  "result": "PASS",
+  "scope": "Final six-pass Bistro Night High Fidelity visual implementation only",
+  "owner_statement": "Owner manual visual review of the final six-pass Bistro Night High Fidelity candidate: PASS.",
+  "checkpoint": {
+    "commit": "d4a473bc5f2f5a5860588bf5fe36487434e02a81",
+    "tree": "5997b37d66a404a04b46f2e9417ef1607b9d03ae",
+    "tag": "pre-editor-bistro-night-integrated-checkpoint",
+    "tag_object": "de818fbb8d5447f4dc2f4f83d8f365413dbf2477",
+    "record": "pre-editor-checkpoints/bistro-night-integrated-checkpoint.json",
+    "record_git_blob": "47489b848cc1437a1d8f0a7601c7d1f0946a7972",
+    "record_as_published_sha256": "fb3da31d5c9218d066361736fcf7529ae3dfd2fc8832b014089833d65c0cdd7b",
+    "record_worktree_sha256": "d6b0f067fc9833e1d798e7115989540ae27a8d90273fbab818e470cf99b0cd4d",
+    "review": "docs/pre_editor/BISTRO_NIGHT_OWNER_REVIEW.md",
+    "review_git_blob": "48fa66e35a703e4291d126ea2f391cbfa6909204"
+  },
+  "disposition": "FROZEN_VISUAL_REFERENCE",
+  "reference": {
+    "solution_passes": 6,
+    "lighting_sha256": "4c1d13d504cea19a83f2be91a6b7c3bc3c8d44efb41c0a5c21d1e4267fe50492",
+    "editor_release_x64_sha256": "64a15ed035a1b6774f361b57311601b9d3ad29880bf151234915a1cc40b5d690",
+    "candidate_manifest_sha256": "ad7558d5b4a8292c3e3393151b4a639ad5c0b1af3c04c6c6b77edf801925356e",
+    "local_product_sha256": {
+      "runtime/LocalRelease/GEngine Showcase/Assets/Directional Lightmaps/Bistro Night.gehf": "7255a39759196333c56aeaa07e388de04d299e5af0ec09febd0aecc1e9acf0a4",
+      "runtime/LocalRelease/GEngine Showcase/Assets/Directional Lightmaps/Bistro Night.gelm": "bc02b854c55cfe4b7af0e707e8256aa0dfa03e4187349e6d6a1ca805b5dde28b",
+      "runtime/LocalRelease/GEngine Showcase/Assets/Scenes/Bistro/Bistro Night.gescene": "2a2330df0744119c325610a102c46af2aecfe3d48cdfc01f072a399eed7785d2",
+      "runtime/LocalRelease/GEngine Showcase/Bistro Night.geproject": "549ea570ff435cb589f156869bcb1fd0907bdfce924fea177feddc3803f744ef"
+    },
+    "settings": {
+      "physicalPixels": [
+        1920,
+        1080
+      ],
+      "MSAA": 4,
+      "anisotropy": 16,
+      "shadows": "High",
+      "filter": "ContactHardening",
+      "textures": "Full",
+      "geometry": "Full",
+      "lighting": "High Fidelity",
+      "reserveMiB": 1024,
+      "exposureEV": 8,
+      "toneMapping": "Filmic"
+    }
+  },
+  "campaign_outcome": "INCOMPLETE",
+  "termination_condition": 3,
+  "performance_qualified": false,
+  "required_fps_each": 30,
+  "recorded_fps": {
+    "stationary": 3.7985839239996815,
+    "moving": 3.601990852762238
+  },
+  "rate_evidence_sha256": "4ffd0d2f9d966d2b6dfbcc51445c67d03db8d577d4f87ce0dc72ac552fbb44a4",
+  "phase43": "REJECTED_UNPUBLISHED",
+  "phase_approval": false,
+  "successor": {
+    "name": "Real-Time Lighting & Reflection Architecture Redesign",
+    "started": false,
+    "development_authorized_by_this_decision": false
+  },
+  "note": "docs/pre_editor/BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE.md"
+}

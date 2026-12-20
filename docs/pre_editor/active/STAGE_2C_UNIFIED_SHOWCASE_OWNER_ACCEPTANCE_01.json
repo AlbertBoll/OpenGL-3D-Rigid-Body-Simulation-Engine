@@ -1,0 +1,71 @@
+{
+  "kind": "STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE",
+  "recorded_utc": "2026-12-19T23:26:55+00:00",
+  "authority": "Owner manual review",
+  "result": "PASS",
+  "owner_statement": "Owner manual review: PASS.\n\nAccept the latest Stage 2C Stability Remediation and Unified Showcase Frame Pacing and Motion candidate for continued development.",
+  "scope": "Stage 2C Stability Remediation and Unified Showcase Frame Pacing and Motion",
+  "disposition": "ACCEPTED_FOR_CONTINUED_DEVELOPMENT_ONLY",
+  "reviewed_release": {
+    "executable": {
+      "path": "runtime/UnifiedShowcase/FramePacing/Release/GEngineEditor/GEngineEditor.exe",
+      "sha256": "e271de3922475542d14e7dad9d67a177ab999e45ba0dc257794b99fb54001d6b"
+    },
+    "build_manifest": {
+      "path": "runtime/UnifiedShowcase/FramePacing/build.json",
+      "sha256": "7b88f7342e1c3d40a9bfa1d636e885dbb3d040470fc52cff4737e33b5b325c1c"
+    },
+    "packaged_shaders_sha256": "19210fcf40fc6533c9a2493cdeb7eea352b594fdcfa5c12bbd929020923393d4",
+    "shader_file_count": 74,
+    "unified_showcase_project": {
+      "path": "C:/dev/GEngine-LocalProjects/GEngineShowcase/GEngine Showcase.geproject",
+      "sha256": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039"
+    },
+    "launch": {
+      "path": "logs/pre_editor/unified-showcase/open-20261219-151200/start.json",
+      "sha256": "156c6b107804facdf6b9d5dd4571635be80a3287ac220fc538c3d38004ebda8d"
+    },
+    "release_identity_and_configuration": {
+      "path": "docs/pre_editor/realtime_lighting/STAGE_2C_UNIFIED_SHOWCASE_RELEASE_01.json",
+      "sha256": "da341299ef80c35cd9aa3e2a7d646d4041f63fccd78316f2e76a88e33976d255"
+    }
+  },
+  "preserve": [
+    "Stage 2A compact visibility",
+    "Stage 2B efficient lighting",
+    "Stage 2C hybrid reflections",
+    "Lighting and reflection stability remediation",
+    "Unified Showcase integration",
+    "Frame pacing, limiter status, preference persistence and memory-pressure handling"
+  ],
+  "carried_forward": {
+    "stage": "Stage 3",
+    "status": "OPEN",
+    "issues": [
+      "Bistro Night café below 30 FPS",
+      "Camera-motion frame-time fluctuations, including Bistro Day masked shading and Bistro Night lighting classification and refills"
+    ],
+    "prior_final_release_night_measurements": {
+      "stationary_cafe_fps": 28.58,
+      "motion_fps": 32.22,
+      "motion_p95_ms": 35.19,
+      "motion_p99_ms": 36.12,
+      "motion_intervals_over_1000_div_30_ms": 69,
+      "motion_intervals": 321,
+      "source": {
+        "path": "logs/pre_editor/unified-showcase/motion/release/night/summary.json",
+        "sha256": "293d78a42738eac514604955bef7831d69e245c1405a950934636c5d818d3157"
+      }
+    }
+  },
+  "final_performance_qualification": false,
+  "performance_waiver": false,
+  "production_approval": false,
+  "phase_43_approval": false,
+  "phase_43_status": "REJECTED & UNPUBLISHED",
+  "stage_3_started": false,
+  "stage_3_requires_separate_authorization": true,
+  "remote_publication": false,
+  "validation_repeated": false,
+  "manual_review_repeated": false
+}

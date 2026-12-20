@@ -277,7 +277,9 @@ namespace GEngine::Editor
                     if (entry.Scratch() > BackingLimit - backingBytes - filterBytes) return false;
                     std::error_code ec;
                     const auto disk = std::filesystem::space(directory, ec);
-                    if (!ec && disk.available >= entry.Scratch() + (32u << 20)) entry.file = NewFile();
+                    const auto reserve = owner.Project().editor.preferCompact
+                        ? (size_t{20} << 30) + (256u << 20) : (32u << 20);
+                    if (!ec && disk.available >= entry.Scratch() + reserve) entry.file = NewFile();
                     if (!entry.file) return false;
                     transfer.resize(Slice);
                     verification.resize(Slice);

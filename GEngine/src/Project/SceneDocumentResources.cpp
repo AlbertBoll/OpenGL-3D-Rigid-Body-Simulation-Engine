@@ -550,6 +550,7 @@ namespace GEngine::Project
 
     void SceneDocument::ApplyLocalProbe(FrameSubmissionDesc& target) const
     {
+        target.preferCompact=project_.editor.preferCompact;
         target.localProbe.reset();
         target.shadowFilter=contents_.view.shadowFilter;
         target.irradianceField=providers_->irradianceField;
@@ -793,7 +794,7 @@ namespace GEngine::Project
     Result<void> SceneDocument::InitializeOpening()
     {
         if(auto valid=CheckContents(project_,contents_);!valid)return valid;
-        auto created=SceneRenderResources::Create(context_);
+        auto created=SceneRenderResources::Create(context_,{},{},{},project_.editor.preferCompact);
         if(!created)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,created.error().operation});
         resources_=std::move(*created);
         maximumAnisotropy_=Asset::GpuSampler::MaximumAnisotropy();
@@ -870,7 +871,7 @@ namespace GEngine::Project
     {
         if(auto valid=CheckContents(project_,data);!valid)return valid;
         if(!resources_){
-            auto created=SceneRenderResources::Create(context_);
+            auto created=SceneRenderResources::Create(context_,{},{},{},project_.editor.preferCompact);
             if(!created)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,created.error().operation});
             resources_=std::move(*created);
         }

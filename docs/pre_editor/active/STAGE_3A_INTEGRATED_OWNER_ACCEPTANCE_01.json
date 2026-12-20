@@ -1,0 +1,83 @@
+{
+  "kind": "STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE",
+  "recorded_utc": "2026-12-20T08:36:42+00:00",
+  "authority": "Owner manual review and explicit remote checkpoint authorization",
+  "result": "PASS",
+  "owner_statement": "Owner manual review: PASS.",
+  "scope": "Integrated Stage 3A development checkpoint including the ordinary Visual Studio Editor and Contact Hardening remediation",
+  "disposition": "ACCEPTED_FOR_CONTINUED_DEVELOPMENT",
+  "reviewed_release": {
+    "configuration": "Release x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "771a9fd46709fd2d63a6d3ebb0fb0c551c34a8a3d1a975075aabcdf14b3be3f5",
+    "code_section_sha256": "b8d054e31a840df246009dbf82b889537a546967ceb86ca79db8c021b8e45a32",
+    "shader_files": 74,
+    "shader_manifest_sha256": "43233354b30c00cb2402f3efca72c0e2ddf4b94204ec961bbeb8009de406278e",
+    "project_id": "c1a04ce5d1a40001",
+    "project_descriptor_sha256": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+    "project_profile": {
+      "path": "docs/pre_editor/realtime_lighting/Showcase/GEngine Showcase.geproject.editor.json",
+      "sha256": "b6295caff7f7ee94087a9c75bd04ce89251b51cdf94cd017c3bd898ab78b0ab8"
+    },
+    "review_record": {
+      "path": "logs/pre_editor/unified-showcase/contact-hardening/review.json",
+      "sha256": "c945dd8389d45df69010bd05e3e2958fd2aad608555b501ecc6546b39941c672"
+    },
+    "launch_record": {
+      "path": "logs/pre_editor/unified-showcase/contact-hardening/owner/start.json",
+      "sha256": "f1876691cea8aec045ec8924abe8a2d4e9361d60db277f08851e6eab33d9a389"
+    }
+  },
+  "other_local_output": {
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "86ddc2bfc212ff11acea3a30ee4c74ac94389a763e90276531424772d9c4a83c",
+    "code_section_sha256": "65dee3ed35785ef1ff5cdf68c0e447af018683be092121d3513e7c91f4920e21",
+    "disposition": "A later build occupies the same path. Its file and code hashes differ. This decision covers only the recorded reviewed executable and corresponding source inputs."
+  },
+  "prior": {
+    "frozen_six_pass": {
+      "path": "docs/pre_editor/active/BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE_01.json",
+      "sha256": "0644e16f2054abe323a557ec9ddc204355934b78052ef2d53a7fff9b9636d356"
+    },
+    "stage_2c": {
+      "path": "docs/pre_editor/active/STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE_01.json",
+      "sha256": "cb4b3df5f66ecf388bcdb37709867433f678903b7d18757d5398a352b5c62821"
+    },
+    "original_stage_3a_candidate": {
+      "path": "docs/pre_editor/realtime_lighting/STAGE_3A_RELEASE_01.json",
+      "sha256": "9a0a048ca16cfa443934f93293206433c8e60b062eb3ef5ff34eee7b0dcc36c0"
+    }
+  },
+  "preserved": [
+    "Stage 2A compact visibility and materials",
+    "Stage 2B efficient lighting",
+    "Stage 2C hybrid reflections and view stability",
+    "Four current-frame planar views and 96/64-column memory policy",
+    "FPS limiter, VSync, persistence and frame pacing",
+    "Stage 3A ownership and masked replay",
+    "Ordinary Editor project profile and resource retirement",
+    "Finite-sun shadow receiver and Contact Hardening replay"
+  ],
+  "publication": {
+    "authorized": true,
+    "repository": "AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine",
+    "remote": "origin",
+    "branch": "pre-editor/refactor",
+    "parent": "d4a473bc5f2f5a5860588bf5fe36487434e02a81",
+    "annotated_tag": "pre-editor-stage-3a-integrated-checkpoint",
+    "manifest": "pre-editor-checkpoints/stage-3a-integrated-checkpoint.json"
+  },
+  "open_work": {
+    "stage_3b": "Separate 30 FPS stationary and navigation objectives, Night cache and 8.5 ms lighting design target",
+    "stage_3c": "Visibility generalization, frame pacing, residency, finite and multi-light receivers",
+    "stage_3d": "PBR correctness, surface depth, filtering and view stability",
+    "stage_4": "Editor lighting production, integration and final qualification with a fresh scene"
+  },
+  "stage_3b_started": false,
+  "subsequent_stages_authorized": false,
+  "qualification_repeated": false,
+  "performance_waiver": false,
+  "production_approval": false,
+  "phase_43_status": "REJECTED & UNPUBLISHED"
+}

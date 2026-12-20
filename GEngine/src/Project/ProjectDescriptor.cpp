@@ -214,6 +214,33 @@ namespace GEngine::Project
         return result;
     }
 
+    Result<void> LoadEditorProfile(Descriptor& project)
+    {
+        auto file = project.file;
+        file += ".editor.json";
+        std::error_code ec;
+        if (!fs::exists(file, ec)) {
+            if (ec) return Fail(ErrorCode::Io, file, ec.message());
+            return {};
+        }
+        auto doc = Wire::Read(file);
+        if (!doc) return std::unexpected(doc.error());
+        auto root = Wire::Header(**doc, "GEngineEditorProfile", file);
+        if (!root) return std::unexpected(root.error());
+        auto get = [&](const char* key) { return yyjson_obj_get(*root, key); };
+        const auto scene = Wire::String(get("startupScene"));
+        const auto path = ResolveProjectUri(project.Root(), scene);
+        if (Wire::String(get("projectId")) != FormatId(project.id) || !path ||
+            path->extension() != ".gescene" || !fs::is_regular_file(*path, ec) ||
+            !yyjson_is_bool(get("preferCompact")) || !yyjson_is_uint(get("width")) || !yyjson_is_uint(get("height")))
+            return Fail(ErrorCode::InvalidDocument, file, "Invalid Editor profile or missing project scene.");
+        const auto w = yyjson_get_uint(get("width")), h = yyjson_get_uint(get("height"));
+        if (!w || !h || w > 8192 || h > 8192)
+            return Fail(ErrorCode::InvalidDocument, file, "Invalid Editor viewport dimensions.");
+        project.editor = {std::string(scene), unsigned(w), unsigned(h), yyjson_get_bool(get("preferCompact"))};
+        return {};
+    }
+
     std::string Descriptor::LayerName(unsigned bit,bool visibility) const
     {
         const auto& name=LayerNames(visibility).at(bit);

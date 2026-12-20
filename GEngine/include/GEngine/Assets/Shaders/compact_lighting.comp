@@ -1,0 +1,558 @@
+#version 460 core
+#if defined(GE_REFINE) || defined(GE_CLAIM)
+#extension GL_KHR_shader_subgroup_basic : require
+#endif
+#ifdef GE_REFINE
+#extension GL_KHR_shader_subgroup_shuffle : require
+#endif
+#ifdef GE_CLAIM
+#extension GL_KHR_shader_subgroup_ballot : require
+#endif
+#ifdef GE_FILL
+#extension GL_ARB_bindless_texture : require
+#extension GL_NV_gpu_shader5 : require
+#endif
+// Reuse the authoritative field reader and the projected cap boundary.
+#define main referenceKernel
+#include "pbr_cascade_shadow.frag"
+#undef main
+#ifndef RECORD_LAYERS
+#define RECORD_LAYERS 7
+#endif
+
+#ifndef CACHE_WIDTH
+#define CACHE_WIDTH 128u
+#endif
+uint pixelIndex(){return gl_GlobalInvocationID.y*CACHE_WIDTH+gl_GlobalInvocationID.x;}
+ivec2 localCoord(uint px){return ivec2(px%CACHE_WIDTH,px/CACHE_WIDTH);}
+bool inViewport(uint px){
+    return all(lessThan(localCoord(px)+ivec2(meTileOrigin,0),imageSize(meResult)));
+}
+vec4 readSample(uint px,int l,int k){
+    return imageLoad(meSamples,ivec3(localCoord(px),l*RECORD_LAYERS+k));
+}
+void writeColor(uint px,int l,vec3 color){
+    imageStore(meResult,localCoord(px)+ivec2(meTileOrigin,0),l,vec4(clamp(color,0.,65504.),1.));
+}
+
+#ifdef GE_LOCAL_REFLECTIONS
+// Each lane is written by either GE_SHADE or GE_REFINE. After that
+// lane's last lighting read, reuse the emission slot for the unrounded
+// base. The reflection pass owns the narrow lobe and final HDR store.
+void finishLight(uint px,int lane,vec3 base,vec3 broad,float roughness,float horizonZ){
+    if(roughness>=.48){
+        writeColor(px,lane,base+broad);
+        return;
+    }
+    vec3 color=base+smoothstep(.12,.48,roughness)*broad;
+    imageStore(meSamples,ivec3(localCoord(px),lane*RECORD_LAYERS+5),vec4(color,horizonZ));
+}
+#endif
+
+// std430 layout paired with CompactVisibility::CacheBytes. The header
+// includes two traffic counters for inspection (missing and requests).
+// This buffer belongs to one immutable lighting generation.
+// Claims are per stripe, keys and packed incident terms survive while that
+// same field is resident. No entry contains a camera or a shaded color.
+const uint capacity=CACHE_SLOTS;
+#ifndef CACHE_REFILLS
+#define CACHE_REFILLS (CACHE_SLOTS/8u)
+#endif
+const uint fillLimit=CACHE_REFILLS;
+layout(std430,binding=6) buffer Fields {
+    uint count;
+    uint missing;
+    uint requests;
+    uint extra;
+    uint groups;
+    uint seams;
+    uint singles;
+    uint padding;
+    uint claims[capacity]; // stripe-local locks, zero means unclaimed
+    uint keys[capacity];   // zero or the completed field-site ID plus one
+    uvec4 pending[fillLimit];
+    uvec4 contacts[fillLimit];
+    uvec4 lobes[4u*capacity]; // two packed lobes per 16-byte fetch
+    uvec2 stream[];
+};
+
+// Three uvec2s per group at the front, at most one uvec2 per
+// coverage lane at the back. Each refinement list owns one word of
+// that tail. A 128 x 2048 stripe plus two lane bits fits in 20 bits.
+void refineWeighted(uint px,int lane,uint part){
+    uint i=atomicAdd(extra,1u);
+    stream[uint(stream.length())-1u-i].x=(px<<2u)|uint(lane)|(part<<20u);
+}
+void refine(uint px,int lane){refineWeighted(px,lane,4095u);}
+void refineGroup(uint px,uint mask){
+    for(int i=0;i<4;i++)if((mask&(1u<<i))!=0u)refine(px,i);
+}
+
+#ifdef GE_CLAIM
+bool request(uint side,inout MeshStencil a,uint loc){
+    for(int t=0;t<4;t++){
+        uint id=a.site[t],key=id+1u;
+        a.site[t]=0u;
+        if(a.weight[t]<=0.)continue;
+        uint slot,low;
+        umulExtended(id*2654435769u,capacity,slot,low);
+        bool placed=false;
+        // Rare probe-chain misses otherwise change a pixel's lighting
+        // model depending on the order in which neighboring sites arrive.
+#ifdef GE_LOCAL_REFLECTIONS
+        const int chain=16;
+#else
+        const int chain=8;
+#endif
+        for(int j=0;j<chain;j++){
+            // A slot cannot be evicted while this stripe still needs it.
+            // Only the winner may schedule its deterministic refill.
+            uint prev=atomicCompSwap(claims[slot],0u,key);
+            if(prev!=0u && prev!=key){
+                if(++slot==capacity)slot=0u;
+                continue;
+            }
+            a.site[t]=slot;
+            placed=true;
+            if(prev==0u){
+                uint requested=subgroupBallotBitCount(subgroupBallot(true));
+                if(subgroupElect())atomicAdd(requests,requested);
+                if(keys[slot]!=key){
+                    uvec4 jobs=subgroupBallot(true);
+                    uint first=0u;
+                    if(subgroupElect())first=atomicAdd(count,subgroupBallotBitCount(jobs));
+                    uint i=subgroupBroadcastFirst(first)+subgroupBallotExclusiveBitCount(jobs);
+                    if(i<fillLimit)pending[i]=uvec4(id,side,slot,loc);
+                    else atomicAdd(missing,1u);
+                }
+            }
+            break;
+        }
+        if(!placed){atomicAdd(missing,1u);return false;}
+    }
+    return true;
+}
+bool eligible(float r){return r>=.48 || r<.004;}
+void main(){
+    uint px=pixelIndex();
+    if(!inViewport(px))return;
+    uint used=0u;
+    for(int j=0;j<4 && used!=15u;j++){
+        if((used&(1u<<j))!=0u)continue;
+        vec4 point=readSample(px,j,0);
+        if(point.w==0.)continue;
+        if(point.w<0.){writeColor(px,j,readSample(px,j,5).xyz);continue;}
+        float r=readSample(px,j,2).w;
+        if(!eligible(r)){
+#ifdef GE_LOCAL_REFLECTIONS
+            // Each single-site face needs just one tap. Schedule these
+            // together so all workers evaluate real coverage samples.
+            uint face=floatBitsToUint(point.w)-0x3f800000u;
+            if((meGeometry[16u+face]>>31u)==0u){
+                uint i=atomicAdd(singles,1u);
+                stream[uint(stream.length())-1u-i].y=(px<<2u)|uint(j);
+                continue;
+            }
+#endif
+            refine(px,j);continue;
+        }
+        vec4 firstNormal=readSample(px,j,1);
+        vec3 normal=firstNormal.xyz;
+        vec3 f=readSample(px,j,3).xyz;
+        uint mask=1u<<j;
+        vec3 p=point.xyz;
+#ifdef GE_LOCAL_REFLECTIONS
+        if(firstNormal.w<0.){
+            // Material already proved identical coverage, F0 and roughness.
+            // Keep the per-lane horizon correction in the grouping test.
+            for(int k=1;k<4;k++){
+                if(dot(normal,readSample(px,k,1).xyz)<.9994)continue;
+                p+=readSample(px,k,0).xyz;
+                mask|=1u<<k;
+            }
+        }else
+#endif
+        for(int k=j+1;k<4;k++){
+            vec4 q=readSample(px,k,0);
+            if(q.w!=point.w || (used&(1u<<k))!=0u)continue;
+            float rough=readSample(px,k,2).w;
+            vec3 delta=readSample(px,k,3).xyz-f;
+            if(!eligible(rough) || abs(rough-r)>.025 || dot(delta,delta)>.0009 ||
+               dot(normal,readSample(px,k,1).xyz)<.9994)continue;
+            p+=q.xyz;
+            mask|=1u<<k;
+        }
+        used|=mask;
+        uint side=floatBitsToUint(point.w)-0x3f800000u;
+        MeshStencil tile;
+        bool overlap;
+        MeshStencil a=meSurface(side,p/float(bitCount(mask)),meDictionary(),tile,overlap);
+        uint loc=(px<<2u)|uint(j);
+        if(!request(side,a,loc) || (overlap && !request(side,tile,loc))){
+            refineGroup(px,mask);
+            continue;
+        }
+        if(overlap){
+            // Preserve both stencils at an open contact edge. A full seam
+            // list is handled by the original per-lane footprint.
+            uint entry=atomicAdd(seams,1u);
+            if(entry>=fillLimit/2u){refineGroup(px,mask);continue;}
+            contacts[2u*entry]=tile.site;
+            contacts[2u*entry+1u]=floatBitsToUint(tile.weight);
+            ++entry;
+            a.site.zw|=uvec2(entry,entry>>11u)<<21u;
+        }
+        // Cache the actual winning slots with the contact stencil. The
+        // group address uses the spare high eleven bits of two slot IDs.
+        uint id=(px<<4u)|mask;
+        uvec4 maskJobs=subgroupBallot(true);
+        uint begin=0u;
+        if(subgroupElect())begin=atomicAdd(groups,subgroupBallotBitCount(maskJobs));
+        uint i=3u*(subgroupBroadcastFirst(begin)+subgroupBallotExclusiveBitCount(maskJobs));
+        stream[i]=a.site.xy|(uvec2(id,id>>11u)<<21u);
+        stream[i+1u]=a.site.zw;
+        stream[i+2u]=uvec2(packHalf2x16(a.weight.xy),packHalf2x16(a.weight.zw));
+    }
+}
+#endif
+
+#ifdef GE_FILL
+layout(binding=0,r32ui) readonly uniform uimage2DMS owners;
+struct Draw {
+    mat4 model;
+    uvec4 range;
+    uvec2 vertices,indices,base,normal,metallic,roughness,emission,reserved;
+    vec4 albedo,dielectric,radiance,factors;
+    uvec4 flags;
+};
+layout(std430,binding=2) readonly buffer Draws {Draw draws[];};
+layout(std430,binding=3) readonly buffer Buckets {uint firstDraw[];};
+
+// Single-site faces were solved at the triangle centroid. Recover it from
+// the original transform and indices. A racing request cannot select a
+// different point on a large or foreshortened face.
+vec3 faceCenter(uint loc){
+    ivec2 pixel=localCoord(loc>>2u)+ivec2(meTileOrigin,0);
+    uint tri=(imageLoad(owners,pixel,int(loc&3u)).r&0x7fffffffu)-1u;
+    uint i=firstDraw[tri>>6u];
+    while(tri>=draws[i].range.y)++i;
+    Draw d=draws[i];
+    uint first=d.range.z+3u*(tri-d.range.x);
+    vec3 center=vec3(0.);
+    for(int j=0;j<3;j++){
+        int a=14*int(d.range.w+texelFetch(usamplerBuffer(d.indices),int(first)+j).r);
+        center+=vec3(texelFetch(samplerBuffer(d.vertices),a).r,
+                     texelFetch(samplerBuffer(d.vertices),a+1).r,
+                     texelFetch(samplerBuffer(d.vertices),a+2).r);
+    }
+    return (d.model*vec4(center/3.,1.)).xyz;
+}
+
+// Undo the field's column or contact address. The link directions and
+// inverse-square terms are evaluated once at the physical sample site.
+vec3 anchor(uint site,uint side,uint loc){
+    uint word=meGeometry[16u+side];
+    if((word>>31u)==0u)return faceCenter(loc);
+    uint k=meGeometry[12]+12u*(word&0x7fffffffu);
+    vec3 p=meVector(k),u=meVector(k+3u),v=meVector(k+6u);
+    uint n=meGeometry[k+11u];
+    float peak=uintBitsToFloat(meGeometry[k+9u]);
+    uint book=meDictionary(),ext=book+meCodes(book);
+    float x=0.,y=0.;
+    if(ext<meGeometry[10] && site>=meGeometry[ext+1u]){
+        uint t=site-meGeometry[ext+1u],m=meGeometry[ext+3u],width=m+1u;
+        uint row=t/(width*width);
+        uint xy=meGeometry[ext+5u+meGeometry[9]+2u*row];
+        vec2 cell=(vec2(xy&65535u,xy>>16u)+vec2(t%width,t/width%width)/float(m))
+                        *uintBitsToFloat(meGeometry[ext+2u]);
+        x=clamp(cell.x*length(u),0.,float(n));
+        y=min(cell.y*length(v),meHeight(x,peak,float(n)));
+    }else{
+        uint col=meGeometry[13]+2u*meGeometry[k+10u];
+        uint lo=0u,hi=n;
+        while(lo<hi){
+            uint j=(lo+hi+1u)/2u;
+            if(meGeometry[col+2u*j]<=site)lo=j;
+            else hi=j-1u;
+        }
+        uint c=col+2u*lo;
+        uint rows=meGeometry[c+1u]-1u;
+        x=float(lo);
+        y=meHeight(x,peak,float(n))*(rows>0u ? float(site-meGeometry[c])/float(rows):.5);
+    }
+    vec3 a=u/max(dot(u,u),1.e-24),b=v/max(dot(v,v),1.e-24);
+    vec3 q=p+x*a+y*b;
+    vec3 d=p+((float(n)+peak)*a+b)/3.-q;
+    return q+d*min(.1,.00008/max(1.e-8,length(d)));
+}
+
+uint packPower(vec3 v){
+    float peak=max(v.x,max(v.y,v.z));
+    if(peak<=0.)return 0u;
+    float exponent=clamp(floor(log2(peak))+24.,0.,31.);
+    uvec3 m=uvec3(min(vec3(511.),round(v*exp2(32.-exponent))));
+    return m.x|(m.y<<9u)|(m.z<<18u)|(uint(exponent)<<27u);
+}
+void main(){
+    uint i=gl_WorkGroupID.x*64u+gl_LocalInvocationIndex;
+    if(i>=count || count>fillLimit)return;
+    uvec4 job=pending[i];
+    uint site=job.x,slot=job.z;
+    vec3 p=anchor(site,job.y,job.w);
+    uint book=meDictionary(),n=meCodes(book);
+    MeshCursor cursor=meStart(site,1.);
+
+    uint px=job.w>>2u;
+    int lane=int(job.w&3u);
+    vec3 g=vec3(readSample(px,lane,3).w,readSample(px,lane,4).w,readSample(px,lane,5).w);
+    vec3 u=normalize(cross(abs(g.z)<.9 ? vec3(0,0,1):vec3(0,1,0),g));
+    vec3 b=cross(g,u);
+    mat4x3 E0=mat4x3(0.),M0=mat4x3(0.),E1=mat4x3(0.),M1=mat4x3(0.);
+    float widest=0.;
+    while(cursor.t<cursor.end){
+        meAdvance(cursor,book,n,true,true);
+        uvec3 e=cursor.value;
+        uint k=meGeometry[14]+8u*(e.x>>8u);
+        vec3 delta=meVector(k)-p;
+        float r=uintBitsToFloat(meGeometry[k+3u]),d2=dot(delta,delta);
+        if(d2<1.e-20)continue;
+        vec3 L=delta*inversesqrt(d2);
+        float ratio=r*r/max(r*r,d2);
+        float extent=d2<=r*r ? 2. : ratio/(1.+sqrt(max(0.,1.-ratio)));
+        float f=float(e.x&255u)/255.;
+        float cap=min(1.,extent*f*f);
+        vec3 v=L+sqrt(2.*extent)*unpackSnorm4x8(e.y).xyz;
+        v=e.y==0u?L*(1.-.5*cap):v*inversesqrt(max(1.,dot(v,v)));
+        vec3 color=e.z==0u ? meVector(k+4u) : unpackUnorm4x8(e.z).rgb;
+        // Split high sources from six azimuthal sectors. Directions are
+        // energy-weighted and retain concentration, including partial caps.
+        vec3 energy=cap*color;
+        vec3 m=v*dot(energy,vec3(1.));
+        float x=dot(v,u),y=dot(v,b);
+        bool high=dot(v,g)>.55,axial=!high && abs(y)>1.7320508*abs(x);
+        vec4 side=vec4(x>=0. && y>=0.,x<0. && y>=0.,x>=0. && y<0.,x<0. && y<0.);
+        if(high || axial)side=vec4(0.);
+        vec4 top=vec4(high && x>=0.,high && x<0.,axial && y>=0.,axial && y<0.);
+        E0+=outerProduct(energy,side);
+        M0+=outerProduct(m,side);
+        E1+=outerProduct(energy,top);
+        M1+=outerProduct(m,top);
+        widest=max(widest,cap);
+    }
+    uint start=4u*slot;
+    uvec2 terms[8];
+    for(uint j=0u;j<4u;j++){
+        vec3 low=M0[j]/max(1.e-24,dot(E0[j],vec3(1.)));
+        vec3 high=M1[j]/max(1.e-24,dot(E1[j],vec3(1.)));
+        // A visible cap larger than 0.055 * 2 pi sr is too broad to
+        // collapse near the light. This is a measured heuristic.
+        float risk=widest>.055 ? 1.:0.;
+        terms[j]=uvec2(packPower(E0[j]),packSnorm4x8(vec4(low,risk)));
+        terms[j+4u]=uvec2(packPower(E1[j]),packSnorm4x8(vec4(high,0.)));
+    }
+    // Pair adjacent sectors so both paths retain the original sum order.
+    for(uint j=0u;j<4u;j++)lobes[start+j]=uvec4(terms[2u*j],terms[2u*j+1u]);
+    keys[slot]=site+1u;
+}
+#endif
+
+#ifdef GE_SHADE
+void main(){
+    uint i=gl_WorkGroupID.x*64u+gl_LocalInvocationIndex;
+    if(i>=groups)return;
+    uvec2 xy=stream[3u*i],zw=stream[3u*i+1u],w=stream[3u*i+2u];
+    uint id=(xy.x>>21u)|((xy.y>>21u)<<11u);
+    uint px=id>>4u,mask=id&15u;
+    uint seam=(zw.x>>21u)|((zw.y>>21u)<<11u);
+    uvec4 slot=uvec4(xy,zw)&0x1fffffu;
+    vec4 weight=vec4(unpackHalf2x16(w.x),unpackHalf2x16(w.y));
+    uvec4 fine=uvec4(0u);
+    vec4 blend=vec4(0.);
+    if(seam!=0u){
+        fine=contacts[2u*(seam-1u)];
+        blend=uintBitsToFloat(contacts[2u*(seam-1u)+1u]);
+    }
+    float inv=1./dot(weight+blend,vec4(1.));
+    weight*=inv;
+    blend*=inv;
+    // Never consume a stale tag after a queue overflow. A wide aperture
+    // can cross the horizon or intersect a fixture, so use the complete
+    // finite-source integral for those lanes as well.
+    if(count>fillLimit){refineGroup(px,mask);return;}
+    float risk=0.;
+    for(int t=0;t<4;t++){
+        if((lobes[slot[t]*4u].y>>24u)!=0u)risk+=weight[t];
+        if(blend[t]>0. && (lobes[fine[t]*4u].y>>24u)!=0u)risk+=blend[t];
+    }
+#ifdef GE_LOCAL_REFLECTIONS
+    // A barely contributing wide source used to switch the *whole*
+    // footprint to a different estimator. Ease the transition near its
+    // boundary and where the material leaves the precise specular path.
+    if(risk>=.125){refineGroup(px,mask);return;}
+#else
+    if(risk>0.){refineGroup(px,mask);return;}
+#endif
+    int j=findLSB(mask);
+    vec4 nr=readSample(px,j,1),view=readSample(px,j,2),f=readSample(px,j,3);
+    vec3 g=vec3(f.w,readSample(px,j,4).w,readSample(px,j,5).w);
+    vec3 N=nr.xyz,V=view.xyz,R=reflect(-V,N);
+    vec3 bounce=vec3(0.),broad=vec3(0.);
+    for(int t=0;t<(seam==0u?4:8);t++){
+        float amount=t<4?weight[t]:blend[t-4];
+        if(amount<=0.)continue;
+        uint entry=t<4?slot[t]:fine[t-4];
+        uint k=3u*(keys[entry]-1u);
+        vec3 q=meRadiance(meTransport[k+1u])*amount;
+        vec3 m=unpackSnorm4x8(meTransport[k+2u]).xyz;
+        vec3 slope=m-g*dot(m,g);
+        bounce+=q*max(0.,1.+2.*dot(slope,N));
+        broad+=q*max(0.,1.+2.*dot(slope,R));
+    }
+    float nv=clamp(dot(N,V),0.,1.);
+    vec3 incident=vec3(0.),specular=vec3(0.);
+    for(uint h=0u;h<4u;h++){
+        mat2x3 power=mat2x3(0.),moment=mat2x3(0.);
+        for(int t=0;t<(seam==0u?4:8);t++){
+            float amount=t<4?weight[t]:blend[t-4];
+            uint entry=t<4?slot[t]:fine[t-4];
+            uvec4 pair=lobes[entry*4u+h];
+            for(int a=0;a<2;a++){
+                vec3 e=meRadiance(pair[2*a])*amount;
+                power[a]+=e;
+                moment[a]+=unpackSnorm4x8(pair[2*a+1]).xyz*dot(e,vec3(1.));
+            }
+        }
+        for(int a=0;a<2;a++){
+            vec3 energy=power[a],weighted=moment[a];
+            vec3 mu=weighted/max(1.e-24,dot(energy,vec3(1.)));
+            float projection=dot(mu,N);
+            if(projection<=0.)continue;
+            vec3 L=normalize(mu);
+            vec3 H=unitOr(V+L,N);
+            float vh=clamp(dot(V,H),0.,1.);
+            vec3 F=f.xyz+(1.-f.xyz)*pow(1.-vh,5.);
+            vec3 flux=energy*(2.*projection);
+            incident+=flux*(1.-F);
+            float a2=min(1.,abs(nr.w)+.5*max(0.,1.-length(mu)));
+            float nl=max(0.,dot(N,L)),nh=clamp(dot(N,H),0.,1.);
+            float width=1.+(a2-1.)*nh*nh;
+            specular+=flux*F*(a2*meVisibility(nl,nv,a2)/max(1.e-16,width*width));
+        }
+    }
+    vec3 F=f.xyz+(max(vec3(1.-view.w),f.xyz)-f.xyz)*pow(1.-nv,5.);
+#ifdef GE_LOCAL_REFLECTIONS
+    if(nr.w<0. && mask==15u && view.w>=.52 && risk==0.){
+        // The common-material path excludes emission and only uses one
+        // response per group. Avoid rereading three identical materials.
+        vec3 d=readSample(px,j,4).xyz;
+        vec3 color=d*PI*(incident+(1.-F)*bounce)+(nv>0.?1.:0.)*specular+F*broad;
+        for(int k=0;k<4;k++)writeColor(px,k,color);
+        return;
+    }
+#endif
+    for(int k=j;k<4;k++){
+        if((mask&(1u<<k))==0u)continue;
+        vec4 l=readSample(px,k,5);
+        vec3 d=readSample(px,k,4).xyz;
+        // Match the existing reflection split per coverage sample, even
+        // where almost-mirror samples shared the incident distribution.
+        float directWeight=1.;
+        if(view.w<.004){
+            vec4 v=readSample(px,k,2);
+            vec3 r=reflect(-v.xyz,readSample(px,k,1).xyz);
+            if(dot(g,r)<=0.){refine(px,k);continue;}
+            directWeight=smoothstep(0.,.045*.045,v.w*v.w);
+        }
+        vec3 base=l.xyz+d*PI*(incident+(1.-F)*bounce)+(nv>0.?directWeight:0.)*specular;
+#ifdef GE_LOCAL_REFLECTIONS
+        float exact=smoothstep(0.,.125,risk);
+        if(view.w>=.48)exact=max(exact,1.-smoothstep(.48,.52,view.w));
+        else exact=max(exact,smoothstep(.002,.004,view.w));
+        if(exact>0.){
+            // Stage only this frame's weighted approximation. The same
+            // lane then adds the complementary finite-light term once.
+            uint part=uint(round(exact*4095.));
+            float cached=1.-float(part)/4095.;
+            vec3 partial=l.xyz+cached*(base-l.xyz+(view.w>=.48?F*broad:vec3(0.)));
+            imageStore(meSamples,ivec3(localCoord(px),k*RECORD_LAYERS+5),vec4(partial,l.w));
+            refineWeighted(px,k,part);
+            continue;
+        }
+        // Groups are wholly rough or wholly within the mirror plateau.
+        finishLight(px,k,base,F*broad,view.w,l.w);
+#else
+        vec4 secondary=readSample(px,k,6);
+        writeColor(px,k,base+mix(F*broad,secondary.rgb,secondary.a));
+#endif
+    }
+}
+#endif
+
+#ifdef GE_REFINE
+// One subgroup quad takes four single-site lanes or all four original
+// taps of one interpolated lane. No response is shared across samples.
+// Retain the aperture integral, colored visibility and sample position.
+// This changes the summation order relative to the serial evaluator.
+void main(){
+    uint thread=64u*gl_WorkGroupID.x+gl_SubgroupID*gl_SubgroupSize+gl_SubgroupInvocationID;
+    uint tap=gl_SubgroupInvocationID&3u;
+    uint quads=(singles+3u)/4u;
+    for(uint i=thread>>2u;i<quads+extra;i+=gl_NumWorkGroups.x*16u){
+        bool independent=i<quads;
+        uint idx=independent?4u*i+tap:i-quads;
+        if(independent && idx>=singles)continue;
+        uint job=stream[uint(stream.length())-1u-idx][int(independent)];
+        uint px=(job&0xfffffu)>>2u;
+        int l=int(job&3u);
+        vec4 p=readSample(px,l,0),n=readSample(px,l,1),v=readSample(px,l,2);
+        vec4 f=readSample(px,l,3),d=readSample(px,l,4),emitted=readSample(px,l,5);
+        vec3 g=vec3(f.w,d.w,emitted.w),R=reflect(-v.xyz,n.xyz);
+        DirectSurface s=DirectSurface(n.xyz,v.xyz,f.xyz,d.xyz,abs(n.w));
+        float directWeight=dot(g,R)>0.?smoothstep(0.,.045*.045,v.w*v.w):1.;
+        uint side=floatBitsToUint(p.w)-0x3f800000u,book=meDictionary();
+        MeshStencil tile;
+        bool overlap;
+        MeshStencil a=meSurface(side,p.xyz,book,tile,overlap);
+        vec3 color=vec3(0.),broad=vec3(0.);
+        float grazing=1.-clamp(dot(n.xyz,v.xyz),0.,1.);
+        vec3 F=f.xyz+(max(vec3(1.-v.w),f.xyz)-f.xyz)*pow(grazing,5.);
+        for(int j=0;j<(overlap ? 2:1);j++){
+            uint t=independent?0u:tap;
+            uint site=j==0?a.site[t]:tile.site[t];
+            float w=j==0?a.weight[t]:tile.weight[t];
+            if(w<=0.)continue;
+            uint k=3u*site;
+            vec3 q=meRadiance(meTransport[k+1u]);
+            vec3 m=unpackSnorm4x8(meTransport[k+2u]).xyz;
+            vec3 slope=m-g*dot(g,m);
+            broad+=w*q*max(0.,1.+2.*dot(slope,R));
+            vec3 term=(1.-F)*PI*d.xyz*q*max(0.,1.+2.*dot(slope,n.xyz));
+            MeshCursor c=meStart(site,1.);
+            while(c.t<c.end){
+                meAdvance(c,book,meCodes(book),true,true);
+                float x=float(c.value.x&255u)/255.;
+                term+=meSource(s,p.xyz,c.value.x>>8u,x*x,directWeight,c.value.y,c.value.z);
+            }
+            color+=w*term;
+        }
+#ifdef GE_LOCAL_REFLECTIONS
+        color+=F*broad*smoothstep(.12,.48,v.w);
+#else
+        vec4 secondary=readSample(px,l,6);
+        color+=F*broad*(1.-secondary.a);
+#endif
+        if(!independent){
+            color+=subgroupShuffleXor(color,1u);
+            color+=subgroupShuffleXor(color,2u);
+        }
+#ifdef GE_LOCAL_REFLECTIONS
+        if(tap==0u || independent){
+            if(!independent)color*=float(job>>20u)/4095.;
+            finishLight(px,l,emitted.xyz+color,vec3(0.),v.w,emitted.w);
+        }
+#else
+        if(tap==0u)writeColor(px,l,emitted.xyz+color+secondary.rgb*secondary.a);
+#endif
+    }
+}
+#endif

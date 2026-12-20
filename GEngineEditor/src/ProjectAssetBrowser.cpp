@@ -548,6 +548,9 @@ namespace GEngine::Editor
             for(int i=0;i<int(Environments.size());++i)if(*Environments[i] && InstalledVisualAvailable(static_cast<InstalledVisual>(i)))
                 installedEnvironments.push_back({{0,std::string("engine://sky/")+Environments[i]},Kind::Environment,Environments[i],i,"Engine Content/Environments","Engine resource"});
             items=installedEnvironments;
+            const auto& project=owner.Project();
+            if(!project.editor.startupScene.empty() && project.startupScene.starts_with("project://Assets/"))
+                history.front()=project.startupScene.substr(10,project.startupScene.rfind('/')-10);
             GLint limit{};glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&limit);cubeLimit=unsigned(std::max(limit,0));
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&imageLimit);
             if(Check(library,diagnostic) && *library){

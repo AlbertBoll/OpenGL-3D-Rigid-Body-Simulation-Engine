@@ -13,3 +13,40 @@
 C:\\dev\\GEngine-pre-editor\\external\\jolt-patches\\gengine-contact-resistance-01.patch -whitespace
 C:\\dev\\GEngine-pre-editor\\external\\jolt-patches\\phase26-qualification-observation-01.patch -whitespace
 C:\\dev\\GEngine-pre-editor\\tools\\vendor\\nanosvg\\nanosvgrast.h -whitespace
+
+# Reproduce the Stage 3A source and record hashes on Windows and LF checkouts.
+/GEngine/include/GEngine/Project/ProjectDescriptor.h text eol=lf
+/GEngine/include/GEngine/Renderer/FrameSubmission.h text eol=crlf
+/GEngine/include/GEngine/Renderer/SceneRenderResources.h text eol=crlf
+/GEngine/src/Assets/ShaderBackend.h text eol=crlf
+/GEngine/src/Core/BaseApp.cpp text eol=lf
+/GEngine/src/Project/ProjectDescriptor.cpp text eol=lf
+/GEngine/src/Project/SceneDocumentResources.cpp text eol=lf
+/GEngine/src/Renderer/CompactReflections.inl text eol=lf
+/GEngine/src/Renderer/CompactVisibility.inl text eol=lf
+/GEngine/src/Renderer/FrameSubmission.cpp text eol=crlf
+/GEngine/src/Renderer/SceneRenderResources.cpp text eol=crlf
+/GEngine/src/Renderer/SceneShaderReload.inl text eol=lf
+/GEngineEditor/src/OpeningViewport.inl text eol=lf
+/GEngineEditor/src/ProjectAssetBrowser.cpp text eol=lf
+/GEngineEditor/src/ProjectEditorHost.cpp text eol=crlf
+/GEngineEditor/src/SceneOpeningResidency.h text eol=lf
+/GEngineEditor/src/SceneViewportWorkspace.inl text eol=lf
+/GEngineEditorCore/include/GEngineEditorCore/EditorSession.h text eol=lf
+/GEngineEditorCore/src/EditorPanels.cpp text eol=lf
+/Open-GEngine-Showcase.cmd text eol=lf
+/docs/pre_editor/active/BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE_01.json text eol=lf
+/docs/pre_editor/active/STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE_01.json text eol=lf
+/docs/pre_editor/active/STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE_01.json text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_2C_UNIFIED_SHOWCASE_RELEASE_01.json text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_3A_RELEASE_01.json text eol=crlf
+/docs/pre_editor/realtime_lighting/STAGE_3A_REPORT.md text eol=lf
+"/docs/pre_editor/realtime_lighting/Showcase/GEngine Showcase.geproject.editor.json" text eol=lf
+/pre-editor-checkpoints/stage-3a-integrated-checkpoint.json text eol=lf
+/docs/pre_editor/realtime_lighting/SHOWCASE_FRAME_PACING_AND_MOTION.md text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_2A_REPORT.md text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_2B_REPORT.md text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_2C_REPORT.md text eol=lf
+/docs/pre_editor/realtime_lighting/STAGE_2C_STABILITY_REMEDIATION.md text eol=lf
+# This existing manifest stores CRLF in both the repository and the build.
+/tools/runtime_assets.json -text

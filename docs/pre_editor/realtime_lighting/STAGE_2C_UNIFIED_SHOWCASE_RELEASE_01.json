@@ -1,0 +1,351 @@
+{
+  "kind": "STAGE_2C_UNIFIED_SHOWCASE_LOCAL_RELEASE_IDENTITY",
+  "recorded_utc": "2026-12-19T23:26:55+00:00",
+  "scope": "Stage 2C Stability Remediation and Unified Showcase Frame Pacing and Motion",
+  "worktree": "C:/dev/GEngine-pre-editor",
+  "branch": "pre-editor/refactor",
+  "git_base_only": "d4a473bc5f2f5a5860588bf5fe36487434e02a81",
+  "hash_format": "SHA-256 of raw file bytes. Relative paths start at the worktree root unless specified.",
+  "release": {
+    "configuration": "Release x64",
+    "executable": {
+      "path": "runtime/UnifiedShowcase/FramePacing/Release/GEngineEditor/GEngineEditor.exe",
+      "sha256": "e271de3922475542d14e7dad9d67a177ab999e45ba0dc257794b99fb54001d6b",
+      "bytes": 9422848
+    },
+    "build_manifest": {
+      "path": "runtime/UnifiedShowcase/FramePacing/build.json",
+      "sha256": "7b88f7342e1c3d40a9bfa1d636e885dbb3d040470fc52cff4737e33b5b325c1c"
+    },
+    "frame_submission_object_sha256": "48eb42075dc06b398a70e70b480075b15fd7f7fb14b77e25f198d619c6285ca2",
+    "diagnostic_build": false,
+    "build_manifest_source_sha256": {
+      "GEngine/src/Renderer/FrameSubmission.cpp": "52d7d8f9fa860b5408f8f4e4f15996f5cfb21e835991acb9e74c95d2323493cd",
+      "GEngine/src/Renderer/CompactReflections.inl": "9924740caaafbdaa3c7fd088c904b723b3049501772730391c13f027820a39cc",
+      "GEngine/src/Renderer/CompactVisibility.inl": "5af2cf7ecd95bfe3535726630d89e348125287f0dbddd28a04e5238e55a417fd",
+      "GEngine/include/GEngine/Assets/Shaders/compact_lighting.comp": "0e1a0007c3dc17d069cf934c7516d3d42f5eac5ba2ba6a59cd6274d411a06512",
+      "GEngine/include/GEngine/Assets/Shaders/compact_material.comp": "ebb3783458b2f2b1476edf957e78f1cd051d6509fb397235b94ebdac6d7c0306",
+      "GEngine/include/GEngine/Assets/Shaders/compact_planar.frag": "eb7216916cae7ec386e77e50953e000d65a88dc7c29fdb09037d7e70f3a194b5",
+      "GEngine/include/GEngine/Assets/Shaders/compact_planar.vert": "2efce4a5d44427fe0c0c437faa1b7c1697a14651d53c5808ba7ff843bdaff452",
+      "GEngine/include/GEngine/Assets/Shaders/compact_planes.glsl": "539ce6753617f84cf4123436e3294d0485689c8b1b38fa18f0fb07b92b4df5d4",
+      "GEngine/include/GEngine/Assets/Shaders/compact_reflection.comp": "9684355c8e5e279819a2a52d90dbdbd60a6a2bbb664d118831a7ed857455ab76",
+      "GEngine/include/GEngine/Assets/Shaders/compact_visibility.frag": "0e525fd65348209950554ea3fb3f1824df1a320f46b3732e14cacaf99881aede",
+      "GEngine/include/GEngine/Assets/Shaders/compact_visibility.vert": "8c25f4909d6fa03c519bd6a81425fc1cbdaac5728cdf25b5a887a7145480f5f0",
+      "tools/runtime_assets.json": "46e6390a235ebfde1294cc9fb74a9d922f0e548da2cda640057ac565b15c6c67",
+      "GEngineEditor/src/ProjectEditorHost.cpp": "b838f7c19e499f5f841447b202772b69d3e33a6d219d3ac2caa30bf1df9bd4ec",
+      "GEngineEditorCore/src/EditorPanels.cpp": "87ee5d514b1860d089781a4fa868180c3883495fd36a2127b1c718bdf173b7d6",
+      "GEngineEditorCore/include/GEngineEditorCore/EditorSession.h": "2665afad05732577b8c43b4e4a19d05605c260bcdef19c60dc93bb57bbae33d4",
+      "GEngine/src/Core/BaseApp.cpp": "ab9efa959545ecfb4ee23bc87a4271a563c00667178ca239832ca4407a9fe06a"
+    },
+    "private_host_source_sha256": "8ff2221418d7b7115db15c15aab96101553b83a5a7d2320f55a9c0436e1785b0",
+    "private_browser_source_sha256": "6447410b99fd5b88610463e9bfa4402688c9e6f5835f9a78b8fa80f44a0a777a",
+    "stability_predecessor": {
+      "manifest": {
+        "path": "runtime/UnifiedShowcase/Stability/build.json",
+        "sha256": "431ea6b31cfb812f0e8e74191a031101fa477ccebb095ec9c522def2aa5713ad"
+      },
+      "executable_sha256": "dd4c5fa11215f331ee19e7eb05f1a0750670aef60b8823414d948ee9373b4b95",
+      "launch": {
+        "path": "logs/pre_editor/unified-showcase/open-20261219-143201/start.json",
+        "sha256": "2f35d50ecb7be94cb3d96df3b4f7bcd4b60c2f3d2620ad9f7cdc58ad8399df1a"
+      }
+    }
+  },
+  "shader_identity": {
+    "root": "runtime/UnifiedShowcase/FramePacing/Release",
+    "count": 74,
+    "role": "Packaged runtime shader files. The executable and build manifest bind host specializations. Driver caches are transient.",
+    "same_file_hashes_as_stability": true,
+    "manifest_encoding": "UTF-8, sorted by relative path, one lowercase digest, two spaces, path and LF per file",
+    "manifest_sha256": "19210fcf40fc6533c9a2493cdeb7eea352b594fdcfa5c12bbd929020923393d4",
+    "files_sha256": {
+      "assets/Shaders/aa_post.frag": "2bb0759c5924167338f4d11d495559aa247545365ee866d0b032cd445eee29a2",
+      "assets/Shaders/aa_post.vert": "e06d49beec837d4065e9f928643a8b96b7019fabe3580e12a55067072895d3d3",
+      "assets/Shaders/animated.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+      "assets/Shaders/animated.vert": "a4e67f7371e9d2ba8255626d18c3e80c4036a28b522613c349413f753d49fe2b",
+      "assets/Shaders/background.frag": "254815e0987ba5c5c3f4e999166c9302a44f5abbebebb714c332b01449807b21",
+      "assets/Shaders/background.vert": "8adeb013bd51081a6a4cbdce62b2a93140b06e88cc476818835baba83ad4b028",
+      "assets/Shaders/basic.frag": "e3c16d825d02ec1dd96fd34b87c1509c5329720f3a4a44372fe524d9e71ca9c7",
+      "assets/Shaders/basic.vert": "42d4f567ba504d72d9c0fc03bdc759c7b1342452785c111d6dca1ad467cef469",
+      "assets/Shaders/bloom.vert": "ab36897965f24e3e7f22193115cefb5a314cb7b383d532ce2cb0c3f080be0db3",
+      "assets/Shaders/bloom_down.frag": "3398cb9a6c1bd2ae083b22e9a5a12cefd6767af99d1f5fd3c6a1773dea8d5615",
+      "assets/Shaders/bloom_up.frag": "1797dbadf53cffb67ffef604107d886404f6bb635c53c8b5fedabcaf0331bc67",
+      "assets/Shaders/compact_lighting.comp": "0e1a0007c3dc17d069cf934c7516d3d42f5eac5ba2ba6a59cd6274d411a06512",
+      "assets/Shaders/compact_material.comp": "ebb3783458b2f2b1476edf957e78f1cd051d6509fb397235b94ebdac6d7c0306",
+      "assets/Shaders/compact_planar.frag": "eb7216916cae7ec386e77e50953e000d65a88dc7c29fdb09037d7e70f3a194b5",
+      "assets/Shaders/compact_planar.vert": "2efce4a5d44427fe0c0c437faa1b7c1697a14651d53c5808ba7ff843bdaff452",
+      "assets/Shaders/compact_planes.glsl": "539ce6753617f84cf4123436e3294d0485689c8b1b38fa18f0fb07b92b4df5d4",
+      "assets/Shaders/compact_reflection.comp": "9684355c8e5e279819a2a52d90dbdbd60a6a2bbb664d118831a7ed857455ab76",
+      "assets/Shaders/compact_visibility.frag": "0e525fd65348209950554ea3fb3f1824df1a320f46b3732e14cacaf99881aede",
+      "assets/Shaders/compact_visibility.vert": "8c25f4909d6fa03c519bd6a81425fc1cbdaac5728cdf25b5a887a7145480f5f0",
+      "assets/Shaders/coverage.frag": "0ea1f749473ab5eab7e0ed4e9740dd3f8ddcf88e545f6bd1abb7b972de67db5f",
+      "assets/Shaders/coverage.vert": "45e8ab5fe351941d1805f3405a4c03baa4702bc9f2b3bd73be8fa15d17c8df6a",
+      "assets/Shaders/debug_color.frag": "d8fd9e5cb9f79c700989fde9b8487f9013106d1eecaa4d7d014f0d3e32d210b5",
+      "assets/Shaders/debug_line.frag": "67193fc232649479e7763069a8a7c0a06d8b04d84d03faf9b413804d2e7c0e29",
+      "assets/Shaders/debug_line.vert": "45ca4ebf99b42656d2b23e3355d4cb69c005a2197b9b8dd29d850b34a410deb2",
+      "assets/Shaders/depth_prepass.frag": "5be78852378d6fd6e578c76bc4935e136d23c107e146c61c6c556b913d4cdb01",
+      "assets/Shaders/depth_prepass.vert": "ecfdb7c21894267fe65f6e3664ef62b6609030422d9d3916d324a8be5dd35abc",
+      "assets/Shaders/display.comp": "f812fd49c3c57bc550ff803758570697811b6ce1156cae193e2aa8ef81d62389",
+      "assets/Shaders/environment.vert": "32025745bc43ede30f0435abe591eb57760971837e07b187388f3576401d3c40",
+      "assets/Shaders/environment_brdf.frag": "a7ab879ccac4212846ebf219928e5a25f438a77a02f4b3db2706a8e5ca12c27b",
+      "assets/Shaders/environment_cube.frag": "7009ea39682e41b248ba248b2107f8386fa181f1819340d7a4bef6c16e5adff9",
+      "assets/Shaders/environment_prefilter.frag": "333a9f7a06023f03a072541faea3cf0df589f9f3b160ff0da82c4d1e55bbd410",
+      "assets/Shaders/fullscreen.vert": "49587228b96a7d7995e48c1cc5e7047386d047d5f446d7ef3659743f2e93bfe2",
+      "assets/Shaders/helper.vert": "5366efcdbab8fdcfc6d7c3b8c2de70e2b25bc5d15a472684a9c4c5cedb9ad03d",
+      "assets/Shaders/light.frag": "a88c1311acc761ca480033adbe23db9d1ec5c7ca218d164881d938d2a6a62a0c",
+      "assets/Shaders/light.vert": "71894f5da68a2c7cbf06de5b2e776d890234ffae18b9bf4cb0b5961fa503d1ae",
+      "assets/Shaders/light_.frag": "8a69f9e08d595b82a8d387f7ae3fda2fe1be1de25a497e56de0bbe62aa6a828e",
+      "assets/Shaders/light_.vert": "e731003d7176b2ce34688ef4a11d4cf408ef718de6bc05b119e4e2ee7fdfeeab",
+      "assets/Shaders/mouse_pick.frag": "587b048f59ef2909f5c008ceb888dad702a554d85b19818da36ceacab071cd22",
+      "assets/Shaders/mouse_pick.vert": "c349fab270eefff9caba005e91bc290ef86fe33b2a604eda1f22561ad7501f15",
+      "assets/Shaders/normal.frag": "bed001247f829e99aa357984d8beb42d6e7d4ad655cbe086bf8f9d5ad73fcf57",
+      "assets/Shaders/normal.vert": "bd9c62a912f2260af31bf0ad9da1450210911265d25a9393f8fa3d83275d6438",
+      "assets/Shaders/particle.frag": "514e6c207833f645148f4bb01420a221b76cfce14fa8bc408cb2acad0a8eb857",
+      "assets/Shaders/particle.vert": "7d6e09073723eff69596700e1c7b0fae197f3025969e80cb50449f0fdb3d4f1d",
+      "assets/Shaders/pbr_cascade_shadow.frag": "c7b935f101a88503b1037c57fd49c9725b5eed85bdeadcdff67737daf382cf55",
+      "assets/Shaders/pbr_cascade_shadow.vert": "91e74dae2dada3975f4ff0e885322b2feb5f1dc9aef75a744edecd0308c57e2a",
+      "assets/Shaders/point_light_sphere_visual.frag": "12e05a673727b6f04a35062da676e7ce9c7e676a723762c6ca2f4715951cbb80",
+      "assets/Shaders/point_light_sphere_visual.vert": "b0047b5fd23fb4cdc26f58d30b6d0244e685b61019d78b4e9a39f5822334f78b",
+      "assets/Shaders/point_shadows_depth.frag": "47a8c5a2a30aaeea11b7c16238bcf32eae06de701b5f9b2494e051a18506d5f4",
+      "assets/Shaders/point_shadows_depth.gs": "0cc605676d845975e58e50091af07e2e55ff4d42db9fe6eae6e6453b68e2684e",
+      "assets/Shaders/point_shadows_depth.vert": "38941994e804b387626fd8abde23e9d33496bc1bb009163fa3b090ad461fee1e",
+      "assets/Shaders/selection_composite.frag": "78964dbb335394c404e6cc01d61a4a1c90976c382b4ba2f95334873cbdb62316",
+      "assets/Shaders/selection_resolve.frag": "cc11ccdf7f728417b981f1ace66e77b2771e2117a23e89c4e76512d5ad1a7e00",
+      "assets/Shaders/selection_tiles.comp": "6df56635aa1ecb8a63bbb918bcce2f2c29ae6c78f5de955e75e8261fb562dd9c",
+      "assets/Shaders/shadow_directional.geom": "1fdb093563931cf5f2c5bb8b220ecbcaa0c125fe3ec11a837321a0b7b5ddf940",
+      "assets/Shaders/shadow_indirect.frag": "ce38dbc0124648fafb6b4244f4a45b36dfa040276ba8fd4f6c0505ac270fe426",
+      "assets/Shaders/shadow_indirect.vert": "499767d7d36a7042000ef1ecf252a38280e3a7004a1c97abeb472a47de647b47",
+      "assets/Shaders/shadow_mapping_depth.frag": "be5957b1e868114419977073b671aad7656a9b7b9ab013ef730619cf9be85600",
+      "assets/Shaders/shadow_mapping_depth.gs": "9ddd17aecaf45576e6a5053e9e16b7bc80bc37246961aaac95027419b855a6d7",
+      "assets/Shaders/shadow_mapping_depth.vert": "c7bae766ae4f0a82f27f4b9c5e64b41483eceb86b7bdd82bcca02501f1004184",
+      "assets/Shaders/shadow_point.geom": "8e9024b6c6ee4b67142431e3c319a264b1581e1816f31694e22a1ee0c3229a49",
+      "assets/Shaders/skybox.frag": "31d9780059e496cafc9a17fd2a1239928d8cbcb89c0c475745d381325263a637",
+      "assets/Shaders/skybox.vert": "43e0bd31b433e21e264182395fc4c256759689d98c639a8e3f3621512778a1c1",
+      "assets/Shaders/skybox_environment.frag": "a8cf37fe6a0b7d6945c3e71cbfd6fdc3598086518c776b941862c7fd33d4117f",
+      "assets/Shaders/skybox_environment.vert": "0ad576444d8fc9ae21d8a7e4caf3802a0e73d0464c7ae15e4691c86d9a4c953d",
+      "assets/Shaders/sprite.frag": "440ae010c033774533ec097275f1a83031c674cae634644e5acb72f4f3d0abcf",
+      "assets/Shaders/sprite.vert": "f594d45cd2203c20b503b1e5cc92a0d6c5fa7c1e91863cbebbdffbcfa6f2f419",
+      "assets/Shaders/sun_bounds.comp": "edaf3c7f3ef871c9185a4a08919e2335978060482365894a35855b3c08c4cef6",
+      "assets/Shaders/surface.vert": "5dfa2033bca0173239ba7bfc92521b124def1f790daf46804d7aa772a32a0e96",
+      "assets/Shaders/tent.glsl": "43ffe83a55c5b56e02198631e8b2cc33e3ea1e1d77cfca12941184c04d78f84f",
+      "assets/Shaders/terrain.frag": "2b7db0830f5905c29647dcfaa3f537cdc46650c26c89c2fee0a74f7b86cc0d71",
+      "assets/Shaders/terrain.vert": "2e1750aafaab4a537662ed75a71a9f92796d9b06b2a3bfe3ae333a1fe98e29a1",
+      "assets/Shaders/texture.frag": "8bc7986a86d4e095e0e09b2463907dab884df2f321d7199d8684a9a8d132dee5",
+      "assets/Shaders/texture.vert": "9466fa7d2f07f8d88ef2c839906d0df74614b60d3eb06093544c4e9e33fce376",
+      "assets/Shaders/unlit.frag": "0ee3e086bf676e7a6cee67a31e41e0ac8deaf7c426618309d94774ab957ed3ff"
+    }
+  },
+  "unified_showcase": {
+    "launcher": {
+      "path": "Open-GEngine-Showcase.cmd",
+      "sha256": "d28fba9e73a11778104a325758110e72e3939f4898d896ab57d08bf481076d04"
+    },
+    "launcher_script": {
+      "path": "tools/showcase_review/review.py",
+      "sha256": "d0a573f7bd4b01457513d387701f3833e6c728ff08f7764721d6bf8a6c5342c8"
+    },
+    "option": "--pacing",
+    "project": {
+      "path": "C:/dev/GEngine-LocalProjects/GEngineShowcase/GEngine Showcase.geproject",
+      "sha256": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+      "project_id": "c1a04ce5d1a40001",
+      "descriptor_startup": "project://Assets/Scenes/Materials & Lighting/Work Lamp.gescene"
+    },
+    "launch_environment": {
+      "GENGINE_COMPACT_VISIBILITY": "1",
+      "GENGINE_COMPACT_LIGHTING": "1",
+      "GENGINE_COMPACT_REFLECTIONS": "1",
+      "GENGINE_SHOWCASE_REVIEW_SCENE": "project://Assets/Scenes/Showcase/Bistro Night.gescene"
+    },
+    "browser_folder": "Assets/Scenes/Showcase",
+    "integration_catalog": {
+      "path": "logs/pre_editor/unified-showcase/catalog.json",
+      "sha256": "6549845cbfeddedcc9da34e31a1257531b1bd88ba3eea0f78efb7f1a984ce139"
+    },
+    "integrated_scene_documents": {
+      "project://Assets/Scenes/Showcase/Bistro Night.gescene": {
+        "scene_id": "b157d18e00002026",
+        "sha256": "2a2330df0744119c325610a102c46af2aecfe3d48cdfc01f072a399eed7785d2"
+      },
+      "project://Assets/Scenes/Showcase/Bistro Day.gescene": {
+        "scene_id": "c0495a0b1b16fccd",
+        "sha256": "cedc06d04509382bb7df07d228867f2be6893b9546e1396368b534bd811ad675"
+      },
+      "project://Assets/Scenes/Showcase/Sponza.gescene": {
+        "scene_id": "1756ef8219fb9463",
+        "sha256": "63a77b2388e5226b63e346e7fba2df070ab0180bd96dda792b9aaab9530f597f"
+      },
+      "project://Assets/Scenes/Showcase/Sun Temple.gescene": {
+        "scene_id": "a57052daef0d7f03",
+        "sha256": "fffc4d5b5a259a46f46841c901a4d9852755dc7a897f09e8693dfcef03aafaf9"
+      },
+      "project://Assets/Scenes/Showcase/Warehouse.gescene": {
+        "scene_id": "a79a8cc101000001",
+        "sha256": "0f9505366fcc682e161f3dbe53ca72667b494a4e28e7db75d2901dcc1bcf0b14"
+      },
+      "project://Assets/Scenes/Release Views/Atrium - Native Reference.gescene": {
+        "scene_id": "ec7a5ca100000004",
+        "sha256": "00d4f6842c3ee09acb44abc300818382e1b214b9e836e36657b983c273f5db33"
+      },
+      "project://Assets/Scenes/Release Views/Integrated Appearance.gescene": {
+        "scene_id": "a79a8cc101000002",
+        "sha256": "865bee7f4a2cade83da5f95b177ff0ca47be6c121413f10bbe815d504c33839d"
+      },
+      "project://Assets/Scenes/Release Views/Terrace.gescene": {
+        "scene_id": "a79a8cc101000003",
+        "sha256": "8400a95c4c6755548b36fde6a6fdef52c05329882e1e3a8ace1db146272288e2"
+      }
+    },
+    "night_authored_view": {
+      "backgroundType": "Solid",
+      "cascadeSplits": [
+        20.0,
+        40.0,
+        100.0,
+        320.0,
+        1000.0
+      ],
+      "customShadowResolution": 4096,
+      "gradientBottom": [
+        0.55,
+        0.56,
+        0.52
+      ],
+      "gradientTop": [
+        0.31,
+        0.51,
+        0.76
+      ],
+      "iblEnabled": false,
+      "iblIntensity": 0,
+      "msaaSamples": 4,
+      "shadowByteBudget": 3221225472,
+      "shadowFallback": "None",
+      "shadowQuality": "High",
+      "skyIntensity": 0,
+      "skyVisible": false,
+      "visibleLayers": 4294967295,
+      "exposureEV": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ],
+      "toneMapping": {
+        "view1": "Filmic",
+        "view2": "Filmic",
+        "view3": "Filmic",
+        "view4": "Filmic"
+      },
+      "backgroundColor": [
+        0,
+        0,
+        0
+      ],
+      "textureDetail": "Full",
+      "textureAnisotropy": 16,
+      "shadowFilter": "ContactHardening",
+      "correlatedDirectSpecular": true,
+      "directionalLightmap": {
+        "uri": "project://Assets/Directional Lightmaps/Bistro Night.gelm",
+        "sha256": "bc02b854c55cfe4b7af0e707e8256aa0dfa03e4187349e6d6a1ca805b5dde28b",
+        "fallbackSkyScale": 0
+      },
+      "lightingQuality": "High Fidelity",
+      "lightingSha256": "4c1d13d504cea19a83f2be91a6b7c3bc3c8d44efb41c0a5c21d1e4267fe50492"
+    },
+    "six_pass_sources_from_catalog": {
+      "Assets/Directional Lightmaps/Bistro Night.gehf": "7255a39759196333c56aeaa07e388de04d299e5af0ec09febd0aecc1e9acf0a4",
+      "Assets/Directional Lightmaps/Bistro Night.gelm": "bc02b854c55cfe4b7af0e707e8256aa0dfa03e4187349e6d6a1ca805b5dde28b"
+    },
+    "workspace_defaults_sha256": {
+      "runtime/UnifiedShowcase/Defaults/imgui.ini": "b4258ffc7eb9163b447e9ca576529455a8f400ca005b7b3441ad99c1c6a47aef",
+      "runtime/UnifiedShowcase/Defaults/scene-views.txt": "1bc7c650b2a82ce27d339a40810fd3e1a3023fb380f97604eba5241d72dc3756",
+      "runtime/UnifiedShowcase/Defaults/ui-scale.txt": "90b53df56816c127246136d4403aba3b26cec599b2b950fb2ba78d6c1fb4e6bf"
+    },
+    "display_preferences": {
+      "at_handoff": {
+        "path": "logs/pre_editor/unified-showcase/motion/display.txt",
+        "sha256": "1717cfc6ccd479f4f4f9d40dcf05f6fbb5775f4e3099809100f4020d6982d3e9",
+        "lines": [
+          "1 1 30 1 1",
+          "0 0 0 0 0 0 27",
+          "0 1",
+          "0 0 0 0 0 0 0 4 3 2 0 0",
+          "1 1 1 1 1 0 0 0 0 0 0"
+        ],
+        "line_ending": "CRLF",
+        "final_newline": true,
+        "vsync_requested": true,
+        "manual_limit_fps": 30
+      },
+      "after_review": {
+        "path": "runtime/UnifiedShowcase/Home/AppData/Local/GEngine/Editor/display.txt",
+        "sha256": "8c404397a89609e0ea54e6e64d98091b574232fa7aff652203b35198f0617201",
+        "lines": [
+          "1 0 60 1 1",
+          "0 0 0 0 0 0 27",
+          "0 1",
+          "0 0 0 0 0 0 0 4 3 2 0 0",
+          "1 1 1 1 1 0 0 0 0 0 0"
+        ],
+        "line_ending": "CRLF",
+        "final_newline": true,
+        "vsync_requested": false,
+        "manual_limit_fps": 60
+      },
+      "meaning": "Saved settings at two points. The launcher preserves display preferences. They remain editable."
+    },
+    "bistro_night_at_handoff": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "msaa_samples": 4,
+      "reserve_mib": 1024,
+      "lighting": "VDC3",
+      "stripe_columns": 64,
+      "reflection_probes": 32,
+      "observations": [
+        "Scene presented project://Assets/Scenes/Showcase/Bistro Night.gescene (managed GPU bytes 6376605530, textures 3836567294, shadows 0, allocation refusals 0)",
+        "Compact admission 163976352 bytes, available 311529472 above reserve 1073741824",
+        "Compact lighting active (VDC3), 71761952 bytes, stripe 64",
+        "Compact visibility 1920x1080 4x 163976352 bytes, 1591 draws, 2832120 triangles, 2148 handles",
+        "Compact reflections active, 32 local probes, edge 80, 5 levels, 31961328 bytes"
+      ]
+    }
+  },
+  "review_session": {
+    "directory": "logs/pre_editor/unified-showcase/open-20261219-151200",
+    "pid": 200,
+    "launch_utc": "2026-12-19T23:12:00.296617+00:00",
+    "files_sha256": {
+      "logs/pre_editor/unified-showcase/open-20261219-151200/start.json": "156c6b107804facdf6b9d5dd4571635be80a3287ac220fc538c3d38004ebda8d",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/confirmed.json": "8f98c4076749314488f8e237565fe7100083846969e2599d4b4c1c66ab040f75",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/window.json": "3019569dd5b23b409b9117d48404a1ef804a52bf246fad293e9c18192fe9a28d",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/console.log": "8542cf5ad45d7b0e32fc4ca0846fe4f063b4a2d67e70c9d1fdb0cdae3c9e393c",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/opening.csv": "b09a45a23143f83eb7baeb39c99a5123203f4008cd7eb5a427ac0ff25363f767",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/owner.png": "e451d36304304ab0087433f3ce47e41d201866da49a3e6d26598617c9e9073e0",
+      "logs/pre_editor/unified-showcase/open-20261219-151200/compare.json": "827bd24bc968a369c8f6b360bdbbc5799402c0db58abd96b3ea28dab5f5f6019"
+    },
+    "presented_scenes_in_order": [
+      "project://Assets/Scenes/Showcase/Bistro Night.gescene",
+      "project://Assets/Scenes/Showcase/Bistro Day.gescene",
+      "project://Assets/Scenes/Showcase/Sponza.gescene",
+      "project://Assets/Scenes/Showcase/Sun Temple.gescene",
+      "project://Assets/Scenes/Showcase/Bistro Day.gescene"
+    ],
+    "note": "The presentation sequence records the session. The Owner statement defines acceptance scope."
+  },
+  "existing_evidence_sha256": {
+    "docs/pre_editor/realtime_lighting/STAGE_2A_REPORT.md": "4ae592cc44e2c25d814331793edb35bf7adb813d533b4e86a4fbb3697fc30f6c",
+    "docs/pre_editor/realtime_lighting/STAGE_2B_REPORT.md": "593613dbf554f30aae7cfff0ccb48c0803109feaaa97f1a4cd3b9107fd51b5c4",
+    "docs/pre_editor/realtime_lighting/STAGE_2C_REPORT.md": "a999b6bb964384ddade56c0803d296fa3136d683fbe2aec0c108bc7cc9b42247",
+    "docs/pre_editor/realtime_lighting/STAGE_2C_STABILITY_REMEDIATION.md": "8a0a58d75452c2702ca4fa80b7d5cc8996c7c98e2d4d17a7af5c695e41e0824b",
+    "docs/pre_editor/realtime_lighting/SHOWCASE_FRAME_PACING_AND_MOTION.md": "bb259aee08608de7dbf0c72fa71892c7655e72ef026d2055dc799c3260885e06",
+    "POST_INTEGRATION_DISK_CLEANUP_REPORT.md": "9ac564fd1eb22211042220067a4454061d09350f9327fc7bcdaee1756a8b4aea",
+    "logs/pre_editor/unified-showcase/motion/release/night/summary.json": "293d78a42738eac514604955bef7831d69e245c1405a950934636c5d818d3157",
+    "logs/pre_editor/unified-showcase/motion/release/lamp_30_0/summary.json": "b26afc9e5eca1b783dfeaad5e08db43cf88d9609720fb546939cb327d61bba02",
+    "logs/pre_editor/unified-showcase/motion/release/lamp_saved/summary.json": "3525ecf33990e9550edc2ee54d8bc0c8ce7b908d29428e6c9a6cfee6c2334571"
+  }
+}

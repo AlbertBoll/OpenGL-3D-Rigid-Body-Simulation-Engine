@@ -55,6 +55,7 @@ namespace GEngine
         bool localProbe;
         IndirectReceiver receiver;
         bool objectDraws, radiance;
+        bool replayMask{};
 
         SceneShaderRecipe(SceneMaterialKind k, std::span<const MaterialParameterDecl> p,
                           std::optional<MaterialKind> material = {}, bool local = false,
@@ -141,8 +142,8 @@ void main() {
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribePackedProgram(const char* vertex, const char* vertexFile, const std::string& source, const char* fragment,
                             SceneMaterialKind kind,
-                            std::span<const MaterialParameterDecl> parameters, bool typed = false,
-                            bool pairedReceiver = false, bool objectDraws = false)
+                            std::span<const MaterialParameterDecl> parameters, bool typed,
+                            bool pairedReceiver, bool objectDraws, bool sparseSurface)
         {
             std::string vertexSource(vertex), fragmentSource(source);
             if (kind == SceneMaterialKind::Lit)
@@ -208,12 +209,14 @@ flat out uvec2 geSceneSurfaceData;
                 {Asset::ShaderStage::Vertex, *packedVertex,
                  vertexFile},
                 {Asset::ShaderStage::Fragment, *packedFragment, fragment}};
-            // The profile program can omit the finite disk only with the
-            // matching view selector. Older hosts keep the complete filter.
+            // Keep the existing lightweight profile for point-source views.
+            // The sparse finite-sun variant retains the complete disk search,
+            // receiver-plane bias, cascade blend and MSAA sample positions.
             const Asset::ShaderVariant variants[]{
-                {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}, {"PROFILE_NO_FINITE_SUN", 1}}}};
-            auto shader = Asset::ShaderDescription::Create({stages, {}, pairedReceiver ?
-                std::span<const Asset::ShaderVariant>(variants) : std::span<const Asset::ShaderVariant>{}});
+                {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}, {"PROFILE_NO_FINITE_SUN", 1}}},
+                {{2}, {{"PROFILE_SHADOW_RECEIVER", 1}}}};
+            const auto count = !pairedReceiver ? 0u : sparseSurface ? 3u : 2u;
+            auto shader = Asset::ShaderDescription::Create({stages, {}, std::span(variants).first(count)});
             if (!shader)
                 return std::unexpected(SceneResourceError{"program creation", shader.error()});
             return std::move(*shader);
@@ -222,7 +225,7 @@ flat out uvec2 geSceneSurfaceData;
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribeSceneProgram(const SceneShaderRecipe& recipe, const SceneShaders::Sources* inputs = PublishedShaders())
         {
-            const auto& [kind,parameters,authoredKind,localProbe,receiver,objectDraws,radiance] = recipe;
+            const auto& [kind,parameters,authoredKind,localProbe,receiver,objectDraws,radiance,replayMask] = recipe;
             const bool typed = authoredKind.has_value();
             const char* fragment = recipe.Fragment();
             SceneShaders::Sources disk;
@@ -245,6 +248,30 @@ flat out uvec2 geSceneSurfaceData;
             if (authoredKind == MaterialKind::Standard)
                 source.insert(source.find('\n') + 1,
                     "#define GENGINE_SHARED_OPAQUE_MATERIAL 1\nlayout(early_fragment_tests) in;\n");
+            else if (replayMask)
+            {
+                // Depth, stencil and alpha were resolved in order. Keep the same
+                // pixel-frequency material, derivatives and full lighting program.
+                // EQUAL alone cannot distinguish coplanar samples or alpha holes.
+                source.insert(source.find('\n')+1,"#define main frameLightingMain\n");
+                source += R"(
+#undef main
+layout(early_fragment_tests) in;
+layout(binding=0, r32ui) readonly uniform uimage2DMS geSampleOwners;
+uniform uint geMaskFirst;
+void main() {
+    float coverage=geBaseSample().a * frameOpacity * frameBaseAlpha;
+    if (frameAlphaMode==1 && coverage < frameAlphaCutoff) discard;
+    frameLightingMain();
+    uint owner=geMaskFirst+uint(gl_PrimitiveID);
+    int mask=0;
+    for(int s=0;s<4;++s)
+        if(imageLoad(geSampleOwners,ivec2(gl_FragCoord.xy),s).r==owner)mask|=1<<s;
+    gl_SampleMask[0]=mask;
+    FragColor.a=1.;
+}
+)";
+            }
             else if (kind == SceneMaterialKind::Lit)
                 ApplyLitCoverage(source);
             if(localProbe)
@@ -294,7 +321,8 @@ flat out uvec2 geSceneSurfaceData;
                 return std::unexpected(SceneResourceError{"vertex shader read", Asset::ShaderError{
                     Asset::ShaderErrorCode::FileRead, Asset::VERTEX, recipe.Vertex(), vertex.error}});
             return DescribePackedProgram(vertex.text.c_str(), recipe.Vertex(), source, fragment, kind, parameters, typed,
-                                         authoredKind == MaterialKind::Standard || blocks==8, objectDraws);
+                                         authoredKind == MaterialKind::Standard || blocks==8, objectDraws,
+                                         LayoutOf(receiver) == LightmapLayout::SurfaceSparse);
         }
 
         PipelineDesc DescribePipeline(const SceneMaterialDesc& desc,
@@ -522,7 +550,7 @@ flat out uvec2 geSceneSurfaceData;
 
     std::expected<std::unique_ptr<SceneRenderResources>, SceneResourceError>
     SceneRenderResources::Create(EngineContext& root, GeometryAuthoringLimits limits,
-                                 Asset::AssetRegistryLimits meshLimits, MaterialRegistryLimits materialLimits)
+                                 Asset::AssetRegistryLimits meshLimits, MaterialRegistryLimits materialLimits, bool preferCompact)
     {
         if (limits.independentSources > 64 || limits.independentPayloadBytes > 64 * 1024 * 1024)
             return std::unexpected(SceneResourceError{"geometry limits", GeometryAuthoringCode::SourceCapacity});
@@ -535,6 +563,7 @@ flat out uvec2 geSceneSurfaceData;
         if (!result)
             return std::unexpected(
                 SceneResourceError{"scene resource owner", SceneResourceCode::Allocation});
+        result->m_PreferCompact = preferCompact;
         auto bindings = Manager::AssetsManager::FrameBindings(result->m_Programs);
         if (!bindings)
             return std::unexpected(SceneResourceError{"frame bindings", bindings.error()});
@@ -2021,20 +2050,29 @@ flat out uvec2 geSceneSurfaceData;
             if(!programs[i])continue;
             auto& receiver=(*receivers)[i];
             const bool opaque=i==0;
-            // The expensive cutout receiver also has a small variant for
-            // compatible shadow owners. Unmapped alpha stays single-program.
-            const bool paired=opaque || LayoutOf(kind)==LightmapLayout::SurfaceSparse;
-            const bool needsProfile=paired && receiver.materialProgram==programs[i] && receiver.shader.IsLinked() &&
-                !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
-            if(receiver.materialProgram==programs[i] && !needsProfile)continue;
+            // Unmapped cutouts have no baked address. Their optional second
+            // program is only for read-only replay, never for direct drawing.
+            const auto* compact=SDL_getenv("GENGINE_COMPACT_VISIBILITY");
+            const bool replay=!opaque && !UsesDirectionalLightmap(kind) &&
+                (m_PreferCompact || (compact && std::string_view(compact)=="1"));
+            const bool sparse=LayoutOf(kind)==LightmapLayout::SurfaceSparse;
+            const bool paired=opaque || sparse || replay;
+            const bool linked=receiver.materialProgram==programs[i] && receiver.shader.IsLinked();
+            const bool needsProfile=linked && paired && !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
+            const bool needsSun=linked && sparse && !needsProfile &&
+                !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader,true);
+            if(linked && !needsProfile && !needsSun)continue;
             const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
             const auto parameters=Schema(defaults,opaque?m_OpaqueLitExtended:i==2);
             SceneShaderRecipe recipe(SceneMaterialKind::Lit,parameters,opaque?MaterialKind::Standard:MaterialKind::Masked,true,kind);
+            recipe.replayMask=needsProfile && replay;
+            const Asset::ShaderVariantKey variant{needsSun?2u:needsProfile && !replay?1u:0u};
             if (incremental && PublishedShaders())
             {
                 std::vector<SceneShaders::Recipe> requests;
-                if (!needsProfile) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {}));
-                if (paired) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+                requests.push_back(SceneShaders::SurfaceRecipe(recipe, variant));
+                if (paired && !linked && !replay) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+                if (sparse && !linked) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {2}));
                 for (auto& request : requests) request.primary &= primary;
                 auto ready = SceneShaders::Prepare(requests);
                 if (!ready) return std::unexpected(SceneResourceError{"probe receiver", ready.error()});
@@ -2042,9 +2080,10 @@ flat out uvec2 geSceneSurfaceData;
             }
             auto desc=DescribeSceneProgram(recipe);
             if(!desc)return std::unexpected(desc.error());
-            auto compiled=CompileProgram(*desc,{needsProfile?1u:0u},nullptr,{},&recipe);
+            auto compiled=CompileProgram(*desc,variant,nullptr,{},&recipe);
             if(!compiled)return std::unexpected(compiled.error());
-            if(needsProfile)Asset::ShaderBackendAccess::SetProfileReceiver(receiver.shader,std::move(compiled->shader));
+            if(needsProfile || needsSun)
+                Asset::ShaderBackendAccess::SetProfileReceiver(receiver.shader,std::move(compiled->shader),needsSun);
             else receiver={programs[i],std::move(compiled->shader)};
             return false;
         }
@@ -2125,7 +2164,7 @@ flat out uvec2 geSceneSurfaceData;
         if (!available)
         {
             auto reflection = request.inspectPacked ? request.inspectPacked(*shader) :
-                InspectPacked(*shader,false,{},recipe?recipe->SurfaceBlocks():0,variant.value==1);
+                InspectPacked(*shader,false,{},recipe?recipe->SurfaceBlocks():0,variant.value==1 || variant.value==2);
             if (!reflection) return std::unexpected(SceneResourceError{"packed reflection", reflection.error()});
             entry.packed = std::move(*reflection);
         }

@@ -23,6 +23,10 @@ Open `GEngine.sln`, select **Release | x64**, and press **F5** to launch GEngine
 
 The development executable is `bin\Development\Release\GEngineEditor\GEngineEditor.exe`. Its DLLs sit beside it, its shaders live in `bin\Development\Release\assets\Shaders`, and its intermediates live in `bin-int\Development\Release\GEngineEditor`. All Release projects share the private asset tree. Built-in models, audio and images use hard links when available. Edit the source assets. The published Editor remains at `bin\Release\GEngineEditor\GEngineEditor.exe`.
 
+### Open the integrated Stage 3A Showcase
+
+Use the [Showcase project profile](docs/pre_editor/realtime_lighting/SHOWCASE_PROFILE.md) beside the matching external project. Select **GEngine Showcase.geproject** in the ordinary Editor. [Open-GEngine-Showcase.cmd](Open-GEngine-Showcase.cmd) launches the same build. See the [accepted checkpoint and outstanding objectives](docs/pre_editor/realtime_lighting/CURRENT_STAGE.md).
+
 ### Open the Local Release baseline
 
 Restore the independent project with its original assets, scenes and baked maps under `runtime\LocalRelease\GEngine Showcase`. Choose **Open Project** and select `GEngine Showcase.geproject` there. Sponza opens first. The [Local Release review](docs/pre_editor/LOCAL_RELEASE_BASELINE_INTEGRATION_OWNER_REVIEW.md#open-the-local-baseline) identifies all four scenes. The earlier canonical library below is a separate project.

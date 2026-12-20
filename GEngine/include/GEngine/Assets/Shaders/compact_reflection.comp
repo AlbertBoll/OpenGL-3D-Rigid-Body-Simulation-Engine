@@ -1,0 +1,419 @@
+#version 460 core
+#extension GL_ARB_bindless_texture : require
+#extension GL_NV_gpu_shader5 : require
+#ifdef GE_CULL
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#endif
+// Preparation consumes the authenticated scene and outgoing light through
+// the same sidedness, opacity, hit and interpolation rules as the control.
+#define main referenceKernel
+#include "pbr_cascade_shadow.frag"
+#undef main
+
+#include "compact_planes.glsl"
+
+#ifdef GE_REGIONS
+// At most 512 deterministic material samples per draw, once per generation.
+// Placement is a hint only. Actual eligibility uses current sample roughness.
+shared Region work[64];
+void main(){
+    uint i=gl_WorkGroupID.x,l=gl_LocalInvocationIndex;
+    Draw d=draws[i];
+    uint count=d.range.y-d.range.x;
+    Region region=Region(vec4(1.e30),vec4(-1.e30,-1.e30,-1.e30,0.),vec4(0.),vec4(0.),vec4(0.));
+    for(uint t=l;t<min(count,512u);t+=64u){
+        uint tri=count<=512u?t:uint((float(t)+.5)*float(count)/512.);
+        uint first=d.range.z+3u*tri;
+        mat3 p;
+        vec2 uv=vec2(0.);
+        vec3 normal=vec3(0.),tangent=vec3(0.),bitangent=vec3(0.);
+        for(int j=0;j<3;j++){
+            int k=14*int(d.range.w+texelFetch(usamplerBuffer(d.indices),int(first)+j).r);
+#define FETCH(a) texelFetch(samplerBuffer(d.vertices),k+a).r
+            p[j]=(d.model*vec4(FETCH(0),FETCH(1),FETCH(2),1.)).xyz;
+            normal+=vec3(FETCH(3),FETCH(4),FETCH(5));
+            uv+=vec2(FETCH(6),FETCH(7));
+            tangent+=vec3(FETCH(8),FETCH(9),FETCH(10));
+            bitangent+=vec3(FETCH(11),FETCH(12),FETCH(13));
+#undef FETCH
+        }
+        uv*=d.factors.xy/3.;
+        float r=d.dielectric.w;
+        uint mask=d.flags.x;
+        if((mask&256u)!=0u)r*=(mask&2u)!=0u?textureLod(sampler2D(d.normal),uv,0.).a:0.;
+        else if((mask&128u)!=0u)r*=textureLod(sampler2D(d.metallic),uv,0.)[(d.flags.y>>2u)&3u];
+        else if((mask&8u)!=0u)r*=textureLod(sampler2D(d.roughness),uv,0.)[(d.flags.y>>2u)&3u];
+        if(r>=.48)continue;
+        vec3 n=cross(p[1]-p[0],p[2]-p[0]);
+        float area=length(n);
+        if(area<1.e-10)continue;
+        region.low=min(region.low,vec4(min(min(p[0],p[1]),p[2]),r));
+        region.high=max(region.high,vec4(max(max(p[0],p[1]),p[2]),r));
+        region.center+=vec4((p[0]+p[1]+p[2])/3.,1.)*area;
+        region.normal+=vec4(n,r*area);
+        vec3 N=unitOr(transpose(inverse(mat3(d.model)))*normal,n/area);
+        if((mask&2u)!=0u && d.factors.z>0.){
+            vec3 map=textureLod(sampler2D(d.normal),uv,0.).xyz*2.-1.;
+            map.xy*=d.factors.zw;
+            vec3 x=mat3(d.model)*tangent;
+            x-=dot(x,N)*N;
+            if(dot(x,x)>1.e-20){
+                x=normalize(x);
+                vec3 y=cross(N,x);
+                if(dot(y,mat3(d.model)*bitangent)<0.)y=-y;
+                N=unitOr(mat3(x,y,N)*map,N);
+            }
+        }
+        region.mapped.xyz+=N*area;
+    }
+    work[l]=region;
+    for(uint s=32u;s!=0u;s>>=1u){
+        barrier();
+        if(l<s){
+            work[l].low=min(work[l].low,work[l+s].low);
+            work[l].high=max(work[l].high,work[l+s].high);
+            work[l].center+=work[l+s].center;
+            work[l].normal+=work[l+s].normal;
+            work[l].mapped+=work[l+s].mapped;
+        }
+    }
+    if(l==0u){
+        Region result=work[0];
+        if(result.center.w>0.){
+            result.center.xyz/=result.center.w;
+            result.normal/=result.center.w;
+            result.mapped/=result.center.w;
+            result.center.w*=.5*max(1.,float(count)/512.);
+        }
+        data[i]=result;
+    }
+}
+#endif
+
+#ifdef GE_BOUNDS
+// Triangle blocks follow the field's own spatial ordering. This is built
+// once, for frustum culling only. No other tree or triangle copy is made.
+shared vec3 lo[64],hi[64];
+void main(){
+    uint b=gl_WorkGroupID.x,l=gl_LocalInvocationIndex;
+    uint tri=min(meScene[2]-1u,b*64u+l);
+    uint face=4u+8u*meScene[1]+tri*12u;
+    vec3 p=mePoint(face),q=p+mePoint(face+3u),s=p+mePoint(face+6u);
+    lo[l]=min(p,min(q,s));
+    hi[l]=max(p,max(q,s));
+    for(uint j=32u;j!=0u;j>>=1u){
+        barrier();
+        if(l<j){
+            lo[l]=min(lo[l],lo[l+j]);
+            hi[l]=max(hi[l],hi[l+j]);
+        }
+    }
+    if(l==0u){
+        uint k=viewCount*gl_NumWorkGroups.x+b*8u;
+        for(uint i=0u;i<3u;i++){
+            words[k+i]=floatBitsToUint(.5*(lo[0][i]+hi[0][i]));
+            words[k+4u+i]=floatBitsToUint(.5*(hi[0][i]-lo[0][i]));
+        }
+    }
+}
+#endif
+
+#ifdef GE_CLASSIFY
+void main(){
+    ivec2 p=4*ivec2(gl_GlobalInvocationID.xy)+2;
+    ivec2 size=imageSize(screen);
+    if(any(greaterThanEqual(p,size)))return;
+    uint id=reflectorAt(p);
+    if(id==0u)return;
+    uint i=id-1u;
+    atomicMax(rectangle[i].x,uint(size.x-p.x));
+    atomicMax(rectangle[i].y,uint(size.y-p.y));
+    atomicMax(rectangle[i].z,uint(p.x));
+    atomicMax(rectangle[i].w,uint(p.y));
+    atomicAdd(coverage[i],1u);
+}
+#endif
+
+#ifdef GE_SELECT
+// FRAME_BLOCK
+layout(location=1) uniform vec2 size;
+void main(){
+    if(gl_LocalInvocationIndex!=0u)return;
+    command=uvec4(192,0,0,0);
+    // Use the *first excluded* coverage as the crossover. Changes in
+    // order within the active set cannot modulate any receiver. A tie at
+    // the boundary goes continuously to probes in either traversal order.
+    uvec4 rank=uvec4(0),ids=uvec4(0);
+    uint excluded=0u;
+    for(uint i=0u;i<16u;i++){
+        uint n=coverage[i],id=i;
+        for(uint j=0u;j<viewCount;j++){
+            if(n<=rank[j])continue;
+            uint old=rank[j],prev=ids[j];
+            rank[j]=n;ids[j]=id;
+            n=old;id=prev;
+        }
+        excluded=max(excluded,n);
+    }
+    for(uint j=0u;j<viewCount;j++){
+        uint i=ids[j];
+        Region region=data[32u+i];
+        vec3 n=region.mapped.xyz;
+        float d=dot(n,region.center.xyz);
+        mat4 flip=mat4(1.)-2.*outerProduct(vec4(n,0.),vec4(n,-d));
+        float strength=smoothstep(16.,max(160.,.6*float(excluded)),float(rank[j]-excluded));
+        vec4 box=vec4(size-vec2(rectangle[i].xy)-6.,vec2(rectangle[i].zw)+6.);
+        selected[j].projection=geProjection*geView*flip;
+        selected[j].plane=vec4(region.normal.xyz,-dot(region.normal.xyz,region.center.xyz)-.045);
+        selected[j].window=strength>0.?box:vec4(0.);
+        selected[j].weight=vec4(strength,float(i+1u),size);
+    }
+}
+#endif
+
+#ifdef GE_CULL
+bool outside(vec4 plane,vec3 p,vec3 e){
+    return dot(plane,vec4(p,1.))+dot(abs(plane.xyz),e)<0.;
+}
+void main(){
+    uint chunk=2u*gl_WorkGroupID.x+gl_SubgroupID;
+    uint b=chunk*32u+gl_SubgroupInvocationID;
+    uint blocks=(meScene[2]+63u)/64u;
+    if(chunk*32u>=blocks)return;
+    uint k=viewCount*blocks+min(b,blocks-1u)*8u;
+    vec3 p=uintBitsToFloat(uvec3(words[k],words[k+1u],words[k+2u]));
+    vec3 e=uintBitsToFloat(uvec3(words[k+4u],words[k+5u],words[k+6u]))+.0001;
+    for(uint j=0u;j<viewCount;j++){
+        Reflector plane=selected[j];
+        mat4 row=transpose(plane.projection);
+        vec4 rect=2.*plane.window/plane.weight.zwzw-1.;
+        bool keep=b<blocks && plane.weight.x>0. && !outside(plane.plane,p,e) &&
+           !outside(row[0]-rect.x*row[3],p,e) && !outside(rect.z*row[3]-row[0],p,e) &&
+           !outside(row[1]-rect.y*row[3],p,e) && !outside(rect.w*row[3]-row[1],p,e) &&
+           !outside(row[3]+row[2],p,e) && !outside(row[3]-row[2],p,e);
+        uint mask=subgroupBallot(keep).x;
+        if(gl_SubgroupInvocationID==0u)words[(8u+viewCount)*blocks+viewCount*chunk+j]=mask;
+    }
+}
+#endif
+
+#ifdef GE_PACK
+// One workgroup emits the visible 64-face batches in field order. An
+// atomic append makes the winner of coplanar depth ties depend on timing.
+shared uint sizes[64];
+void main(){
+    uint lane=gl_LocalInvocationIndex;
+    uint blocks=(meScene[2]+63u)/64u,chunks=(blocks+31u)/32u;
+    uint first=viewCount*((chunks*lane)/64u),end=viewCount*((chunks*(lane+1u))/64u);
+    uint count=0u;
+    for(uint k=first;k<end;k++)count+=uint(bitCount(words[(8u+viewCount)*blocks+k]));
+    sizes[lane]=count;
+    barrier();
+    uint offset=0u;
+    for(uint i=0u;i<lane;i++)offset+=sizes[i];
+    if(lane==63u)command.y=offset+count;
+    for(uint k=first;k<end;k++){
+        uint mask=words[(8u+viewCount)*blocks+k];
+        while(mask!=0u){
+            uint batch=(k/viewCount)*32u+uint(findLSB(mask));
+            words[offset++]=batch|((k%viewCount)<<viewShift);
+            mask&=mask-1u;
+        }
+    }
+}
+#endif
+
+#ifdef GE_CAPTURE
+layout(binding=0,rgba16f) writeonly uniform imageCubeArray capture;
+vec3 direction(int face,vec2 st){
+    if(face==0)return vec3(1.,-st.y,-st.x);
+    if(face==1)return vec3(-1.,-st.y,st.x);
+    if(face==2)return vec3(st.x,1.,st.y);
+    if(face==3)return vec3(st.x,-1.,-st.y);
+    if(face==4)return vec3(st.x,-st.y,1.);
+    return vec3(-st.x,-st.y,-1.);
+}
+void main(){
+    ivec3 at=ivec3(gl_GlobalInvocationID);
+    vec2 st=(vec2(at.xy)+.5)*2./vec2(imageSize(capture).xy)-1.;
+    vec3 r=normalize(direction(at.z%6,st));
+    vec3 p=data[at.z/6].center.xyz;
+    bool emitter;
+    uint face=0u;
+    vec3 rgb=meReflection(0xffffffffu,p,r,true,emitter,face);
+    float distance=min(60000.,meEstimateLimit(face,p,r));
+    // A miss stays black. A negative range marks an emitter in the mirror
+    // map. Glossy samples never receive its emission via this path.
+    imageStore(capture,at,vec4(rgb,emitter?-distance:distance));
+}
+#endif
+
+#ifdef GE_FILTER
+layout(binding=0,rgba16f) readonly uniform imageCubeArray src;
+layout(binding=1,rgba16f) writeonly uniform imageCubeArray dst;
+void main(){
+    ivec3 at=ivec3(gl_GlobalInvocationID);
+    if(any(greaterThanEqual(at.xy,imageSize(dst).xy)))return;
+    vec4 sum=vec4(0.);
+    for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+        vec4 tap=imageLoad(src,ivec3(2*at.xy+ivec2(x,y),at.z));
+        if(tap.w<0.)tap=vec4(0.,0.,0.,-tap.w);
+        // A sky miss has a 60000-unit sentinel. Bound it before filtering
+        // so a sliver of sky cannot push the parallax fit out to infinity.
+        tap.w=min(tap.w,2.*data[at.z/6].center.w);
+        sum+=tap;
+    }
+    imageStore(dst,at,.25*sum);
+}
+#endif
+
+#ifdef GE_REFLECT
+layout(location=1) uniform int probeCount;
+layout(location=2,bindless_sampler) uniform samplerCubeArray probes;
+layout(location=3,bindless_sampler) uniform usampler2D projected;
+
+// The mirror pass stores visibility only. Recover radiance at the actual
+// sample position from the outgoing field, never from the final display
+// or a view-dependent specular highlight.
+// At silhouettes the four real receiver rays can straddle the projected
+// center sample. Constrain interpolation to the recorded triangle.
+vec4 surfacePoint(uint code,vec3 p,vec3 r){
+    uint face=code&~3u;
+    if(face==0u)return vec4(0.);
+    vec3 a=mePoint(face),e=mePoint(face+3u),g=mePoint(face+6u);
+    vec3 h=cross(r,g),q=cross(p-a,e);
+    float det=dot(e,h);
+    if(abs(det)<1.e-12)return vec4(0.);
+    float t=dot(g,q)/det;
+    if(!(t>0. && t<60000.))return vec4(0.);
+    vec2 uv=clamp(vec2(dot(p-a,h),dot(r,q))/det,0.,1.);
+    uv/=max(1.,uv.x+uv.y);
+    return vec4(a+uv.x*e+uv.y*g,t);
+}
+vec3 surfaceRadiance(uint code,vec3 hit){
+    uint face=code&~3u;
+    uint side=(meScene[face+9u]&0x3fffffffu)+(code&1u);
+    MeshStencil tile;
+    bool overlap;
+    MeshStencil s=meSurface(side,hit,meDictionary(),tile,overlap);
+    uint offset=4u+8u*meScene[1]+12u*meScene[2];
+    vec3 L=vec3(0.);
+    for(int j=0;j<4;j++)L+=s.weight[j]*meRadiance(meScene[offset+s.site[j]]);
+    if(overlap)for(int j=0;j<4;j++)L+=tile.weight[j]*meRadiance(meScene[offset+tile.site[j]]);
+    return L;
+}
+vec4 planar(ivec2 target,vec3 p,vec3 g,vec3 n,vec3 r){
+    // A clear texel is missing visibility, never a full-confidence black
+    // reflection. The winner tags its own view even when ranks exchange.
+    uint tagged=texelFetch(projected,target,0).x;
+    if(tagged==0u)return vec4(0.);
+    uint i=tagged>>viewShift,hit=tagged&faceMask;
+    Reflector plane=selected[i];
+    vec3 fit=data[31u+uint(plane.weight.y)].mapped.xyz;
+    float offset=abs(dot(plane.plane,vec4(p,1.))+.045);
+    float confidence=plane.weight.x*smoothstep(.998,.9999,dot(n,fit))
+                     *smoothstep(.99,.999,dot(g,plane.plane.xyz))*(1.-smoothstep(.08,.125,offset));
+    if(confidence<=0.)return vec4(0.);
+    vec4 point=surfacePoint(hit,p,r);
+    if(point.w<=0.)return vec4(0.);
+    // Correct finite displacement without crossing into a different view.
+    vec4 q=plane.projection*vec4(p+point.w*r,1.);
+    vec2 uv=(q.xy/max(1.e-6,q.w)*.5+.5)*plane.weight.zw;
+    if(all(greaterThanEqual(uv,max(vec2(0.),plane.window.xy))) &&
+       all(lessThan(uv,min(plane.weight.zw,plane.window.zw)))){
+        uint fixedHit=texelFetch(projected,ivec2(uv),0).x;
+        if(fixedHit!=tagged && fixedHit!=0u && (fixedHit>>viewShift)==i){
+            hit=fixedHit&faceMask;
+            point=surfacePoint(hit,p,r);
+            if(point.w<=0.)return vec4(0.);
+        }
+    }
+    return vec4(surfaceRadiance(hit,point.xyz),confidence);
+}
+
+// A finite proxy around each capture gives parallax even off screen.
+// Intersect from the real surface point, then correct with the measured
+// radial range. Limit the second step across depth discontinuities.
+vec3 sampleProbe(int i,vec3 p,vec3 r,float rough,float mirror){
+    vec4 probe=data[i].center;
+    vec3 d=p-probe.xyz;
+    float along=dot(d,r);
+    float h2=max(0.,dot(d,d)-along*along);
+    float separation=length(d);
+    float radius=max(probe.w,separation+.25);
+    float t=sqrt(max(0.,radius*radius-h2))-along;
+    vec3 dir=d+t*r;
+    float dist=abs(textureLod(probes,vec4(dir,i),2.).a);
+    // Keep the receiver inside both spheres, including at grazing angles.
+    float range=clamp(dist,max(.6*radius,separation+.25),2.*radius);
+    t=max(.1,sqrt(max(0.,range*range-h2))-along);
+    dir=d+t*r;
+    vec3 sharp=vec3(0.);
+    if(mirror>0.)sharp=min(vec3(.008),textureLod(probes,vec4(dir,i),0.).rgb);
+    // Compare the probe's radial depth with the distance to the receiver.
+    // Dampen light crossing intervening surfaces. Keep a soft minimum for
+    // partial occlusion and a distance bias for the receiver itself.
+    // Level zero uses signed emitter ranges. Interpolating opposite
+    // signs there creates a phantom near occluder. Level one is unsigned.
+    float blocker=textureLod(probes,vec4(separation>.001?d:r,i),1.).a;
+    float visibility=1.-.75*smoothstep(.045,.30,separation-blocker);
+    if(mirror>=1.)return sharp*visibility;
+    float size=float(textureSize(probes,0).x);
+    float level=max(1.,log2(max(1.,rough*rough*size*1.35)));
+    return mix(textureLod(probes,vec4(dir,i),level).rgb,sharp,mirror)*visibility;
+}
+float probeScore(int i,vec3 p,vec3 g){
+    vec3 delta=data[i].center.xyz-p;
+    float behind=max(0.,-dot(delta,g));
+    return .1+dot(delta,delta)+8.*behind*behind;
+}
+vec3 localRadiance(vec3 p,vec3 g,vec3 r,float rough,float mirror){
+    // Compact support relative to the nearest probe. Tied probes receive
+    // equal weight. A third probe no longer replaces a nonzero second tap.
+    float best=1.e30;
+    for(int i=0;i<probeCount;i++)best=min(best,probeScore(i,p,g));
+    vec3 sum=vec3(0.);
+    float total=0.;
+    for(int i=0;i<probeCount;i++){
+        float score=probeScore(i,p,g);
+        if(score>=3.*best)continue;
+        float w=smoothstep(1./3.,1.,best/score);
+        sum+=w*sampleProbe(i,p,r,rough,mirror);
+        total+=w;
+    }
+    return sum/max(1.e-8,total);
+}
+void main(){
+    ivec2 xy=ivec2(gl_GlobalInvocationID.xy);
+    ivec2 target=xy+ivec2(meTileOrigin,0);
+    if(any(greaterThanEqual(target,imageSize(meResult))))return;
+    int lane=int(gl_GlobalInvocationID.z);
+    int k=lane*RECORD_LAYERS;
+    vec4 v=imageLoad(meSamples,ivec3(xy,k+2));
+    if(v.w>=.48)return;
+    vec4 point=imageLoad(meSamples,ivec3(xy,k));
+    if(point.w<=0.)return;
+    vec4 n=imageLoad(meSamples,ivec3(xy,k+1));
+    vec4 f=imageLoad(meSamples,ivec3(xy,k+3));
+    vec4 base=imageLoad(meSamples,ivec3(xy,k+5));
+    vec3 g=vec3(f.w,imageLoad(meSamples,ivec3(xy,k+4)).w,base.w);
+    vec3 r=reflect(-v.xyz,n.xyz);
+    vec3 reflected=vec3(0.);
+    if(dot(g,r)>0.){
+        float mirror=1.-smoothstep(0.,.045*.045,v.w*v.w);
+        vec4 view=mirror>0.?planar(target,point.xyz,g,n.xyz,r):vec4(0.);
+        float useView=mirror*view.w;
+        vec3 L=view.rgb;
+        if(useView<1.){
+            float delta=(mirror-useView)/(1.-useView);
+            L=mix(localRadiance(point.xyz,n.xyz,r,v.w,delta),view.rgb,useView);
+        }
+        float nv=clamp(dot(v.xyz,n.xyz),0.,1.);
+        vec3 F=f.xyz+(1.-f.xyz)*pow(1.-nv,5.);
+        float G=2.*nv/max(1.e-6,nv+sqrt(n.w+(1.-n.w)*nv*nv));
+        reflected=L*F*mix(G,1.,mirror)*(1.-smoothstep(.12,.48,v.w));
+    }
+    imageStore(meResult,target,lane,vec4(clamp(base.xyz+reflected,0.,65504.),1.));
+}
+#endif

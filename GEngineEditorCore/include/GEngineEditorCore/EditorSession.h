@@ -48,6 +48,15 @@ namespace GEngine::EditorCore
 {
     enum class OverlayMode { Off, Basic, Detailed };
     enum class CaptureMode { Stopped, Live, Paused };
+    // Report the effective swap interval, including adaptive VSync. A zero
+    // wait means the cap was enabled but this frame needed no extra delay.
+    inline const char* ManualLimiterStatus(unsigned limit, int swap, bool enabled, double waitMs)
+    {
+        if(!limit)return "Off (Unlimited)";
+        if(swap!=0)return "Paused by VSync";
+        if(!enabled || waitMs<0.)return "Updating";
+        return waitMs>0. ? "Active (waiting)" : "Active (no wait)";
+    }
     struct PerformanceFrame
     {
         static constexpr size_t PassCount=size_t(RenderPass::RectangleSelection)+1;

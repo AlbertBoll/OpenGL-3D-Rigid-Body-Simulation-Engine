@@ -27,9 +27,9 @@ namespace GEngine::Asset
         using Assignments = std::map<std::string, std::function<void(GLint)>, std::less<>>;
         std::unique_ptr<Assignments> assignments;
         std::vector<GLuint> stages;
-        // A built-in opaque generation can own one linked receiver for views
-        // covered by the ordinary shadow kernels. Other programs leave it empty.
-        Shader profileReceiver;
+        // Both optional receivers belong to this generation and retire with it.
+        // Only sparse surfaces need the separate finite directional kernel.
+        Shader profileReceiver, finiteSunReceiver;
         bool submitted{};
         ~ShaderStorage();
         void RequireOwner() const noexcept;
@@ -90,10 +90,16 @@ namespace GEngine::Asset
             return Share(shader.m_Storage);
         }
         static const auto& Uniforms(const Shader& shader) { return shader.m_Storage->uniforms; }
-        static void SetProfileReceiver(Shader& owner, Shader receiver)
-        { owner.m_Storage->profileReceiver = std::move(receiver); }
-        static const Shader* ProfileReceiver(const Shader& owner) noexcept
-        { const auto& receiver=owner.m_Storage->profileReceiver; return receiver.IsLinked() ? &receiver : nullptr; }
+        static void SetProfileReceiver(Shader& owner, Shader receiver, bool finiteSun = false)
+        {
+            auto& slot = finiteSun ? owner.m_Storage->finiteSunReceiver : owner.m_Storage->profileReceiver;
+            slot = std::move(receiver);
+        }
+        static const Shader* ProfileReceiver(const Shader& owner, bool finiteSun = false) noexcept
+        {
+            const auto& slot = finiteSun ? owner.m_Storage->finiteSunReceiver : owner.m_Storage->profileReceiver;
+            return slot.IsLinked() ? &slot : nullptr;
+        }
         static bool Submitted(const Shader& shader) noexcept { return shader.m_Storage->submitted; }
         static void RecordSubmission(const Shader& shader) noexcept { shader.m_Storage->submitted = true; }
         static void BindTexture(Shader& shader, const char* uniform, GLenum target, GLuint name, GLuint unit);

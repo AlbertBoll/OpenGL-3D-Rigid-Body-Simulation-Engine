@@ -18,6 +18,15 @@ namespace GEngine::Project
     };
     template<class T> using Result = std::expected<T, Error>;
 
+    // Optional Editor preferences travel beside the project. They are never
+    // part of an authored scene, a lighting signature or an installed collection.
+    struct EditorProfile
+    {
+        std::string startupScene;
+        unsigned width{}, height{};
+        bool preferCompact{};
+    };
+
     struct Descriptor
     {
         std::filesystem::path file;
@@ -28,6 +37,7 @@ namespace GEngine::Project
         std::array<std::string,32> visibilityLayers{};
         // Installed catalogue views have a separate cache namespace; on-disk v1 references stay portable.
         bool installedView{};
+        EditorProfile editor;
         static constexpr std::string_view CollectionPrefix="collection://StarterAssetLibrary/";
         static std::string CollectionUri(std::string_view uri){
             return uri.starts_with("project://")?std::string(CollectionPrefix)+std::string(uri.substr(10)):std::string(uri);
@@ -48,6 +58,7 @@ namespace GEngine::Project
     }
     Result<void> WriteLayerName(Descriptor&, unsigned bit, std::string name, bool visibility=false);
     Result<Descriptor> OpenProject(const std::filesystem::path& fileOrDirectory);
+    Result<void> LoadEditorProfile(Descriptor&);
     // The caller populates and validates the scene and declared assets in the unpublished directory.
     using InstantiateTemplate = Result<void>(const Descriptor&, const std::filesystem::path& templateRoot);
     Result<Descriptor> CreateProject(const std::filesystem::path& parent, std::string_view name,

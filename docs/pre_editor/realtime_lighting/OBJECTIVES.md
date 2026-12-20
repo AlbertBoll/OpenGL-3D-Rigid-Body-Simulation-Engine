@@ -1,0 +1,34 @@
+# Real-time lighting and reflections
+
+**Integrated development checkpoint.** [Owner acceptance](../active/STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE_01.json) covers [Stage 3A](CURRENT_STAGE.md) including ordinary Editor integration and Contact Hardening. The [consolidated plan](ARCHITECTURE_PLAN.md) defines the remaining work. Stages 3B–3D and 4A–4C are unstarted and require separate authorization. Final Owner acceptance is separate from qualification.
+
+The original six-pass reference is [d4a473b](https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine/commit/d4a473bc5f2f5a5860588bf5fe36487434e02a81) on `origin/pre-editor/refactor`, annotated tag `pre-editor-bistro-night-integrated-checkpoint`. Preserve all published checkpoints, unpublished source changes, shader identities, recovery artifacts and the Stage 3A candidate. The [independent Owner decision](../BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE.md) freezes six-pass visual fidelity. The earlier campaign ended INCOMPLETE under condition 3. Phase 43 remains REJECTED & UNPUBLISHED.
+
+## Performance and scene quality
+
+- Require **at least 30 FPS separately** at rest and in free-camera navigation in Bistro Night on the RTX 3070 Laptop. Use complete Editor frames with current lighting. No frame generation or stale shading.
+- Maximize nighttime fidelity within that mandatory frame budget. First reduce real work without sacrificing quality. If that is insufficient, measure and document controlled compromises for the **new real-time Night path only**. Exact equivalence to the frozen six-pass reference is optional. Preserve the accepted lighting and reflection stability fixes. No such tradeoff extends to another scene. A separate final Owner visual review is required.
+- Preserve the original six-pass implementation, data and comparisons. Retain 4× MSAA as a supported reference and default. Candidates may use different native AA and independently choose coverage, material and transport rates. Only validated AA reconstruction may use history.
+- Prioritize the combined cost of visibility, material shading, finite lights and ray work at each AA frequency. Investigate native AA including DLAA, the constraints on Ray Reconstruction and cross-API costs. DLSS Super Resolution is a separate optional mode, excluded from native qualification.
+- Keep native 1920 × 1080, Full texture and geometry detail, 16× AF, High shadows, High Fidelity lighting and every existing AA option. Preserve authored per-scene lighting, exposure, materials, reflections and quality policies. Protect quality, frame times and residency in Sponza, Bistro Day, Sun Temple and Warehouse. Retain the ≥60 FPS aim for Sponza, Day and Temple with reflections where practical. Day's 16.67 ms P95 goal is aspirational.
+- Preserve the approximate **9 ms visibility plus materials**, **8.5 ms lighting** and **5–6 ms complete reflection** design targets. Include preparation, cache fills, evaluation, reconstruction, compositing and attributable synchronization. Track P95, P99 and worst frames as well as average FPS. Keep direct specular, indirect diffuse, emission and reflected radiance separate.
+- The [accepted Stage 2C baseline](ARCHITECTURE_DECISIONS.md#accepted-stage-2c-baseline) includes the four-view planar implementation and adaptive 96/64-column memory-pressure policy. Preserve Stage 2A–2C improvements, the unified Showcase, lighting continuity, frame pacing, limiter status and saved preferences. The [historical prototype](ARCHITECTURE_DECISIONS.md#historical-stage-2c-prototype) and its averages do not close the [stationary café and motion misses](../active/STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE_01.json).
+
+## Remaining outcomes
+
+- **3B** targets Night classification, valid cache reuse, refills, cached shading and precise finite-light evaluation. Address costly stationary views and navigation tails independently.
+- **3C** targets renderer performance, scalability and generalization. Evaluate removing unnecessary dependence on baked lighting for masked visibility. Preserve hardware, compatibility, correctness and admission checks. See the [current eight-group limitation](ARCHITECTURE_PLAN.md#stage-3c-renderer-performance-and-generalization).
+- **3D** requires physically correct, energy-conserving PBR and convincing surfaces in real architectural scenes. Verify pavement depth, scale, filtering and high-frequency stability in motion. Require visual and cost evidence for relief techniques.
+- **4A** restores [Lighting Production Integration](ARCHITECTURE_PLAN.md#stage-4a-lighting-production-integration). Reuse existing tools to make real-time, baked and hybrid lighting and reflection assets manageable in the Editor for compatible created and imported scenes.
+- **4B** integrates the selected renderer and lighting workflow into the ordinary Release Editor with project compatibility, settings persistence, safe fallbacks and resource retirement.
+- **4C** qualifies the unified Showcase and a previously unoptimized compatible scene through creation or import, material and light setup, Editor lighting generation, save, reopen, render and navigation. Present the complete result for separate Owner review.
+
+## Requirements throughout 3A–3D and 4A–4C
+
+Require [lighting correctness, cross-view consistency and temporal stability](ARCHITECTURE_PLAN.md#cross-stage-quality-requirements), physical view-dependent material and reflection response, surface fidelity, stable frame times, scene-independent architecture and GPU memory safety. Hold static diffuse, indirect and baked lighting and shadows consistent during camera motion. Protect genuine Fresnel, specular, reflection and parallax variation. Keep checks practical and focused on actual defects.
+
+Keep OpenGL 4.6 in production. Preserve the **1,024 MiB GPU reserve**, both admission margins and **20 GiB free on C:**. Preserve installations, previous evidence, matched Cycles images, assets, deliveries, recordings and the immutable six-pass Night reference. Never modify shared immutable hard-linked assets in place. Keep the external SSD untouched.
+
+The Owner authorized publication of the integrated Stage 3A checkpoint only. No baking, repeated qualification, cleanup, unrelated GI, transparency, backend migration, animation or offline renderer work follows. Production qualification, phase approval and later-stage execution remain separate.
+
+[Stage 3A report](STAGE_3A_REPORT.md) · [Stage 2C prototype report](STAGE_2C_REPORT.md) · [Stage 2C comparison](STAGE_2C_COMPARE.html) · [Stage 2B report](STAGE_2B_REPORT.md) · [Stage 2B comparison](STAGE_2B_COMPARE.html) · [Stage 2A report](STAGE_2A_REPORT.md) · [Stage 1 report](ARCHITECTURE_FEASIBILITY_REPORT.md) · [Stage 1 visual evidence](COMPARE.html) · [Current stage](CURRENT_STAGE.md) · [Plan](ARCHITECTURE_PLAN.md) · [Decisions](ARCHITECTURE_DECISIONS.md) · [Progress](PROGRESS_REPORT.md)

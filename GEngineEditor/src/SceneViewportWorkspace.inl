@@ -465,10 +465,19 @@ void ProjectEditorHost::CameraToolbar(unsigned slot)
     }
 }
 
+// A project's initial viewport must not inherit another project's last panel
+// size, or replace the user's ordinary workspace when leaving this project.
+static fs::path WorkspaceFile(const fs::path& preferences, const Descriptor* project)
+{
+    if (project && project->editor.width)
+        return preferences / ("scene-views-" + FormatId(project->id) + ".txt");
+    return preferences / "scene-views.txt";
+}
+
 void ProjectEditorHost::SaveViewWorkspace()
 {
     auto& s=*session;
-    std::ofstream file(preferences/"scene-views.txt",std::ios::trunc);
+    std::ofstream file(WorkspaceFile(preferences,&s.document->Project()),std::ios::trunc);
     if(!file)return;
     file<<std::setprecision(17)<<"2 "<<s.layout<<' '<<s.openViews<<' '<<s.activeView<<' '<<int(s.updates)<<'\n';
     const auto& project=s.document->Project();
@@ -495,12 +504,26 @@ struct SavedWorkspace
     std::array<Pane, 4> saved;
 };
 
-static std::optional<SavedWorkspace> ReadWorkspace(const std::filesystem::path& preferences)
+static std::optional<SavedWorkspace> ReadWorkspace(const fs::path& preferences, const Descriptor* descriptor=nullptr)
 {
     SavedWorkspace result;
     auto& [layout, mode, mask, active, project, scene, saved] = result;
     int version;
-    std::ifstream file(preferences / "scene-views.txt");
+    std::ifstream file(WorkspaceFile(preferences,descriptor));
+    if(!file && descriptor && descriptor->editor.width){
+        auto& resolution=saved[0].resolution;
+        resolution.mode=ResolutionMode::Custom;
+        resolution.width=int(descriptor->editor.width);
+        resolution.height=int(descriptor->editor.height);
+        for(int i=0;i<int(fixedResolutions.size());++i){
+            if(fixedResolutions[i].Width==descriptor->editor.width && fixedResolutions[i].Height==descriptor->editor.height){
+                resolution.mode=ResolutionMode::Fixed;
+                resolution.fixedPreset=i;
+                break;
+            }
+        }
+        return result;
+    }
     if(!(file>>version>>layout>>mask>>active>>mode>>std::quoted(project)>>std::quoted(scene)) || (version!=1 && version!=2) ||
         layout<0 || layout>4 || mask>15 || active>3 || (mask && !(mask&(1u<<active))) || mode<0 || mode>2)return {};
     auto read=[&](CameraBookmark& p){
@@ -527,7 +550,7 @@ static std::optional<SavedWorkspace> ReadWorkspace(const std::filesystem::path& 
 
 void ProjectEditorHost::LoadViewWorkspace()
 {
-    auto workspace = ReadWorkspace(preferences);
+    auto workspace = ReadWorkspace(preferences,&session->document->Project());
     if (!workspace) return;
     auto& [layout, mode, mask, active, project, scene, saved] = *workspace;
     auto& s = *session;

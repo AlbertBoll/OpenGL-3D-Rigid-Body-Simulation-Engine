@@ -49,8 +49,10 @@ namespace GEngine
                 return deadline_+=period;
             }
             void Reset() noexcept { rate_=0; }
-            void Wait(FrameClock::TimePoint deadline) {
-                if (FrameClock::Clock::now()>=deadline) return;
+            // A configured cap can miss its deadline without ever sleeping.
+            // Keep that case distinct from time spent in the timer itself.
+            bool Wait(FrameClock::TimePoint deadline) {
+                if (FrameClock::Clock::now()>=deadline) return false;
 #ifdef _WIN32
                 if (!attempted_) {
                     timer_=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
@@ -61,12 +63,13 @@ namespace GEngine
                     using TimerTicks=std::chrono::duration<long long,std::ratio<1,10000000>>;
                     LARGE_INTEGER due{};
                     due.QuadPart=-std::chrono::ceil<TimerTicks>(deadline-FrameClock::Clock::now()).count();
-                    if (due.QuadPart>=0) return;
+                    if (due.QuadPart>=0) return false;
                     if (SetWaitableTimer(timer_,&due,0,nullptr,nullptr,FALSE) &&
-                        WaitForSingleObject(timer_,INFINITE)==WAIT_OBJECT_0) return;
+                        WaitForSingleObject(timer_,INFINITE)==WAIT_OBJECT_0) return true;
                 }
 #endif
                 std::this_thread::sleep_until(deadline);
+                return true;
             }
             ~FramePacer() {
 #ifdef _WIN32
@@ -771,8 +774,9 @@ namespace GEngine
 #endif
                     const auto waitStart=m_Pacing.measureWait?FrameClock::Clock::now():FrameClock::TimePoint{};
                     const auto deadline=pacer.Next(m_ManualFrameRateLimit,clock.LastSample());
-                    pacer.Wait(deadline);
-                    if(m_Pacing.measureWait)m_Pacing.waitMs=std::chrono::duration<double,std::milli>(FrameClock::Clock::now()-waitStart).count();
+                    const bool waited=pacer.Wait(deadline);
+                    if(waited && m_Pacing.measureWait)
+                        m_Pacing.waitMs=std::chrono::duration<double,std::milli>(FrameClock::Clock::now()-waitStart).count();
 #ifdef GENGINE_FRAME_SPIKE_AUDIT
                     FrameSpike::Probe(FrameSpike::AfterPacing);
 #endif

@@ -4,6 +4,7 @@
 struct ProjectEditorHost::OpeningViewport : SceneViewport
 {
     SceneWorkspace startup;
+    std::optional<OpenRequest> returnOnFailure;
     std::array<EditorViewportPixelSize,4> panelPixels{};
     ImRect image,overlayRect;
     ImGuiID viewportId{};

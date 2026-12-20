@@ -271,7 +271,7 @@ namespace GEngine
     public:
         static std::expected<std::unique_ptr<SceneRenderResources>, SceneResourceError>
         Create(EngineContext&, GeometryAuthoringLimits = {}, Asset::AssetRegistryLimits meshLimits = {},
-               MaterialRegistryLimits = {});
+               MaterialRegistryLimits = {}, bool preferCompact = false);
         ~SceneRenderResources();
         SceneRenderResources(const SceneRenderResources&) = delete;
         SceneRenderResources& operator=(const SceneRenderResources&) = delete;
@@ -466,6 +466,7 @@ namespace GEngine
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
         bool m_OpaqueLitExtended{};
+        bool m_PreferCompact{};
         std::array<bool,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReady{};
         std::array<std::unique_ptr<std::array<LocalProbeReceiver,3>>,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReceivers;
         std::array<BuiltinMaterial, 20> m_BuiltinMaterials{};

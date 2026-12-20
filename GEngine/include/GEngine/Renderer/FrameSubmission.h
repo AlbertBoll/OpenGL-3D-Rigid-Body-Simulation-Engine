@@ -213,6 +213,7 @@ namespace GEngine
         const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
         bool reserveOverlay{}; // Primary opening preview, awaiting the first Editor grid draw.
         bool previewBaseColor{}; // Explicit Editor diagnostic. Never a lighting provider.
+        bool preferCompact{}; // Per-project preference. Submission still validates the field, hardware and memory.
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;

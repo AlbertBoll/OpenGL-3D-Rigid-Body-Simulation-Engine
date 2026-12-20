@@ -1,0 +1,116 @@
+{
+ "kind": "STAGE_3A_LOCAL_RELEASE_X64_OWNER_REVIEW",
+ "created": "2026-12-20T00:02:56.721963+00:00",
+ "configuration": "Release x64",
+ "project": {
+  "path": "C:/dev/GEngine-LocalProjects/GEngineShowcase/GEngine Showcase.geproject",
+  "sha256": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+  "project_id": "c1a04ce5d1a40001",
+  "descriptor_startup": "project://Assets/Scenes/Materials & Lighting/Work Lamp.gescene"
+ },
+ "base": {
+  "path": "docs/pre_editor/realtime_lighting/STAGE_2C_UNIFIED_SHOWCASE_RELEASE_01.json",
+  "sha256": "da341299ef80c35cd9aa3e2a7d646d4041f63fccd78316f2e76a88e33976d255"
+ },
+ "acceptance": {
+  "path": "docs/pre_editor/active/STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE_01.json",
+  "sha256": "cb4b3df5f66ecf388bcdb37709867433f678903b7d18757d5398a352b5c62821"
+ },
+ "baseline_entry": {
+  "path": "logs/pre_editor/unified-showcase/stage3a/entry.json",
+  "sha256": "f00bdb476fb2c5ed8b295f414aa207c33e7927aec493b3a4f8e98c2c3d973583"
+ },
+ "archived_before_changes": [
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/FrameSubmission.cpp",
+   "sha256": "52d7d8f9fa860b5408f8f4e4f15996f5cfb21e835991acb9e74c95d2323493cd"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/SceneRenderResources.cpp",
+   "sha256": "63ed73b633377d7ba118bdeb3c907a92f9460489ba17082ca45ddf4980208143"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/CompactVisibility.inl",
+   "sha256": "5af2cf7ecd95bfe3535726630d89e348125287f0dbddd28a04e5238e55a417fd"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/compact_visibility.frag",
+   "sha256": "0e525fd65348209950554ea3fb3f1824df1a320f46b3732e14cacaf99881aede"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/Open-GEngine-Showcase.cmd",
+   "sha256": "d28fba9e73a11778104a325758110e72e3939f4898d896ab57d08bf481076d04"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/review.py",
+   "sha256": "d0a573f7bd4b01457513d387701f3833e6c728ff08f7764721d6bf8a6c5342c8"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/entry/CURRENT_STAGE.md",
+   "sha256": "54d83e5bf54abd7908937c2a3ad59aa2458a5cce66dce0258b609c86f8470068"
+  }
+ ],
+ "executable": {
+  "path": "runtime/UnifiedShowcase/Stage3A/Release/GEngineEditor/GEngineEditor.exe",
+  "sha256": "33212efa07369e2ed04774a550ad30444b4887715da3f6d9734546183ea909bd"
+ },
+ "build": {
+  "path": "runtime/UnifiedShowcase/Stage3A/build.json",
+  "sha256": "f785c0974521b886ccccb5d68820f733945e0e595d79c32b3c911ddfabdc3e7a"
+ },
+ "production_objects": [
+  {
+   "path": "runtime/UnifiedShowcase/Stage3A/Build/FrameSubmission.obj",
+   "sha256": "ab95bee99136b09eb520768ef4d1335f12ad92883971d8eab5d5252a97d1b815"
+  },
+  {
+   "path": "logs/pre_editor/unified-showcase/stage3a/Resources3/SceneRenderResources.obj",
+   "sha256": "d61cd2685a62e2737408072a4efe020332a57716a3644200fc3bdb6bdf49a4fc"
+  }
+ ],
+ "source": {
+  "GEngine/src/Renderer/FrameSubmission.cpp": "6b495ab48d10b70508583c4e7deb8e8de2ee5a42afba8969156d90fb5ea05131",
+  "GEngine/src/Renderer/CompactVisibility.inl": "c63d712cdc456f748590cb5b44b299b3121df3155bd74e715b8d11c52e8b34be",
+  "GEngine/include/GEngine/Assets/Shaders/compact_visibility.frag": "589e81096a48a570c9f45c68bca8ecf1b068cd81bed5aa4e1d583939f216fb0d",
+  "GEngine/src/Renderer/SceneRenderResources.cpp": "6f9ebdc7fc476b54e7510f88b2a9385124e097274ccd120658985afead6233f1"
+ },
+ "release_shader_manifest_sha256": "43233354b30c00cb2402f3efca72c0e2ddf4b94204ec961bbeb8009de406278e",
+ "shader_count": 74,
+ "changed_shader": "assets/Shaders/compact_visibility.frag",
+ "launcher": {
+  "path": "Open-GEngine-Showcase.cmd",
+  "sha256": "37a7ce8e460b6c9097312262572583a960f75bbc5e43210074d69398c324190c"
+ },
+ "launcher_script": {
+  "path": "tools/showcase_review/review.py",
+  "sha256": "0fb356f93c9fc4a981cb82ecd1a5c6b3f0044326ae46e17e1c31ea74a83397b7"
+ },
+ "switch": "--stage3a",
+ "flags": {
+  "GENGINE_COMPACT_VISIBILITY": "1",
+  "GENGINE_COMPACT_LIGHTING": "1",
+  "GENGINE_COMPACT_REFLECTIONS": "1",
+  "GENGINE_SHOWCASE_REVIEW_SCENE": "project://Assets/Scenes/Showcase/Bistro Day.gescene"
+ },
+ "display_preference_at_entry": {
+  "path": "logs/pre_editor/unified-showcase/stage3a/entry/display.txt",
+  "sha256": "8c404397a89609e0ea54e6e64d98091b574232fa7aff652203b35198f0617201"
+ },
+ "diagnostic_host": {
+  "path": "logs/pre_editor/unified-showcase/stage3a/Pose1/identity.json",
+  "sha256": "fdd609ce9e404ab4dcb9f4a51f7180f206c1213e461fb54772d773f41758d7bc"
+ },
+ "matched_pose_builds": [
+  {
+   "path": "runtime/UnifiedShowcase/Stage3AControl/build.json",
+   "sha256": "9d87f6f24fd20d41015391b8626f7b22646c85b428b4b29073e6da857a4b8165"
+  },
+  {
+   "path": "runtime/UnifiedShowcase/Stage3AReviewCheck/build.json",
+   "sha256": "2d231e4d1ef6e25cef97f05d125d577b39559d3bb673fe3e295b88c310940798"
+  }
+ ],
+ "manual_acceptance": "PENDING",
+ "remote_publication": false,
+ "phase43": "REJECTED & UNPUBLISHED"
+}

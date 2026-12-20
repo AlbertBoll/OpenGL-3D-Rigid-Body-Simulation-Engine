@@ -117,6 +117,11 @@ namespace GEngine::Project
                 f.object("shadow",[&](Fields& fields){
                     fields.choice("quality",v.shadow.quality,{"World","Low","Medium","High"});
                     fields.choice("filter",v.shadow.filter,{"Profile","PCF","ContactHardening","Hard"});
+                    if(fields.src ? yyjson_obj_get(fields.src,"filterOverride")!=nullptr : v.shadow.filterOverride.has_value()){
+                        auto mode=v.shadow.filterOverride.value_or(Component::LightShadowFilter::Profile);
+                        fields.choice("filterOverride",mode,{"Profile","PCF","ContactHardening","Hard"},true);
+                        v.shadow.filterOverride=mode;
+                    }
                     if(v.kind==K::Directional)fields.num("sourceAngleDegrees",v.shadow.sourceAngleDegrees);
                     else fields.num("sourceRadius",v.shadow.sourceRadius);
                     if(!v.shadow.Valid(v.kind))fields.fail("Invalid light shadow settings.");
@@ -401,14 +406,14 @@ namespace GEngine::Project
                 return contents;
             }catch(const std::exception& e){return std::unexpected(Error{ErrorCode::InvalidDocument,file,e.what()});}
         }
-        Result<void> WriteScene(const fs::path& file,SceneContents& contents,std::string* bytes=nullptr)
+        Result<void> WriteScene(const fs::path& file,SceneContents& contents,std::string* bytes=nullptr,bool createOnly=false)
         {
             try{
                 Wire::MutableDocument doc(yyjson_mut_doc_new(nullptr),yyjson_mut_doc_free);
                 if(!doc)throw std::bad_alloc();auto* root=yyjson_mut_obj(doc.get());if(!root)throw std::bad_alloc();
                 yyjson_mut_doc_set_root(doc.get(),root);
                 Fields fields{nullptr,doc.get(),root,"scene"};SceneFields(fields,contents);
-                return Wire::Write(file,*doc,bytes);
+                return Wire::Write(file,*doc,bytes,nullptr,createOnly);
             }catch(const std::exception& e){return std::unexpected(Error{ErrorCode::InvalidDocument,file,e.what()});}
         }
         using IdMap=std::unordered_map<std::uint64_t,std::uint64_t>;
@@ -638,6 +643,15 @@ namespace GEngine::Project
         return result;
     }
 
+    Result<std::unique_ptr<SceneDocument>> SceneDocument::StageSandbox(Descriptor project, EngineContext& context)
+    {
+        project.startupScene.clear();
+        auto result=std::unique_ptr<SceneDocument>(new SceneDocument(std::move(project),context));
+        result->contents_.id=NewId();
+        if(auto ready=result->InitializeOpening();!ready)return std::unexpected(ready.error());
+        return result;
+    }
+
     Result<std::unique_ptr<SceneDocument>> SceneDocument::StageOpen(const Descriptor& project, EngineContext& context)
     {
         auto path=ResolveProjectUri(project.Root(),project.startupScene);
@@ -676,6 +690,29 @@ namespace GEngine::Project
         if (auto ready = preview->InitializeOpening(); !ready) return std::unexpected(ready.error());
         if (auto ready = preview->AdmitOpeningView(std::move(lightmap)); !ready) return std::unexpected(ready.error());
         return preview;
+    }
+
+    Result<void> SceneDocument::SaveAs(std::string name)
+    {
+        if(name.ends_with(".gescene"))name.resize(name.size()-8);
+        if(auto valid=ValidateName(name);!valid)return valid;
+        std::string uri="project://Assets/Scenes/"+name+".gescene";
+        auto file=ResolveProjectUri(project_.Root(),uri);
+        if(!file)return std::unexpected(file.error());
+        if(!Scene().IsPaused())return std::unexpected(Error{ErrorCode::Conflict,*file,"Pause the working scene before saving."});
+        if(auto ready=CheckLightingForSave();!ready)return ready;
+        std::error_code ec;
+        fs::create_directories(file->parent_path(),ec);
+        if(ec)return std::unexpected(Error{ErrorCode::Io,*file,ec.message()});
+        // A first save keeps the live identity. Save As on a named document
+        // forks its scene ID, retaining all entity and asset references.
+        auto copy=contents_;
+        if(!Untitled())copy.id=NewId();
+        if(auto write=WriteScene(*file,copy,&diskBytes_,true);!write)return write;
+        contents_.id=copy.id;
+        project_.startupScene=std::move(uri);
+        savedRevision_=revision_;
+        return {};
     }
 
     Result<void> SceneDocument::Save()

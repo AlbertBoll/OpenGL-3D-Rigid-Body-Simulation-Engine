@@ -1,0 +1,90 @@
+{
+  "kind": "STAGE_3B_INTEGRATED_OWNER_ACCEPTANCE",
+  "recorded_utc": "2026-12-20T20:01:51.500299+00:00",
+  "authority": "Owner acknowledged Stage 3B acceptance and explicitly authorized direct publication of this integrated checkpoint after successful global Shadow Filter remediation and focused verification.",
+  "disposition": "ACCEPTED_FOR_CONTINUED_DEVELOPMENT",
+  "scope": "Stage 3B, scene switching, normal Editor integration, editable Sandbox, Content Browser, Showcase profile and global shadow filtering",
+  "historical_builds": [
+    {
+      "role": "Original Stage 3B performance review",
+      "path": "bin/Development/Release/GEngineEditor/GEngineEditor-Review.exe",
+      "sha256": "dce11acb4904d008dd3ef3a5cfe9b8d901a49e54634279ab3fdd88cf88c43d00",
+      "record": "docs/pre_editor/realtime_lighting/STAGE_3B_RELEASE_01.json"
+    },
+    {
+      "role": "Ordinary Stage 3B delivery",
+      "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+      "sha256": "6451331a46031c23c54b9962999fea0888ebedc73d802647ce9bf9b52967f5fe",
+      "bytes": 9451520,
+      "machine": "x64",
+      "link_time": "2026-12-20T17:00:50+00:00",
+      "code_sha256": "c23f6b5d0e0c39aa5e26656f476fee1eeb30a60e5ba361e7269cf2c4828ab013",
+      "record": "docs/pre_editor/realtime_lighting/STAGE_3B_RELEASE_02.json"
+    },
+    {
+      "role": "Editable Sandbox reviewed before the filter correction",
+      "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+      "sha256": "0ec877947a7cf23cc57656374583fde3dede4756c24bd101a12b47c2b762b881",
+      "bytes": 9462272,
+      "machine": "x64",
+      "link_time": "2026-12-20T19:11:44+00:00",
+      "code_sha256": "141e4c944ed7ccc132267feac53bc55745a19e9aee583d2748b910c5ad33694d",
+      "record": "docs/pre_editor/realtime_lighting/SHOWCASE_EDITABLE_SANDBOX_REPORT.md"
+    }
+  ],
+  "remediated_release": {
+    "configuration": "Release x64",
+    "target": "GEngineEditor",
+    "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+    "sha256": "cc014c3996b44496ac64c930f816f1d423ae4728ceaebdf38a2dc7113ca4937e",
+    "bytes": 9464320,
+    "machine": "x64",
+    "link_time": "2026-12-20T19:49:40+00:00",
+    "code_sha256": "aad7b5a9b57da7074dab0fef1fdfe6b8aea46671d7edecaae0142df4b8a6e8d2"
+  },
+  "verification": {
+    "result": "PASS",
+    "by": "Agent using ordinary Editor interaction",
+    "owner_manual_pass_claimed_for_new_binary": false,
+    "report": "docs/pre_editor/realtime_lighting/GLOBAL_SHADOW_FILTER_REMEDIATION_REPORT.md",
+    "covered": [
+      "Directional, Point and Spot in all four world modes",
+      "Reversible override, Undo and Redo, persistence and effective shader inputs",
+      "Bistro Day finite sun and masked replay",
+      "Bistro Night High Fidelity, compact VDC3 and hybrid reflections",
+      "Restart to zero authored entities and Basic Shapes"
+    ],
+    "matched_against_prior_manifests": {
+      "runtime": 74,
+      "lib": 12,
+      "agx": 1,
+      "scenes79": 79,
+      "field": 20
+    }
+  },
+  "predecessor": {
+    "branch": "pre-editor/refactor",
+    "commit": "001c7a0380805bbc09252a4e901cfaed816f366c",
+    "tag": "pre-editor-stage-3a-integrated-checkpoint",
+    "annotation": "0a5d36c61c59d14a90b95b0eac8d531646b64f67",
+    "record": {
+      "path": "pre-editor-checkpoints/stage-3a-integrated-checkpoint.json",
+      "sha256": "6fe3577ecc3aa17b164556fce21d47e353a242a2de930e898a78ad1ded650494"
+    }
+  },
+  "previous_owner_record": "docs/pre_editor/active/STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE_01.json",
+  "authorized_refs": [
+    "refs/heads/pre-editor/refactor",
+    "refs/tags/pre-editor-stage-3b-integrated-checkpoint"
+  ],
+  "production_approval": false,
+  "performance_waiver": false,
+  "remaining": [
+    "8.5 ms complete lighting target and frame-time tails",
+    "Renderer generalization and hybrid reflection expansion",
+    "PBR correctness and surface fidelity",
+    "Lighting Production Integration, final integration and qualification"
+  ],
+  "stage_3c": "NOT STARTED",
+  "phase_43": "REJECTED & UNPUBLISHED"
+}

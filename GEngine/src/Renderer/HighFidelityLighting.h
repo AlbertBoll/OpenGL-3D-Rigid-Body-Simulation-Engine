@@ -43,11 +43,11 @@ namespace GEngine
         static Project::Result<std::shared_ptr<Prepared>> Prepare(
             const std::filesystem::path&,std::string_view pin,std::string_view basePin,
             const DirectionalLightmap&,bool panelsOnly,const HighFidelityLighting* shared,
-            std::stop_token stop);
+            std::stop_token stop,bool preferCompact);
         static Project::Result<std::shared_ptr<const HighFidelityLighting>> Load(
             const std::filesystem::path&, std::string_view pin, std::string_view basePin,
             std::shared_ptr<const DirectionalLightmap>,bool panelsOnly,
             const std::shared_ptr<const HighFidelityLighting>& previous,
-            std::shared_ptr<Prepared> prepared = {});
+            std::shared_ptr<Prepared> prepared,bool preferCompact);
     };
 }

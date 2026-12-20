@@ -25,6 +25,9 @@ namespace GEngine::Project
         std::string startupScene;
         unsigned width{}, height{};
         bool preferCompact{};
+        // Optional shortcut in the Content Browser, independent of the active URI.
+        std::string startupFolder;
+        bool startupSandbox{};
     };
 
     struct Descriptor

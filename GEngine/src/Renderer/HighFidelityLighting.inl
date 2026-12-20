@@ -30,6 +30,7 @@ namespace GEngine
             return (word&0x7c00u)!=0x7c00u && (word&0x7c000000u)!=0x7c000000u;
         }
 #include "EmissiveSurface.inl"
+#include "IncidentLists.inl"
         bool ValidCoefficients(Words data,unsigned stride,bool opponent=false) {
             if(opponent){
                 if(stride!=6 || data.size()%6)return false;
@@ -377,14 +378,16 @@ namespace GEngine
         SurfaceFile::Digest baseDigest{}, pin{};
         LightmapLayout layout{};
         bool panelsOnly{}, reuse{};
-        size_t selected{}, gridOffset{}, gridWords{};
+        size_t selected{}, gridOffset{}, gridWords{}, uploadGridWords{};
+        size_t DeviceBytes() const {return selected-4*gridWords+4*uploadGridWords;}
         std::vector<Side> sides;
         std::vector<unsigned> words, geometry;
     };
 
     Project::Result<std::shared_ptr<HighFidelityLighting::Prepared>> HighFidelityLighting::Prepare(
         const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
-        const DirectionalLightmap& map,bool panelsOnly,const HighFidelityLighting* shared,std::stop_token stop)
+        const DirectionalLightmap& map,bool panelsOnly,const HighFidelityLighting* shared,std::stop_token stop,
+        bool preferCompact)
     try {
         using namespace SurfaceFile;
         using Project::ErrorCode;
@@ -468,7 +471,11 @@ namespace GEngine
         candidate->reuse=shared && shared->companion.digest==candidate->companion.digest;
         if(!panelsOnly && maskWords)CutIndex{}.Prepare(detail);
         if(stop.stop_requested())return cancelled;
-        if(!candidate->reuse){
+        candidate->uploadGridWords=gridWords;
+        if(candidate->reuse){
+            const auto& source=*shared->grid;
+            candidate->uploadGridWords=(source.geometry.charge.Bytes()+source.coefficients.charge.Bytes())/4;
+        }else{
             // Geometry addresses span the original grid. The shader removes
             // the coefficient gap from post-coefficient addresses only.
             const size_t lo=grid[10],hi=grid[11];
@@ -477,6 +484,12 @@ namespace GEngine
             std::copy_n(grid.data(),lo,geometry.data());
             std::copy(grid.begin()+hi,grid.end(),geometry.begin()+lo);
             if(!emissive)PackBins(grid,geometry);
+            else if(preferCompact){
+                auto upload=std::span<unsigned>(bytes).subspan(candidate->gridOffset,gridWords);
+                candidate->uploadGridWords=PackIncidentLists(upload,geometry,stop);
+                if(stop.stop_requested())return cancelled;
+                if(!candidate->uploadGridWords || candidate->uploadGridWords>gridWords)return invalid;
+            }
         }
         candidate->words=std::move(bytes);
         return candidate;
@@ -488,7 +501,7 @@ namespace GEngine
         const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
         std::shared_ptr<const DirectionalLightmap> map,bool panelsOnly,
         const std::shared_ptr<const HighFidelityLighting>& previous,
-        std::shared_ptr<Prepared> prepared)
+        std::shared_ptr<Prepared> prepared,bool preferCompact)
     try {
         using namespace SurfaceFile;
         using Project::ErrorCode;
@@ -502,7 +515,7 @@ namespace GEngine
             return fail(ErrorCode::Conflict,"High Fidelity requires a current compatible directional lightmap.");
         const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
         if(!prepared){
-            auto result=Prepare(path,pin,basePin,*map,panelsOnly,shared,{});
+            auto result=Prepare(path,pin,basePin,*map,panelsOnly,shared,{},preferCompact);
             if(!result)return std::unexpected(result.error());
             prepared=std::move(*result);
         }
@@ -519,7 +532,7 @@ namespace GEngine
         if(!device.automatic && live>device.requested)
             return pressure;
         const auto selected=prepared->selected,gridWords=prepared->gridWords;
-        const size_t total=selected-(prepared->reuse ? 4*gridWords : 0);
+        const size_t total=prepared->DeviceBytes()-(prepared->reuse ? 4*prepared->uploadGridWords : 0);
         if(total>forecast.available || (!device.automatic && total>device.requested-live))return pressure;
         auto candidate=std::make_shared<HighFidelityLighting>();
         candidate->layout=prepared->layout;
@@ -538,7 +551,7 @@ namespace GEngine
         else {
             auto dataSet=std::make_shared<Grid>();
             jobs[1]={&dataSet->geometry,prepared->geometry};
-            jobs[2]={&dataSet->coefficients,grid.subspan(grid[10],grid[11]-grid[10])};
+            jobs[2]={&dataSet->coefficients,grid.subspan(grid[10],prepared->uploadGridWords-prepared->geometry.size())};
             candidate->grid=std::move(dataSet);
         }
         std::ranges::sort(jobs,[](const auto& a,const auto& b){return a.data.size()>b.data.size();});
@@ -570,7 +583,7 @@ namespace GEngine
         if(auto& logger=Log::GetCoreLogger())
             logger->info("{} verified {} GPU bytes in {} stores. Transfer peak {}. "
                          "Available {} before and {} after. Reserve {}. Total live lighting {}. Shared grid {}.",
-                         panelsOnly?"Balanced":"High Fidelity",selected,detail.empty()?2:3,peak,
+                         panelsOnly?"Balanced":"High Fidelity",prepared->DeviceBytes(),detail.empty()?2:3,peak,
                          now.available,final.available,final.Headroom(),live+total,prepared->reuse);
         candidate->base=std::move(map);
         return candidate;

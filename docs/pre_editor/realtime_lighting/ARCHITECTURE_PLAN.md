@@ -8,14 +8,14 @@
 | 2B | Direct and indirect lighting, including preparation | [Local opt-in delivered](STAGE_2B_REPORT.md) with the 8.5 ms budget still open |
 | 2C | Hybrid reflections, stability and unified Showcase frame pacing | [Owner accepted for continued development](../active/STAGE_2C_UNIFIED_SHOWCASE_OWNER_ACCEPTANCE_01.json). Night café and pacing remain open. |
 | 3A | Masked Geometry and Overdraw Optimization | [Owner acceptance](../active/STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE_01.json) for continued development, including the ordinary Editor and Contact Hardening. |
-| 3B | Lighting Cache and Frame-time Optimization | Reduce lighting cost and expensive Bistro Night frames. |
+| 3B | Scene switching, lighting cache and frame time | [Owner-accepted Stage 3B](STAGE_3B_REPORT.md) met the separate 30 FPS workload goals. The 8.5 ms lighting design target remains open. |
 | 3C | Renderer Performance, Scalability and Generalization | Evaluate reusable, capability-based rendering across scene sizes and lighting providers. |
 | 3D | PBR Material Correctness and Surface Fidelity | Verify energy, material response and architectural detail in motion. |
 | 4A | Lighting Production Integration | Demonstrate an Editor lighting workflow on a previously unoptimized compatible scene. |
 | 4B | Final Renderer Integration | Deliver the selected architecture and lighting workflow in the ordinary Release Editor. |
 | 4C | Final Qualification and Owner Review | Qualify the unified Showcase and a fresh scene end to end. Final Owner acceptance remains separate. |
 
-**Development checkpoint.** The [integrated Stage 3A baseline](CURRENT_STAGE.md) includes the ordinary Editor. Stage 4A–4C retain lighting production, final integration and qualification. Stages 3B–3D and 4A–4C are planned and unstarted. Each requires separate authorization. The [objectives](OBJECTIVES.md) and [architecture decisions](ARCHITECTURE_DECISIONS.md) govern the work.
+The [integrated Stage 3B checkpoint](CURRENT_STAGE.md) builds on the [Stage 3A checkpoint](STAGE_3A_PUBLICATION_REPORT.md). Stages 3C–3D and 4A–4C remain unstarted and each requires separate authorization. The [objectives](OBJECTIVES.md) and [architecture decisions](ARCHITECTURE_DECISIONS.md) govern the work.
 
 <a id="mandatory-lighting-and-view-consistency-in-3a-3b-3c-3d-and-4"></a>
 
@@ -33,6 +33,8 @@ These requirements apply throughout **3A–3D and 4A–4C**. Preserve lighting c
 The [original local Release](STAGE_3A_RELEASE_01.json) reduced Day P95 to 15.84 ms in live motion and 17.50 ms on the matched replay. The 16.67 ms goal remains aspirational. The optimization extends the existing baked path to ordinary masked draws **only after that path is admitted**. Its applicability remains a Stage 3C question. The [integrated receiver](CONTACT_HARDENING_PERFORMANCE_REMEDIATION.md) also admits eligible finite sunlight while preserving full filtering.
 
 ## Stage 3B lighting and frame time
+
+The [scene switching gate](SCENE_SWITCHING_REMEDIATION.md) preceded all Night lighting measurement. The [selected implementation](STAGE_3B_REPORT.md) retains eight incident sectors, full finite-light refinement, lossless upload packing and the existing reflection provider. On matched stationary views it reached 31.12–46.39 FPS. The heaviest view still needs 23.49 ms of lighting. Timings and remaining alternatives are recorded against the original goals below.
 
 The [checkpoint manifest](../../../pre-editor-checkpoints/stage-3a-integrated-checkpoint.json) identifies the entry baseline. Night’s [matched four-filter measurements](CONTACT_HARDENING_PERFORMANCE_REMEDIATION.md#bistro-night) show no dynamic shadow-map owner. The combined compact evaluation cost includes materials and reflections. Measure the lighting share separately before attributing it to the cache.
 

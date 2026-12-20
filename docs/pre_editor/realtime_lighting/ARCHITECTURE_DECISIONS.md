@@ -41,7 +41,23 @@ The [Contact Hardening investigation](CONTACT_HARDENING_PERFORMANCE_REMEDIATION.
 
 ## Stage 3B lighting decisions
 
-Prioritize valid cache reuse, classification, refills, cached shading and precise finite-light work at the expensive Night views. Keep view-independent incident lighting separate from the current material and view response. Preserve the continuous transition between cached and precise lighting. Test changes against the full cost of preparation and evaluation, the 8.5 ms lighting design target and the independent stationary and navigation objectives. Check stationary café views and navigation tails even when the overall average improves.
+The [Stage 3B measurements](STAGE_3B_REPORT.md) support the following decisions for the integrated checkpoint.
+
+1. Keep selection and document activation distinct. The checked open transaction owns publication, unsaved changes and recovery. Preserve the reason for cancellation or failure across a clean rollback. Only show an incoming preview under an incoming scene label. The [switching record](SCENE_SWITCHING_REMEDIATION.md) includes the direct browser path and both four-open sequences.
+2. Pack only validated, eligible VDC3 upload data when the project requests compact rendering. Copy duplicate site lists by exact byte equality and encode only whole records pointing into completed literal spans. Keep site numbering, tint, moments, contact data and emission order. Charge the actual allocation during admission, reuse and rollback. The original assets and ordinary unpacked reader remain available.
+3. Keep eight incident sectors and the existing cache capacity. Give stripes independent primary slots and a bounded shared collision pool. Test the full site key within the current resource generation. Read adjacent sectors together in the original order. Preserve current-frame normals, material, position, view, Fresnel, contact blend and sample-specific finite integration. No history, quality concession or reflection redesign was needed.
+4. Keep a matching generation across a completely empty frustum only while the original replay inputs and headroom remain valid. Skip empty work. The next visible frame starts with fresh ownership. A changed scene, material, layout, size, sample count, generation or lost headroom can still release storage behind its fence.
+5. The measured heavy view needs 23.49 ms of lighting. Even subtracting every refill leaves 16.48 ms. The 8.5 ms design target therefore needs improvements across classification, reconstruction and precise evaluation as well as cache reuse. The separate 30 FPS workload goals were reached, with individual slow frames still visible.
+
+## Stage 3B shadow filter ownership
+
+The scene owns the world filter. Opening and live views pass it alongside map resolution and budget, even in worlds without indirect lighting or local probes. The light component resolves the effective mode for both Properties and frame submission. The renderer uses that mode for owner data and receiver selection. Filter changes keep depth, projection, bias, emitter dimensions and lightmap dependencies independent.
+
+1. An explicit light override wins, including a forced Profile.
+2. Otherwise PCF, Contact Hardening and Hard in World Settings take precedence over stored light filters.
+3. Per Light uses each existing authored filter, with Profile as the component default.
+
+Only the first case writes the optional `light.shadow.filterOverride`. Returning to Use World clears it and leaves the legacy `filter` intact. This preserves the previous Per Light results and avoids migrating existing scenes. See the [root cause and verification](GLOBAL_SHADOW_FILTER_REMEDIATION_REPORT.md).
 
 ## Stage 3C generalization
 

@@ -139,7 +139,7 @@ namespace GEngine::Project
     }
 
     Result<void> Wire::Write(const fs::path& file, yyjson_mut_doc& document, std::string* emittedBytes,
-                             const std::string* expectedBytes)
+                             const std::string* expectedBytes, bool createOnly)
     {
         size_t size{};
         std::unique_ptr<char, decltype(&free)> bytes(yyjson_mut_write(&document, YYJSON_WRITE_PRETTY, &size), free);
@@ -160,7 +160,12 @@ namespace GEngine::Project
             if (!Read(file, &current) || current != *expectedBytes)
                 return Fail(ErrorCode::Conflict, file, "The asset changed during reimport.");
         }
-        fs::rename(temp, file, ec);
+        // Publish the completed private file without replacing a concurrent save.
+        // The staging guard releases the temporary name on either outcome.
+        if (createOnly) fs::create_hard_link(temp, file, ec);
+        else fs::rename(temp, file, ec);
+        if (ec == std::errc::file_exists)
+            return Fail(ErrorCode::Conflict, file, "A file with this name already exists. Choose another name.");
         if (ec) return Fail(ErrorCode::Io, file, ec.message());
         if (emittedBytes) *emittedBytes = std::move(saved);
         return {};
@@ -229,15 +234,24 @@ namespace GEngine::Project
         if (!root) return std::unexpected(root.error());
         auto get = [&](const char* key) { return yyjson_obj_get(*root, key); };
         const auto scene = Wire::String(get("startupScene"));
+        const auto folder = Wire::String(get("startupFolder"));
+        const bool sandbox = yyjson_is_true(get("startupSandbox"));
+        if (get("startupFolder")) {
+            const auto path = ResolveProjectUri(project.Root(), folder);
+            if (!path || !folder.starts_with("project://Assets/") || !fs::is_directory(*path, ec))
+                return Fail(ErrorCode::InvalidDocument, file, "Invalid Content Browser folder.");
+        }
         const auto path = ResolveProjectUri(project.Root(), scene);
-        if (Wire::String(get("projectId")) != FormatId(project.id) || !path ||
-            path->extension() != ".gescene" || !fs::is_regular_file(*path, ec) ||
+        if (Wire::String(get("projectId")) != FormatId(project.id) ||
+            (get("startupSandbox") && !yyjson_is_bool(get("startupSandbox"))) ||
+            (sandbox ? get("startupScene") != nullptr
+                     : (!path || path->extension() != ".gescene" || !fs::is_regular_file(*path, ec))) ||
             !yyjson_is_bool(get("preferCompact")) || !yyjson_is_uint(get("width")) || !yyjson_is_uint(get("height")))
             return Fail(ErrorCode::InvalidDocument, file, "Invalid Editor profile or missing project scene.");
         const auto w = yyjson_get_uint(get("width")), h = yyjson_get_uint(get("height"));
         if (!w || !h || w > 8192 || h > 8192)
             return Fail(ErrorCode::InvalidDocument, file, "Invalid Editor viewport dimensions.");
-        project.editor = {std::string(scene), unsigned(w), unsigned(h), yyjson_get_bool(get("preferCompact"))};
+        project.editor = {std::string(scene), unsigned(w), unsigned(h), yyjson_get_bool(get("preferCompact")), std::string(folder), sandbox};
         return {};
     }
 

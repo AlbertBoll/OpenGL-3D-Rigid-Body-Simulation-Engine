@@ -256,6 +256,7 @@ namespace GEngine
             FramebufferStorageHandle generation;
             std::array<glm::mat4,6> matrices{};
             unsigned layers{}, dirtyMask{}, resolution{};
+            Component::LightShadowFilter filter{};
             unsigned firstLayer{};
             ShadowVisibilityStats visibility;
             std::shared_ptr<const FrameBuffer> retainedDepth;
@@ -266,6 +267,7 @@ namespace GEngine
         std::uint64_t shadowPoolBytes{};
         struct Lighting {
             unsigned shadowDirections{},shadowPoints{},shadowSpots{};
+            bool completeReceiver{},profileReceiver{},compactReceiver{};
             std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
             bool tiled{},recordsReused{},assignmentReused{},materialsReused{};
         } lighting;

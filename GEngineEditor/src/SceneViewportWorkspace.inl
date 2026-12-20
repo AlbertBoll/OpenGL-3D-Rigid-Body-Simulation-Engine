@@ -442,7 +442,7 @@ void ProjectEditorHost::CameraToolbar(unsigned slot)
     if(pilotOwner && D::MenuItem("Cancel Camera Changes","Esc"))FinishPilot(false);
     if(!piloting && slot==s.activeView && s.mode==E::EditorMode::Edit){
         auto& thumbs=s.content.Thumbnails();
-        const bool ready=!s.document->Dirty() && !s.content.Dirty() && !s.document->WorkingPosesDiffer();
+        const bool ready=!s.document->Untitled() && !s.document->Dirty() && !s.content.Dirty() && !s.document->WorkingPosesDiffer();
         if(D::MenuItem("Save preview camera",nullptr,false,ready,D::Icon::Camera))
             thumbs.RefreshScene(s.document->Project().startupScene,true);
         E::Tooltip("Capture this view and remember its camera for thumbnail refreshes.");
@@ -554,7 +554,7 @@ void ProjectEditorHost::LoadViewWorkspace()
     if (!workspace) return;
     auto& [layout, mode, mask, active, project, scene, saved] = *workspace;
     auto& s = *session;
-    const bool same=project==s.document->Project().file.generic_string() && scene==s.document->Project().startupScene;
+    const bool same=!s.document->Untitled() && project==s.document->Project().file.generic_string() && scene==s.document->Project().startupScene;
     for(unsigned i=0;i<4;++i)if(mask&(1u<<i)){
         if(i){s.auxiliary[i-1]=std::make_unique<SceneViewport>();s.Pane(i).initialLens=s.initialLens;s.Pane(i).SetPose(s.Bookmark());}
         auto& v=s.Pane(i);const auto& record=saved[i];

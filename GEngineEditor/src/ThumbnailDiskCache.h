@@ -243,18 +243,19 @@ namespace GEngine::Editor::ThumbnailDisk
             else std::filesystem::remove(tmp,ec);
         }
     };
-    inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst,
-                     const Asset::UploadCancellation& stop,SceneSignatures* signatures=nullptr)
+    // Read and verify the stored image only. This makes no claim about the
+    // freshness of the scene and never follows a dependency into the project.
+    inline bool ReadCachedImage(const std::filesystem::path& directory,Entry& dst,bool scene)
     {
         for(int way=0;way<2;++way){
             std::ifstream in(Slot(directory,dst.key,way),std::ios::binary);
             Entry e;uint32_t files{},ids{},origin{};uint64_t sum{};
             if(!String(in,e.key)||e.key!=dst.key||!Read(in,e.w)||!Read(in,e.h)||!Read(in,origin)
                 ||!ValidExtent(e.w,e.h)||origin>1||!Read(in,files)||!files||!e.Fits(files,0))continue;
-            if(signatures && (e.w!=SceneWidth || e.h!=SceneHeight || origin))return false;
+            if(scene && (e.w!=SceneWidth || e.h!=SceneHeight || origin))return false;
             e.topLeft=origin!=0;
             if(!dst.recipe.empty() && (!String(in,e.recipe) || !Read(in,e.camera)))return false;
-            e.stale=signatures && (e.recipe.empty() || e.recipe!=dst.recipe);
+            e.stale=scene;
             for(uint32_t i=0;i<files;++i){
                 Dependency d;if(!String(in,d.uri)||!e.ChargeFile(d.uri.size())||!Read(in,d.hash))return false;
                 e.files.push_back(std::move(d));
@@ -264,6 +265,16 @@ namespace GEngine::Editor::ThumbnailDisk
             e.pixels.resize(size_t(e.w)*e.h*4);
             if(!Read(in,sum)||!in.read(reinterpret_cast<char*>(e.pixels.data()),e.pixels.size())||
                 in.peek()!=std::char_traits<char>::eof() || e.Checksum()!=sum)return false;
+            dst=std::move(e);return true;
+        }
+        return false;
+    }
+    inline bool Load(const std::filesystem::path& directory,const Project::Descriptor& project,Entry& dst,
+                     const Asset::UploadCancellation& stop,SceneSignatures* signatures=nullptr)
+    {
+            Entry e;e.key=dst.key;e.recipe=dst.recipe;
+            if(!ReadCachedImage(directory,e,signatures!=nullptr))return false;
+            e.stale=signatures && (e.recipe.empty() || e.recipe!=dst.recipe);
             // A changed or missing dependency invalidates freshness, never the
             // integrity of a previous scene image. Studio cards still require an exact hit.
             if(!e.stale)for(const auto& d:e.files){
@@ -278,8 +289,6 @@ namespace GEngine::Editor::ThumbnailDisk
             }
             if(stop.StopRequested())return false;
             dst=std::move(e);return true;
-        }
-        return false;
     }
     inline bool Save(const std::filesystem::path& directory,const Entry& e,const Asset::UploadCancellation* stop=nullptr)
     {

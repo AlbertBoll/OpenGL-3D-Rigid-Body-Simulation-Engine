@@ -150,7 +150,7 @@ void ProjectEditorHost::RenderOpeningViewport()
             return;
         }
         p.InitializeCamera(doc, p.diagnostic);
-        if (p.saved && p.saved->mask && p.saved->project == doc.Project().file.generic_string() &&
+        if (!doc.Untitled() && p.saved && p.saved->mask && p.saved->project == doc.Project().file.generic_string() &&
             p.saved->scene == doc.Project().startupScene) p.SetPose(p.saved->saved[p.saved->active].pose);
         p.home = p.Bookmark();
         p.initialized = true;
@@ -194,6 +194,7 @@ void ProjectEditorHost::RenderOpeningViewport()
     targets.smoothPunctualFalloff = true;
     targets.projectShadowResolution = GetShadowQuality().resolution;
     targets.shadowByteBudget = settings.shadows.byteBudget;
+    targets.shadowFilter = settings.shadowFilter;
     targets.externalShadowBytes = GetShadowQuality().memory.allocatedDepthBytes;
     if (p.lightsReady && pendingSession) {
         pendingSession->RefreshSceneEnvironment();
@@ -253,23 +254,21 @@ void ProjectEditorHost::DrawOpeningImage(unsigned slot)
     const auto area=ImGui::GetContentRegionAvail();
     const ImVec2 b{a.x+area.x,a.y+area.y};
     ImGui::GetWindowDrawList()->AddRectFilled(a,b,IM_COL32(18,21,26,255));
-    // Pin only this frame's resolved attachment. The previous image is safe
-    // until the incoming render starts reusing its target.
-    const bool previous=!p.initialized && restoreDiagnostic.empty() && session && session->openViews;
-    const auto& image=previous ? session->Pane(slot) : static_cast<const SceneViewport&>(p);
-    const auto size=image.completedPixels;
+    // Retain the outgoing document for rollback, but never put its last
+    // resolve underneath the incoming scene's loading label.
+    const auto size=p.completedPixels;
     p.image={a,b};
     p.canNavigate=false;
-    if (image.completedColor && size.Width && size.Height) {
+    if (p.completedColor && size.Width && size.Height) {
         const float scale=std::min(area.x/size.Width,area.y/size.Height);
         const float w=scale*size.Width,h=scale*size.Height;
         const ImVec2 origin{a.x+(area.x-w)*.5f,a.y+(area.y-h)*.5f};
         p.image={origin,{origin.x+w,origin.y+h}};
         ImGui::SetCursorScreenPos(origin);
-        submittedViewportImages[slot]=image.completedColor;
+        submittedViewportImages[slot]=p.completedColor;
         if (auto drawn=UI::FramebufferImage(submittedViewportImages[slot],w,h); !drawn)
             p.diagnostic=drawn.error().message;
-        else if (!previous) {
+        else {
             p.displayed=true;
             p.canNavigate=restoreDiagnostic.empty() && !confirmClose && p.activity.empty() && !cancelOpening;
         }
@@ -288,7 +287,7 @@ void ProjectEditorHost::DrawOpeningStatus()
         if (ImGui::SmallButton("Reset view")) p.Navigate(true);
         ImGui::SameLine();
     }
-    const auto status=std::format("{}   /   {}{}",operationLabel,
+    const auto status=std::format("{}{}   /   {}{}",opening->recoveryNotice.empty() ? "" : opening->recoveryNotice+" ",operationLabel,
         recovering ? p.operation.detail : !p.completedColor ? p.operation.detail :
         p.direct ? "Scene lighting" : "Neutral lighting",
         camera ? "    Right drag + WASD to fly    /    Middle drag to pan    /    Wheel to zoom" : "");
@@ -305,8 +304,7 @@ void ProjectEditorHost::DrawOpeningSettings(const SceneDocument* doc)
     // The active GL targets may already belong to the incoming scene. Show
     // authored values, never effective settings sampled from the wrong view.
     if (!doc) { ImGui::TextDisabled("Reading scene settings..."); return; }
-    const auto name=PathFromUtf8(doc->Project().startupScene).stem().u8string();
-    const std::string scene(name.begin(),name.end());
+    const auto scene=SceneLabel(doc->Project().startupScene);
     D::Header("Scene settings",scene.c_str(),D::Icon::Settings);
     ImGui::TextWrapped("%s",session ? "Current scene (read-only)" : "Preview (read-only)");
     const auto& view=doc->ViewSettings();

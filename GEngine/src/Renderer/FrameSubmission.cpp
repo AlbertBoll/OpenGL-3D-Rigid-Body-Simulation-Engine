@@ -832,9 +832,8 @@ namespace GEngine
                         "View {}: light {} exceeds the {} simultaneous {} shadow owners. Disable Cast Shadow on one light.",
                         camera.entity.index,light.entity.index,capacity,spot?"Spot":point?"Point":"Directional"),Code::InvalidShadowSettings});
                     p.receiverLayers=light.layers;p.appearance=light.shadows.appearance;
-                    // Per-light is the compatibility default. Overrides never
-                    // modify source dimensions, map size, bias or owner lists.
-                    if(desc.shadowFilter!=Component::LightShadowFilter::Profile)p.appearance.filter=desc.shadowFilter;
+                    // Resolve only the receiver filter. Keep the authored light and depth inputs intact.
+                    p.appearance.filter=p.appearance.EffectiveFilter(desc.shadowFilter);
                     const auto quality=p.appearance.quality;
                     p.resolution=ShadowResolution(quality,desc.projectShadowResolution);
                     if constexpr(point){
@@ -3665,12 +3664,17 @@ namespace GEngine
         };
         const bool compactRequested=reflectedField && sceneReady && Storage::CompactVisibility::Requested(desc.preferCompact) &&
             (target.Samples==1 || target.Samples==2 || target.Samples==4);
-        const bool canReplay=reflectedField && hdr && (target.Samples==4 || compactRequested) && projectShadows &&
-            !directional && !point && !spot && (!lights || lights->records->packed.empty()) &&
-            !opaqueGroups.empty() && std::ranges::all_of(opaqueGroups,replayGroup) &&
+        const bool replayInputs=reflectedField && hdr && (target.Samples==4 || compactRequested) && projectShadows &&
+            !directional && !point && !spot && (!lights || lights->records->packed.empty());
+        const bool canReplay=replayInputs && !opaqueGroups.empty() && std::ranges::all_of(opaqueGroups,replayGroup) &&
             std::ranges::all_of(maskedGroups,replayGroup);
+        // An empty frustum changes visibility, not incident lighting. Keep
+        // only an already admitted, matching generation with full headroom.
+        // Skip both surface passes' compact work until the next fresh clear.
+        const bool idleCompact=replayInputs && compactRequested && storage.compact &&
+            opaqueGroups.empty() && maskedGroups.empty() && Storage::EmissiveReplay::Fits(0);
         auto& admission=storage.replayAdmission;
-        if(admission.width && (!canReplay || admission.width!=target.Width ||
+        if(admission.width && ((!canReplay && !idleCompact) || admission.width!=target.Width ||
            admission.height!=target.Height || admission.field.lock()!=desc.highFidelity ||
            admission.samples!=target.Samples || admission.tryCompact!=compactRequested ||
            (storage.compact && (!stats.lighting.materialsReused ||
@@ -3725,6 +3729,11 @@ namespace GEngine
             const auto& pipeline=material.Pipeline(); const auto blend=pipeline.Blend();
             BindProgram(shader);
             const bool initialize=kind==SceneMaterialKind::Lit && firstReceiverUse(shader);
+            if(initialize && projectShadows){
+                stats.lighting.completeReceiver|=selected==&complete;
+                stats.lighting.profileReceiver|=selected==profile;
+                stats.lighting.compactReceiver|=storage.compact && (selected==&storage.compact->opaque || selected==&storage.compact->masked);
+            }
             if(prepared.lightmapFirst<=-2 || (pixelMask && coverageMode!=Coverage::Direct)){
                 const auto location=Location(shader,"geMaskFirst");
                 if(pass!=RenderPass::Masked || group.count!=1 || (activeBatch && !activeBatch->scene) || location<0)
@@ -4205,7 +4214,7 @@ namespace GEngine
                     coverageMode=Coverage::Direct;
                     return {};
                 };
-                if(storage.compact){
+                if(canReplay && storage.compact){
                     auto& compact=*storage.compact;
                     const auto fbo=FramebufferDetail::Backend::Name(desc.color.Buffer());
                     Storage::EmissiveReplay::Pass restoreImages(fbo);
@@ -4647,6 +4656,9 @@ namespace GEngine
         if(projectShadows){
             for(unsigned slot=0;slot<pool.workCount;++slot)if(pool.work[slot].depth){
                 pool.Commit(slot,stats.ownedShadows[slot],desc.retainShadowDepth);
+                const float filter=slot<pool.FirstSpot ? packedFrame.ownerFilters[slot][0] :
+                    packedFrame.spotOwners[slot-pool.FirstSpot].filter[0];
+                stats.ownedShadows[slot].filter=static_cast<Component::LightShadowFilter>(static_cast<unsigned>(filter));
                 const unsigned kind=slot<2?0u:slot<pool.FirstSpot?1u:2u;
                 if(kind==0)++stats.lighting.shadowDirections;
                 else if(kind==1)++stats.lighting.shadowPoints;

@@ -1,0 +1,329 @@
+{
+ "kind": "STAGE_3B_ORDINARY_RELEASE_X64",
+ "created": "2026-12-20T17:07:58.116235+00:00",
+ "status": "Local delivery for Owner inspection. Acceptance pending.",
+ "baseline": {
+  "branch": "pre-editor/refactor",
+  "commit": "001c7a0380805bbc09252a4e901cfaed816f366c",
+  "tag": "pre-editor-stage-3a-integrated-checkpoint",
+  "annotation": "0a5d36c61c59d14a90b95b0eac8d531646b64f67",
+  "record": {
+   "path": "pre-editor-checkpoints/stage-3a-integrated-checkpoint.json",
+   "sha256": "6fe3577ecc3aa17b164556fce21d47e353a242a2de930e898a78ad1ded650494"
+  }
+ },
+ "configuration": "Release x64",
+ "executable": {
+  "path": "bin/Development/Release/GEngineEditor/GEngineEditor.exe",
+  "sha256": "6451331a46031c23c54b9962999fea0888ebedc73d802647ce9bf9b52967f5fe",
+  "bytes": 9451520,
+  "machine": "x64",
+  "link_time": "2026-12-20T17:00:50+00:00",
+  "code_sha256": "c23f6b5d0e0c39aa5e26656f476fee1eeb30a60e5ba361e7269cf2c4828ab013"
+ },
+ "review_executable": {
+  "path": "bin/Development/Release/GEngineEditor/GEngineEditor-Review.exe",
+  "sha256": "dce11acb4904d008dd3ef3a5cfe9b8d901a49e54634279ab3fdd88cf88c43d00",
+  "bytes": 9451520,
+  "machine": "x64",
+  "link_time": "2026-12-20T15:16:11+00:00",
+  "code_sha256": "c23f6b5d0e0c39aa5e26656f476fee1eeb30a60e5ba361e7269cf2c4828ab013"
+ },
+ "prior_review": {
+  "path": "docs/pre_editor/realtime_lighting/STAGE_3B_RELEASE_01.json",
+  "sha256": "a3ab9cc9a868261af00986959e4e0d1418b4a41216224bbf18035fe48e859976"
+ },
+ "comparison": {
+  "COFF": {
+   "offset": 304,
+   "review": 1797779771,
+   "ordinary": 1797786050
+  },
+  "Debug0": {
+   "offset": 8313204,
+   "review": 1797779771,
+   "ordinary": 1797786050
+  }
+ },
+ "changed_executable_bytes": [
+  304,
+  305,
+  306,
+  8313204,
+  8313205,
+  8313206
+ ],
+ "build": {
+  "solution": "GEngine.sln",
+  "target": "GEngineEditor:Rebuild",
+  "version": "17.14.51",
+  "toolset": "v143",
+  "errors": 0,
+  "warnings": 0,
+  "build_file_sha256": {
+   "GEngine.sln": "4d162bfbc0e4777783e13615710c99392c729f273af97cb734e374f3cd6935e5",
+   "GEngineEditor/GEngineEditor.vcxproj": "5897c4217f1a3edd2a80ddbcb3d5cc442d8d8c4adc781f68567627db20943f40",
+   "GEngineEditor/GEngineEditor.vcxproj.user": "d1ff4fce2179010e476983af7cb4def9c877ec4fd576ec2bbe9134fdbf052be4",
+   "GEngineEditor/Directory.Build.props": "1ec406d25c939de6ae2a0bc73efc907fe4ab8d130d9548aa33526b7208b2ff17",
+   "GEngineEditor/Directory.Build.targets": "0b1658fb3f2f68cb8645391f1953349422d727be59bbe97bfed5bd0ed1dffe93",
+   "GEngineEditor/postbuild.py": "d0d0fd0382fd599f06d0a2751187d6d744493ab50dde121a6240790b30fd17a4",
+   "GEngine/GEngine.vcxproj": "062532cca3c27b3e7a30c76bc203958cd3daca0c0059877ae837dcd5733fe7f8",
+   "GEngineEditorCore/GEngineEditorCore.vcxproj": "7cf636d1e3c90c9cf026dab47d5fb464c078a8e01986b5f411c15e0bce369f1d",
+   "external/glad/glad.vcxproj": "cfe7c19c5074c2284140e4d84d54ebc95ca57795cd6161bc3d2cd3f1a1592654",
+   "external/jolt-build/Jolt.vcxproj": "6579af5aee20b926203c48fda99d7740264a02e1382a226922284168460c490e",
+   "tools/runtime-assets/RuntimeAssets.vcxproj": "6bc7336229f8f02e5342ddc4de24f27e2171ff3f6e708ef65d4ef3b3f89c6903",
+   "tools/postbuild.py": "f9640f4a23730d09b8e0065f9ba440358fcfcc06f3e36bb2afc1b73465d581be",
+   "Open-GEngine-Showcase.cmd": "360856a54fdae87d1656e13af7f1cf0b5722d0def81a435e5147c075934e04e5",
+   "premake5.lua": "8539405c2c8614b1bf8dd08f7a99ab13cf5d125a3dd760d8f04cd62e04c2a46b"
+  },
+  "workspace_input_count": 1336,
+  "workspace_inputs": {
+   "path": "logs/pre_editor/unified-showcase/stage3b/ordinary/build.json",
+   "sha256": "42dc9b17375c477a117018e7c2803d17203cdf9e2a54a088e600eb1176f13df9"
+  }
+ },
+ "stage_3b_production_sha256": {
+  "GEngine/include/GEngine/Assets/Shaders/compact_lighting.comp": "4a1c4b166a10e96a0416065cb036d1d47ee591ac8a58eb13ca431c7b31420c08",
+  "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "351081e5ef859ce9ebc00d736c6e2484008ae19452e08853f581e6588f85d1cf",
+  "GEngine/include/GEngine/Project/SceneDocument.h": "03fdfe25d51decdfa1f31b2d7174c03654e1be36d86634ff25de5bf47d3a1a85",
+  "GEngine/src/Project/SceneDocumentResources.cpp": "0cc209897b8bfa29a81f43d7ce808e1215c1a16649175e3357a62c9a92b15250",
+  "GEngine/src/Renderer/FrameSubmission.cpp": "1bd22a2c5c93678d099003abd785a1d3dd9e7f3256fa3b7eb049818bd6aec7b9",
+  "GEngine/src/Renderer/HighFidelityLighting.h": "942c40ec339b6f4c333b37fbc25cbd9061d59a4bdae6b6612d281750855bcfa8",
+  "GEngine/src/Renderer/HighFidelityLighting.inl": "919938d4eec2abcd5a2bdf49efcbc69fc9a06d96283b400bf22faf2930338348",
+  "GEngine/src/Renderer/IncidentLists.inl": "eeff57ef8365c11b338833e82e52d70b1ff0f849d9c029ab42184488d2775a0e",
+  "GEngineEditor/src/OpeningViewport.inl": "d2f4ba8769f7499c8ac281c49edf8f87c15793331f1a84a6b69886b33b9cb0c5",
+  "GEngineEditor/src/ProjectAssetBrowser.cpp": "6666223f1b54a964b080f5d555d848a1c20bc3fd43ab00fb2ea4fe7bd59d0bd6",
+  "GEngineEditor/src/ProjectBrowser.cpp": "6bbab0a71566b4bc2e36690bf6cf97164dc6d8b61bb41f5aebb0111192f9dbb0",
+  "GEngineEditor/src/ProjectEditorHost.cpp": "8d226e511f2ba5d6e70e505e30a7441c400ccaac8a313f56829636bc6a4630c1",
+  "GEngineEditor/src/ProjectEditorHost.h": "04cae29d2657cea14736d1b8dd10fd6c6d10b14e143cb79dd311f79032b7450e"
+ },
+ "runtime_shaders": {
+  "bin/Development/Release/assets/Shaders/compact_lighting.comp": "4a1c4b166a10e96a0416065cb036d1d47ee591ac8a58eb13ca431c7b31420c08",
+  "bin/Development/Release/assets/Shaders/pbr_cascade_shadow.frag": "351081e5ef859ce9ebc00d736c6e2484008ae19452e08853f581e6588f85d1cf"
+ },
+ "runtime_and_project_inputs": {
+  "path": "logs/pre_editor/unified-showcase/stage3b/ordinary/checked.json",
+  "sha256": "44791b351a884fbf8977a16987e74b54d9b2604cc8935972ac53e5de87009b21"
+ },
+ "project": {
+  "path": "C:/dev/GEngine-LocalProjects/GEngineShowcase/GEngine Showcase.geproject",
+  "id": "c1a04ce5d1a40001",
+  "pins": {
+   "GEngine Showcase.geproject": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+   "GEngine Showcase.geproject.editor.json": "b6295caff7f7ee94087a9c75bd04ce89251b51cdf94cd017c3bd898ab78b0ab8"
+  },
+  "verified_scenes": 79,
+  "verified_lighting_and_visibility": 20
+ },
+ "launch": {
+  "visual_studio": "GEngineEditor in Release|x64, v17 and v18 startup and debugger properties verified. IDE hotkeys not exercised.",
+  "command": [
+   "C:\\dev\\GEngine-pre-editor\\bin\\Development\\Release\\GEngineEditor\\GEngineEditor.exe",
+   "--project",
+   "C:\\dev\\GEngine-LocalProjects\\GEngineShowcase\\GEngine Showcase.geproject"
+  ],
+  "launcher": {
+   "path": "Open-GEngine-Showcase.cmd",
+   "sha256": "360856a54fdae87d1656e13af7f1cf0b5722d0def81a435e5147c075934e04e5"
+  },
+  "measurement_overrides": [],
+  "cap_fps": 30
+ },
+ "scope": "Single ordinary Editor switch verification, existing Sun Temple captures and production input checks. Prior performance and video retained separately.",
+ "verification": {
+  "pid": 7540,
+  "program": "6451331a46031c23c54b9962999fea0888ebedc73d802647ce9bf9b52967f5fe",
+  "scenes": {
+   "day1": {
+    "identity": "c0495a0b1b16fccd",
+    "uri": "project://Assets/Scenes/Showcase/Bistro Day.gescene",
+    "field": "terrace-index.gehf",
+    "fieldBytes": 419045136,
+    "availableAboveReserve": null,
+    "display": {
+     "archive": {
+      "pixels": 183287,
+      "includingGuides": {
+       "mean": 0.24548,
+       "p95": 0.48527,
+       "p99": 0.53428,
+       "peak": 7.0601,
+       "over5": 1e-05
+      },
+      "mean": 0.24547,
+      "p95": 0.48528,
+      "p99": 0.53437,
+      "peak": 7.0601,
+      "over5": 1e-05
+     },
+     "review": {
+      "mean": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "peak": 0.0,
+      "over5": 0.0
+     }
+    },
+    "activeLocal": "09:02:37"
+   },
+   "night1": {
+    "identity": "b157d18e00002026",
+    "uri": "project://Assets/Scenes/Showcase/Bistro Night.gescene",
+    "field": "Bistro Night.gehf",
+    "fieldBytes": 1502263840,
+    "availableAboveReserve": 873517056,
+    "display": {
+     "archive": {
+      "pixels": 183287,
+      "includingGuides": {
+       "mean": 0.81772,
+       "p95": 0.49189,
+       "p99": 7.23553,
+       "peak": 228.0282,
+       "over5": 0.01068
+      },
+      "mean": 0.2358,
+      "p95": 0.48189,
+      "p99": 0.52902,
+      "peak": 1.96996,
+      "over5": 0.0
+     },
+     "review": {
+      "mean": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "peak": 1.0,
+      "over5": 0.0
+     }
+    },
+    "activeLocal": "09:04:23"
+   },
+   "day2": {
+    "identity": "c0495a0b1b16fccd",
+    "uri": "project://Assets/Scenes/Showcase/Bistro Day.gescene",
+    "field": "terrace-index.gehf",
+    "fieldBytes": 419045136,
+    "availableAboveReserve": null,
+    "display": {
+     "archive": {
+      "pixels": 183287,
+      "includingGuides": {
+       "mean": 0.24548,
+       "p95": 0.48527,
+       "p99": 0.53428,
+       "peak": 7.0601,
+       "over5": 1e-05
+      },
+      "mean": 0.24547,
+      "p95": 0.48528,
+      "p99": 0.53437,
+      "peak": 7.0601,
+      "over5": 1e-05
+     },
+     "review": {
+      "mean": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "peak": 0.0,
+      "over5": 0.0
+     }
+    },
+    "activeLocal": "09:05:53"
+   },
+   "night2": {
+    "identity": "b157d18e00002026",
+    "uri": "project://Assets/Scenes/Showcase/Bistro Night.gescene",
+    "field": "Bistro Night.gehf",
+    "fieldBytes": 1502263840,
+    "availableAboveReserve": 883134464,
+    "display": {
+     "archive": {
+      "pixels": 183287,
+      "includingGuides": {
+       "mean": 0.81772,
+       "p95": 0.49189,
+       "p99": 7.23553,
+       "peak": 228.0282,
+       "over5": 0.01068
+      },
+      "mean": 0.2358,
+      "p95": 0.48189,
+      "p99": 0.52902,
+      "peak": 1.96996,
+      "over5": 0.0
+     },
+     "review": {
+      "mean": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "peak": 1.0,
+      "over5": 0.0
+     }
+    },
+    "activeLocal": "09:07:27"
+   }
+  },
+  "returns": {
+   "day2": {
+    "mean": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "peak": 0.0,
+    "over5": 0.0
+   },
+   "night2": {
+    "mean": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "peak": 0.0,
+    "over5": 0.0
+   }
+  },
+  "change": {
+   "mean": 79.13278,
+   "p95": 168.0,
+   "p99": 188.0,
+   "peak": 254.0,
+   "over5": 0.9603
+  },
+  "preferenceFilePreserved": true,
+  "free": 24482131968
+ },
+ "temple": {
+  "path": "logs/pre_editor/unified-showcase/stage3b/ordinary/temple.json",
+  "sha256": "f6cbd8de039e94f66f91fab8f063a2d527b02b329e20bcad023be23c76ced4cb"
+ },
+ "evidence_sha256": {
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/before.json": "c051fda6266e1ba3f72cf1cc2c0735024c34f5aa7dd073091505f574898ed41c",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/startup.json": "5f380063eff66429b68310dc6b2347086827e7068799d624e422e1d8238cfcc7",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/v17-evaluated.json": "51e700f5794f84c7b0ffb91b3c62db9524d469406176a0b5332a6306fb1fdabc",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/v18-evaluated.json": "d25d6489c36fa7cf0b3b74959280d58e7ed3a2b4d0b317526e995d0125e7a131",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/build.json": "42dc9b17375c477a117018e7c2803d17203cdf9e2a54a088e600eb1176f13df9",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/pe-comparison.json": "8604cdb55487a5a6d6529a092847cbb0b5978f1ebc133268c322b57fed78e40c",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/rebuild.log": "017a503fc6357c5a82b59e42bc5cc0f6d36ad654e5bca84e8288f3b50c96073c",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/start.json": "7a17ff903f577c14429ab59c952ab4e67460f41f353754e005405108df1e205b",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/temple.json": "f6cbd8de039e94f66f91fab8f063a2d527b02b329e20bcad023be23c76ced4cb",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/checked.json": "44791b351a884fbf8977a16987e74b54d9b2604cc8935972ac53e5de87009b21",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/compared.json": "54b057d35ebf20656d90acd4b0cdc540ce51829ed18afaf8a7feacd63db23be9",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/openingDay.png": "c7726daf73405012a35cd907294bb19a0f3711e6bac72c67f659571ea4e0a3cd",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/openingNight1.png": "7d56e70a38231a98f8df6b3109181b9a734ed5d5a25e2ecb69b564bcb16cf867",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/openingDay2.png": "e6c8f0a78940da614b642628ad0ebe5780337125c5bf388d6ba455d0a0f5f418",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/openingNight2.png": "7d56e70a38231a98f8df6b3109181b9a734ed5d5a25e2ecb69b564bcb16cf867",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day1.png": "0565a0b5292c7ceaab7ed134e3d00a34e4716492a4cabefef1e41f84d1f319e4",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day1.jpg": "8bc46f09c229b6162038396ca571d981026e10055095f28679e04688f595b2b8",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day1.log": "b301ef58d4ccd27e1e81818564a6ecb0047f39d80422933995c148b8e4b028a6",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day1-log.json": "7093f8619ed8e052ae1187d25f3347f8dfc17e389d2f0afbf2c8196f6407283c",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night1.png": "664c9cd1a0782297dc18dc837c884f793bb6ca2021522a1eaae9f28a53627108",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night1.jpg": "50dbef623d392c61b164d7a5c3956a04f278e682450ba5cfc1b84f160ba4154d",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night1.log": "b3009a6d57cf3f6d4642636754c57b26a35f275a9c892ddcb0b6ccfaa9c97b76",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night1-log.json": "cfa78c6426ee5ad8e5bff4179a8e2dd78bc4daf436a82ab9409b990ab33f326e",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day2.png": "7bd91b83f4c387161266d48794cc793979e11163a94ad068dd10c4067ed98bcb",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day2.jpg": "81b5d23b4d5c7c803033917365c935646d65b951dc0ea68e4e070f60e3aff3f4",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day2.log": "58360b162295c6dfe772bbbaaa591ecc7a86df3f960206eaef147d69d2cdaeab",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/day2-log.json": "519de838894aaed02f13e6183dd1b501c3511262d11fa1147b40e46e58f0051e",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night2.png": "7fd0483c3aad08dbd995e1087e76e86a6eef8a1c4a5b73e141770529142646b1",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night2.jpg": "e8c743962aa243b3311ee32f028872a2eb255507f51e20382250966f826bd36a",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night2.log": "77db2f4d1dce25bc4df8a276cc61c6121d7b18b7fd3580173b65c691510b99c1",
+  "logs/pre_editor/unified-showcase/stage3b/ordinary/night2-log.json": "7dccbaa1c65b14df053c03ca61e08feff60389afdd853899f62891f6c85b1064"
+ }
+}

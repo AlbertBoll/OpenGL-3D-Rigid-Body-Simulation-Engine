@@ -20,8 +20,9 @@ namespace GEngine::Project { class SceneDocument; struct SceneAssetRef; struct S
 namespace GEngine::Asset {class AsyncUploadQueue;}
 namespace GEngine::Editor
 {
-    enum class PickerKind { Folder, Project, Texture, Model, Assets };
+    enum class PickerKind { Folder, Project, Texture, Model, Assets, Scene };
     std::optional<std::filesystem::path> BrowsePath(PickerKind, std::string& diagnostic);
+    std::string BrowseScene(const std::filesystem::path& root, std::string& diagnostic);
 
     std::vector<std::filesystem::path> BrowseAssetFiles(PickerKind, const std::filesystem::path& initialFolder,std::string& diagnostic);
 
@@ -68,10 +69,11 @@ namespace GEngine::Editor
         void ClearSelection();
         bool SceneDragActive() const;
         std::string AcceptSceneDrop(std::string& message) const;
-        void SceneSaved();
+        void SceneSaved(bool newFile = false);
         ThumbnailService& Thumbnails();
-        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView, bool frozen=false);
-        bool DrawProperties(bool editing, std::string& message);
+        std::string DrawTabs(bool editing, std::uint64_t& selected, std::string& message, bool releasedOnView,
+                             bool frozen=false, bool sceneDoubleClick=false);
+        bool DrawProperties(bool editing, std::string& message, std::string& openScene);
         void ModelProperties(std::uint64_t entityId,bool editing,std::string& message);
         void MaterialAssignment(std::uint64_t entityId, bool editing, std::string& message);
         std::optional<Project::SceneAssetRef> PickMaterial(const char* label,const Project::SceneAssetRef& current);
@@ -93,6 +95,9 @@ namespace GEngine::Editor
         std::filesystem::path location;
         std::string newProjectName;
         std::string sceneUri;
+        // Only a one-shot reopen of a retired document carries an outcome.
+        std::string recoveryNotice;
+        bool sandbox{};
     };
 
     class ProjectBrowser
@@ -130,7 +135,7 @@ namespace GEngine::Editor
         struct Session;
         void Request(OpenRequest request);
         void BeginOpening();
-        void DrawProject(bool popupInputOwned);
+        void DrawProject(bool popupInputOwned, bool sceneDoubleClick=false);
         void RenderSceneViewport(unsigned,RenderContext&,bool,SceneViewBatch* = nullptr);
         void RenderSceneViews(bool layoutPrepared=false);
         void PrepareViewResolution(unsigned slot);
@@ -171,9 +176,11 @@ namespace GEngine::Editor
         void TraceOpening(const char* stage) const;
         std::string openingTraceScene;
         bool traceFeedback{},traceFirstFrame{};
-        void Save();
+        bool Save(bool asNewFile, bool leaving = false);
+        void ChooseScene();
         void CloseProject();
-        static int SDLCALL ObserveNativeResize(void*,SDL_Event*);
+        static int SDLCALL ObserveNativeEvent(void*,SDL_Event*);
+        bool pendingSceneDoubleClick{};
         Uint32 resizeWindowId{};
         std::thread::id resizeThread{};
         bool renderingViewportFrame{};

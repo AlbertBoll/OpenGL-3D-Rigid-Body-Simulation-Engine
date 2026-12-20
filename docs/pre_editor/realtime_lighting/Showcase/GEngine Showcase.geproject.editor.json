@@ -2,7 +2,8 @@
   "format": "GEngineEditorProfile",
   "version": 1,
   "projectId": "c1a04ce5d1a40001",
-  "startupScene": "project://Assets/Scenes/Showcase/Bistro Day.gescene",
+  "startupSandbox": true,
+  "startupFolder": "project://Assets/Scenes/Showcase",
   "width": 1920,
   "height": 1080,
   "preferCompact": true

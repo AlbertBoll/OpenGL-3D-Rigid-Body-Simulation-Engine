@@ -35,6 +35,7 @@ namespace GEngine::Editor
             if(SUCCEEDED(hr))hr=dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR |
                 (folders?FOS_PICKFOLDERS:FOS_FILEMUSTEXIST) | (multiple?FOS_ALLOWMULTISELECT:0));
             const COMDLG_FILTERSPEC filter=kind==PickerKind::Texture?COMDLG_FILTERSPEC{L"PNG and JPEG images",L"*.png;*.jpg;*.jpeg"}:
+                kind==PickerKind::Scene?COMDLG_FILTERSPEC{L"GEngine scene",L"*.gescene"}:
                 kind==PickerKind::Model?COMDLG_FILTERSPEC{L"Static models",L"*.glb;*.gltf;*.obj;*.fbx"}:
                 kind==PickerKind::Assets?COMDLG_FILTERSPEC{L"Static models, images and GEngine assets",L"*.glb;*.gltf;*.obj;*.fbx;*.png;*.jpg;*.jpeg;*.gemodel;*.gematerial;*.getexture"}:
                 COMDLG_FILTERSPEC{L"GEngine project",L"*.geproject"};
@@ -70,6 +71,19 @@ namespace GEngine::Editor
         return std::move(paths.front());
     }
     std::vector<fs::path> BrowseAssetFiles(PickerKind kind,const fs::path& folder,std::string& message){return PickFiles(kind,true,folder,message);}
+
+    std::string BrowseScene(const fs::path& root,std::string& diagnostic)
+    {
+        diagnostic.clear();
+        auto files=PickFiles(PickerKind::Scene,false,root/"Assets"/"Scenes",diagnostic);
+        if(files.empty())return {};
+        std::error_code ec;
+        const auto relative=fs::relative(files.front(),root,ec).generic_u8string();
+        const auto uri="project://"+std::string(relative.begin(),relative.end());
+        if(!ec && uri.ends_with(".gescene") && Project::ResolveProjectUri(root,uri))return uri;
+        diagnostic="Choose a .gescene file inside "+Utf8(root)+".";
+        return {};
+    }
 
     ProjectBrowser::ProjectBrowser(fs::path preferences) : recentFile(std::move(preferences) / "recent-projects.txt")
     {
@@ -266,6 +280,7 @@ namespace GEngine::Editor
             ImGui::PopTextWrapPos();ImGui::PopFont();
         }else{
             ImGui::PushFont(D::Font(T::BrowserBody));
+            if(!diagnostic.empty())ImGui::TextWrapped("%s",diagnostic.c_str());
             if(recent.empty())D::EmptyState("No recent projects","Create a project or open a .geproject file.",I::Recent);
             for(size_t i=0;i<recent.size();++i){
                 ImGui::PushID(int(i));const auto path=Utf8(recent[i]),title=Utf8(recent[i].stem());
@@ -273,12 +288,20 @@ namespace GEngine::Editor
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+formWidth);
                 D::Label(path.c_str(),T::BrowserDetail,D::Muted);ImGui::PopTextWrapPos();
                 if(D::Action("Open",I::Open,D::ButtonKind::Secondary,false,false,36))request=OpenRequest{recent[i],{}};
-                ImGui::SameLine();if(D::Button("Locate",D::ButtonKind::Secondary,{0,px(36)}))if(auto file=BrowsePath(PickerKind::Project,diagnostic))request=OpenRequest{*file,{}};
+                ImGui::SameLine();
+                if(D::Button("Open scene...",D::ButtonKind::Secondary,{0,px(36)})){
+                    // Pass an explicit URI through the normal project transaction.
+                    // Never change the profile or silently use its startup scene on error.
+                    if(auto uri=BrowseScene(recent[i].parent_path(),diagnostic);!uri.empty())
+                        request=OpenRequest{recent[i],{},std::move(uri)};
+                }
+                UI::Tooltip("Choose a scene for this session. The project's startup scene stays the same.");
+                if(!narrow)ImGui::SameLine();
+                if(D::Button("Locate",D::ButtonKind::Secondary,{0,px(36)}))if(auto file=BrowsePath(PickerKind::Project,diagnostic))request=OpenRequest{*file,{}};
                 ImGui::SameLine();const bool remove=D::Button("Remove",D::ButtonKind::Destructive,{0,px(36)});
                 gap(5);ImGui::Separator();gap(6);ImGui::PopID();
                 if(remove){recent.erase(recent.begin()+i);WriteRecents();break;}
             }
-            if(!diagnostic.empty())ImGui::TextWrapped("%s",diagnostic.c_str());
             ImGui::PopFont();
         }
         ImGui::EndChild();ImGui::PopStyleVar();

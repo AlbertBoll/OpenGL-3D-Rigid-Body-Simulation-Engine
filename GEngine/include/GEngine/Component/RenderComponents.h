@@ -5,6 +5,7 @@
 #include <array>
 #include <concepts>
 #include <cstdint>
+#include <optional>
 
 namespace GEngine
 {
@@ -67,12 +68,18 @@ namespace GEngine
         struct ShadowAppearance
         {
             LightShadowQuality quality = LightShadowQuality::World;
-            LightShadowFilter filter = LightShadowFilter::Profile;
+            LightShadowFilter filter = LightShadowFilter::Profile; // Authored fallback in the world's Per Light mode.
+            std::optional<LightShadowFilter> filterOverride;
             float sourceAngleDegrees = .53f; // Full angular diameter.
             float sourceRadius = .05f;       // Metres.
+            constexpr LightShadowFilter EffectiveFilter(LightShadowFilter world) const noexcept
+            {
+                return filterOverride.value_or(world==LightShadowFilter::Profile ? filter : world);
+            }
             constexpr bool Valid(RenderLightKind kind) const noexcept
             {
                 return kind <= RenderLightKind::Spot && quality <= LightShadowQuality::High && filter <= LightShadowFilter::Hard
+                    && (!filterOverride || *filterOverride <= LightShadowFilter::Hard)
                     && sourceAngleDegrees >= 0.f && sourceAngleDegrees <= 20.f
                     && sourceRadius >= 0.f && sourceRadius <= 100.f;
             }

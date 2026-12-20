@@ -142,7 +142,7 @@ bool ThumbnailService::RecallRequested(){return std::exchange(state->recall,fals
 bool ThumbnailService::NeedsCapture() const
 {
     const auto& s=*state;
-    return s.captureDue && s.checkedActive && !s.capture && !s.recall && !s.authorTicket &&
+    return !s.doc.Untitled() && s.captureDue && s.checkedActive && !s.capture && !s.recall && !s.authorTicket &&
         !s.skyLoad.ref.id && s.invalidated.empty() && !s.doc.Dirty();
 }
 
@@ -344,7 +344,7 @@ void ThumbnailService::State::ReadVisibleScenes(bool defer)
     if(defer || authorTicket)return;
     if(capture)return PumpCapture();
     std::string uri;
-    if(!checkedActive)uri=current;
+    if(!current.empty() && !checkedActive)uri=current;
     else if(!refreshOnOpen.empty())uri=refreshOnOpen;
     else for(const auto& j:visible){
         if(j.item.kind!=AssetKind::Scene)continue;

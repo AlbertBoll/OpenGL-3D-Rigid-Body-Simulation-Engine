@@ -1,6 +1,6 @@
 # Real-time lighting and reflections
 
-**Integrated development checkpoint.** [Owner acceptance](../active/STAGE_3A_INTEGRATED_OWNER_ACCEPTANCE_01.json) covers [Stage 3A](CURRENT_STAGE.md) including ordinary Editor integration and Contact Hardening. The [consolidated plan](ARCHITECTURE_PLAN.md) defines the remaining work. Stages 3B–3D and 4A–4C are unstarted and require separate authorization. Final Owner acceptance is separate from qualification.
+[Stage 3A](STAGE_3A_PUBLICATION_REPORT.md) included ordinary Editor integration and Contact Hardening. The [Stage 3B Owner record](../active/STAGE_3B_INTEGRATED_OWNER_ACCEPTANCE_01.json) covers the next development checkpoint. The [Stage 3B report](STAGE_3B_REPORT.md) records achieved workload rates, frame-time tails and the remaining lighting gap. The [consolidated plan](ARCHITECTURE_PLAN.md) preserves the original objectives. Stages 3C–3D and 4A–4C remain unstarted and require separate authorization. Final Owner acceptance is separate from qualification.
 
 The original six-pass reference is [d4a473b](https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine/commit/d4a473bc5f2f5a5860588bf5fe36487434e02a81) on `origin/pre-editor/refactor`, annotated tag `pre-editor-bistro-night-integrated-checkpoint`. Preserve all published checkpoints, unpublished source changes, shader identities, recovery artifacts and the Stage 3A candidate. The [independent Owner decision](../BISTRO_NIGHT_OWNER_VISUAL_ACCEPTANCE.md) freezes six-pass visual fidelity. The earlier campaign ended INCOMPLETE under condition 3. Phase 43 remains REJECTED & UNPUBLISHED.
 
@@ -16,7 +16,7 @@ The original six-pass reference is [d4a473b](https://github.com/AlbertBoll/OpenG
 
 ## Remaining outcomes
 
-- **3B** targets Night classification, valid cache reuse, refills, cached shading and precise finite-light evaluation. Address costly stationary views and navigation tails independently.
+- **3B** retains the 8.5 ms lighting target. The [measured candidate](CURRENT_STAGE.md) met the two 30 FPS workload objectives with some individual intervals above 33.33 ms. Keep expensive stationary and navigation costs separate.
 - **3C** targets renderer performance, scalability and generalization. Evaluate removing unnecessary dependence on baked lighting for masked visibility. Preserve hardware, compatibility, correctness and admission checks. See the [current eight-group limitation](ARCHITECTURE_PLAN.md#stage-3c-renderer-performance-and-generalization).
 - **3D** requires physically correct, energy-conserving PBR and convincing surfaces in real architectural scenes. Verify pavement depth, scale, filtering and high-frequency stability in motion. Require visual and cost evidence for relief techniques.
 - **4A** restores [Lighting Production Integration](ARCHITECTURE_PLAN.md#stage-4a-lighting-production-integration). Reuse existing tools to make real-time, baked and hybrid lighting and reflection assets manageable in the Editor for compatible created and imported scenes.

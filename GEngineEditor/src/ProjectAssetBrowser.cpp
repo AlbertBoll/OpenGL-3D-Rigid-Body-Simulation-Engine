@@ -82,7 +82,8 @@ namespace GEngine::Editor
             }
         };
         namespace D=EditorCore::Design;
-        constexpr std::array Labels{"Models","Materials","Textures","Geometry","Environments","Lights","Physics Assets","Scenes"};
+        constexpr std::array Labels{"Models","Materials","Textures","Basic Shapes","Environments","Lights","Physics Assets","Scenes"};
+        constexpr auto ShapeFolder="Engine Content/Basic Shapes";
         constexpr std::array Types{"Model","Material","Texture","Geometry","Environment","Light","Physics assembly","Scene"};
         constexpr std::array Icons{D::Icon::Models,D::Icon::Materials,D::Icon::Textures,D::Icon::Geometry,D::Icon::Environments,D::Icon::Lights,D::Icon::Physics,D::Icon::Scenes};
         constexpr std::array Categories{Kind::Geometry,Kind::Model,Kind::Material,Kind::Texture,Kind::Environment,Kind::Light,Kind::Physics,Kind::Scene};
@@ -442,7 +443,8 @@ namespace GEngine::Editor
         void IncludeModelDependencies();
         void Actions(bool editing);
         float CardHeight(float width) const;
-        bool Card(const Item*,std::string_view folder,const char* title,const char* subtitle,D::Icon icon,float w,bool editing,bool frozen);
+        bool Card(const Item*,std::string_view folder,const char* title,const char* subtitle,D::Icon icon,float w,bool editing,bool frozen,
+                  bool sceneDoubleClick=false);
         DropResult Place(const Item&,Vec3f,std::uint64_t&,bool dropped=false,const AssetPlacement& fit={});
         enum class ModelPage { Model, Materials, Collision, Dependencies };
         struct ModelRequest {Item item;std::vector<std::uint64_t> targets;bool instances{};ModelPage page=ModelPage::Model;bool quickFit{};};
@@ -547,9 +549,13 @@ namespace GEngine::Editor
         {
             for(int i=0;i<int(Environments.size());++i)if(*Environments[i] && InstalledVisualAvailable(static_cast<InstalledVisual>(i)))
                 installedEnvironments.push_back({{0,std::string("engine://sky/")+Environments[i]},Kind::Environment,Environments[i],i,"Engine Content/Environments","Engine resource"});
-            items=installedEnvironments;
+            IncludeEngine(items);
             const auto& project=owner.Project();
-            if(!project.editor.startupScene.empty() && project.startupScene.starts_with("project://Assets/"))
+            if(owner.Untitled())
+                history.front()=ShapeFolder;
+            else if(!project.editor.startupFolder.empty())
+                history.front()=project.editor.startupFolder.substr(10);
+            else if(!project.editor.startupScene.empty() && project.startupScene.starts_with("project://Assets/"))
                 history.front()=project.startupScene.substr(10,project.startupScene.rfind('/')-10);
             GLint limit{};glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&limit);cubeLimit=unsigned(std::max(limit,0));
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&imageLimit);
@@ -772,16 +778,33 @@ namespace GEngine::Editor
                 return true;
             }
         };
+        // Engine providers are available before the project inventory worker
+        // finishes. Use the same cards in the partial and final listings.
+        void IncludeEngine(std::vector<Item>& next)
+        {
+            for(auto folder:{"Engine Content",ShapeFolder,"Engine Content/Materials","Engine Content/Environments","Engine Content/Lights","Installed Collections"})
+                directories.emplace_back(folder);
+            for(int i=0;i<int(GeometryNames.size());++i){
+                const auto* name=GeometryNames[i];
+                next.push_back({{0,std::string("engine://geometry/")+name},Kind::Geometry,i==0?"Cube":name,i,ShapeFolder,"Engine resource"});
+            }
+            for(int i=0;i<int(Lights.size());++i)
+                next.push_back({{0,std::string("engine://light/")+Lights[i]},Kind::Light,Lights[i],i,"Engine Content/Lights","Engine resource"});
+            next.push_back({{0,"engine://materials/default"},Kind::Material,"Default surface",0,"Engine Content/Materials","Engine resource"});
+            next.insert(next.end(),installedEnvironments.begin(),installedEnvironments.end());
+            std::ranges::sort(next,{},&Item::label);
+            std::ranges::sort(directories);
+            directories.erase(std::unique(directories.begin(),directories.end()),directories.end());
+        }
         void ShowFolders(std::future<FolderSnapshot>& pending)
         {
             if(!pending.valid() || pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
             auto partial=pending.get();
             if(!initialInventory || refresh)return;
             directories=std::move(partial.directories);directories.emplace_back("Assets");
-            std::ranges::sort(directories);directories.erase(std::unique(directories.begin(),directories.end()),directories.end());
             items=std::move(partial.scenes);
-            items.insert(items.end(),installedEnvironments.begin(),installedEnvironments.end());
-            std::ranges::sort(items,{},&Item::label);++generation;
+            IncludeEngine(items);
+            ++generation;
         }
         void Refresh()
         {
@@ -829,20 +852,12 @@ namespace GEngine::Editor
                 }
                 directories.insert(directories.end(),folders.begin(),folders.end());
             }
-            const auto builtin=[&](Kind k,int i,const char* title,const char* provider){
-                next.push_back({{0,std::string(provider)+title},k,title,i,std::string("Engine Content/")+Labels[int(k)],"Engine resource"});
-            };
-            next.push_back({{0,"engine://materials/default"},Kind::Material,"Default surface",0,"Engine Content/Materials","Engine resource"});
-            for(auto folder:{"Engine Content","Engine Content/Geometry","Engine Content/Materials","Engine Content/Environments","Engine Content/Lights","Installed Collections"})
-                directories.emplace_back(folder);
-            for(int i=0;i<int(GeometryNames.size());++i)builtin(Kind::Geometry,i,GeometryNames[i],"engine://geometry/");
-            next.insert(next.end(),installedEnvironments.begin(),installedEnvironments.end());
-            for(int i=0;i<int(Lights.size());++i)builtin(Kind::Light,i,Lights[i],"engine://light/");
-            const auto scenePath=PathFromUtf8(doc.Project().startupScene.substr(10));
-            if(std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==doc.Project().startupScene;}))
+            if(!doc.Untitled() && std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==doc.Project().startupScene;})){
+                const auto scenePath=PathFromUtf8(doc.Project().startupScene.substr(10));
                 next.push_back({{0,doc.Project().startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
-            std::ranges::sort(next,{},&Item::label);
-            std::ranges::sort(directories);directories.erase(std::unique(directories.begin(),directories.end()),directories.end());items.swap(next);counts.fill(0);
+            }
+            IncludeEngine(next);
+            items.swap(next);counts.fill(0);
             for(const auto& item:items)
                 if(item.semantic!="Project copy")++counts[int(item.kind)];
             haveOwnedAssets=std::ranges::any_of(items,[](const auto& i){return !i.collection && i.ref.id && (i.kind<=Kind::Texture || i.kind==Kind::Environment);});
@@ -1158,7 +1173,18 @@ namespace GEngine::Editor
         return card->ref.uri;
     }
     ThumbnailService& ProjectContent::Thumbnails(){return state->thumbs;}
-    void ProjectContent::SceneSaved(){state->thumbs.Invalidate({0,state->doc.Project().startupScene});}
+    void ProjectContent::SceneSaved(bool newFile)
+    {
+        auto& s=*state;
+        if(newFile){
+            s.refresh=true;
+            s.Navigate("Assets/Scenes");
+            s.typeFilter=-1;
+            s.search.fill(0);
+            s.thumbs.RecheckScenes();
+        }
+        s.thumbs.Invalidate({0,s.doc.Project().startupScene});
+    }
     void ProjectContent::ClearSelection()
     {
         if (!state->dirty) state->selected.reset();
@@ -1257,7 +1283,7 @@ namespace GEngine::Editor
         return std::min(width*.55f,room)+captions;
     }
     bool ProjectContent::State::Card(const Item* item,std::string_view folder,const char* title,const char* subtitle,
-        D::Icon icon,float width,bool editing,bool frozen)
+        D::Icon icon,float width,bool editing,bool frozen,bool sceneDoubleClick)
     {
         const ImVec2 a=ImGui::GetCursorScreenPos();
         const float titleHeight=D::LineHeight(D::Font(D::Type::Medium));
@@ -1267,14 +1293,18 @@ namespace GEngine::Editor
         ImGui::PushID(item?item->ref.uri.c_str():folder.data());
         const bool clicked=ImGui::InvisibleButton("##card",{width,height});
         const bool hover=ImGui::IsItemHovered();
-        const bool activate=hover && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-        bool openFolder=false;
+        const bool sameScene=sceneDoubleClick && item && item->kind==Kind::Scene && selected &&
+                             selected->ref==item->ref && selected->collection==item->collection;
+        const bool activate=hover && (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) ||
+                                      (sameScene && ImGui::IsItemClicked(ImGuiMouseButton_Left)));
+        bool openFromMenu=false;
         if(!frozen && ImGui::IsItemClicked() && !item)selectedFolder=folder;
         if(!frozen && item && clicked && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left))
             Select(*item);
         if(ImGui::IsItemVisible()){
             const bool stale=!frozen && item && item->kind==Kind::Scene && thumbs.SceneStale(item->ref.uri);
-            if(stale)subtitle="Stale";
+            if(item && item->kind==Kind::Scene && item->ref.uri==doc.Project().startupScene)subtitle="Active scene";
+            else if(stale)subtitle="Stale preview";
             const bool chosen=item?(selected && selected->ref==item->ref && selected->collection==item->collection):(folder==selectedFolder);
             auto& draw=*ImGui::GetWindowDrawList();
             draw.AddRectFilled(a,b,hover?D::palette.hover:D::Control,E::Px(2));
@@ -1319,10 +1349,12 @@ namespace GEngine::Editor
             D::Label(title);ImGui::EndDragDropSource();
         }
         if(D::BeginMenuPopup()){
-            if(!item){if(D::MenuItem("Open folder",nullptr,false,true,D::Icon::Open))openFolder=true;}
+            if(!item){if(D::MenuItem("Open folder",nullptr,false,true,D::Icon::Open))openFromMenu=true;}
             else{
                 if(item->kind==Kind::Scene){
                     const bool current=item->ref.uri==doc.Project().startupScene;
+                    if(D::MenuItem(current?"Active scene":"Open scene",nullptr,false,editing && !current,D::Icon::Open))
+                        openFromMenu=true;
                     const bool ready=editing && !dirty && !doc.Dirty() && !doc.WorkingPosesDiffer();
                     if(D::MenuItem(current?"Refresh thumbnail":"Refresh on next open",nullptr,false,!current || ready,D::Icon::Reset))
                         thumbs.RefreshScene(item->ref.uri);
@@ -1354,7 +1386,7 @@ namespace GEngine::Editor
             }
             ImGui::EndPopup();
         }
-        ImGui::PopID();return activate || openFolder;
+        ImGui::PopID();return activate || openFromMenu;
     }
     void ProjectContent::State::List(const std::string& path)
     {
@@ -1386,7 +1418,8 @@ namespace GEngine::Editor
             listing.push_back({false,i});
         }
     }
-    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message,bool releasedOnView,bool frozen)
+    std::string ProjectContent::DrawTabs(bool editing,std::uint64_t& active,std::string& message,bool releasedOnView,bool frozen,
+                                         bool sceneDoubleClick)
     {
         std::string openScene;
         auto& s=*state;
@@ -1406,6 +1439,20 @@ namespace GEngine::Editor
         };
         if(arrow("Back",D::Icon::Back,s.historyAt>0)){--s.historyAt;s.search.fill(0);}
         if(arrow("Forward",D::Icon::Forward,s.historyAt+1<s.history.size())){++s.historyAt;s.search.fill(0);}
+        const auto& shortcut=s.doc.Project().editor.startupFolder;
+        const bool compact=ImGui::GetContentRegionAvail().x<E::Px(545);
+        const auto pin=[&](const char* title,D::Icon icon,const std::string& folder){
+            if(D::Action(title,icon,D::ButtonKind::Toggle,compact,s.history[s.historyAt]==folder)){
+                s.typeFilter=-1;
+                s.search.fill(0);
+                s.Navigate(folder);
+            }
+            E::Tooltip(folder.c_str());
+            ImGui::SameLine();
+        };
+        pin("Basic Shapes",D::Icon::Geometry,ShapeFolder);
+        pin("Lights",D::Icon::Lights,"Engine Content/Lights");
+        if(!shortcut.empty())pin(Utf8(PathFromUtf8(shortcut).filename()).c_str(),D::Icon::Scenes,shortcut.substr(10));
         const auto path=s.history[s.historyAt];
         const bool installed=path.starts_with("Installed Collections"), engine=path.starts_with("Engine Content");
         const char* scope=installed?"Installed Collections":engine?"Engine Content":"Project Assets";
@@ -1498,7 +1545,7 @@ namespace GEngine::Editor
                     const auto& i=s.items[entry.index];
                     const char* sub=i.kind==Kind::Texture && !i.semantic.empty()?i.semantic.c_str():Types[int(i.kind)];
                     const auto icon=i.kind==Kind::Light && i.provider==0?D::Icon::Sun:i.kind==Kind::Light && i.provider==2?D::Icon::Spotlight:Icons[int(i.kind)];
-                    const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing,frozen);
+                    const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing,frozen,sceneDoubleClick);
                     // SDL may queue the entire motion and release together. If
                     // no drag payload was ever built, only the pressed card can
                     // complete the gesture, over the unobstructed scene image.
@@ -2048,13 +2095,24 @@ namespace GEngine::Editor
         ImGui::EndDisabled();
     }
 
-    bool ProjectContent::DrawProperties(bool editing,std::string& message)
+    bool ProjectContent::DrawProperties(bool editing,std::string& message,std::string& openScene)
     {
         auto& s=*state;
         if (!s.selected) return false;
         ImGui::PushID(s.selected->ref.uri.c_str());
         const auto& item=*s.selected;
-        D::Header(item.label.c_str(),Types[int(item.kind)],Icons[int(item.kind)]);
+        const bool scene=item.kind==Kind::Scene;
+        const bool current=scene && item.ref.uri==s.doc.Project().startupScene;
+        D::Header(item.label.c_str(),scene ? (current ? "Active scene" : "Scene asset") : Types[int(item.kind)],Icons[int(item.kind)]);
+        if(scene && !current){
+            const auto active=s.doc.Untitled()?"Untitled Sandbox":Utf8(PathFromUtf8(s.doc.Project().startupScene).stem());
+            E::ReadOnly("Active scene",active.c_str());
+            E::Tooltip(s.doc.Project().startupScene.c_str());
+            ImGui::BeginDisabled(!editing);
+            if(D::Action("Open scene",D::Icon::Open,D::ButtonKind::Primary))openScene=item.ref.uri;
+            ImGui::EndDisabled();
+            if(!editing)E::Tooltip("Return to Edit mode and leave the camera pilot to open a scene.");
+        }
         if(item.kind<=Kind::Geometry || item.kind==Kind::Environment){
             const float side=std::min(E::Px(90),ImGui::GetContentRegionAvail().x);
             auto a=ImGui::GetCursorScreenPos();ImGui::Dummy({side,side});s.thumbs.Draw(item,a,{a.x+side,a.y+side},true);

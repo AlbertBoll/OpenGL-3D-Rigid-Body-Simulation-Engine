@@ -1,0 +1,210 @@
+{
+ "kind": "STAGE_3B_LOCAL_RELEASE_X64_OWNER_REVIEW",
+ "created": "2026-12-20T15:48:30.828291+00:00",
+ "status": "Local review only",
+ "baseline": {
+  "branch": "pre-editor/refactor",
+  "commit": "001c7a0380805bbc09252a4e901cfaed816f366c",
+  "tag": "pre-editor-stage-3a-integrated-checkpoint",
+  "annotation": "0a5d36c61c59d14a90b95b0eac8d531646b64f67",
+  "record": {
+   "path": "pre-editor-checkpoints/stage-3a-integrated-checkpoint.json",
+   "sha256": "6fe3577ecc3aa17b164556fce21d47e353a242a2de930e898a78ad1ded650494"
+  }
+ },
+ "configuration": "Release x64",
+ "executable": {
+  "path": "bin/Development/Release/GEngineEditor/GEngineEditor-Review.exe",
+  "sha256": "dce11acb4904d008dd3ef3a5cfe9b8d901a49e54634279ab3fdd88cf88c43d00"
+ },
+ "project": {
+  "path": "C:/dev/GEngine-LocalProjects/GEngineShowcase/GEngine Showcase.geproject",
+  "id": "c1a04ce5d1a40001",
+  "pins": {
+   "GEngine Showcase.geproject": "2e40a02663aa89d3a0792553d9fd77815096477852b8d03b2bcb867c0f6ce039",
+   "GEngine Showcase.geproject.editor.json": "b6295caff7f7ee94087a9c75bd04ce89251b51cdf94cd017c3bd898ab78b0ab8"
+  },
+  "verified_scenes": 79,
+  "verified_lighting_and_visibility": 20
+ },
+ "changes_sha256": {
+  "GEngine/include/GEngine/Assets/Shaders/compact_lighting.comp": "4a1c4b166a10e96a0416065cb036d1d47ee591ac8a58eb13ca431c7b31420c08",
+  "GEngine/include/GEngine/Assets/Shaders/pbr_cascade_shadow.frag": "351081e5ef859ce9ebc00d736c6e2484008ae19452e08853f581e6588f85d1cf",
+  "GEngine/include/GEngine/Project/SceneDocument.h": "03fdfe25d51decdfa1f31b2d7174c03654e1be36d86634ff25de5bf47d3a1a85",
+  "GEngine/src/Project/SceneDocumentResources.cpp": "0cc209897b8bfa29a81f43d7ce808e1215c1a16649175e3357a62c9a92b15250",
+  "GEngine/src/Renderer/FrameSubmission.cpp": "1bd22a2c5c93678d099003abd785a1d3dd9e7f3256fa3b7eb049818bd6aec7b9",
+  "GEngine/src/Renderer/HighFidelityLighting.h": "942c40ec339b6f4c333b37fbc25cbd9061d59a4bdae6b6612d281750855bcfa8",
+  "GEngine/src/Renderer/HighFidelityLighting.inl": "919938d4eec2abcd5a2bdf49efcbc69fc9a06d96283b400bf22faf2930338348",
+  "GEngine/src/Renderer/IncidentLists.inl": "eeff57ef8365c11b338833e82e52d70b1ff0f849d9c029ab42184488d2775a0e",
+  "GEngineEditor/src/OpeningViewport.inl": "d2f4ba8769f7499c8ac281c49edf8f87c15793331f1a84a6b69886b33b9cb0c5",
+  "GEngineEditor/src/ProjectAssetBrowser.cpp": "6666223f1b54a964b080f5d555d848a1c20bc3fd43ab00fb2ea4fe7bd59d0bd6",
+  "GEngineEditor/src/ProjectBrowser.cpp": "6bbab0a71566b4bc2e36690bf6cf97164dc6d8b61bb41f5aebb0111192f9dbb0",
+  "GEngineEditor/src/ProjectEditorHost.cpp": "8d226e511f2ba5d6e70e505e30a7441c400ccaac8a313f56829636bc6a4630c1",
+  "GEngineEditor/src/ProjectEditorHost.h": "04cae29d2657cea14736d1b8dd10fd6c6d10b14e143cb79dd311f79032b7450e"
+ },
+ "runtime_shaders": {
+  "bin/Development/Release/assets/Shaders/compact_lighting.comp": "4a1c4b166a10e96a0416065cb036d1d47ee591ac8a58eb13ca431c7b31420c08",
+  "bin/Development/Release/assets/Shaders/pbr_cascade_shadow.frag": "351081e5ef859ce9ebc00d736c6e2484008ae19452e08853f581e6588f85d1cf"
+ },
+ "video": {
+  "path": "ShowcaseVideos/Final 60 Hz/Bistro_Night_Stage_3B.mp4",
+  "sha256": "54518ed187fa79357b84fb0d0290d1ebf37cf35cc4e6144874c9478c0bba18e0",
+  "frames": 4527,
+  "encoded_fps": 60,
+  "seconds": 75.45,
+  "rendered_navigation_fps": 36.111
+ },
+ "measurements": {
+  "full": {
+   "samples": 13460,
+   "used_max_MiB": 6875,
+   "free_min_MiB": 1143,
+   "graphics_MHz": [
+    210,
+    1077.54,
+    1785
+   ],
+   "gpu_C": [
+    58,
+    87
+   ],
+   "mean_W": 55.48
+  },
+  "sequence": {
+   "samples": 6708,
+   "used_max_MiB": 6864,
+   "free_min_MiB": 1154,
+   "graphics_MHz": [
+    210,
+    1229.82,
+    1785
+   ],
+   "gpu_C": [
+    64,
+    87
+   ],
+   "mean_W": 69.99
+  },
+  "video": {
+   "samples": 689,
+   "used_max_MiB": 6861,
+   "free_min_MiB": 1157,
+   "graphics_MHz": [
+    210,
+    833.4,
+    1770
+   ],
+   "gpu_C": [
+    70,
+    86
+   ],
+   "mean_W": 38.97
+  },
+  "navigation": {
+   "samples": 45,
+   "used_max_MiB": 6860,
+   "free_min_MiB": 1158,
+   "graphics_MHz": [
+    1455,
+    1474.0,
+    1500
+   ],
+   "gpu_C": [
+    80,
+    81
+   ],
+   "mean_W": 87.2
+  },
+  "disk_free_min_GiB": 23.1595,
+  "memory_available_min_MiB": 270.46875,
+  "peak_working_set_MiB": 5088.4140625,
+  "C_at_verification_GiB": 23.0981
+ },
+ "evidence_sha256": {
+  "logs/pre_editor/unified-showcase/stage3b/entry/checked.json": "71ba92183c8e3c91c37243877412bdb61d6f7e8c187b019e18ba4b7272b78221",
+  "logs/pre_editor/unified-showcase/stage3b/final/checked.json": "280234a1330a34a45fb08418c3882c113b115f429c2ec007cd42362256af991a",
+  "logs/pre_editor/unified-showcase/stage3b/switch/gate.log": "ca65c22650117c0d7f3df858359f5e85a92099fb0b04798e154b6270cb085c8a",
+  "logs/pre_editor/unified-showcase/stage3b/switch/compared.json": "ae699467c31a6f0bcc06fae7135f449f8e78fba2d34876aaea2e31c9d645556a",
+  "logs/pre_editor/unified-showcase/stage3b/lossless.log": "6fd50e6f7ef06db7a64ca5a65b0a896ee58ace4bd6614f3cc9b697bbca5426bc",
+  "logs/pre_editor/unified-showcase/stage3b/review.targets": "1279bc15197379e16ceb57870ecb9acc0fb4f3b1064b3c35b0d0b9700723493e",
+  "logs/pre_editor/unified-showcase/stage3b/review-build.log": "20b358d24e2812c2ebe19cdd6001d5632a28a241419a6d8a89e4f60e49be5281",
+  "logs/pre_editor/unified-showcase/stage3b/instrument/lens.json": "39db1c56634c20138107558137f3c4c2790be6e415da28892da0ef9492f60d26",
+  "logs/pre_editor/unified-showcase/stage3b/review/start.json": "b0486a4b8426e914aafe6bc1ae5750304631353f6674d9c413176f84f1577ba7",
+  "logs/pre_editor/unified-showcase/stage3b/review/night2.log": "2eb4fb4d94381998a03a9cb4a4d45ba6a559719670a73580d0ac837afdad4847",
+  "logs/pre_editor/unified-showcase/stage3b/review/compared.json": "1f65a300a3fe81268632b9afc9a9f6447598ce0e3ead2d3c97d31ae3d6831d27",
+  "logs/pre_editor/unified-showcase/stage3b/review/sustained.json": "6947e21e5c02a4a4b9d36f657a2981fdc0bafa767362bb8a4ad0995515212deb",
+  "logs/pre_editor/unified-showcase/stage3b/review/thermalNight-whole.json": "d1ef19177bd438032c5e20a21e420d0053f355716ae2ea3816735e6859bb0692",
+  "logs/pre_editor/unified-showcase/stage3b/review/flight-whole.json": "68870174a29b16aec3e143492153ffbadb88d7e2b6eecc22985168f439502fff",
+  "logs/pre_editor/unified-showcase/stage3b/review/plus-whole.json": "8bdebd2c8c043f55a2e4f73d4cad7b7ead8db736c8dce074b57f3e1e96a5362f",
+  "logs/pre_editor/unified-showcase/stage3b/review/liftMotion-whole.json": "22121b9999f292639f1b6f736a4f86992764f88b611d6432a687154f3ac4b735",
+  "logs/pre_editor/unified-showcase/stage3b/review/take.json": "c9d6fe25bd3a49f7db7b68d7900b7ef1d8e853877c2a2f6f37d55e926464f5cb",
+  "logs/pre_editor/unified-showcase/stage3b/review/take-whole.json": "efbaccfa96e5cf16609b21749a56361f0e4e7624d4164d3f27f9ac587d021eae",
+  "logs/pre_editor/unified-showcase/stage3b/review/take/encoder.log": "2401f4686b6be38b98bb0f85506ebf33ce89b968635febee6ff514cc1920592b",
+  "logs/pre_editor/unified-showcase/stage3b/review/sensors/memory.csv": "abc15bb255d207aad0fe80f71589f630f1addc92b7ab0f6153ae673ee691f0a4",
+  "logs/pre_editor/unified-showcase/stage3b/review/sensors/room.csv": "787709976c4d757829b0d0559f2d4eb91a3784b00e13b9e162b6aa2e0e5f4f51",
+  "logs/pre_editor/unified-showcase/stage3b/review/handoff.png": "df99b0574de0f40c2a9379ab82b595921b823b4c70df6b88562c5cb96cbdc180",
+  "logs/pre_editor/unified-showcase/stage3b/review/directNight.png": "d639b267ef4c358517b95328f53beea27212a666eba18ae1ac4be077d057b2cb",
+  "logs/pre_editor/unified-showcase/stage3b/review/sponza.png": "8387755c85109832b2341efe1223071ceba136094c8be9e56c259855bada2ea0",
+  "logs/pre_editor/unified-showcase/stage3b/review/temple.png": "054397420e2c1a1d124f80360b6bff7aa41083e16c9f1b08d6d1d0884239ad30",
+  "logs/pre_editor/unified-showcase/stage3b/review/warehouse.png": "b52ea5cfd9a8123639e75426020500f8687c82be2e5eedc6a31ed51e006a9703",
+  "logs/pre_editor/unified-showcase/stage3b/review/day1.png": "9cd25b453d7b7a13e046aeeac6776296c2222e216920e5968a628f68d5e71317",
+  "logs/pre_editor/unified-showcase/stage3b/review/night1.png": "2fccf293230f1d6606185d26f2c7585b6e32443a2e464448e5c827ce4b41eef1",
+  "logs/pre_editor/unified-showcase/stage3b/review/day2.png": "64db28d836d0456af0a4a0120dba9b01a74bdc84c4e94eacaadad1a6282ca241",
+  "logs/pre_editor/unified-showcase/stage3b/review/night2.png": "fa6c2f282ce8e5281781664c009ab3b66d62d262a9434ed7a6aca9dc9d73936e",
+  "logs/pre_editor/unified-showcase/stage3b/study/series24/info.json": "9ac2102b16e65b9e15a03bf81244f4956d6081249b7009ddc022cc27c3aa288b",
+  "logs/pre_editor/unified-showcase/stage3b/study/series24/editor.json": "fe2d410c46030d1435bf42bc986a5a6fe19ee1018da684b8cbe92b721470fc40",
+  "logs/pre_editor/unified-showcase/stage3b/study/series24/detailed.json": "f6736ea368e7c494df30b26027e084094546088223bacde5869367c529b3bf49",
+  "logs/pre_editor/unified-showcase/stage3b/study/series25/info.json": "e235a7cb67026794a1513bb5a3c1aad40700ef59772addfaf3901d84a668fee7",
+  "logs/pre_editor/unified-showcase/stage3b/study/series25/editor.json": "0f189a99833f05feae62caf3120bee71fa8d27ca94b06739008414b52901080e",
+  "logs/pre_editor/unified-showcase/stage3b/study/series26/info.json": "ccd1f3434dbd0e144c2c347cd7775d078954cfd2246d09a84494a65e342bb942",
+  "logs/pre_editor/unified-showcase/stage3b/study/series26/editor.json": "0eab8be6499b9c22df4b30f219153b8c68098c7b4337c39868565b21962109de",
+  "logs/pre_editor/unified-showcase/stage3b/study/series26/detailed.json": "a15ece59ea09e52f90f172ec1997cc7f156948717affd6ae7aa7515434fe5dc4",
+  "logs/pre_editor/unified-showcase/stage3b/study/series27/info.json": "3e48b049e78237a32ed155b174a61399815141fa941b197f6453f79de39fc0ab",
+  "logs/pre_editor/unified-showcase/stage3b/study/series27/editor.json": "26c92b0b4486ac2b22fc7a1d4c3deff793445e017c7d5db377d374e42492f5ea",
+  "logs/pre_editor/unified-showcase/stage3b/study/series28/info.json": "52630950800d45422dd39f93774505cccc6e1f1f0db4c5453eb95b65327857a5",
+  "logs/pre_editor/unified-showcase/stage3b/study/series28/editor.json": "654d3af839196c70419bef07aa26a32fc475ae72cf563a4c6607f45a9f19c403",
+  "logs/pre_editor/unified-showcase/stage3b/study/series28/detailed.json": "1f3d5ec6c50615836cf98e745212f8d20bc1250bc98a8ba0726519b702ae0042",
+  "logs/pre_editor/unified-showcase/stage3b/study/series28/whole.json": "d83086ec7e2c09688415465c4fb8ab07a785629315567fbe6ee64240bbb522fb",
+  "logs/pre_editor/unified-showcase/stage3b/study/series29/info.json": "1386ea23f09e8c71a25d6f7288cba0031801f240cc62985c73556382fef15bd8",
+  "logs/pre_editor/unified-showcase/stage3b/study/series29/editor.json": "bbcca34dc39cc89a1ebb136832a58047b89ae1eeca40bf635300f12163fc190b",
+  "logs/pre_editor/unified-showcase/stage3b/study/series29/detailed.json": "4458b984a1f794f2f3d3c06237c6be2ec2d485ce360e207dd2cb10bc7b2d4283",
+  "logs/pre_editor/unified-showcase/stage3b/study/series29/whole.json": "17c78672ed24a72e3cb60682593db41fcc905a58d73b11243e78198ca97efa1a",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/info.json": "e4895afa62742ea81e177699a53c45e8d9d82d6629386a4fcedf6102361d419c",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/visual0-diff.json": "db9ff9202acd32317a0561833da913af33a9b9356d6a4228a7cf5d2798648f00",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/published-diff.json": "5331ae65189cd9b91a3d8aef4c7289cf572d2179352fdb91ad15012200911ad2",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/world-samples.json": "61106cc09b2380b4d1ce98af446688f68feeb97ff0ea807b61698bd9ee2c4410",
+  "logs/pre_editor/unified-showcase/stage3b/study/series31/info.json": "f5d0d9b5ebd4db84caf2bdf66a236f57f1e00a19b851e581f2b740d4087077fb",
+  "logs/pre_editor/unified-showcase/stage3b/study/series31/editor.json": "95c123e22b303500f812d31d193387a51495cfec1275da95490d39b9959cdd10",
+  "logs/pre_editor/unified-showcase/stage3b/study/series31/detailed.json": "2999f8283fc7f456c58960f7f1af4c8401aee0cb62763be82cd71e92eedf77a6",
+  "logs/pre_editor/unified-showcase/stage3b/study/series32/info.json": "1fcfeb74cb05b2157083ac79d414d46f72b53a2f1c5885333482cba911b6d8b9",
+  "logs/pre_editor/unified-showcase/stage3b/study/series32/editor.json": "fa76be4cd22b90741f0cf732feaac6f757ca056c334fe9b85de0225e2885ba16",
+  "logs/pre_editor/unified-showcase/stage3b/study/series32/world-samples.json": "4249ed66af44f23f176679e30948ea4d085cc5864610c566beedd4690811c21c",
+  "logs/pre_editor/unified-showcase/stage3b/study/series32/pose-matched.json": "9b1bca1421994b3be90618317be8e75e873677ea339157c6bad47d1983dac63d",
+  "logs/pre_editor/unified-showcase/stage3b/study/series33/info.json": "5c66442658be1964f6ed25bb27f8a5a6d590fa7921dfc1295122d80c7fda804f",
+  "logs/pre_editor/unified-showcase/stage3b/study/series33/editor.json": "d3f2b9cf9ae8b943f9e9f21c7db6688983d92749162681ae508ab8c6d1871d34",
+  "logs/pre_editor/unified-showcase/stage3b/study/series33/world-samples.json": "3486b52d8b0045b872ff3a107fbe66588271cf32a09404608c4d510a4c244c43",
+  "logs/pre_editor/unified-showcase/stage3b/study/series33/pose-matched.json": "cddf8d519cb0547eb3fa829225ecfec08b02b69ae20a9199115df7864d366550",
+  "logs/pre_editor/unified-showcase/stage3b/study/series34/info.json": "e20807acc45ff62fb8fcc4a87f6209fe95515b692a124645e0a0e1eca7b8d876",
+  "logs/pre_editor/unified-showcase/stage3b/study/series34/editor.json": "cbc1155894accafc68b50b6542f3a5c971865ebf10aa431d8c91f3e650f42377",
+  "logs/pre_editor/unified-showcase/stage3b/study/series34/world-samples.json": "7db7a6a49d140d900b7a7538cfc1936f76ad16416b6a50b5979052d41998e5c5",
+  "logs/pre_editor/unified-showcase/stage3b/study/series34/pose-matched.json": "9a71be3385b7014638d38912d2a7165fce1c97a7bb7f4d897c836b3373ba43f6",
+  "logs/pre_editor/unified-showcase/stage3b/study/series35/info.json": "fb4451218fb738f8a5fa43fb304630e71496caddc4e29b9e91829799e107be85",
+  "logs/pre_editor/unified-showcase/stage3b/study/series35/world-samples.json": "7db7a6a49d140d900b7a7538cfc1936f76ad16416b6a50b5979052d41998e5c5",
+  "logs/pre_editor/unified-showcase/stage3b/study/series35/templeFinal-diff.json": "b418e69ab2c371b0338f2ef4f1c01e633866ace855822a91bc2e17647752d95c",
+  "logs/pre_editor/unified-showcase/stage3b/study/series36/info.json": "aed994f2618277ff6f71182aa633920606b58af6afc63d4f7f363fc776962172",
+  "logs/pre_editor/unified-showcase/stage3b/study/series36/editor.json": "f8c47912145dac2903489024aaf8a9f773ebdeea7f63d07ea0a41c53f7da3198",
+  "logs/pre_editor/unified-showcase/stage3b/study/series36/world-samples.json": "7d498d8dde2ee387102b36967b6e830a2bfbd7a6edda24907499ce5899a30189",
+  "logs/pre_editor/unified-showcase/stage3b/study/series36/pose-matched.json": "63d686e13133d7955777277115d6f37948ee305e92ea6a594818dfb6734ec469",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-0.png": "07a6db83eb711bd5da46e757a3a49df63e604c8d17e408214b334a9cf78bd532",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-21.png": "56c80581a4934b6e538bee5935832f0c158170d86cd073cdae2b829a669f3ceb",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-22.png": "6d824704fef2755dab8770387933bdf5cd3a4d665b38fdbef6b77f3c007643f9",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-23.png": "9c75f1ca2311aafabc1bc8772a23ba3553c8444c229a30e7074dea960ab4804e",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-24.png": "39d0e5e3d3d86b1ba1a1488d65d4d4c2d4f3c1a3f29c369049002a98a528c656",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-25.png": "b825b5a6d00c90a54f75a2516047fd427fc98f26a9f1b394049847e0e4e1b2af",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-28.png": "fc129d22233d886af82cf5906f3b7119043ab85f673d26dc322f62af48d9636a",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-29.png": "f5e8c4ccaa7458bad0114659bec1f210b0688b9cdc8b15821cc24d743e544dcb",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-30.png": "3d71eca52c7e2eb647267115b54ed9c88573cbf15a7e8e87d28058249ba2f073",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-40.png": "374763e38e049d3de1fab2f81c70de98721199148f7ec95abd94c92027b910e4",
+  "logs/pre_editor/unified-showcase/stage3b/study/series30/view-41.png": "ef4a90a53f040660ab03ba769486fc53c8c2f373648aecab08bc20a02704f975"
+ }
+}

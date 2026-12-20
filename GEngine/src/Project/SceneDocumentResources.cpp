@@ -120,14 +120,14 @@ namespace GEngine::Project
             // Destroy first. A cancel or document close joins before releasing
             // immutable inputs, worker outputs or the last GPU owner.
             std::jthread worker;
-            void Start(std::filesystem::path path,std::string pin,std::string basePin) {
-                worker=std::jthread([this,path=std::move(path),pin=std::move(pin),basePin=std::move(basePin)]
+            void Start(std::filesystem::path path,std::string pin,std::string basePin,bool preferCompact) {
+                worker=std::jthread([this,path=std::move(path),pin=std::move(pin),basePin=std::move(basePin),preferCompact]
                                     (std::stop_token stop){
                     try {
                         if(quality!=LightingQuality::Standard){
                             const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
                             auto result=HighFidelityLighting::Prepare(path,pin,basePin,*map,
-                                quality==LightingQuality::Balanced,shared,stop);
+                                quality==LightingQuality::Balanced,shared,stop,preferCompact);
                             if(result)prepared=std::move(*result);
                             else error=result.error();
                         }
@@ -552,7 +552,6 @@ namespace GEngine::Project
     {
         target.preferCompact=project_.editor.preferCompact;
         target.localProbe.reset();
-        target.shadowFilter=contents_.view.shadowFilter;
         target.irradianceField=providers_->irradianceField;
         target.reflectionVisibility=target.environmentLighting ? providers_->reflectionVisibility : nullptr;
         target.reflectionGeometryCurrent=false;
@@ -1916,7 +1915,7 @@ namespace GEngine::Project
             }
             // No previous generation is offered for sharing. The CPU result
             // must be self-contained even when the original grid was shared.
-            job->Start(surface->companion.path,view.lightingSha256,view.directionalLightmap->sha256);
+            job->Start(surface->companion.path,view.lightingSha256,view.directionalLightmap->sha256,project_.editor.preferCompact);
         }
         if(!job->done.load(std::memory_order_acquire))return std::nullopt;
         const auto& data=job->prepared;
@@ -1925,7 +1924,7 @@ namespace GEngine::Project
         if(job->error || !data || data->reuse || job->revision!=revision_ || job->map!=p.lightmap ||
            job->quality!=view.lightingQuality || data->panelsOnly!=surface->panelsOnly ||
            data->companion.digest!=surface->companion.digest || data->baseDigest!=surface->baseDigest ||
-           !gpu || data->selected!=gpu)return keep();
+           !gpu || data->DeviceBytes()!=gpu)return keep();
         size_t backing=(data->words.capacity()+data->geometry.capacity())*sizeof(unsigned)+
                              data->sides.capacity()*sizeof(HighFidelityLighting::Side);
         auto& backup=*job->backup;
@@ -1983,7 +1982,8 @@ namespace GEngine::Project
             // Same allocation, limits, paged upload and full readback as
             // first admission. Failure leaves the pinned CPU data retryable.
             auto result=HighFidelityLighting::Load(job->prepared->companion.path,view.lightingSha256,
-                view.directionalLightmap->sha256,job->map,job->quality==LightingQuality::Balanced,{},job->prepared);
+                view.directionalLightmap->sha256,job->map,job->quality==LightingQuality::Balanced,{},job->prepared,
+                project_.editor.preferCompact);
             if(!result)return std::unexpected(result.error());
             p.highFidelity=std::move(*result);
         }
@@ -2015,7 +2015,7 @@ namespace GEngine::Project
             job->previous=providers_->highFidelity;
             job->receiver=ReceiverFor(providers_->irradianceField,providers_->reflectionVisibility,
                                       job->map,view.correlatedDirectSpecular);
-            if(quality==LightingQuality::Standard)job->Start({}, {}, {});
+            if(quality==LightingQuality::Standard)job->Start({}, {}, {},project_.editor.preferCompact);
             else {
                 auto path=ResolveProjectUri(project_.Root(),view.LightingUri());
                 if(!path)return std::unexpected(path.error());
@@ -2024,7 +2024,7 @@ namespace GEngine::Project
                 auto pin=HighFidelityLighting::Pin(*path);
                 if(!pin)return std::unexpected(pin.error());
                 job->receiver=WithDirectionalLightmap(job->receiver,*hint);
-                job->Start(*path,*pin,view.directionalLightmap->sha256);
+                job->Start(*path,*pin,view.directionalLightmap->sha256,project_.editor.preferCompact);
             }
             pending=std::move(job);
         }
@@ -2185,7 +2185,8 @@ namespace GEngine::Project
                 !(change?change->inputsCurrent:lightmap->InputsMatch())))
                 return std::unexpected(Error{ErrorCode::Conflict,*path,"Surface lighting needs a current bake for this scene."});
             auto loaded=HighFidelityLighting::Load(*path,value.lightingSha256,value.directionalLightmap->sha256,
-                lightmap,value.lightingQuality==LightingQuality::Balanced,surface,change?change->prepared:nullptr);
+                lightmap,value.lightingQuality==LightingQuality::Balanced,surface,change?change->prepared:nullptr,
+                project_.editor.preferCompact);
             if(!loaded)return std::unexpected(loaded.error());
             surface=std::move(*loaded);
             if(!opening){

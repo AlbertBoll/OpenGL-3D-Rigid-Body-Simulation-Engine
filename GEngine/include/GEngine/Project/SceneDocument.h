@@ -270,6 +270,7 @@ namespace GEngine::Project
         // Stage only saved contents and empty resource registries. The Editor
         // inventories this document before preparing the first GPU payload.
         static Result<std::unique_ptr<SceneDocument>> StageOpen(const Descriptor&, EngineContext&);
+        static Result<std::unique_ptr<SceneDocument>> StageSandbox(Descriptor, EngineContext&);
         Result<void> AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap = {});
         // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
@@ -312,6 +313,7 @@ namespace GEngine::Project
         std::span<const std::pair<std::uint64_t,SceneAssetRef>> PendingSkies() const;
         void FinishSky(std::uint64_t);
         const Descriptor& Project() const { return project_; }
+        std::uint64_t SceneId() const { return contents_.id; }
         const std::vector<EntityRecord>& Entities() const { return contents_.entities; }
         const std::vector<SceneAssembly>& Assemblies() const { return contents_.assemblies; }
         const EntityRecord* Find(std::uint64_t id) const;
@@ -319,6 +321,8 @@ namespace GEngine::Project
         std::uint64_t Revision() const { return revision_; }
         std::uint64_t SceneRenderRevision() const { return revision_==postRevision_ ? postSourceRevision_ : revision_; }
         bool Dirty() const { return revision_ != savedRevision_; }
+        bool Untitled() const { return project_.startupScene.empty(); }
+        Result<void> SaveAs(std::string name);
         Result<void> Save();
 
         Result<std::uint64_t> Create(EntityRecord record);

@@ -1,6 +1,29 @@
 # Campaign progress
 
-**Current status** · [Stage 3A accepted for continued development](CURRENT_STAGE.md). The [consolidated roadmap](ARCHITECTURE_PLAN.md) covers 3A–3D and 4A–4C. Earlier entries describe their original handoffs.
+**Current status** · [Integrated Stage 3B development checkpoint](CURRENT_STAGE.md). The [consolidated roadmap](ARCHITECTURE_PLAN.md) covers 3A–3D and 4A–4C. Earlier entries describe their original handoffs.
+
+## 20 December 2026 · Global Shadow Filter and integrated checkpoint
+
+- Supplied the world shadow filter independently of local probes in both opening and live views. Preserved authored light filters in Per Light mode and added explicit, reversible exceptions.
+- [Focused verification](GLOBAL_SHADOW_FILTER_REMEDIATION_REPORT.md) covered all three light types, receiver inputs, visual changes, Undo and Redo, save and reopen, Day finite-sun masked replay and Night VDC3 and reflections. The ordinary Editor restarted in an empty Sandbox. All protected scene and field hashes matched.
+- The [Owner record](../active/STAGE_3B_INTEGRATED_OWNER_ACCEPTANCE_01.json) and [manifest](../../../pre-editor-checkpoints/stage-3b-integrated-checkpoint.json) identify the authorized development checkpoint. Stage 3C remains unstarted. Phase 43 remains **REJECTED & UNPUBLISHED**.
+
+## 20 December 2026 · Editable Showcase Sandbox
+
+- Replaced the project-only workspace with a fresh editable document. The [project profile](SHOWCASE_PROFILE.md) opens Basic Shapes and pins Showcase. The regular Content Browser and scene transaction handle placement and complete scene replacement.
+- Verified three authored entities, transform Undo and Redo, unsaved-change cancellation and first save. Fixed Windows picker URI separators, reopened the file and checked name-conflict protection. Removed the verified test scene and its preview.
+- [Ordinary Release verification](SHOWCASE_EDITABLE_SANDBOX_REPORT.md) covered a Night drop, Day double-click, Night resource retirement and a fresh Sandbox after restart. All 79 original scene hashes matched. No additional rendering qualification or publication.
+
+## 20 December 2026 · Ordinary Stage 3B delivery
+
+- [Rebuilt GEngineEditor through the solution](STAGE_3B_REPORT.md#ordinary-release-delivery). Both local Visual Studio configurations and the Showcase launcher target the same Release x64 executable. The [new identity](STAGE_3B_RELEASE_02.json) differs from the preserved review executable only in two timestamp fields.
+- The [ordinary Day → Night → Day → Night check](SCENE_SWITCHING_REMEDIATION.md#ordinary-release-delivery) passed with the saved display settings. Both return crops matched exactly. One ordinary Editor was left open in Night. The [Sun Temple check](STAGE_3B_REPORT.md#sun-temple-follow-up) found existing edge variability and no evidence of a regression in the changed path. Owner acceptance remains pending.
+
+## 20 December 2026 · Stage 3B first review
+
+- Reproduced selection without opening, an outgoing image under a pending request and lost cancellation feedback. [Verified direct Night and Day → Night → Day → Night](SCENE_SWITCHING_REMEDIATION.md) before measurement and again on the preserved review executable. Sponza, Sun Temple and Warehouse also opened.
+- Packed the validated lighting lists for upload, partitioned cache claims and paired incident reads. The field uses 571,387,692 fewer GPU bytes. The [matched study](STAGE_3B_REPORT.md) measured 31.12 FPS in the heaviest static view and 35.35 FPS in matched free flight. The 8.5 ms lighting target and remaining frame-time outliers stay visible.
+- The preserved review build rendered the [recorded flight](<../../../ShowcaseVideos/Final 60 Hz/Bistro_Night_Stage_3B.mp4>) at 36.11 FPS. The video is 60 FPS. No visual concession, Owner acceptance, publication, Stage 3C work or Phase 43 approval occurred.
 
 ## 20 December 2026 · Integrated Stage 3A acceptance
 

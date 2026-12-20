@@ -95,40 +95,40 @@ bool request(uint side,inout MeshStencil a,uint loc){
         a.site[t]=0u;
         if(a.weight[t]<=0.)continue;
         uint slot,low;
-        umulExtended(id*2654435769u,capacity,slot,low);
-        bool placed=false;
-        // Rare probe-chain misses otherwise change a pixel's lighting
-        // model depending on the order in which neighboring sites arrive.
-#ifdef GE_LOCAL_REFLECTIONS
-        const int chain=16;
-#else
-        const int chain=8;
-#endif
-        for(int j=0;j<chain;j++){
-            // A slot cannot be evicted while this stripe still needs it.
-            // Only the winner may schedule its deterministic refill.
-            uint prev=atomicCompSwap(claims[slot],0u,key);
-            if(prev!=0u && prev!=key){
-                if(++slot==capacity)slot=0u;
-                continue;
+        // Reserve independent first choices across stripes. Always verify
+        // the actual site. Losing requests spill to the shared pool.
+        const uint spillSlots=1u<<18u;
+        uint stripes=(uint(imageSize(meResult).x)+CACHE_WIDTH-1u)/CACHE_WIDTH;
+        uint bucket=(capacity-spillSlots)/stripes;
+        uint h=id*2654435769u;
+        umulExtended(h,bucket,slot,low);
+        slot+=spillSlots+(uint(meTileOrigin)/CACHE_WIDTH)*bucket;
+        // Probe before allocating the subgroup's single contiguous job range.
+        uint prev=atomicCompSwap(claims[slot],0u,key);
+        if(prev!=0u && prev!=key){
+            // An odd stride visits the full power-of-two pool. Bound the
+            // search and retain per-lane finite evaluation on exhaustion.
+            slot=h>>(32u-18u);
+            for(int j=0;j<39;j++){
+                prev=atomicCompSwap(claims[slot],0u,key);
+                if(prev==0u || prev==key)break;
+                slot=(slot+((h<<1u)|1u))&(spillSlots-1u);
             }
-            a.site[t]=slot;
-            placed=true;
-            if(prev==0u){
-                uint requested=subgroupBallotBitCount(subgroupBallot(true));
-                if(subgroupElect())atomicAdd(requests,requested);
-                if(keys[slot]!=key){
-                    uvec4 jobs=subgroupBallot(true);
-                    uint first=0u;
-                    if(subgroupElect())first=atomicAdd(count,subgroupBallotBitCount(jobs));
-                    uint i=subgroupBroadcastFirst(first)+subgroupBallotExclusiveBitCount(jobs);
-                    if(i<fillLimit)pending[i]=uvec4(id,side,slot,loc);
-                    else atomicAdd(missing,1u);
-                }
-            }
-            break;
+            if(prev!=0u && prev!=key){atomicAdd(missing,1u);return false;}
         }
-        if(!placed){atomicAdd(missing,1u);return false;}
+        a.site[t]=slot;
+        if(prev==0u){
+            uint requested=subgroupBallotBitCount(subgroupBallot(true));
+            if(subgroupElect())atomicAdd(requests,requested);
+            if(keys[slot]!=key){
+                uvec4 jobs=subgroupBallot(true);
+                uint first=0u;
+                if(subgroupElect())first=atomicAdd(count,subgroupBallotBitCount(jobs));
+                uint i=subgroupBroadcastFirst(first)+subgroupBallotExclusiveBitCount(jobs);
+                if(i<fillLimit)pending[i]=uvec4(id,side,slot,loc);
+                else atomicAdd(missing,1u);
+            }
+        }
     }
     return true;
 }
@@ -216,6 +216,50 @@ void main(){
 }
 #endif
 
+#if defined(GE_FILL) || defined(GE_REFINE)
+// The compact VDC3 path uses 8-bit delta IDs and supports partial aperture
+// moments and tint. Fetch a small consecutive window at record start.
+uint windowAt(uint pos){
+    uint base=meGeometry[15]+(pos>>2u);
+    uint shift=(pos&3u)*8u;
+    uint a=meTransport[base];
+    uint b=meTransport[min(base+1u,uint(meTransport.length())-1u)];
+    // Split the left shift so aligned records never shift by 32.
+    return (a>>shift)|((b<<1u)<<(31u-shift));
+}
+uvec3 readEmitter(inout MeshCursor c,uint book,uint n){
+    uint t=c.t;
+    uint w=windowAt(t);
+    uint span=(w&255u)-223u;
+    if(c.splitAt==0u && span<32u){
+        c.resumeAt=t+2u;
+        t-=((span&3u)<<8u)|((w>>8u)&255u);
+        c.splitAt=t+4u+(span>>2u);
+        w=windowAt(t);
+    }
+    uint tint=0u,correction=0u;
+    if((w&65535u)==0x80ffu){ // FF 80 and three visibility tint bytes
+        tint=windowAt(t+2u)&0xffffffu;
+        t+=5u;
+        w=windowAt(t);
+    }
+    if((w&255u)==255u){
+        correction=(w>>8u)|0x1000000u;
+        t+=4u;
+        w=windowAt(t);
+    }
+    uint code=w&255u;
+    uint pair=code<n ? meGeometry[book+code] : (w&65535u)-n;
+    uint id=c.next+(pair&255u);
+    c.next=id+1u;
+    t+=1u+uint(code>=n);
+    bool spent=t==c.splitAt;
+    c.t=spent?c.resumeAt:t;
+    if(spent)c.splitAt=0u;
+    return uvec3(id<<8u|(pair>>8u),correction,tint);
+}
+#endif
+
 #ifdef GE_FILL
 layout(binding=0,r32ui) readonly uniform uimage2DMS owners;
 struct Draw {
@@ -268,15 +312,16 @@ vec3 anchor(uint site,uint side,uint loc){
         x=clamp(cell.x*length(u),0.,float(n));
         y=min(cell.y*length(v),meHeight(x,peak,float(n)));
     }else{
-        uint col=meGeometry[13]+2u*meGeometry[k+10u];
+        uint stride=meColumnStride();
+        uint col=meGeometry[13]+stride*meGeometry[k+10u];
         uint lo=0u,hi=n;
         while(lo<hi){
             uint j=(lo+hi+1u)/2u;
-            if(meGeometry[col+2u*j]<=site)lo=j;
+            if(meGeometry[col+stride*j]<=site)lo=j;
             else hi=j-1u;
         }
-        uint c=col+2u*lo;
-        uint rows=meGeometry[c+1u]-1u;
+        uint c=col+stride*lo;
+        uint rows=meColumnRows(c);
         x=float(lo);
         y=meHeight(x,peak,float(n))*(rows>0u ? float(site-meGeometry[c])/float(rows):.5);
     }
@@ -310,8 +355,7 @@ void main(){
     mat4x3 E0=mat4x3(0.),M0=mat4x3(0.),E1=mat4x3(0.),M1=mat4x3(0.);
     float widest=0.;
     while(cursor.t<cursor.end){
-        meAdvance(cursor,book,n,true,true);
-        uvec3 e=cursor.value;
+        uvec3 e=readEmitter(cursor,book,n);
         uint k=meGeometry[14]+8u*(e.x>>8u);
         vec3 delta=meVector(k)-p;
         float r=uintBitsToFloat(meGeometry[k+3u]),d2=dot(delta,delta);
@@ -330,9 +374,9 @@ void main(){
         vec3 m=v*dot(energy,vec3(1.));
         float x=dot(v,u),y=dot(v,b);
         bool high=dot(v,g)>.55,axial=!high && abs(y)>1.7320508*abs(x);
-        vec4 side=vec4(x>=0. && y>=0.,x<0. && y>=0.,x>=0. && y<0.,x<0. && y<0.);
-        if(high || axial)side=vec4(0.);
-        vec4 top=vec4(high && x>=0.,high && x<0.,axial && y>=0.,axial && y<0.);
+        uint direction=high ? 4u+uint(x<0.) : axial ? 6u+uint(y<0.) : uint(x<0.)+2u*uint(y<0.);
+        vec4 side=vec4(equal(uvec4(direction),uvec4(0,1,2,3)));
+        vec4 top=vec4(equal(uvec4(direction),uvec4(4,5,6,7)));
         E0+=outerProduct(energy,side);
         M0+=outerProduct(m,side);
         E1+=outerProduct(energy,top);
@@ -357,6 +401,24 @@ void main(){
 #endif
 
 #ifdef GE_SHADE
+
+// Interpolate both incident sectors together, with an explicit four-tap
+// base and an optional four-tap contact. Preserve the tap and sector order.
+vec3 sectorRGB(uint bits){
+    // RGB9E5 scales by 2^(exponent - 32). All 32 scales are normal floats.
+    return vec3((uvec3(bits)>>uvec3(0,9,18))&511u)*uintBitsToFloat((95u+(bits>>27u))<<23u);
+}
+void gatherPair(inout mat2x3 power,inout mat2x3 moment,uint h,uvec4 slots,vec4 w){
+    for(int i=0;i<4;i++){
+        uvec4 pair=lobes[slots[i]*4u+h];
+        vec3 a=sectorRGB(pair.x)*w[i];
+        vec3 b=sectorRGB(pair.z)*w[i];
+        power[0]+=a;
+        power[1]+=b;
+        moment[0]+=unpackSnorm4x8(pair.y).xyz*dot(a,vec3(1.));
+        moment[1]+=unpackSnorm4x8(pair.w).xyz*dot(b,vec3(1.));
+    }
+}
 void main(){
     uint i=gl_WorkGroupID.x*64u+gl_LocalInvocationIndex;
     if(i>=groups)return;
@@ -412,16 +474,8 @@ void main(){
     vec3 incident=vec3(0.),specular=vec3(0.);
     for(uint h=0u;h<4u;h++){
         mat2x3 power=mat2x3(0.),moment=mat2x3(0.);
-        for(int t=0;t<(seam==0u?4:8);t++){
-            float amount=t<4?weight[t]:blend[t-4];
-            uint entry=t<4?slot[t]:fine[t-4];
-            uvec4 pair=lobes[entry*4u+h];
-            for(int a=0;a<2;a++){
-                vec3 e=meRadiance(pair[2*a])*amount;
-                power[a]+=e;
-                moment[a]+=unpackSnorm4x8(pair[2*a+1]).xyz*dot(e,vec3(1.));
-            }
-        }
+        gatherPair(power,moment,h,slot,weight);
+        if(seam!=0u)gatherPair(power,moment,h,fine,blend);
         for(int a=0;a<2;a++){
             vec3 energy=power[a],weighted=moment[a];
             vec3 mu=weighted/max(1.e-24,dot(energy,vec3(1.)));
@@ -529,7 +583,7 @@ void main(){
             vec3 term=(1.-F)*PI*d.xyz*q*max(0.,1.+2.*dot(slope,n.xyz));
             MeshCursor c=meStart(site,1.);
             while(c.t<c.end){
-                meAdvance(c,book,meCodes(book),true,true);
+                c.value=readEmitter(c,book,meCodes(book));
                 float x=float(c.value.x&255u)/255.;
                 term+=meSource(s,p.xyz,c.value.x>>8u,x*x,directWeight,c.value.y,c.value.z);
             }

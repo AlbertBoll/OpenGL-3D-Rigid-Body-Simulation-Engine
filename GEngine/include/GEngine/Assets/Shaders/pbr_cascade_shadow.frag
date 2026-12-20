@@ -2563,8 +2563,15 @@ vec3 meRadiance(uint v) {
 }
 struct MeshStencil {uvec4 site; vec4 weight;};
 
+// Only a verified VDC3 upload may set this flag. All file layouts,
+// including the original six-pass representation, use the two-word column.
+bool mePackedLists(){return (meGeometry[11]&0x80000000u)!=0u;}
+uint meColumnStride(){return mePackedLists()?1u:2u;}
+uint meColumnRows(uint k){
+    return meGeometry[k+1u]-(mePackedLists()?meGeometry[k]:0u)-1u;
+}
 void meColumn(uint k,float y,float height,out uvec2 ids,out vec2 weights) {
-    uint first=meGeometry[k],n=meGeometry[k+1u]-1u;
+    uint first=meGeometry[k],n=meColumnRows(k);
     float t=clamp(y/max(height,1.e-9),0.,1.)*float(n);
     uint j=min(uint(t),n);
     ids=first+uvec2(j,min(j+1u,n));
@@ -2583,10 +2590,11 @@ MeshStencil meStencil(uint side,vec3 p){
     float y=dot(meVector(k+6u),d);
     float peak=uintBitsToFloat(meGeometry[k+9u]);
     uint j=min(uint(x),n-1u);
-    uint c=meGeometry[13]+2u*(meGeometry[k+10u]+j);
+    uint stride=meColumnStride();
+    uint c=meGeometry[13]+stride*(meGeometry[k+10u]+j);
     MeshStencil s;
     meColumn(c,y,meHeight(float(j),peak,float(n)),s.site.xy,s.weight.xy);
-    meColumn(c+2u,y,meHeight(float(j+1u),peak,float(n)),s.site.zw,s.weight.zw);
+    meColumn(c+stride,y,meHeight(float(j+1u),peak,float(n)),s.site.zw,s.weight.zw);
     float f=x-float(j);
     s.weight*=vec4(1.-f,1.-f,f,f);
     return s;
@@ -2925,7 +2933,7 @@ uint meFour(uint offset){
     return value;
 }
 struct MeshCursor {
-    uint t,end,next;
+    uint t,end,next,splitAt,resumeAt;
     uvec3 value;
 };
 void meAdvance(inout MeshCursor cursor,uint book,uint n,bool angular,bool colored) {
@@ -2935,6 +2943,16 @@ void meAdvance(inout MeshCursor cursor,uint book,uint n,bool angular,bool colore
         return;
     }
     uint code=meByte(t++);
+    // Packed sites alone reserve 223..254 for 4..11 literal bytes
+    // within the previous KiB. No span contains another reference.
+    if(cursor.splitAt==0u && code-223u<32u){
+        uint token=code-223u;
+        uint back=((token&3u)<<8u)|meByte(t);
+        cursor.resumeAt=t+1u;
+        t-=1u+back;
+        cursor.splitAt=t+4u+(token>>2u);
+        code=meByte(t++);
+    }
     uint correction=0u,tint=0u;
     if(angular && code==255u){
         uint word=meFour(t);
@@ -2955,12 +2973,20 @@ void meAdvance(inout MeshCursor cursor,uint book,uint n,bool angular,bool colore
     else pair=(code-n)|(meByte(t++)<<8u);
     uint id=cursor.next+(pair&255u);
     cursor.next=id+1u;
+    if(t==cursor.splitAt){
+        t=cursor.resumeAt;
+        cursor.splitAt=0u;
+    }
     cursor.t=t;
     cursor.value=uvec3((id<<8u)|(pair>>8u),correction,tint);
 }
 MeshCursor meStart(uint site,float weight) {
     uint k=site*3u;
-    return MeshCursor(meTransport[k],weight>0.?meTransport[k+3u]:0u,0u,uvec3(0));
+    uint address=meTransport[k];
+    if(!mePackedLists() || weight<=0.)
+        return MeshCursor(address,weight>0.?meTransport[k+3u]:0u,0u,~0u,0u,uvec3(0));
+    uint t=address&0x7fffffffu,end=t+(meTransport[k+2u]>>24u);
+    return MeshCursor(t,end,0u,t==address ? ~0u : 0u,0u,uvec3(0));
 }
 void meGather(DirectSurface s,vec3 p,float specularWeight,uint book,uint n,bool angular,bool colored,
               MeshStencil a,inout vec3 direct) {

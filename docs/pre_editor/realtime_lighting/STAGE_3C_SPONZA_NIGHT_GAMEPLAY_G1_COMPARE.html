@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Sponza Night Gameplay · G1 review</title>
+<style>
+:root {--bg:#111418;--surface:#191d22;--line:#363d42;--ink:#f5eee2;--soft:#bfc4c8;--gold:#eeb57f;--blue:#accbdc}
+* {box-sizing:border-box}
+html {scroll-behavior:smooth}
+body {margin:0;background:var(--bg);color:var(--ink);font:16px/1.56 "Segoe UI",system-ui,sans-serif}
+main,header,footer {width:min(1620px,94%);margin:auto}
+header,nav,footer,.links,.controls,.row {display:flex;align-items:center;gap:22px}
+header,footer,.row {justify-content:space-between}
+header,footer {padding:17px 0;font-size:.86rem;color:var(--soft)}
+header {border-bottom:1px solid var(--line)}
+header strong,small,b.k {font:600 .73rem/1.4 "Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase}
+header strong,small {color:var(--gold)}
+nav {flex-wrap:wrap}
+a {color:var(--blue);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover {color:white}
+nav a {text-decoration:none}
+h1,h2,h3,p,figure {margin:0}
+h1,h2,h3 {font-family:Georgia,serif;font-weight:400;line-height:1.12}
+h1 {font-size:clamp(2.26rem,4vw,4rem);letter-spacing:-.035em}
+h2 {font-size:clamp(1.67rem,2.8vw,2.35rem)}
+h3 {font-size:1.4rem}
+p {color:var(--soft);max-width:82ch}
+.intro {margin:26px 0 22px;align-items:end}
+.intro p {font-size:.94rem;text-align:right}
+.layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(254px,21.5%);gap:clamp(17px,2.4vw,38px)}
+#stage {position:relative;aspect-ratio:16/9;width:100%;overflow:hidden;background:#08090a;isolation:isolate;--wipe:100%}
+#stage img,.mini img {position:absolute;display:block;pointer-events:none}
+#stage #live,.mini img {width:117.6470588%;height:111.1111111%;left:-8.8235294%;top:-7.4346405%}
+#ref {width:100%;height:100%;inset:0;clip-path:inset(0 0 0 var(--wipe))}
+#stage.split:after {content:"";position:absolute;top:0;bottom:0;left:var(--wipe);width:2px;background:var(--ink);box-shadow:0 0 6px black}
+#stage .flag {display:none;position:absolute;bottom:12px;padding:3px 10px;color:#fff;background:#0a0d10e8;font-size:.77rem}
+#stage.split .flag {display:block}
+#stage .a {left:13px} #stage .b {right:13px}
+button,input {font:inherit;color:inherit;cursor:pointer;accent-color:var(--gold)}
+button {background:none;padding:0;border:0;text-align:left}
+button:hover {color:var(--ink)}
+:focus-visible {outline:2px solid var(--blue);outline-offset:4px}
+.controls {margin:12px 0;min-height:32px;gap:12px;flex-wrap:wrap;font-size:.87rem}
+.controls button {background:var(--surface);padding:6px 13px;border:1px solid var(--line);color:var(--soft);border-radius:3px}
+.controls button[aria-pressed=true],.controls button:hover {border-color:var(--gold);color:var(--gold)}
+.controls input {width:min(23vw,300px);margin:0}
+.links {margin-left:auto;gap:15px}
+#thumbs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+#thumbs button {font-size:.86rem;color:var(--soft);line-height:1.25;align-self:start;overflow-wrap:anywhere}
+.mini {position:relative;aspect-ratio:16/9;display:block;overflow:hidden;margin-bottom:7px;border:2px solid transparent}
+#thumbs [aria-pressed=true] .mini {border-color:var(--gold)}
+#thumbs [aria-pressed=true] {color:var(--gold)}
+#thumbs button:hover .mini {border-color:var(--ink)}
+aside {padding-top:3px}
+aside p {font-size:.96rem}
+aside h2 {margin:10px 0 16px}
+aside small {color:var(--blue)}
+aside hr {margin:20px 0;border:0;border-top:1px solid var(--line)}
+[hidden] {display:none!important}
+#rates {margin-top:19px}
+#rates p {display:flex;gap:16px;line-height:1.25;font-size:.83rem}
+#rates span {flex:1;color:var(--soft)}
+#rates strong {display:block;font:400 clamp(1.7rem,2.6vw,2.55rem)/1.3 Georgia,serif;color:var(--gold);font-variant-numeric:tabular-nums}
+#rates .muted,.muted {font-size:.82rem;color:#9caab3;margin-top:10px}
+.block {border-top:1px solid var(--line);padding:30px 0 8px;margin-top:35px}
+.block h2 {margin:5px 0 12px}
+.triad,.editor {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:25px}
+.card {border-top:2px solid var(--line);padding-top:14px}
+.card.winner {border-color:var(--gold)}
+.card small {display:block;margin-bottom:4px}
+.card p {font-size:.94rem;margin-top:12px}
+figcaption {font-size:.9rem;line-height:1.45;color:var(--soft);padding-top:9px}
+figure img,.card img,.card a {width:100%;display:block}
+.card h3 {margin-bottom:18px}
+.card img {margin:8px 0}
+.card img,.editor img {background:var(--surface)}
+footer {border-top:1px solid var(--line);margin-top:34px;flex-wrap:wrap}
+@media(max-width:1020px) {
+.layout {grid-template-columns:1fr}
+aside {display:grid;grid-template-columns:1fr 1fr;gap:18px}aside hr {display:none}
+#rates {grid-column:1/-1;max-width:390px;margin:0}
+.intro {align-items:start;flex-direction:column;gap:10px}.intro p {text-align:left}
+}
+@media(max-width:720px) {
+#thumbs {grid-template-columns:repeat(3,minmax(0,1fr))}
+header,.links {flex-wrap:wrap;margin-left:0}
+header,nav {gap:12px}
+.layout,.triad,.editor,aside {grid-template-columns:minmax(0,1fr)}
+.controls input {width:100%}
+#stage .flag {bottom:6px;font-size:.68rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><strong>GEngine &nbsp; / &nbsp; Stage 3C &nbsp; · &nbsp; G1</strong>
+<nav aria-label="Review sections"><a href="#views">Cameras</a><a href="#fixtures">Fixtures</a><a href="#editor">Editor</a>
+<a href="STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G1_REVIEW.md">Technical review ↗</a></nav></header>
+<main>
+<section id="views" aria-label="Camera comparison">
+<div class="intro row"><h1>Sponza Night Gameplay</h1><p>Live lighting with sparse indirect preview<br>Release x64 &nbsp; · &nbsp; 1920 × 1080 &nbsp; · &nbsp; 4× MSAA &nbsp; · &nbsp; 16× AF</p></div>
+<div class="layout">
+<div>
+<div id="stage">
+<img id="live" alt="Moon Court in the ordinary Release Editor" src="../../../logs/pre_editor/gameplay-g1/finalEditor/court.png">
+<img id="ref" alt="Moon Court offline control" src="../../../logs/pre_editor/gameplay-g1/reference/Moon%20Court.png" hidden>
+<span class="flag a">Editor · AgX Base</span><span class="flag b">Cycles · Medium High Contrast</span>
+</div>
+<div class="controls">
+<button id="solo" aria-pressed="true">Editor</button>
+<button id="split" aria-pressed="false">Compare Cycles</button>
+<input type="range" id="wipe" min="0" max="100" value="50" aria-label="Width of Editor view in percent" hidden>
+<div class="links"><a id="full" href="../../../logs/pre_editor/gameplay-g1/finalEditor/court.png" target="_blank" rel="noopener">Full window ↗</a>
+<a id="raw" href="../../../logs/pre_editor/gameplay-g1/reference/Moon%20Court.png" target="_blank" rel="noopener">Reference ↗</a></div>
+</div>
+<nav id="thumbs" aria-label="Camera selection">
+<button data-id="court" data-name="Moon Court" data-note="Follow the warm reflection down from each lantern. The cold band crosses the paving and climbs the right pier. The lion stays in a separate pool of amber light." data-a="51.5" data-b="51.8" aria-pressed="true"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/court.png" alt=""></span>Moon Court</button>
+<button data-id="silk" data-name="Silk Arcade" data-note="Look for light across the successive vaults, the weave of the red curtain and the dark window reveals. The sparse field brightens some folds." data-a="75.5" data-b="78.0" aria-pressed="false"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/silk.png" alt=""></span>Silk Arcade</button>
+<button data-id="lion" data-name="Lion relief" data-note="Two lanterns graze the carving from opposite sides. The face catches both, and the window reveal on the left stays dark. Small recesses still need contact refinement." aria-pressed="false"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/lion.png" alt=""></span>Lion relief</button>
+<button data-id="floor" data-name="Floor lanterns" data-note="Look at the edge of the gilt ring and the soft pool around the foot. The warm highlight breaks over individual stones. The live source approximates the glass at a single point." aria-pressed="false"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/floor.png" alt=""></span>Floor lanterns</button>
+<button data-id="hanging" data-name="Hanging lanterns" data-note="The ceiling takes the warm light above the opaque cap. This deliberate approximation avoids the deep cap shadow in the original. The brightest panes have little tonal detail." aria-pressed="false"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/hanging.png" alt=""></span>Hanging lanterns</button>
+<button data-id="grazing" data-name="Grazing paving" data-note="Both floor lanterns remain in view at a camera height of 28 cm. Look for warm highlights on the uneven paving and the cool moonlit strip beyond." aria-pressed="false"><span class="mini"><img src="../../../logs/pre_editor/gameplay-g1/finalEditor/grazing.png" alt=""></span>Grazing paving</button>
+</nav>
+</div>
+<aside>
+<div aria-live="polite"><small id="ordinal">Camera 01 / 06</small><h2 id="name">Moon Court</h2>
+<p id="note">Follow the warm reflection down from each lantern. The cold band crosses the paving and climbs the right pier. The lion stays in a separate pool of amber light.</p></div>
+<div id="rates"><p><span>Stationary FPS<strong id="still">51.5</strong></span><span>Moving FPS<strong id="move">51.8</strong></span></p>
+<p class="muted">Uncapped &nbsp; · &nbsp; RTX 3070 Laptop &nbsp; · &nbsp; 4 s each</p></div>
+<div><hr><small>What you are seeing</small>
+<p style="margin-top:9px">One live moon and 29 paired Points. The complete High Fidelity surface bake awaits review.</p>
+<p class="muted" id="caption">The two Cycles controls retain the approved contrast look. The Editor uses AgX Base. Both are at +1.43 EV. The comparison shows the original display images.</p>
+<p class="muted">The frame fits the Editor viewport to this panel. Open the full window to see every control.</p>
+</div>
+</aside></div>
+</section>
+<section id="fixtures" class="block"><small>Two placements &nbsp; / &nbsp; Three configurations</small><h2>From filigree to frosted glass</h2>
+<p>Each column shows the same hanging and floor positions in the retained Night scene. Only that pair changes. These are 32-sample CPU Cycles studies. The final room uses architecture to shadow the Points.</p>
+<div class="triad">
+<article class="card"><small>A</small><h3>Cinematic control</h3>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/A%20Hanging%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/A%20Hanging%20lanterns.png" alt="Hanging fixture in the Cinematic control study"></a>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/A%20Floor%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/A%20Floor%20lanterns.png" alt="Floor fixture in the Cinematic control study"></a>
+<p>The cage casts a strong cap shadow. Thin ribs leave small apertures and a bright reflection on the metal. The pair uses 10,342 triangles.</p></article>
+<article class="card"><small>B</small><h3>Bistro globe</h3>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/B%20Hanging%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/B%20Hanging%20lanterns.png" alt="Hanging fixture in the Bistro globe study"></a>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/B%20Floor%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/B%20Floor%20lanterns.png" alt="Floor fixture in the Bistro globe study"></a>
+<p>The open globe lights the vault and spreads warmth over the paving. It reads as a modern bulb here. The pair uses 636 triangles.</p></article>
+<article class="card winner"><small>C &nbsp; · &nbsp; Selected</small><h3>Octagonal lantern</h3>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/C%20Hanging%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/C%20Hanging%20lanterns.png" alt="Hanging fixture in the Octagonal lantern study"></a>
+<a href="../../../logs/pre_editor/gameplay-g1/paired/C%20Floor%20lanterns.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/paired/C%20Floor%20lanterns.png" alt="Floor fixture in the Octagonal lantern study"></a>
+<p>The frame restores a period silhouette. The broad panes stay continuous, and the brass foot catches a narrow warm highlight. The pair uses 1,508 triangles.</p></article>
+</div></section>
+<section id="editor" class="block"><small>Ordinary Release Editor</small><h2>Inspect the rig</h2>
+<p>Open <strong>GEngine Showcase</strong> and double-click <strong>Sponza Night Gameplay</strong> in Showcase. Select a camera, maximize the viewport, then choose <strong>Free View → Pilot Camera</strong>. Press Esc to leave the camera unchanged.</p>
+<div class="editor">
+<figure><a href="../../../logs/pre_editor/gameplay-g1/finalEditor/edit.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/finalEditor/edit.png" alt="The scene has its own field and local capture. Moon Court is the primary camera."></a><figcaption>The scene has its own field and local capture. Moon Court is the primary camera.</figcaption></figure>
+<figure><a href="../../../logs/pre_editor/gameplay-g1/finalEditor/authoring.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/finalEditor/authoring.png" alt="Select the lamp directly in the viewport. Votive lantern 27 owns the model and its transform."></a><figcaption>Select the lamp directly in the viewport. Votive lantern 27 owns the model and its transform.</figcaption></figure>
+<figure><a href="../../../logs/pre_editor/gameplay-g1/finalEditor/point27.png" target="_blank" rel="noopener"><img loading="lazy" src="../../../logs/pre_editor/gameplay-g1/finalEditor/point27.png" alt="Search for 27 in the Hierarchy and select Point 27 to inspect the paired light and its range."></a><figcaption>Search for 27 in the Hierarchy and select Point 27 to inspect the paired light and its range.</figcaption></figure>
+</div></section>
+</main><footer><span>Stage 3C &nbsp; · &nbsp; Open and unpublished &nbsp; · &nbsp; Owner review</span>
+<a href="../../../logs/pre_editor/gameplay-g1/finalEditor/timings.json">Measured intervals ↗</a><a href="#views">Back to cameras ↑</a></footer>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const buttons=Array.from(document.querySelectorAll('#thumbs button'));
+function update(){
+  const width=el('stage').clientWidth*Number(el('wipe').value)/100;
+  el('stage').style.setProperty('--wipe',el('wipe').value+'%');
+  const flags=el('stage').querySelectorAll('.flag');
+  flags[0].hidden=width<158;
+  flags[1].hidden=el('stage').clientWidth-width<218;
+}
+window.addEventListener('resize',update);
+function compare(active){
+  active=active && !el('split').hidden;
+  el('ref').hidden=el('wipe').hidden=!active;
+  el('stage').classList.toggle('split',active);
+  el('solo').setAttribute('aria-pressed',String(!active));
+  el('split').setAttribute('aria-pressed',String(active));
+  update();
+}
+function select(b){
+  const item=b.dataset, paired=!!item.a;
+  const keep=el('stage').classList.contains('split');
+  for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn===b));
+  el('live').src=el('full').href=b.querySelector('img').src;
+  el('live').alt=item.name+' in the ordinary Release Editor';
+  el('name').textContent=item.name;
+  el('ordinal').textContent='Camera 0'+(buttons.indexOf(b)+1)+' / 06';
+  el('note').textContent=item.note;
+  el('split').hidden=el('raw').hidden=el('rates').hidden=!paired;
+  el('solo').hidden=!paired;
+  if(paired){
+    el('ref').src=el('raw').href='../../../logs/pre_editor/gameplay-g1/reference/'+encodeURIComponent(item.name)+'.png';
+    el('ref').alt=item.name+' offline control';
+    el('still').textContent=item.a;
+    el('move').textContent=item.b;
+  }
+  el('caption').hidden=!paired;
+  compare(keep && paired);
+}
+for(const btn of buttons)btn.addEventListener('click',()=>select(btn));
+el('solo').addEventListener('click',()=>compare(false));
+el('split').addEventListener('click',()=>{compare(true);el('wipe').focus()});
+el('wipe').addEventListener('input',update);
+</script>
+</body>
+</html>

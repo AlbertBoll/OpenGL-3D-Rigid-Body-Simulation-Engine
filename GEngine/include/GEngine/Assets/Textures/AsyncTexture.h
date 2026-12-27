@@ -3,6 +3,7 @@
 #include "Assets/AsyncUploadQueue.h"
 #include "Assets/Textures/Texture.h"
 #include <variant>
+#include <array>
 
 namespace GEngine::Asset
 {
@@ -17,6 +18,8 @@ namespace GEngine::Asset
         // Uncompressed source texels, normalized to the canonical row/column orientation.
         std::vector<unsigned char> rgbe;
         std::shared_ptr<void> preparationLease;
+        // Optional scene-linear channel gains in the authenticated HDR source.
+        std::array<float,3> linearGain{1.f,1.f,1.f};
     };
     [[nodiscard]] std::expected<RadiancePanorama,TextureError> DecodeRadiancePanorama(
         const std::filesystem::path&, const std::atomic_bool* cancel = nullptr, bool identityOnly = false);

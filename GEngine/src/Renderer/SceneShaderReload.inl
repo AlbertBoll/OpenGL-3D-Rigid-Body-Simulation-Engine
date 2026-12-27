@@ -51,8 +51,9 @@ namespace SceneShaders
     Recipe SurfaceRecipe(const SceneShaderRecipe& recipe, Asset::ShaderVariantKey key)
     {
         Recipe result;
-        result.inspectPacked = [blocks=recipe.SurfaceBlocks(),profile=key.value==1 || key.value==2](const Asset::Shader& shader) {
-            return InspectPacked(shader,false,{},blocks,profile);
+        result.inspectPacked = [blocks=recipe.SurfaceBlocks(),profile=key.value==1 || key.value==2,
+                                mixed=LayoutOf(recipe.receiver)==LightmapLayout::MixedSurface](const Asset::Shader& shader) {
+            return InspectPacked(shader,false,{},blocks,profile,mixed);
         };
         result.receiver = recipe.kind == SceneMaterialKind::Lit && recipe.authored.has_value();
         result.primary = result.receiver;
@@ -271,7 +272,7 @@ struct SceneShaderReloadState
                 if (const auto& error = inputs->stages.at(name).error; !error.empty()) return Reject(error);
             auto& item = job->replacements.emplace_back(target);
             if (const auto slot = target->slot.lock())
-                item.realize = target->recipe.receiver && slot->submitted;
+                item.realize = target->recipe.prepareDispatch || (target->recipe.receiver && slot->submitted);
         }
         if (job->replacements.empty())
         {
@@ -517,8 +518,10 @@ SceneShaderReload::SceneShaderReload(const std::filesystem::path& cacheDirectory
         "environment_cube.frag", "environment_prefilter.frag", "environment_brdf.frag",
         "background.frag", "background.vert", "bloom.vert", "bloom_down.frag",
         "bloom_up.frag", "coverage.frag", "coverage.vert", "debug_color.frag",
+        "compact_visibility.vert", "compact_visibility.frag", "projected_replay.comp", "projected_footprint.comp",
         "debug_line.frag", "debug_line.vert", "depth_prepass.frag", "depth_prepass.vert",
         "display.comp", "environment.vert", "fullscreen.vert", "helper.vert",
+        "local_bounce.vert", "local_bounce.frag", "local_bounce.comp",
         "selection_composite.frag", "selection_resolve.frag", "selection_tiles.comp", "shadow_directional.geom",
         "shadow_indirect.frag", "shadow_indirect.vert", "shadow_point.geom", "sun_bounds.comp", "surface.vert",
         "unlit.frag",

@@ -385,7 +385,7 @@ namespace GEngine::EditorCore
         if(!std::isfinite(camera.nearPlane)||!std::isfinite(camera.farPlane)||camera.nearPlane<=0||camera.farPlane<=camera.nearPlane)
             return "Clipping planes require 0 < near < far.";
         ::GEngine::CameraSnapshotDesc desc;
-        desc.projection=camera.projection;desc.verticalFovRadians=camera.verticalFovRadians;
+        desc.projection=camera.projection;desc.verticalFovRadians=camera.verticalFovRadians;desc.shiftY=camera.shiftY;
         desc.orthographicHeight=camera.orthographicHeight;desc.nearPlane=camera.nearPlane;desc.farPlane=camera.farPlane;
         if(!::GEngine::CameraSnapshot::Create(desc))return "Projection is outside the renderer's finite, invertible range.";
         constexpr std::array<float,5> cascades{20,40,100,500,1000};

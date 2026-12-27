@@ -119,6 +119,10 @@ def procedural(g):
 
 
 class Snapshot:
+    # Consumers opting into instancing must address draws by owner and slot,
+    # never by the identity of the shared Blender mesh.
+    share_primitives = False
+
     def __init__(self, descriptor, scene_file):
         self.root = descriptor.resolve().parent
         self.inputs, self.assets, self.counts = {}, {}, Counter()
@@ -219,21 +223,26 @@ class Snapshot:
 
         defaults = {(b["node"],b["mesh"],b["primitive"]):b for b in model.get("defaultBindings",())}
         parts = []
+        shared = {}
         for i,node in enumerate(model["nodes"]):
             for j in node["meshes"]:
                 for k,prim in enumerate(gltf["meshes"][j]["primitives"]):
                     if prim.get("mode",4) != 4:
                         raise ValueError(f"Non-triangle primitive in {source}")
-                    a = {n:array(v) for n,v in prim["attributes"].items() if n in ("POSITION","NORMAL","TEXCOORD_0","TANGENT")}
-                    indices = array(prim["indices"]) if "indices" in prim else np.arange(len(a["POSITION"]))
                     slot = model["meshes"][j]["primitives"][k]
-                    if indices.size != slot["indexCount"]:
-                        raise ValueError(f"Mesh descriptor disagrees with source: {source}")
-                    uv = a.get("TEXCOORD_0")
-                    if uv is not None:
-                        uv = uv.copy()
-                        uv[:,1] = 1 - uv[:,1]
-                    mesh = mesh_data(node["name"], a["POSITION"], indices, uv, a.get("NORMAL"), a.get("TANGENT"))
+                    mesh = shared.get((j, k))
+                    if mesh is None:
+                        a = {n:array(v) for n,v in prim["attributes"].items() if n in ("POSITION","NORMAL","TEXCOORD_0","TANGENT")}
+                        indices = array(prim["indices"]) if "indices" in prim else np.arange(len(a["POSITION"]))
+                        if indices.size != slot["indexCount"]:
+                            raise ValueError(f"Mesh descriptor disagrees with source: {source}")
+                        uv = a.get("TEXCOORD_0")
+                        if uv is not None:
+                            uv = uv.copy()
+                            uv[:,1] = 1 - uv[:,1]
+                        mesh = mesh_data(node["name"], a["POSITION"], indices, uv, a.get("NORMAL"), a.get("TANGENT"))
+                        if self.share_primitives:
+                            shared[j, k] = mesh
                     key = (i,j,k)
                     parts.append((key, mesh, node_world(i), defaults.get(key, model["materials"][slot["slot"]])))
         self.counts["uniqueModels"] += 1

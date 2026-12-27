@@ -20,6 +20,9 @@ namespace GEngine::SceneShaders
         bool environment{};
         // Only typed triangle receivers have a known, safe first-use draw.
         bool receiver{}, primary{};
+        // Opt in only for a known compute kernel with no sampler aliases.
+        // Its importer dispatch has zero groups and no scene bindings.
+        bool prepareDispatch{};
         // A custom recipe first validates the authored interface, then applies
         // the same material packing adapter as its initial publication.
         std::function<void(Variant&)> materialPack;
@@ -37,6 +40,9 @@ namespace GEngine::SceneShaders
     // The optional adapter specializes a template before canonical packing.
     Recipe Files(std::string label, std::initializer_list<Input> roots, std::uint32_t key = 0,
                  std::string defines = {}, std::function<void(Asset::ShaderStage, std::string&)> adapter = {});
+    Recipe MaskReplay(bool extended,bool reflected=false);
+    enum class PlanarPass { None, Capture, Masked, MaskedExtended, Receiver };
+    Recipe Planar(PlanarPass);
     Asset::ShaderCreationResult Create(const Recipe&, std::string* geometry = nullptr);
     Asset::ShaderCreationResult CreateFromFiles(std::span<const std::string> paths);
     // Called by resumable loading paths. False means retry next frame.

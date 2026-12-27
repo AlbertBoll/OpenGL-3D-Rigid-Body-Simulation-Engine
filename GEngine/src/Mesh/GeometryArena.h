@@ -9,6 +9,7 @@ namespace GEngine::GeometryArena {
         GLenum type{};
         unsigned firstIndex{};
         GLint baseVertex{};
+        GLuint elements{},indexCapacity{};
     };
     struct Command {
         GLuint count, instances, firstIndex;
@@ -18,6 +19,19 @@ namespace GEngine::GeometryArena {
     static_assert(sizeof(Command)==20);
     bool SupportsObjectDraws();
     Range Resolve(const GpuMesh& mesh);
+
+    // A compact fit of a static triangle range, independent of its material.
+    // Mesh-wide bounds can include several unrelated walls and their trim.
+    struct PlanePatch {
+        glm::vec3 origin{}, normal{}, lo{}, hi{};
+        float area{}, deviation{};
+    };
+    struct SurfaceRange {
+        glm::vec3 lo{}, hi{};
+        float area{};
+        std::vector<PlanePatch> planes;
+    };
+    const SurfaceRange* Surface(const GpuMesh&,std::size_t submesh);
 }
 
 namespace GEngine::ShadowGeometry {

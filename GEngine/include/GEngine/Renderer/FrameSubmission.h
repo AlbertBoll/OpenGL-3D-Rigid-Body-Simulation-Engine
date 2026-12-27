@@ -198,6 +198,7 @@ namespace GEngine
         EntityRenderId auxiliaryView{}; // Optional transient owner of independent picking and outline history.
         std::shared_ptr<const EnvironmentGeneration> environmentLighting;
         float iblIntensity{1.f};
+        bool localDiffuseBounce{};
         std::optional<LocalProbeLighting> localProbe;
         std::shared_ptr<const IrradianceField> irradianceField;
         std::shared_ptr<const ReflectionVisibility> reflectionVisibility;
@@ -248,6 +249,13 @@ namespace GEngine
     // sampler budget. Each page owns two independently leased depth layers.
     inline constexpr unsigned SpotShadowPageBindings=3, SpotShadowPageLayers=2;
     inline constexpr unsigned MaxViewSpotShadows=SpotShadowPageBindings*SpotShadowPageLayers;
+    // Result of the actual submission, independent of the document request.
+    // Pending means that the GPU has not confirmed the new field yet.
+    enum class LocalDiffuseState { Off, Pending, Active, Fallback };
+    enum class MixedReflectionState : unsigned char {
+        Off, Forward, PreparingHybrid, PreparingQueue, Hybrid, Queued, HybridFallback, QueueFallback
+    };
+
     struct FrameSubmissionStats
     {
         struct OwnedShadow
@@ -270,6 +278,9 @@ namespace GEngine
             bool completeReceiver{},profileReceiver{},compactReceiver{};
             std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
             bool tiled{},recordsReused{},assignmentReused{},materialsReused{};
+            MixedReflectionState mixedReflections{};
+            LocalDiffuseState localDiffuse{};
+            const char* localDiffuseReason{}; // Static lifetime, only for fallback.
         } lighting;
         std::size_t shadowDraws{}, pickDraws{}, colorDraws{}, helperDraws{}, skyDraws{};
         std::size_t opaqueDraws{}, maskedDraws{}, transparentDraws{};

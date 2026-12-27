@@ -129,7 +129,8 @@ void StartRequired()
     job->required = true;
     job->inputs = published;
     for (auto& target : required)
-        job->replacements.emplace_back(target).realize = target->recipe.primary;
+        job->replacements.emplace_back(target).realize =
+            target->recipe.primary || target->recipe.prepareDispatch;
     Log::GetCoreLogger()->info("Shader programs required qpc={} count={}", SDL_GetPerformanceCounter(), required.size());
     importer.Submit([this, job] { job->Run(cache); });
     build = std::move(job);

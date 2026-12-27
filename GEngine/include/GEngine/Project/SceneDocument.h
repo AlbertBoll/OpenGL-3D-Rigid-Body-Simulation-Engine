@@ -185,6 +185,10 @@ namespace GEngine::Project
     {
         std::string uri, sha256;
         float fallbackSkyScale=1.f;
+        // A missing optional indirect return leaves live lighting intact.
+        bool analyticIndirect{};
+        // GELM0008 is a directory only. Its live fallback has no baked term.
+        bool mixedSurface{}, diagnostic{};
         bool ValidScale() const noexcept { return fallbackSkyScale>=0.f && fallbackSkyScale<=1.f; }
         bool operator==(const DirectionalLightmapReference&) const = default;
     };
@@ -207,7 +211,13 @@ namespace GEngine::Project
         std::optional<ReflectionVisibilityReference> reflectionVisibility;
         std::optional<DirectionalLightmapReference> directionalLightmap;
         bool correlatedDirectSpecular{};
+        bool localDiffuseBounce{}; // Additional live diffuse transfer in an otherwise unbaked view.
         bool UsesIrradianceField() const noexcept {return irradianceField && irradianceField->enabled;}
+        // Correlated direct specular uses a receiver variant, but supplies no diffuse transport.
+        bool AllowsLocalDiffuseBounce() const noexcept {
+            return !directionalLightmap && !localProbe && !UsesIrradianceField() &&
+                   !reflectionVisibility && lightingSha256.empty();
+        }
         bool NeedsIndirectReceiver() const noexcept {return UsesIrradianceField() || reflectionVisibility || directionalLightmap || correlatedDirectSpecular;}
         Vec3f backgroundColor{.147f,.160f,.184f}, gradientTop{.16f,.25f,.38f}, gradientBottom{.045f,.054f,.076f};
         ShadowQualityDesc shadows{};
@@ -233,7 +243,16 @@ namespace GEngine::Project
             const auto& uri=directionalLightmap->uri;
             return uri.substr(0,uri.size()-5)+".gehf";
         }
+        bool MixedSurface() const noexcept { return directionalLightmap && directionalLightmap->mixedSurface; }
         bool ValidLighting() const noexcept {
+            if(directionalLightmap && directionalLightmap->diagnostic && !MixedSurface())return false;
+            if(MixedSurface() && (directionalLightmap->analyticIndirect || directionalLightmap->fallbackSkyScale!=1.f ||
+               localProbe || reflectionVisibility || UsesIrradianceField() || localDiffuseBounce ||
+               lightingQuality==LightingQuality::Balanced))return false;
+            if(directionalLightmap && directionalLightmap->analyticIndirect)
+                return lightingQuality==LightingQuality::Standard && lightingSha256.empty() &&
+                    directionalLightmap->fallbackSkyScale==1.f && !localProbe && !reflectionVisibility &&
+                    !UsesIrradianceField() && !localDiffuseBounce;
             if(lightingQuality==LightingQuality::Standard)return lightingSha256.empty();
             return (lightingQuality==LightingQuality::HighFidelity || lightingQuality==LightingQuality::Balanced) &&
                 directionalLightmap && !UsesIrradianceField() &&
@@ -271,7 +290,8 @@ namespace GEngine::Project
         // inventories this document before preparing the first GPU payload.
         static Result<std::unique_ptr<SceneDocument>> StageOpen(const Descriptor&, EngineContext&);
         static Result<std::unique_ptr<SceneDocument>> StageSandbox(Descriptor, EngineContext&);
-        Result<void> AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap = {});
+        Result<void> AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap = {},
+                                      bool optionalMapUnavailable = false);
         // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
         Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved,
@@ -385,6 +405,8 @@ namespace GEngine::Project
         Result<void> SetViewSettings(const SceneViewSettings&);
         // Advance a live selection while the old lighting is displayed.
         // On success true means published. Cancel when abandoning a request.
+        bool MixedLightingPending() const;
+        Result<bool> AdvanceMixedLighting();
         Result<bool> AdvanceLightingQuality(LightingQuality);
         void CancelLightingQuality();
         Result<void> SetLightingQuality(LightingQuality);

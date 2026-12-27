@@ -1,9 +1,42 @@
 #version 450 core
 #ifndef GENGINE_MESH_COMPUTE
+// The third opaque program on an opponent surface is selected only for
+// an indexed GELM, a current depth-only owner, UV response materials and
+// one disk sun. The correlated variant admits a specular-only capture
+// and finite quadratic-window Points. Both exclude projections and fields.
+#if defined(PROFILE_SHADOW_RECEIVER) && !defined(PROFILE_NO_FINITE_SUN) && defined(GENGINE_SHARED_OPAQUE_MATERIAL) && defined(GENGINE_EXTENDED_PBR) && defined(GENGINE_SURFACE_OPPONENT) && defined(GENGINE_SURFACE_REGIONS) && defined(GENGINE_REFLECTION_VISIBILITY) && !defined(GENGINE_REFLECTION_RADIANCE) && !defined(GENGINE_IRRADIANCE_FIELD) && !defined(GENGINE_STATIC_SUPPORT_DIAGNOSTIC)
+#define GE_INDEXED_SUN
+#if defined(GENGINE_CORRELATED_DIRECT) && defined(GENGINE_LOCAL_PROBE)
+#define GE_INDEXED_POINTS
+#endif
+#undef GENGINE_PROJECTED_VIEW
+#endif
+// This profile is paired only with an admitted hybrid and a verified
+// point list. The complete receiver still supports all lights, shadow
+// filters, layered glossy planes, queued and inline reference modes.
+#if defined(GENGINE_MIXED_SURFACE) && defined(PROFILE_SHADOW_RECEIVER) && defined(GENGINE_SHARED_OPAQUE_MATERIAL)
+#define GE_MIXED_POINTS
+#endif
 //out vec4 FragColor;
 
 layout(location = 0) out vec4 FragColor;
 uniform bool geLinearHdr = false;
+#if defined(GENGINE_PLANAR_CAPTURE) || defined(GENGINE_PLANAR_RECEIVER)
+uniform vec4 geReflector;
+#endif
+#ifdef GENGINE_PROJECTED_VIEW
+uniform vec4 geMirrorPlane;
+uniform float geMirrorPass;
+float geMirrorCoverage=1.;
+// Keep the plain light profile free of receiver work. Mapped
+// single-sun and mixed point profiles can receive native sharp hits.
+#if defined(GENGINE_SHARED_OPAQUE_MATERIAL) && (!defined(PROFILE_SHADOW_RECEIVER) || defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SPATIAL_BOUNDS) || defined(GE_MIXED_POINTS))
+#define GE_PROJECTED_RECEIVER
+#endif
+#endif
+#if defined(GENGINE_PLANAR_RECEIVER) || defined(GE_PROJECTED_RECEIVER)
+layout(binding=0,rgba16f) readonly uniform image2DMS geReflectedView;
+#endif
 // Entity IDs belong to the dedicated integer picking pass.
 
 in VS_OUT {
@@ -117,6 +150,12 @@ uniform vec3 emissive;
 #ifdef GENGINE_EXTENDED_PBR
 uniform sampler2D emissiveMap;
 uniform uint materialChannels;
+uniform vec4 workingColor;
+uniform vec4 workingFinish;
+uniform vec2 workingSheet;
+#if defined(GENGINE_VIEW_LIGHTS) && !defined(GENGINE_MESH_LIGHTS) && !defined(GENGINE_MIXED_SURFACE)
+#define GE_SURFACE_RESPONSE
+#endif
 #define SCALAR_CHANNEL(shift) ((materialChannels >> shift) & 3u)
 #else
 #define SCALAR_CHANNEL(shift) 0
@@ -134,15 +173,42 @@ vec3 unitOr(vec3 v, vec3 fallback)
 }
 
 #ifndef GENGINE_MESH_COMPUTE
+#ifdef GE_SURFACE_RESPONSE
+#ifdef GE_INDEXED_SUN
+bool geResponse() { return true; }
+vec3 geWorldX,geWorldY;
+vec2 geTexelX,geTexelY;
+#else
+bool geResponse() { return workingSheet.x!=0.; }
+#endif
+bool geThin() { return workingSheet.y>0.; }
+vec3 geShadingPlane;
+vec3 geSheetTint;
+// Keep the actual incident E/pi selected by the front diffuse provider.
+// Sheen uses the same support, visibility, fallbacks and probe blend.
+vec3 geFrontIncident=vec3(0.);
+vec3 geUseDiffuse(vec3 value){geFrontIncident=value;return value;}
+bool geOpposite=false;
+bool geFront() { return gl_FrontFacing!=geOpposite; }
+#else
+#define geUseDiffuse(value) (value)
+bool geResponse() { return false; }
+bool geThin() { return false; }
+bool geFront() { return gl_FrontFacing; }
+#endif
+bool geReceives(float cosine) { return cosine>0. || geThin(); }
+
 // A sample-frequency invocation does not require ordinary interpolants
 // to be at the sample. Match the material and basis to the surface address.
-#ifdef GENGINE_MESH_LIGHTS
+#if defined(GENGINE_MESH_LIGHTS) || defined(GENGINE_MIXED_SURFACE)
 #define GE_SURFACE_INPUT(varyingValue) interpolateAtSample(varyingValue,gl_SampleID)
+#elif defined(GE_SURFACE_RESPONSE) && defined(GENGINE_SURFACE_LIGHTING)
+#define GE_SURFACE_INPUT(varyingValue) (geResponse()?interpolateAtSample(varyingValue,gl_SampleID):(varyingValue))
 #else
 #define GE_SURFACE_INPUT(varyingValue) (varyingValue)
 #endif
 
-#ifdef GENGINE_MESH_LIGHTS
+#if defined(GENGINE_MESH_LIGHTS) || defined(GENGINE_MIXED_SURFACE)
 float meFilterRoughness(float roughness,vec3 smoothN) {
     // Projected-space geometric GGX filtering. Use the maximum eigenvalue
     // of the smooth-normal covariance over one MSAA stratum. Texture
@@ -157,6 +223,9 @@ float meFilterRoughness(float roughness,vec3 smoothN) {
     return sqrt(sqrt(min(1.,alpha*alpha+min(.18,kernel))));
 }
 
+#endif
+
+#if defined(GENGINE_MESH_LIGHTS) || defined(GENGINE_MIXED_SURFACE) || defined(GE_SURFACE_RESPONSE)
 vec3 meValidNormal(vec3 N,vec3 V,vec3 g) {
     // When a smooth normal sends the reflected ray below the surface,
     // find the shortest correction towards the face in that normal plane.
@@ -177,15 +246,35 @@ vec3 meValidNormal(vec3 N,vec3 V,vec3 g) {
 }
 #endif
 
+// Mirroring clip positions reverses the orientation of the screen
+// Jacobian. Vertex tangents and authored per-side bases remain in world
+// space. Only signed derivative products need the handedness correction.
+vec3 viewOriented(vec3 v)
+{
+#ifdef GENGINE_PROJECTED_VIEW
+    if(geMirrorPass<0.)return -v;
+#endif
+    return v;
+}
+
 vec3 getNormalFromMap(vec2 uvs,vec3 encoded)
 {
+#ifdef GE_INDEXED_SUN
+    vec3 Q1=geWorldX,Q2=geWorldY;
+    vec2 st1=geTexelX,st2=geTexelY;
+#else
+    vec3 Q1 = dFdx(fs_in.FragPos);
+    vec3 Q2 = dFdy(fs_in.FragPos);
+    vec2 st1 = dFdx(uvs);
+    vec2 st2 = dFdy(uvs);
+#endif
     vec3 tangentNormal = encoded * 2.0 - 1.0;
 #ifdef GENGINE_SHARED_OPAQUE_MATERIAL
     // Called only for a bound normal map. The original basic declaration used
     // a derivative basis, a negative bitangent and the authored green sign.
     if ((materialChannels & 127u) == 0u && (frameTextureMask & 32u) == 0u && normalConvention == 0) {
         vec3 n = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
-        vec3 t = unitOr(dFdx(fs_in.FragPos) * dFdy(uvs).t - dFdy(fs_in.FragPos) * dFdx(uvs).t, vec3(0));
+        vec3 t = unitOr(viewOriented(Q1 * st2.t - Q2 * st1.t), vec3(0));
         vec3 b = -unitOr(cross(n, t), vec3(0));
         tangentNormal.xy *= normalStrength;
         return dot(b, b) == 0.0 ? n : unitOr(mat3(t, b, n) * tangentNormal, n);
@@ -196,11 +285,6 @@ vec3 getNormalFromMap(vec2 uvs,vec3 encoded)
 #elif defined(GENGINE_TYPED_MATERIAL)
     tangentNormal.xy *= vec2(normalStrength, normalConvention == 0 ? normalStrength : -normalStrength);
 #endif
-    vec3 Q1 = dFdx(fs_in.FragPos);
-    vec3 Q2 = dFdy(fs_in.FragPos);
-    vec2 st1 = dFdx(uvs);
-    vec2 st2 = dFdy(uvs);
-
     // Preserve the existing material bitangent convention.
     vec3 N = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
 #ifdef GENGINE_EXTENDED_PBR
@@ -214,9 +298,13 @@ vec3 getNormalFromMap(vec2 uvs,vec3 encoded)
     dPdu -= N * dot(N, dPdu);
     if (dot(dPdu, dPdu) <= 1e-24) return N;
     vec3 T = normalize(dPdu);
-    vec3 B = cross(N, T) * (dot(cross(N, T), dPdv) < 0.0 ? -1.0 : 1.0);
+    float orientation=dot(cross(N, T), dPdv);
+    // A missing axis or coplanar sign witness has no handedness.
+    // Never infer a positive sign for an explicitly degenerate frame.
+    if(geResponse() && !(abs(orientation)>1.e-12))return N;
+    vec3 B = cross(N, T) * (orientation < 0.0 ? -1.0 : 1.0);
 #else
-    vec3 T = unitOr(Q1*st2.t - Q2*st1.t, vec3(0));
+    vec3 T = unitOr(viewOriented(Q1*st2.t - Q2*st1.t), vec3(0));
     vec3 B = -unitOr(cross(N, T), vec3(0));
     if (dot(B, B) == 0.0) return N;
 #endif
@@ -256,13 +344,23 @@ DirectSurface directSurface(vec3 N, vec3 V, vec3 albedo, float metallic, float r
 layout(binding = 19) uniform samplerCube geIrradiance;
 layout(binding = 20) uniform samplerCube gePrefiltered;
 layout(binding = 21) uniform sampler2D geBrdfLut;
-#ifdef GENGINE_IRRADIANCE_FIELD
+#if defined(GENGINE_TYPED_MATERIAL) && !defined(GENGINE_MESH_LIGHTS) && !defined(GENGINE_MESH_COMPUTE) && !defined(GENGINE_IRRADIANCE_FIELD) && !defined(GENGINE_DIRECTIONAL_LIGHTMAP) && !defined(GENGINE_REFLECTION_VISIBILITY)
+#if !defined(GENGINE_LOCAL_PROBE) || defined(GENGINE_CORRELATED_DIRECT)
+#define GE_LOCAL_RETURN 1
+#endif
+#endif
+#if defined(GENGINE_IRRADIANCE_FIELD) || defined(GE_LOCAL_RETURN)
 layout(std430,binding=6) readonly buffer GEngineIrradianceField {
     uvec4 geFieldGrid;
     vec4 geFieldWorld; // Origin and lookup cell width in native metres.
     vec4 geFieldLimits;
     uint geFieldWords[];
 };
+#endif
+#ifdef GE_LOCAL_RETURN
+#include "local_bounce.glsl"
+#endif
+#ifdef GENGINE_IRRADIANCE_FIELD
 uniform bool geShowUnsupported;
 bool geFieldSupported = false;
 
@@ -284,7 +382,10 @@ vec3 fieldIrradiance(vec3 shadingNormal)
     vec3 p=fs_in.FragPos;
     // Screen derivatives give the geometric side visible to this camera,
     // including the back side of a two-sided sheet and mirrored instances.
-    vec3 normal=unitOr(cross(dFdx(p),dFdy(p)),unitOr(fs_in.Normal,vec3(0,1,0)));
+    vec3 normal=unitOr(viewOriented(cross(dFdx(p),dFdy(p))),unitOr(fs_in.Normal,vec3(0,1,0)));
+#ifdef GE_SURFACE_RESPONSE
+    if(geOpposite)normal=-normal;
+#endif
     vec3 n=dot(shadingNormal,normal)<0.0 ? -shadingNormal : shadingNormal;
     float basis[9]=float[9](.28209479,.48860251*n.y,.48860251*n.z,.48860251*n.x,
         1.09254843*n.x*n.y,1.09254843*n.y*n.z,.31539157*(3.0*n.z*n.z-1.0),
@@ -427,7 +528,12 @@ vec3 probeReflectionDirection(vec3 position, vec3 ray)
 }
 #endif
 
-#ifdef GENGINE_DIRECTIONAL_LIGHTMAP
+// Analytic charts share lookup and side addressing, but never replace
+// environment diffuse or supply a broad specular lookup.
+#ifdef GENGINE_ANALYTIC_INDIRECT
+#define GE_LOCAL_RETURN 1
+#endif
+#if defined(GENGINE_DIRECTIONAL_LIGHTMAP) || defined(GENGINE_ANALYTIC_INDIRECT)
 layout(binding=25) uniform sampler2DArray geDirectionalLightmap;
 layout(std430,binding=7) readonly buffer GEngineLightmapUV { uint geLightmapWords[]; };
 uniform uint geLightmapFirst, geLightmapCharts;
@@ -552,12 +658,27 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     uint tri=geLightmapFirst+uint(gl_PrimitiveID);
 #ifdef GENGINE_SPATIAL_LIGHTMAP
     uint block=3u*(tri>>4u);
-    uint lane=2u*(tri&15u)+(gl_FrontFacing ? 0u : 1u);
+    uint lane=2u*(tri&15u)+(geFront() ? 0u : 1u);
     uint bit=1u<<lane;
     if((geLightmapWords[block]&bit)==0u)return false;
+#ifdef GE_INDEXED_SUN
+    // The reader verified mask == starts, a direct address for every
+    // present side, and zero charts. A GEHF hit needs no base lookup.
+    if(onlyVisibility)return false;
+    uint rank=uint(bitCount(geLightmapWords[block]&(bit-1u)));
+    uint chart=geLightmapWords[block+2u]+rank;
+    if((chart>>31u)==0u)chart=geLightmapWords[chart];
+    ivec2 xy=ivec2(chart&4095u,(chart>>12u)&4095u);
+    vec4 a=texelFetch(geDirectionalLightmap,ivec3(xy,0),0);
+    vec4 b=texelFetch(geDirectionalLightmap,ivec3(xy,1),0);
+    vec4 c=texelFetch(geDirectionalLightmap,ivec3(xy,2),0);
+#else
     uint starts=geLightmapWords[block+1u];
     uint rank=uint(bitCount(starts&(bit|(bit-1u))));
-    uint chart=geLightmapWords[geLightmapWords[block+2u]+rank-1u];
+    // A tagged row-major prefix already encodes the direct GELM0009
+    // address. Ordinary spatial runs still index their explicit words.
+    uint chart=geLightmapWords[block+2u]+rank-1u;
+    if((chart>>31u)==0u)chart=geLightmapWords[chart];
     vec2 size=vec2(textureSize(geDirectionalLightmap,0).xy);
     vec2 texel,du=vec2(0.),dv=vec2(0.);
     if((chart>>31u)!=0u){
@@ -588,10 +709,11 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     vec4 a=textureGrad(geDirectionalLightmap,vec3(uv,0.),du,dv);
     vec4 b=textureGrad(geDirectionalLightmap,vec3(uv,1.),du,dv);
     vec4 c=textureGrad(geDirectionalLightmap,vec3(uv,2.),du,dv);
+#endif
     float dc=dot(a.rgb,vec3(.2126,.7152,.0722));
     vec3 tint=a.rgb/max(dc,1.e-8);
     vec3 first=vec3(a.w,b.xy);
-    vec3 normal=dot(cross(dx,dy),fs_in.Normal)<0. ? -n : n;
+    vec3 normal=!geResponse() && dot(viewOriented(cross(dx,dy)),fs_in.Normal)<0. ? -n : n;
     irradiance=tint*surfaceLuminance(normal,dc,first,b,c);
     broadRadiance=needsBroad ? tint*surfaceLuminance(reflectedAxis,dc,first,b,c) : vec3(0.);
     fallbackWeight=0.;
@@ -600,7 +722,7 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     if(onlyVisibility)return false;
 #endif
 #ifdef GENGINE_SPARSE_LIGHTMAP
-    uint lane=2u*(tri&15u)+(gl_FrontFacing ? 0u : 1u);
+    uint lane=2u*(tri&15u)+(geFront() ? 0u : 1u);
     uint mask=geLightmapWords[2u*(tri>>4u)];
     uint bit=1u<<lane;
     if((mask&bit)==0u)return false;
@@ -609,13 +731,17 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
 #else
     // GELM0001 uses two words. GELM0002 uses an odd transform offset.
     bool pairs=(geLightmapCharts&1u)!=0u;
-    uint side=gl_FrontFacing ? 0u : 1u;
+    uint side=geFront() ? 0u : 1u;
     uint word=geLightmapWords[pairs ? tri : 2u*tri+side];
     uint chart=pairs ? ((word>>(16u*side))&65535u) : word;
     if(chart==0u)return false;
 #endif
     uint row=geLightmapCharts+4u*(chart-1u);
     uint axis=geLightmapWords[row];
+#ifdef GENGINE_PAGED_ANALYTIC
+    uint columns=axis>>2u;
+    axis&=3u;
+#endif
 #ifdef GENGINE_LIGHTMAP_CELLS
     bool discrete=(axis&4u)!=0u;
     axis&=3u;
@@ -641,8 +767,22 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     }
 #endif
     vec4 v[7];
+#ifdef GENGINE_PAGED_ANALYTIC
+    // Derivatives stay in chart space. The 4/2/1 texel halo contains the
+    // adjacent virtual texels at each mip, including across page corners.
+    vec2 texel=uv*size;
+    vec2 stride=size-8.;
+    uint pages=uint(textureSize(geDirectionalLightmap,0).z)/7u;
+    vec2 grid=vec2(columns,pages/columns);
+    vec2 cell=clamp(floor(texel/stride),vec2(0.),grid-1.);
+    uv=(texel-cell*stride+4.)/size;
+    int basePlane=7*(int(cell.y)*int(columns)+int(cell.x));
+    for(int i=0;i<7;++i)
+        v[i]=textureGrad(geDirectionalLightmap,vec3(uv,float(basePlane+i)),du,dv);
+#else
     for(int i=0;i<7;++i)
         v[i]=textureGrad(geDirectionalLightmap,vec3(uv,float(i)),du,dv);
+#endif
 #ifdef GENGINE_LIGHTMAP_CELLS
     if(discrete && v[6].w<0.){
         // Discontinuous charts never fade. -1 means no valid footprint.
@@ -655,7 +795,12 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     vec3 sh[9]=vec3[9](v[0].xyz,vec3(v[0].w,v[1].xy),vec3(v[1].zw,v[2].x),v[2].yzw,
                          v[3].xyz,vec3(v[3].w,v[4].xy),vec3(v[4].zw,v[5].x),v[5].yzw,v[6].xyz);
     // Preserve the authored tangent basis and normal texture, oriented to the visible side.
-    irradiance=bakedIrradiance(dot(cross(dx,dy),fs_in.Normal)<0.0 ? -n : n,sh);
+#ifdef GENGINE_ANALYTIC_INDIRECT
+    // The typed receiver already oriented the shading normal by face.
+    irradiance=bakedIrradiance(n,sh);
+#else
+    irradiance=bakedIrradiance(!geResponse() && dot(viewOriented(cross(dx,dy)),fs_in.Normal)<0.0 ? -n : n,sh);
+#endif
     // The wide cosine prefilter at the reflection vector uses the same
     // incident field, before receiver colour. Both finite hits and openings
     // are in this field. There is no analytic first-hit sun in the atlas.
@@ -740,12 +885,12 @@ struct SurfaceAddress {
     bool valid;
 };
 SurfaceAddress geAddress;
-bool locateSurface(vec3 p,out uvec3 ids,out vec3 weights,out bool region){
+bool locatePrimarySurface(vec3 p,out uvec3 ids,out vec3 weights,out bool region){
     region=false;
     uint tri=geLightmapFirst+uint(gl_PrimitiveID);
     if(tri>=geGeometry[3])return false;
     uint blk=16u+(tri>>4u)*2u;
-    uint bit=1u<<((tri&15u)*2u+(gl_FrontFacing?0u:1u));
+    uint bit=1u<<((tri&15u)*2u+(geFront()?0u:1u));
     uint mask=geGeometry[blk];
     if((mask&bit)==0u){
         weights=vec3(1,0,0);
@@ -841,6 +986,28 @@ bool locateSurface(vec3 p,out uvec3 ids,out vec3 weights,out bool region){
             return true;
         }
     }
+    return false;
+}
+
+bool locateSurface(vec3 p,out uvec3 ids,out vec3 weights,out bool region){
+    if(locatePrimarySurface(p,ids,weights,region))return true;
+#if defined(GENGINE_SURFACE_OPPONENT) && defined(GENGINE_SURFACE_REGIONS)
+    // Only a rejected footprint can need the second signed directory.
+    // Its complete leaves use the same directional coefficients as a
+    // primary region. An absent bit retains the certified GELM fallback.
+    if(geRegions[11]==4u){
+        uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+        if(tri>=geGeometry[3])return false;
+        uint block=geRegions[13]+2u*(tri>>4u);
+        uint bit=1u<<((tri&15u)*2u+(geFront()?0u:1u));
+        uint mask=geRegions[block];
+        if((mask&bit)==0u)return false;
+        uint root=geRegions[geRegions[block+1u]+uint(bitCount(mask&(bit-1u)))];
+        region=true;
+        weights=vec3(1.,0.,0.);
+        return packedRegion(root,p,ids);
+    }
+#endif
     return false;
 }
 
@@ -946,7 +1113,11 @@ void panelLight(uvec3 id,vec3 w,out vec3 sh[9]){
 bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
                         vec3 reflectedAxis, bool needsBroad, out vec3 broadRadiance)
 {
-    vec3 sdx=dFdx(fs_in.FragPos),sdy=dFdy(fs_in.FragPos),g=cross(sdx,sdy);
+#ifdef GE_INDEXED_SUN
+    vec3 sdx=geWorldX,sdy=geWorldY,g=cross(sdx,sdy);
+#else
+    vec3 sdx=dFdx(fs_in.FragPos),sdy=dFdy(fs_in.FragPos),g=viewOriented(cross(sdx,sdy));
+#endif
     vec3 w,sh[9];
     uvec3 ids;
     bool region;
@@ -970,7 +1141,11 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
         region=geAddress.region;
     }
     bool found=false;
+#ifdef GE_INDEXED_SUN
+    if(!hit)
+#else
     if(!hit || !needsBroad)
+#endif
         found=baseLightmap(hit,sdx,sdy,n,irradiance,fallbackWeight,reflectedAxis,needsBroad,broadRadiance);
     if(!hit)return found;
 #ifdef GENGINE_SURFACE_REGIONS
@@ -978,7 +1153,7 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
     else
 #endif
         panelLight(ids,w,sh);
-    irradiance=bakedIrradiance(dot(g,fs_in.Normal)<0.?-n:n,sh);
+    irradiance=bakedIrradiance(!geResponse() && dot(g,fs_in.Normal)<0.?-n:n,sh);
     broadRadiance=needsBroad?bakedIrradiance(reflectedAxis,sh):vec3(0.);
     fallbackWeight=0.;
     return true;
@@ -1153,7 +1328,7 @@ vec3 projectLayers(vec3 fallback,vec3 ray,vec3 geometric,float roughness)
         composite+=(1.-composite.a)*coverage*layer;
     }
     // Outside the capture frustum continue the same far-plane intersection
-    // into the existing cube. Its influence box is not a façade depth.
+    // into the existing cube. Its influence box is not a faÃƒÂ§ade depth.
     if(composite.a<1. && layers.z>z){
         vec3 hit=fs_in.FragPos-geLocalOrigin.xyz+ray*((layers.z-z)/forward);
         fallback=textureLod(geLocalPrefiltered,unitOr(hit,ray),roughness*geLocalMaximum.w).rgb*geLocalOrigin.w;
@@ -1443,6 +1618,185 @@ void applyCoverage(SideLighting side,inout vec3 ambient,inout vec3 reflected){
 }
 #endif
 
+#ifdef GE_PROJECTED_RECEIVER
+layout(binding=28) uniform sampler2DArray geMirrorRadiance;
+layout(binding=29) uniform sampler2DArray geMirrorDepth;
+uniform vec4 geMirrorLayers[4];
+uniform vec4 geMirrorWeights;
+uniform ivec4 geMirrorWindows[4],geMirrorStorage[4];
+
+// Cubic B-spline reconstruction, grouped as four bilinear reads
+// (Sigg & Hadwiger, GPU Gems 2, ch. 20). Positive weights preserve both
+// radiance and its coverage. Recompute phase at each actual mip size.
+vec4 projectedCubic(vec3 at,int level){
+    vec2 size=vec2(textureSize(geMirrorRadiance,level).xy);
+    vec2 p=at.xy*size-.5;
+    vec2 f=fract(p),g=1.-f;
+    vec2 w0=g*g*g*(1./6.);
+    vec2 w1=(4.-3.*f*f*(2.-f))*(1./6.);
+    vec2 w3=f*f*f*(1./6.);
+    vec2 lo=w0+w1,hi=1.-lo;
+    vec2 a=(floor(p)+.5-w0/lo)/size;
+    vec2 b=(floor(p)+1.5+w3/hi)/size;
+    float k=float(level);
+    vec4 row0=mix(textureLod(geMirrorRadiance,vec3(a,at.z),k),
+                  textureLod(geMirrorRadiance,vec3(b.x,a.y,at.z),k),hi.x);
+    vec4 row1=mix(textureLod(geMirrorRadiance,vec3(a.x,b.y,at.z),k),
+                  textureLod(geMirrorRadiance,vec3(b,at.z),k),hi.x);
+    return mix(row0,row1,hi.y);
+}
+
+vec4 projectedCore(vec3 tap,int level,int next,float blend){
+    vec4 base=level==0 ? textureLod(geMirrorRadiance,tap,0.) : projectedCubic(tap,level);
+    return mix(base,projectedCubic(tap,next),blend);
+}
+
+// Screen-space footprint of a specular lobe reflected in a plane. The
+// ratio of the second segment to total path length goes to zero at contact.
+// Color mips include coverage. Empty texels contribute the normal provider.
+vec4 projectedLayer(int layer,vec3 axis,vec3 N,vec3 R,float r,bool filterLobe)
+{
+    // Constant-fold the two extra texture units away on smaller profiles.
+    if(gl_MaxTextureImageUnits<30)return vec4(0.);
+    vec2 size=vec2(textureSize(geMirrorRadiance,0).xy);
+    vec2 pixel=gl_FragCoord.xy;
+    ivec3 location=geMirrorStorage[layer].xyz;
+    if(!filterLobe){
+        // Never read a neighbouring tile or last frame's unused space.
+        ivec4 box=geMirrorWindows[layer];
+        ivec2 p=ivec2(pixel)-box.xy;
+        if(any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,box.zw)))return vec4(0.);
+        return texelFetch(geMirrorRadiance,location+ivec3(p,0),0);
+    }
+#ifdef PROFILE_SHADOW_RECEIVER
+    // Only the complete program receives glossy layers. Keep the
+    // integral out of the profile even when no view is on screen.
+    return vec4(0.);
+#else
+    if(r<.005)return texelFetch(geMirrorRadiance,ivec3(ivec2(pixel),location.z),0);
+    // A single depth creates a discontinuous footprint at silhouettes.
+    // Filter the first moment and its coverage on the same support, then
+    // refine using the local hit distance. A contact remains sharp.
+    float receiver=-(geView*vec4(fs_in.FragPos,1.)).z;
+    // A microfacet tilt in the incidence plane turns the reflected
+    // ray twice as far. Across that plane the factor also includes N.V.
+    // Project the two axes through the reflected eye. The perspective
+    // Jacobian kills the component along R, so no tangent is needed
+    // at normal incidence. The GGX core has angular scale roughness^2.
+    vec3 q=mat3(geView)*reflect(R,axis);
+    vec3 b=mat3(geView)*reflect(N,axis);
+    float z=max(-q.z,.01);
+    vec2 slope=q.xy/z;
+    vec2 normal=b.xy+b.z*slope;
+    float mu=clamp(dot(N,R),0.,1.);
+    float alpha=r*r;
+    vec2 focal=vec2(geProjection[0][0],geProjection[1][1])*(.5*size);
+    vec2 scale=alpha*focal/z;
+    vec2 diag=(mu*mu*(1.+slope*slope)+normal*normal)*scale*scale;
+    float off=(mu*mu*slope.x*slope.y+normal.x*normal.y)*scale.x*scale.y;
+    float gap=length(vec2(diag.x-diag.y,2.*off));
+    float minor=max(0.,.5*(diag.x+diag.y-gap));
+    float major=minor+gap;
+    float diameter=2.*sqrt(sqrt(minor*major));
+    vec3 at=vec3(pixel/size,location.z);
+    float fraction=1.;
+    for(int i=0;i<2;++i){
+        float lod=log2(max(1.,diameter*fraction*.25));
+        float coverage=textureLod(geMirrorRadiance,at,lod).a;
+        float moment=textureLod(geMirrorDepth,at,lod).r;
+        float nearTerm=moment/(16384.*max(coverage,1.e-5));
+        float invZ=(1.+geProjection[2][2]-2.*nearTerm)/geProjection[3][2];
+        fraction=mix(1.,clamp(1.-receiver*invZ,0.,1.),smoothstep(0.,.125,coverage));
+    }
+    vec2 center=(pixel+fraction*(.5*size+focal*slope-pixel))/size;
+    vec2 border=min(center,1.-center)*size;
+    vec2 margin=border/max(vec2(.5),sqrt(diag)*fraction);
+    float support=smoothstep(0.,1.,min(margin.x,margin.y));
+    if(support<=0.)return vec4(0.);
+
+    // Factor the ellipse into a round core and a one-dimensional
+    // integral along its major axis. Carry visibility with radiance.
+    float radius2=max(.25,minor*fraction*fraction);
+    float extra=sqrt(max(0.,major*fraction*fraction-radius2));
+    float scale2=1.+(3./7.)*(4.*radius2-1.);
+    int last=textureQueryLevels(geMirrorRadiance)-1;
+    int level=min(last,int(.5*log2(scale2)));
+    int next=min(last,level+1);
+    float blend=clamp((scale2*exp2(-2.*float(level))-1.)/3.,0.,1.);
+    vec3 tap=vec3(center,location.z);
+    vec2 along=diag.x>diag.y?vec2(major-diag.y,off):vec2(off,major-diag.x);
+    vec2 direction=along/max(length(along),1.e-12);
+    float stride=extra>0.?clamp(1.5*sqrt(radius2)/extra,3./16.,1.5):1.5;
+    // Keep a single cubic evaluation in the lighting program. Accumulate
+    // both neighbours before their weight so the summation order is fixed.
+    vec4 sum=vec4(0.),pair=vec4(0.);
+    vec3 first=vec3((stride*extra)*direction/size,0.);
+    for(int i=0;i<(extra>0.?3:1);++i){
+        vec4 value=projectedCore(i==0?tap:i==1?tap-first:tap+first,level,next,blend);
+        if(i==0)sum=value;
+        else pair+=value;
+    }
+    if(extra<=0.)return sum*support;
+    float innerWeight=exp(-.5*stride*stride);
+    sum+=innerWeight*pair;
+    // Preserve the cubic core around small bright emitters. Only
+    // longer lobes have a remaining bilinear tail.
+    // There the binomial pyramid and bilinear reconstruction give
+    // (1/4 + 1/6) texel^2 per axis before the line integral.
+    float side2=1.+.6*(4.*radius2-1.);
+    float m=floor(.5*log2(side2));
+    float side=m+(side2*exp2(-2.*m)-1.)/3.;
+    float weight=1.+2.*innerWeight;
+    for(int i=2;i<=16;++i){
+        float u=float(i)*stride;
+        if(u>=3.)break;
+        float w=exp(-.5*u*u)*(1.-smoothstep(2.5,3.,u));
+        vec3 offset=vec3((u*extra)*direction/size,0.);
+        sum+=w*(textureLod(geMirrorRadiance,tap-offset,side)+textureLod(geMirrorRadiance,tap+offset,side));
+        weight+=2.*w;
+    }
+    return sum*(support/weight);
+#endif
+}
+
+// Project the current finite hit once per material invocation. Keep
+// the uncovered fraction independent of the backing provider. This
+// also keeps the lobe integrator out of each provider's return path.
+vec4 geProjectedHit=vec4(0.);
+vec4 projectedHit(vec3 N,vec3 V,float r)
+{
+    vec3 R=reflect(-V,N);
+    bool layered=geMirrorPass>1.;
+    int selected=-1;
+    float best=0.;
+    for(int i=0;i<(layered?4:1);++i){
+        float trust=layered?geMirrorWeights[i]:geMirrorPass;
+        if(trust==0.)continue;
+        vec4 plane=layered?geMirrorLayers[i]:geMirrorPlane;
+        float offset=abs(dot(plane,vec4(fs_in.FragPos,1.)));
+        bool glossy=trust<0.;
+        float turn=glossy?max(.001,r*r*r*r):.001;
+        float aligned=smoothstep(1.-turn,1.-.05*turn,dot(N,plane.xyz));
+        float support=abs(trust)*aligned*(1.-smoothstep(.018,.025,offset));
+        support*=glossy?1.-smoothstep(.32,.56,r):1.-smoothstep(0.,.045*.045,r*r);
+        support*=smoothstep(0.,.025,dot(R,plane.xyz));
+        if(support>best){best=support;selected=i;}
+    }
+    if(selected<0)return vec4(0.);
+    vec4 hit=vec4(0.);
+    if(layered && !(geMirrorPass==3. && selected==3))hit=projectedLayer(selected,geMirrorLayers[selected].xyz,N,R,r,geMirrorWeights[selected]<0.);
+    else{
+        for(int s=0;s<4;++s)hit+=imageLoad(geReflectedView,ivec2(gl_FragCoord.xy),s);
+        hit*=.25;
+    }
+    return best*hit;
+}
+
+vec3 projectedIncident(vec3 fallback)
+{
+    return fallback*(1.-geProjectedHit.a)+geProjectedHit.rgb;
+}
+#endif
 vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float roughness,
                  float ao, vec2 yaw, float radiance, float lastMip)
 {
@@ -1453,9 +1807,58 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
     vec2 ab = textureLod(geBrdfLut, vec2(clamp(dot(N,V), 0.0, 1.0), r), 0.0).rg;
     vec3 specularWeight = clamp(F0 * ab.x + ab.y, 0.0, 1.0);
     vec3 diffuseWeight = (1.0 - specularWeight) * (1.0 - metallic) * albedo;
+#ifdef GE_INDEXED_POINTS
+    // Specular-only capture never owns the diffuse term or blends GEHF
+    // into the reflection. Direct addresses have no affine edge fade.
+    vec3 point=fs_in.FragPos-geVisibilityCenter;
+    if(any(greaterThan(abs(point),geVisibilityHalf)))
+        point=interpolateAtCentroid(fs_in.FragPos)-geVisibilityCenter;
+    vec3 ray=reflect(-V,N),geom=unitOr(cross(geWorldX,geWorldY),N);
+    vec3 mapped;
+    float fade;
+    bool hasMap=lightmapIrradiance(N,mapped,fade);
+    if(!hasMap)
+        mapped=textureLod(geIrradiance,environmentDirection(N,yaw),0.).rgb*geFallbackSkyScale*radiance;
+    vec3 sky=textureLod(gePrefiltered,environmentDirection(ray,yaw),r*lastMip).rgb;
+    sky*=skyTransmission(point,N,V,ray,r,yaw,lastMip,geom,false,N,mapped);
+    vec3 edge=min(fs_in.FragPos-geLocalMinimum.xyz,geLocalMaximum.xyz-fs_in.FragPos);
+    float weight=smoothstep(0.,geLocalMinimum.w,min(edge.x,min(edge.y,edge.z)));
+    vec3 reflected=visibleLocalReflection(sky*radiance,N,N,V,r,weight,geom);
+    return (diffuseWeight*geUseDiffuse(mapped)+specularWeight*reflected)*ao;
+#elif defined(GE_INDEXED_SUN)
+    // No probes, projected layers or chart fades on a direct side.
+    // The calibrated occluded sky and bounce replace diffuse IBL. GERV
+    // supplies the sharp exterior visibility below the broad crossover.
+    vec3 point=fs_in.FragPos-geVisibilityCenter;
+    if(any(greaterThan(abs(point),geVisibilityHalf)))
+        point=interpolateAtCentroid(fs_in.FragPos)-geVisibilityCenter;
+    bool inside=all(lessThanEqual(abs(point),geVisibilityHalf));
+    vec3 ray=reflect(-V,N),mapped,broad;
+    float fade;
+    bool hasMap=lightmapIrradiance(N,mapped,fade,ray,inside && r>.17,broad);
+    vec3 reflected=broad;
+    if(!hasMap || !inside || r<.4){
+        vec3 sky=textureLod(gePrefiltered,environmentDirection(ray,yaw),r*lastMip).rgb;
+        vec3 geom=unitOr(cross(geWorldX,geWorldY),N);
+        if(!hasMap){
+            // An omitted side is never permitted to inherit a neighbouring
+            // address. Retain the ordinary open-dome and GGX exterior test.
+            vec3 diffuse=textureLod(geIrradiance,environmentDirection(N,yaw),0.).rgb*geFallbackSkyScale;
+            vec3 facing=dot(N,V)<0.?-N:N;
+            sky*=skyTransmission(point,facing,V,ray,r,yaw,lastMip,geom,false,N,diffuse);
+            vec2 q=textureLod(geBrdfLut,vec2(clamp(dot(facing,V),0.,1.),r),0.).rg;
+            specularWeight=clamp(F0*q.x+q.y,0.,1.);
+            geFrontIncident=diffuse*radiance;
+            return (diffuseWeight*diffuse+specularWeight*sky)*(ao*radiance);
+        }
+        if(inside)sky*=sharpSkyVisibility(ray,point,geom);
+        reflected=inside && r>.17 ? mix(sky*radiance,broad,smoothstep(.17,.4,r)) : sky*radiance;
+    }
+    return (diffuseWeight*geUseDiffuse(mapped)+specularWeight*reflected)*ao;
+#else
 #ifdef GENGINE_REFLECTION_VISIBILITY
-    vec3 geometric=unitOr(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos)),N);
-    vec3 facing=dot(geometric,fs_in.Normal)<0.0 ? -N : N;
+    vec3 geometric=unitOr(viewOriented(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos))),N);
+    vec3 facing=!geResponse() && dot(geometric,fs_in.Normal)<0.0 ? -N : N;
     vec3 ray=reflect(-V,facing);
 #if defined(GENGINE_REFLECTION_RADIANCE) && defined(GENGINE_LOCAL_PROBE) && !defined(GENGINE_IRRADIANCE_FIELD)
     bool finiteCapture=geHasReflectionRadiance && geLocalModes.x!=0 && geVisibilityCapture.w>0. &&
@@ -1514,7 +1917,10 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
             dw=(1.-sw-multiple)*(1.-metallic)*albedo;
         }
 #endif
-        return (dw*mapped + sw*broad + added)*ao;
+#ifdef GE_PROJECTED_RECEIVER
+        broad=projectedIncident(broad);
+#endif
+        return (dw*geUseDiffuse(mapped) + sw*broad + added)*ao;
     }
 #endif
 #endif
@@ -1582,6 +1988,9 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
         }
 #endif
     }
+#ifdef GE_PROJECTED_RECEIVER
+    reflectedLight=projectedIncident(reflectedLight);
+#endif
 #ifdef GENGINE_DIRECTIONAL_LIGHTMAP
     vec3 mapped;
     float fallbackWeight;
@@ -1590,10 +1999,10 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
             vec3 provider=fieldIrradiance(N);
             mapped=mix(mapped,provider,compatibleFade(mapped,provider,fallbackWeight));
         }
-        return (diffuseWeight*mapped + specularWeight*reflectedLight)*ao;
+        return (diffuseWeight*geUseDiffuse(mapped) + specularWeight*reflectedLight)*ao;
     }
 #endif
-    return (diffuseWeight*fieldIrradiance(N) + specularWeight*reflectedLight)*ao;
+    return (diffuseWeight*geUseDiffuse(fieldIrradiance(N)) + specularWeight*reflectedLight)*ao;
 #elif defined(GENGINE_LOCAL_PROBE)
     vec3 edge = min(fs_in.FragPos - geLocalMinimum.xyz, geLocalMaximum.xyz - fs_in.FragPos);
     float weight = smoothstep(0.0, geLocalMinimum.w, min(edge.x, min(edge.y, edge.z)));
@@ -1665,8 +2074,11 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
             reflectedLight = mix(reflectedLight, room * geLocalOrigin.w, weight);
         }
 #endif
+#ifdef GE_PROJECTED_RECEIVER
+        reflectedLight=projectedIncident(reflectedLight);
+#endif
 #ifdef GENGINE_DIRECTIONAL_LIGHTMAP
-        if(hasLightmap && fallbackWeight==0.0)return (diffuseWeight*mapped + specularWeight*reflectedLight + scatterLight)*ao;
+        if(hasLightmap && fallbackWeight==0.0)return (diffuseWeight*geUseDiffuse(mapped) + specularWeight*reflectedLight + scatterLight)*ao;
 #endif
         if (geLocalModes.y != 0 && weight > 0.0) {
             vec3 room = textureLod(geLocalIrradiance, N, 0.0).rgb;
@@ -1683,21 +2095,90 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
 #ifdef GENGINE_SURFACE_MASK
         applyCoverage(side,ambientLight,reflectedLight);
 #endif
-        return (diffuseWeight * ambientLight + specularWeight * reflectedLight + scatterLight) * ao;
+        return (diffuseWeight * geUseDiffuse(ambientLight) + specularWeight * reflectedLight + scatterLight) * ao;
     }
 #endif
 #ifdef GENGINE_SURFACE_MASK
     vec3 ambient=diffuse*radiance,exterior=specular*radiance;
     applyCoverage(side,ambient,exterior);
-    return (diffuseWeight*ambient+specularWeight*exterior)*ao;
+    return (diffuseWeight*geUseDiffuse(ambient)+specularWeight*exterior)*ao;
 #else
+#ifdef GENGINE_PLANAR_RECEIVER
+    // The bounds only propose a plane. Restrict the actual contribution
+    // to coplanar, aligned, near-delta fragments on its front side.
+    float offset=abs(dot(geReflector,vec4(fs_in.FragPos,1.)));
+    float support=smoothstep(.9999,.99999,dot(N,geReflector.xyz)) *
+                  (1.-smoothstep(.0005,.001,offset)) * (1.-smoothstep(0.,.045*.045,r*r));
+    if(support>0.){
+        vec4 hit=vec4(0.);
+        for(int s=0;s<4;++s)hit+=imageLoad(geReflectedView,ivec2(gl_FragCoord.xy),s);
+        hit*=.25;
+        // Coverage replaces only the matching share of incident radiance.
+        // Fresnel, visibility, base color and AO are still applied once.
+        if(hit.a>0.){
+            vec3 incident=specular*radiance*(1.-support*hit.a)+support*hit.rgb;
+            return (diffuseWeight*geUseDiffuse(diffuse*radiance)+specularWeight*incident)*ao;
+        }
+    }
+#endif
+#ifdef GE_PROJECTED_RECEIVER
+    if(geMirrorPass>0.)return (diffuseWeight*geUseDiffuse(diffuse*radiance)+
+        specularWeight*projectedIncident(specular*radiance))*ao;
+#endif
+#ifdef GE_SURFACE_RESPONSE
+    geFrontIncident=diffuse*radiance;
+#endif
     return (diffuseWeight * diffuse + specularWeight * specular) * (ao * radiance);
 #endif
+#endif
+}
+#endif
+
+#ifdef GE_LOCAL_RETURN
+// A two-sided sheet reflects only on the incident side of its primitive.
+bool geTwoSidedUV(){return frameTwoSided && frameMapping==0 && frameAlphaMode!=2;}
+vec3 geIncidentPlane=vec3(0.);
+#endif
+#ifdef GENGINE_MIXED_SURFACE
+uniform uint geMixedProxy[65];
+uniform uint mxLightMask;
+uint mxLocalMask();
+uint mxMirrorProxy=~0u;
+float mxMirror=0.;
+float mxDirectSpecular=1.;
+#endif
+#ifdef GE_SURFACE_RESPONSE
+// Directional albedo of Charlie with Neubelt visibility, integrated over
+// the positive hemisphere. Cubic fit to r * E(r,mu) at 96x96 quadrature
+// nodes in cos(theta) and azimuth. Keep the sharp grazing peak bounded.
+float geFiberEnergy(float mu,float r) {
+    float x=(2.*r-1.25)/.75,y=2.*sqrt(clamp(mu,0.,1.))-1.;
+    vec4 c=vec4(.265635,-.270302,.012979,.034793)
+        +x*(vec4(.136856,.014322,-.038127,-.030434)
+        +x*(vec4(-.014253,.001215,.046671,.002857)
+        +x*vec4(.008764,-.018651,-.022010,.015507)));
+    return max(0.,(c.x+y*(c.y+y*(c.z+y*c.w)))/r);
+}
+
+vec3 geFiberDirect(vec3 value,float nh,float nl,float nv) {
+    float r=max(.25,workingFinish.w),power=1./(r*r);
+    float d=(2.+power)*pow(max(0.,1.-nh*nh),.5*power)/(2.*PI);
+    float v=.25/max(1.e-6,nl+nv-nl*nv);
+    float energy=geFiberEnergy(min(nv,nl),r);
+    vec3 tint=geSheetTint*workingFinish.z/max(1.,energy);
+    return (1.-tint*energy)*value+tint*(d*v);
 }
 #endif
 
 vec3 directBRDF(DirectSurface s, vec3 L)
 {
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse() && dot(geShadingPlane,L)<0.)
+        return geSheetTint*(workingSheet.y*max(0.,-dot(s.N,L))/PI);
+#endif
+#ifdef GE_LOCAL_RETURN
+    if(dot(geIncidentPlane,L)<0.)return vec3(0.);
+#endif
     float nl = dot(s.N, L);
     if (nl <= 0.0) return vec3(0);
     vec3 sum = s.V + L;
@@ -1705,7 +2186,7 @@ vec3 directBRDF(DirectSurface s, vec3 L)
     if (squareLength <= 1e-12) return vec3(0);
     vec3 H = sum * inversesqrt(squareLength);
     float nh = clamp(dot(s.N, H), 0.0, 1.0);
-    // |N x H|Â² retains the narrow glossy peak when N.H rounds to one.
+    // |N x H|Ãƒâ€šÃ‚Â² retains the narrow glossy peak when N.H rounds to one.
     vec3 perpendicular = cross(s.N, H);
     float width = dot(perpendicular, perpendicular) + s.alphaSquared * nh * nh;
     float distribution = s.alphaSquared / (PI * width * width);
@@ -1718,7 +2199,17 @@ vec3 directBRDF(DirectSurface s, vec3 L)
 #else
     float specular = distribution * s.viewVisibility / (nl * (1.0 - s.smithK) + s.smithK);
 #endif
-    return nl * ((1.0 - fresnel) * s.diffuse + fresnel * specular);
+#ifdef GENGINE_MIXED_SURFACE
+    specular*=mxDirectSpecular;
+#endif
+    vec3 value=(1.0-fresnel)*s.diffuse+fresnel*specular;
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse()){
+        if(workingFinish.z>0.)value=geFiberDirect(value,nh,nl,max(0.,dot(s.N,s.V)));
+        value*=1.-workingSheet.y;
+    }
+#endif
+    return nl*value;
 }
 
 // array of offset direction for sampling
@@ -1752,6 +2243,13 @@ vec4 meSurfaceTexel(sampler2D image,vec2 uv,vec3 localPosition,vec3 localNormal)
     if(frameMapping!=0)return geSampleSurface(image,uv,localPosition,localNormal);
     return meTexel(image,uv*frameTiling);
 }
+#elif defined(GE_INDEXED_SUN)
+vec4 meTexel(sampler2D image,vec2 st) {
+    return textureGrad(image,st,geTexelX,geTexelY);
+}
+vec4 meSurfaceTexel(sampler2D image,vec2 uv,vec3 localPosition,vec3 localNormal) {
+    return meTexel(image,uv*frameTiling);
+}
 #else
 #define meTexel texture
 #define meSurfaceTexel geSampleSurface
@@ -1764,13 +2262,31 @@ vec4 geBaseSample()
     vec2 uv=interpolateAtSample(fs_in.TexCoords,gl_SampleID);
     return frameHasBaseColor ? meSurfaceTexel(albedoMap, uv,
 #else
-    return frameHasBaseColor ? meSurfaceTexel(albedoMap, fs_in.TexCoords,
+    return frameHasBaseColor ? meSurfaceTexel(albedoMap, GE_SURFACE_INPUT(fs_in.TexCoords),
 #endif
         fs_in.LocalPosition, fs_in.LocalNormal) : vec4(1.0);
 #else
     return texture(albedoMap, fs_in.TexCoords * u_tiling);
 #endif
 }
+
+#ifdef GE_LOCAL_RETURN
+#ifdef GENGINE_SHARED_OPAQUE_MATERIAL
+const bool geCovered=true;
+#else
+// The coverage and shading paths use one base texel. A discard here
+// would invalidate derivatives of world position and the material basis.
+vec4 geCoverageTexel;
+bool geCovered;
+float geReadCoverage()
+{
+    geCoverageTexel=geBaseSample();
+    float coverage=geCoverageTexel.a * frameOpacity * frameBaseAlpha;
+    geCovered=!(frameAlphaMode==1 && coverage<frameAlphaCutoff);
+    return coverage;
+}
+#endif
+#endif
 
 layout (std140) uniform LightSpaceMatrices
 {
@@ -2013,7 +2529,11 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
 #ifdef GE_PROFILE_POINT_SUN
     vec3 receiverPoint=fs_in.FragPos;
 #else
+#ifdef GE_INDEXED_SUN
+    const bool finiteSun=true;
+#else
     bool finiteSun=settings.x>=1.5 && settings.x!=3. && settings.y>0.;
+#endif
 #if defined(GENGINE_SURFACE_LIGHTING) || defined(GENGINE_SURFACE_MASK)
     vec3 receiverPoint=finiteSun ? interpolateAtSample(fs_in.FragPos,gl_SampleID) : fs_in.FragPos;
 #else
@@ -2022,9 +2542,17 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
 #endif
     vec3 p=(matrix*vec4(receiverPoint,1)).xyz*.5+.5;
     if(any(lessThan(p,vec3(0))) || any(greaterThan(p,vec3(1))))return 1.0;
+    // The footprint was checked in the continuous camera window. A
+    // wrapped page stores each texel at its fixed light-space address.
+    // Keep plane gradients and all tap positions in a single chart.
+    if(matrix[3].w<0.)p.xy+=fract(-.5*matrix[3].xy);
     float texel=settings.z;
     vec4 scale=geCascadeScales[int(owner)*5+layer];
-    float cosine=clamp(dot(unitOr(fs_in.Normal,vec3(0,1,0)),geOwnerVectors[owner].xyz),0.,1.);
+#ifdef GE_INDEXED_SUN
+    vec3 at=vec3(p.xy,float(layer));
+#else
+    float incidenceCos=dot(unitOr(fs_in.Normal,vec3(0,1,0)),geOwnerVectors[owner].xyz);
+    float cosine=clamp(geThin()?abs(incidenceCos):incidenceCos,0.,1.);
     float slope=sqrt(max(0.,1.-cosine*cosine))/max(cosine,.1);
     // Phase 33's receiver bias in normalized orthographic depth.
     float bias=max(4.*1.1920929e-7,scale.w*(.25+1.5*slope));
@@ -2047,17 +2575,26 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
             lit+=step(receiver,textureLod(page,at+vec3(vec2(x,y)*texel,0),0.0).r);
         return lit/9.;
     }
+#endif
 #ifdef GE_PROFILE_POINT_SUN
     // The only remaining case is ContactHardening with zero angular extent.
     return step(receiver,textureLod(page,at,0.).r);
 #else
     float tangent=settings.y;
+#ifndef GE_INDEXED_SUN
     if(tangent<=0.)return step(receiver,textureLod(page,at,0.0).r);
+#endif
     // Finite directional source. Compare with the receiver at each sampled
     // depth texel centre. A slope allowance for an entire PCF kernel can
     // otherwise detach a nearby blocker even at the central sample.
     vec3 projected=(matrix*vec4(geSunPlane,0.)).xyz*.5;
     float toward=-projected.z*scale.z;
+#ifdef GE_SURFACE_RESPONSE
+    // Transmission receives the disk on the far face. Reverse both
+    // slope and incidence, preserving the receiver plane and all depth
+    // comparisons. The near-face rejection is for reflective lobes only.
+    if(geThin() && toward<0.){projected=-projected;toward=-toward;}
+#endif
     if(toward < -tangent)return 0.;
     // Bound the slope only inside the sun's angular radius. A fixed
     // cosine clamp clips valid grazing planes into repeating shadow bands.
@@ -2069,9 +2606,14 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
     // metres before projecting a world-space penumbra into this cascade.
     float metresPerDepth=scale.z;
     vec2 uvPerMetre=scale.xy;
-    vec2 search=min(vec2(12.*texel),max(p.z,0.)*metresPerDepth*tangent*uvPerMetre);
+    // The orthographic page may have a different Z origin from the
+    // logical cascade. Keep the blocker disk fixed in metres.
+    float searchDepth=p.z*metresPerDepth+matrix[0].w;
+    vec2 search=min(vec2(12.*texel),max(searchDepth,0.)*tangent*uvPerMetre);
+#ifndef GE_INDEXED_SUN
     float z0=textureLod(page,at,0.0).r;
     float centre=gePlaneDepth(p.xy,p,gradient,texel)-z0;
+#endif
     // Reconstruct only a missing corner between two distinct sheets.
     // Require a full depth cell beyond the receiver's depth variation
     // across one texel. Otherwise a grazing receiver can look like a gap.
@@ -2079,6 +2621,10 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
     float clearance=cellDepth+dot(abs(gradient),vec2(texel));
 #ifdef GE_SUN_BOUNDS
     if(owner==0u && geSplits[5].w>0. && geEntirelyBlocked(layer,p,texel,gradient,clearance))return 0.;
+#endif
+#ifdef GE_INDEXED_SUN
+    float z0=textureLod(page,at,0.0).r;
+    float centre=gePlaneDepth(p.xy,p,gradient,texel)-z0;
 #endif
     if(z0>p.z+clearance){
         vec2 f=fract(p.xy/texel-.5);
@@ -2106,7 +2652,15 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
         if(plane && all(lessThan(d,vec4(p.z))) && all(lessThan(disk,min(f,1.-f)*texel)))return 0.;
     }
     float total=max(centre,0.),count=centre>0. ? 1. : 0.;
-    for(int i=1;i<int(geSplits[2].w);++i){
+#ifdef GE_SINGLE_SUN
+    // FrameSubmission supplies eight search taps including the centre.
+    // Expose the fixed bound only in the single-sun program. Keep the
+    // shared multi-light program compact and the tap order identical.
+    const int searchTaps=8;
+#else
+    int searchTaps=int(geSplits[2].w);
+#endif
+    for(int i=1;i<searchTaps;++i){
         vec2 uv=p.xy+geShadowDisk[i]*search;
         float gap=gePlaneDepth(uv,p,gradient,texel)-textureLod(page,vec3(uv,at.z),0.0).r;
         if(gap>0.){total+=gap;count+=1.;}
@@ -2177,23 +2731,71 @@ float geCascadeVisibility(sampler2DArray page, uint owner, int layer)
 #endif
 }
 
+// Select the depth layers in the appropriate eye. Both paths use one
+// call site for the complete blocker, contour and penumbra calculation.
 float geDirectionalVisibility(sampler2DArray page,uint owner)
 {
-    float depth=-(u_view*vec4(fs_in.FragPos,1.)).z;
+    vec3 point=fs_in.FragPos;
+#ifdef GENGINE_PROJECTED_VIEW
+    bool secondary=geMirrorPass<0.;
+    if(secondary)point-=2.*dot(geMirrorPlane,vec4(point,1.))*geMirrorPlane.xyz;
+#else
+    const bool secondary=false;
+#endif
+    float depth=-(u_view*vec4(point,1.)).z;
     int layer=0;
-    while(layer<4 && depth>=geSplits[layer].x)++layer;
-    float blend = 0.0;
-    if (layer < 4) {
-        float nearDepth = layer == 0 ? geSplits[1].w : geSplits[layer-1].x;
-        float end = geSplits[layer].x;
-        blend = smoothstep(mix(nearDepth, end, .9), end, depth);
+    float blend=0.;
+    int last=int(geOwnerFilters[owner].w)-1;
+    if(!secondary){
+        while(layer<4 && depth>=geSplits[layer].x)++layer;
+        if(layer<4){
+            float nearDepth=layer==0?geSplits[1].w:geSplits[layer-1].x;
+            float end=geSplits[layer].x;
+            blend=smoothstep(mix(nearDepth,end,.9),end,depth);
+        }
+        last=layer+int(blend>0.);
     }
-    float visibility = 1.0;
-    int last = layer + int(blend > 0.0);
-    for (int sampleLayer = layer; sampleLayer <= last; ++sampleLayer) {
-        float value = geCascadeVisibility(page, owner, sampleLayer);
-        visibility = sampleLayer == layer ? value : mix(visibility, value, blend);
+    float visibility=secondary?0.:1.;
+    float left=1.;
+    for(int i=layer;i<=last;++i){
+        float support=1.;
+#ifdef GENGINE_PROJECTED_VIEW
+        if(secondary){
+            // The near camera slice can miss offscreen geometry. Use
+            // only slices which contain the complete filter footprint.
+            float farEdge=geSplits[i].x;
+            if(depth>=farEdge && i<last)continue;
+            mat4 pageMatrix=geOwnerCascades[int(owner)*5+i];
+            vec3 p=(pageMatrix*vec4(fs_in.FragPos,1.)).xyz;
+            p.z+=p.z*pageMatrix[1].w+pageMatrix[2].w;
+            // Confidence follows the logical eye, even if every receiver
+            // fits within the guarded interior of a fixed physical page.
+            vec4 shift=geSplits[7+i];
+            vec2 optical=abs(p.xy+(owner==0u?shift.xy:shift.zw));
+            float guard=28.*geOwnerFilters[owner].z;
+            support=smoothstep(guard+.0313,guard+.12,1.-max(optical.x,optical.y));
+            support*=smoothstep(guard,guard+.12,1.-abs(p.z));
+            if(i<last){
+                float nearEdge=i==0?geSplits[1].w:geSplits[i-1].x;
+                support*=1.-smoothstep(mix(nearEdge,farEdge,.9),farEdge,depth);
+            }
+            if(support<=0.)continue;
+        }
+#endif
+        float value=geCascadeVisibility(page,owner,i);
+        if(secondary){
+            visibility+=left*support*value;
+            left*=1.-support;
+            if(left<=0.)break;
+        }else visibility=i==layer?value:mix(visibility,value,blend);
     }
+#ifdef GENGINE_PROJECTED_VIEW
+    if(secondary){
+        // Unsupported radiance must not become a full-sun hit.
+        geMirrorCoverage=min(geMirrorCoverage,1.-left);
+        return visibility/max(1.-left,1.e-6);
+    }
+#endif
     return visibility;
 }
 
@@ -2323,12 +2925,37 @@ uint geSpotBlocked=0u;
 bool geCanShadowSurface(uint owner, bool directional, vec3 normal)
 {
     if (geShadowOwners[owner] == 0xffffffffu) return false;
-    if (geSplits[0].z == 0.0) return true;
+#ifdef GE_LOCAL_RETURN
+    // An available shadow can only affect a light on the incident side.
+    if(geTwoSidedUV()){
+        vec3 l=geOwnerVectors[owner].xyz;
+        if(!directional){
+            vec3 delta=l-fs_in.FragPos;
+            float distance=length(delta);
+            if(distance==0.)return false;
+            l=delta/distance;
+        }
+        if(!geThin() && dot(geIncidentPlane,l)<0.)return false;
+    }
+#endif
+    if (geSplits[0].z == 0.0) {
+#ifdef GENGINE_PROJECTED_VIEW
+        if(geMirrorPass<0.){
+            // Do not reject a reflected hit for a cascade the BRDF
+            // never uses. Use the same hemisphere as uniformDirect.
+            if(directional)return geReceives(dot(normal,geOwnerVectors[owner].xyz));
+            vec3 toLight=geOwnerVectors[owner].xyz-fs_in.FragPos;
+            float d=length(toLight);
+            return d>0. && (geSplits[5].y==0. || d<geOwnerFilters[owner].w) && geReceives(dot(normal,toLight/d));
+        }
+#endif
+        return true;
+    }
     if ((geOwnerLayers[owner] & geSurfaceLayers) == 0u) return false;
-    if (directional) return dot(normal, geOwnerVectors[owner].xyz) > 0.0;
+    if (directional) return geReceives(dot(normal, geOwnerVectors[owner].xyz));
     vec3 delta = geOwnerVectors[owner].xyz - fs_in.FragPos;
     float distance = length(delta);
-    return distance > 0.0001 && distance < geOwnerFilters[owner].w && dot(normal, delta / distance) > 0.0;
+    return distance > 0.0001 && distance < geOwnerFilters[owner].w && geReceives(dot(normal, delta / distance));
 }
 
 void gePrepareSpotShadows(vec3 normal)
@@ -2339,8 +2966,11 @@ void gePrepareSpotShadows(vec3 normal)
         vec3 delta=light.positionRange.xyz-fs_in.FragPos;
         float distance=length(delta);
         if((geSplits[0].z!=0. && (geSurfaceLayers&light.meta.y)==0u) ||
-            distance<=.0001 || distance>=light.positionRange.w || dot(normal,delta)<=0. ||
+            distance<=.0001 || distance>=light.positionRange.w || !geReceives(dot(normal,delta)) ||
             dot(-delta,light.directionOuterCos.xyz)<distance*light.directionOuterCos.w)continue;
+#ifdef GE_LOCAL_RETURN
+        if(!geThin() && dot(geIncidentPlane,delta/distance)<0.)continue;
+#endif
         float v=geSpotVisibility(geSpotPages[entry.x],slot);
         geSpotBlocked|=uint(round((1.-v)*float(entry.w)))<<(slot*5u);
     }
@@ -2379,15 +3009,15 @@ vec3 primaryVisibility = vec3(1.0);
 void preparePrimaryShadows(vec3 normal)
 {
 #ifndef PROFILE_SHADOW_RECEIVER
-    if ((!frameLights || frameDirectionalShadows) && dot(normal,lightDir)>0.0)
+    if ((!frameLights || frameDirectionalShadows) && geReceives(dot(normal,lightDir)))
         primaryVisibility.x = 1.0 - CascadeShadowCalculation(fs_in.FragPos);
-    if ((!frameLights || framePointShadows) && dot(normal, lightPos-fs_in.FragPos)>0.0)
+    if ((!frameLights || framePointShadows) && geReceives(dot(normal, lightPos-fs_in.FragPos)))
         primaryVisibility.y = 1.0 - ShadowCalculation(fs_in.FragPos);
 #endif
     if (frameSpotShadows) {
         vec3 delta=spotPosition-fs_in.FragPos;
         float dist=length(delta);
-        if (dist>0.0001 && dist<spotRange && dot(normal,delta)>0.0 &&
+        if (dist>0.0001 && dist<spotRange && geReceives(dot(normal,delta)) &&
             dot(-delta/dist,spotDirection)>=spotOuterCos)
             primaryVisibility.z=SpotVisibility(fs_in.FragPos);
     }
@@ -2403,8 +3033,19 @@ float directVisibility(uint kind, bool primaryOwner, uint ordinal)
         if (ordinal == owners.x) return visibility.x;
         if (ordinal == owners.y) return visibility.y;
     }
+#ifdef GENGINE_PROJECTED_VIEW
+    else if(geMirrorPass<0. && primaryOwner && geSplits[4].w>0.){
+        // A lone profile spot uses the direct PCF carrier. The pooled
+        // blocked-tap bitfield is not populated in this case.
+        return primaryVisibility.z;
+    }
+#endif
 #ifndef PROFILE_SHADOW_RECEIVER
-    else if(geSpotBlocked!=0u){
+    else if(geSpotBlocked!=0u
+#ifdef GENGINE_PROJECTED_VIEW
+            || geMirrorPass<0.
+#endif
+            ){
         uint bits=geSpotLookup[ordinal/32u][(ordinal/8u)%4u];
         uint index=(bits>>((ordinal%8u)*4u))&15u;
         if(index!=0u){
@@ -2414,9 +3055,44 @@ float directVisibility(uint kind, bool primaryOwner, uint ordinal)
         }
     }
 #endif
+#ifdef GENGINE_PROJECTED_VIEW
+    // Unavailable finite shadow pages cannot certify a reflected hit.
+    // Confidence zero leaves the incident provider in charge of this ray.
+    // The uniform shortcut can call this for an authored unshadowed
+    // light. Its missing page is intentional, and its light still counts.
+    if(geMirrorPass<0. && geSplits[1].z!=0. && geReceiveShadows &&
+       (ordinal>=GE_VIEW_COUNTS.x+GE_VIEW_COUNTS.y || (geReceiverLight(ordinal).meta.x&256u)!=0u))geMirrorCoverage=0.;
+#endif
 #endif
     return primaryOwner ? primaryVisibility[kind] : 1.0;
 }
+
+#if defined(GENGINE_REFLECTION_VISIBILITY) && defined(GENGINE_VIEW_LIGHTS)
+// Stationary Point support shares the keyed exterior atlas. A zero slot
+// means no matching capture. There is no cached radiance in these layers.
+#ifdef GE_INDEXED_POINTS
+// Distinct binding name lets submission verify the linked specialization.
+#define gePointDepthPages geIndexedPointPages
+#endif
+uniform uint gePointDepthPages[64];
+float pointDepthVisibility(uint ordinal, vec3 L, float d, float range)
+{
+    ivec3 size=textureSize(geReflectionDepth,0);
+    if(size.z<=15 || ordinal>=256u)return 1.;
+    uint layer=(gePointDepthPages[ordinal>>2u]>>((ordinal&3u)*8u))&255u;
+    if(layer<15u || layer>=uint(size.z))return 1.;
+    vec3 v=-L/dot(abs(L),vec3(1));
+    vec2 uv=v.y<0. ? (1.-abs(v.zx))*mix(vec2(-1),vec2(1),greaterThanEqual(v.xz,vec2(0))) : v.xz;
+    uv=uv*.5+.5;
+    // Compare before interpolation. Allow for the receiver's slope across
+    // the four texel centres and quantization in normalized radial depth.
+    float cosine=abs(dot(unitOr(fs_in.Normal,L),L));
+    float bias=2./65535.+(d/range)*(1.+4.*sqrt(max(0.,1.-cosine*cosine))/max(.16,cosine))/float(size.x);
+    vec4 lit=step(vec4(d/range-bias),textureGather(geReflectionDepth,vec3(uv,float(layer))));
+    vec2 w=fract(uv*vec2(size.xy)-.5);
+    return mix(mix(lit.w,lit.z,w.x),mix(lit.x,lit.y,w.x),w.y);
+}
+#endif
 
 vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 direction,
                  float innerCos, float outerCos, vec3 radiance, vec2 shape,
@@ -2427,7 +3103,14 @@ vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 di
     bool spot = kind == 2u;
     if (d <= (spot ? 0.0001 : 0.0) || ((finiteWindow || spot) && d >= range)) return vec3(0);
     vec3 L = delta / d;
-    if (dot(s.N, L) <= 0.0) return vec3(0);
+#ifdef GE_INDEXED_POINTS
+    // Reject the unlit lobe before the visibility gather. Thin sheets
+    // may receive light from the opposite side of their geometric plane.
+    float nl=dot(s.N,L);
+    if(dot(geShadingPlane,L)<0. ? !geThin() || nl>=0. : nl<=0.)return vec3(0.);
+#else
+    if (!geReceives(dot(s.N, L))) return vec3(0);
+#endif
     float cone = spot ? dot(-L, direction) : 0.0;
     if (spot && cone < outerCos) return vec3(0);
     float relative = (finiteWindow || spot) ? d / range : 0.0;
@@ -2436,8 +3119,20 @@ vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 di
                         : finiteRangeWindow(relative, shape);
     if (weight <= 0.0) return vec3(0);
     float visibility = castsShadow ? directVisibility(kind, shadowOwner, ordinal) : 1.0;
+#if defined(GENGINE_REFLECTION_VISIBILITY) && defined(GENGINE_VIEW_LIGHTS)
+    if(!castsShadow && kind==1u && finiteWindow)
+        visibility=pointDepthVisibility(ordinal,L,d,range);
+#endif
     if (visibility == 0.0) return vec3(0);
+#ifdef GENGINE_MIXED_SURFACE
+    // Only the specular complement of an explicitly paired local source.
+    if(ordinal==mxMirrorProxy)mxDirectSpecular=1.-mxMirror;
+    vec3 value=directBRDF(s,L);
+    mxDirectSpecular=1.;
+    return value*radiance*((80.0/d)*weight*visibility);
+#else
     return directBRDF(s, L) * radiance * ((80.0 / d) * weight * visibility);
+#endif
 }
 
 #ifdef GENGINE_VIEW_LIGHTS
@@ -2445,6 +3140,19 @@ vec3 viewLocal(DirectSurface s, uint index)
 {
     GEngineLight light = geReceiverLight(index);
     if (geSplits[0].z != 0.0 && (geSurfaceLayers & light.meta.y) == 0u) return vec3(0);
+#ifdef GE_INDEXED_POINTS
+    // Keep the supplied fade start. Quadratic modifies only the window,
+    // never the 80/d distance law or the stationary depth ordinal.
+    return localDirect(s,1u,light.positionRange.xyz,light.positionRange.w,vec3(0.),0.,0.,
+                       light.radianceInnerCos.xyz,vec2(3.,1./(1.-uintBitsToFloat(light.meta.z))),
+                       0u,true,false,index,false);
+#elif defined(GE_MIXED_POINTS)
+    // The submission has verified every local ordinal, including those
+    // outside the primary frustum. Specialize the existing finite point
+    // kernel without changing the BRDF, layers or proxy ownership.
+    return localDirect(s,1u,light.positionRange.xyz,light.positionRange.w,vec3(0.),0.,0.,
+                       light.radianceInnerCos.xyz,vec2(0.,2.),0u,true,false,index,false);
+#else
     uint kind = light.meta.x & 255u;
     uint distanceMode = (light.meta.x >> 16u) & 255u;
     vec2 shape = vec2(float(distanceMode), distanceMode == 0u ? 2.0 : 1.0 / (1.0 - uintBitsToFloat(light.meta.z)));
@@ -2452,30 +3160,69 @@ vec3 viewLocal(DirectSurface s, uint index)
     return localDirect(s, kind, light.positionRange.xyz, light.positionRange.w, light.directionOuterCos.xyz,
         light.radianceInnerCos.w, light.directionOuterCos.w, light.radianceInnerCos.xyz,
         shape, light.meta.x >> 24u, geSplits[5].y != 0.0, owner, index, (light.meta.x & 256u) != 0u);
+#endif
 }
 
+#ifdef GE_INDEXED_POINTS
+vec3 viewDirect(DirectSurface s,vec3 sum)
+{
+    const uint dirs=1u;
+#else
 vec3 viewDirect(DirectSurface s)
 {
+#ifdef GE_MIXED_POINTS
+    // All derivatives needed by the lighting kernels are already defined.
+    if(gl_HelperInvocation)return vec3(0.);
+#endif
     vec3 sum = vec3(0);
     uint dirs = GE_VIEW_COUNTS.x;
     for (uint i = 0u; i < dirs; ++i) {
         GEngineLight light = geReceiverLight(i);
         vec3 L = -light.directionOuterCos.xyz;
-        if ((geSplits[0].z == 0.0 || (geSurfaceLayers & light.meta.y) != 0u) && dot(s.N, L) > 0.0) {
+        if ((geSplits[0].z == 0.0 || (geSurfaceLayers & light.meta.y) != 0u) && geReceives(dot(s.N, L))) {
             float visibility = (light.meta.x & 256u) != 0u ? directVisibility(0u, i == 0u, i) : 1.0;
             if (visibility != 0.0) sum += directBRDF(s, L) * light.radianceInnerCos.xyz * visibility;
         }
     }
+#endif
     uint words = GE_VIEW_COUNTS.w;
+#ifdef GENGINE_MIXED_SURFACE
+    // The conservative world mask refines each camera's own assignment.
+    // It cannot add a light or change the original order of accumulation.
+    uint localMask=mxLightMask!=0u ? mxLocalMask() : ~0u;
+#endif
+#ifdef GENGINE_PROJECTED_VIEW
+    // A mirrored frustum needs its own masks. In the absence of a
+    // matching assignment retain all finite lights in record order.
+    if(geMirrorPass==-1. && words!=0u){
+        for(uint i=0u;i<GE_VIEW_COUNTS.y;++i)sum+=viewLocal(s,dirs+i);
+        return sum;
+    }
+#endif
     uint firstWord = 0u;
     uint depthWord = 0u;
+#ifdef GENGINE_PROJECTED_VIEW
+    bool indexed=geMirrorPass==-3. && words!=0u;
+    uvec3 ranges=uvec3(0);
+    if(indexed){
+        vec3 origin=uintBitsToFloat(uvec3(geTileMasks[0],geTileMasks[1],geTileMasks[2]));
+        vec3 scale=uintBitsToFloat(uvec3(geTileMasks[3],geTileMasks[4],geTileMasks[5]));
+        uvec3 cell=uvec3(clamp((fs_in.FragPos-origin)*scale,vec3(0.),vec3(127.)));
+        ranges=6u+(cell+uvec3(0u,128u,256u))*words;
+        firstWord=ranges.x;
+    }else
+#endif
     if (words != 0u) {
         uvec2 pixel = uvec2(gl_FragCoord.xy) - geLightViewport.xy;
         if (any(greaterThanEqual(pixel, geLightViewport.zw))) return sum;
         uvec2 tile = pixel / 16u;
         firstWord = (tile.y * GE_VIEW_COUNTS.z + tile.x) * words;
         if (geSplits[5].z > 0.0) {
-            float distance = -(geView * vec4(fs_in.FragPos,1.0)).z;
+            vec3 position=fs_in.FragPos;
+#ifdef GENGINE_PROJECTED_VIEW
+            if(geMirrorPass==-2.)position-=2.*dot(geMirrorPlane,vec4(position,1.))*geMirrorPlane.xyz;
+#endif
+            float distance = -(geView * vec4(position,1.0)).z;
             uint slice = min((floatBitsToUint(max(distance,0.0625)) >> 21u)-492u,63u);
             depthWord = uint(geSplits[5].z) + slice*words;
         }
@@ -2486,6 +3233,12 @@ vec3 viewDirect(DirectSurface s)
     for (uint w = 0u; w < max(1u,words); ++w) {
         uint bits = words == 0u ? sparseMask : geTileMasks[firstWord+w];
         if (depthWord != 0u) bits &= geTileMasks[depthWord+w];
+#ifdef GENGINE_PROJECTED_VIEW
+        if(indexed)bits&=geTileMasks[ranges.y+w]&geTileMasks[ranges.z+w];
+#endif
+#ifdef GENGINE_MIXED_SURFACE
+        bits&=localMask;
+#endif
         while (bits != 0u) {
             uint index = dirs + 32u*w + uint(findLSB(bits));
             sum += viewLocal(s,index);
@@ -2499,7 +3252,7 @@ vec3 viewDirect(DirectSurface s)
 vec3 uniformDirect(DirectSurface s)
 {
     vec3 sum = vec3(0);
-    if ((!frameLights || frameDirectional) && dot(s.N, lightDir) > 0.0)
+    if ((!frameLights || frameDirectional) && geReceives(dot(s.N, lightDir)))
         sum += directBRDF(s, lightDir) * directionallightColor * directVisibility(0u, true, 0u);
     // Both punctual uniforms use the same BRDF. The mask retains Point-before-Spot
     // accumulation in single-light and packed views without duplicating that kernel.
@@ -2529,9 +3282,62 @@ struct DirectSurface {vec3 N,V,F0,diffuse;float alphaSquared;};
 vec3 geSunPlane;
 #endif
 
+#ifdef GENGINE_MIXED_SURFACE
+// Only the glossy integral can move out of the forward pass. Keep the
+// actual stratum, surface and unrounded lighting terms through the resolve.
+layout(std430,binding=8) buffer MixedGloss { uint mxWork[]; };
+const uint mxStride=36u;
+#ifdef GENGINE_MESH_COMPUTE
+layout(local_size_x=64) in;
+layout(binding=1,rgba16f) uniform image2DMS mxTarget;
+#ifdef GENGINE_MIXED_CAPTURE
+layout(binding=1,rgba16f) writeonly uniform imageCubeArray mxOutput;
+uniform uint mxLayerStart;
+vec3 mxDirection(int face,vec2 st){
+    if(face==0)return vec3(1.,-st.y,-st.x);
+    if(face==1)return vec3(-1.,-st.y,st.x);
+    if(face==2)return vec3(st.x,1.,st.y);
+    if(face==3)return vec3(st.x,-1.,-st.y);
+    if(face==4)return vec3(st.x,-st.y,1.);
+    return vec3(-st.x,-st.y,-1.);
+}
+#endif
+layout(location=0) uniform bool mxCommit;
+#ifdef GENGINE_MIXED_REFINE
+layout(location=1) uniform uint mxRefinement;
+shared vec3 mxDirections[64];
+#endif
+layout(binding=20) uniform samplerCube gePrefiltered;
+layout(binding=21) uniform sampler2D geBrdfLut;
+int meLane;
+vec3 mxRead(uint k){
+    return uintBitsToFloat(uvec3(mxWork[k],mxWork[k+1u],mxWork[k+2u]));
+}
+vec3 environmentDirection(vec3 v,vec2 yaw){
+    return vec3(yaw.x*v.x-yaw.y*v.z,v.y,yaw.y*v.x+yaw.x*v.z);
+}
+#else
+uniform uint mxCapacity;
+uint mxLocalMask(){
+    uint k=mxLightMask;
+    vec3 origin=uintBitsToFloat(uvec3(mxWork[k],mxWork[k+1u],mxWork[k+2u]));
+    uint n=mxWork[k+3u];
+    vec3 scale=uintBitsToFloat(uvec3(mxWork[k+4u],mxWork[k+5u],mxWork[k+6u]));
+    uvec3 cell=uvec3(clamp((fs_in.FragPos-origin)*scale,vec3(0.),vec3(n-1u)));
+    return mxWork[k+8u+cell.x+n*(cell.y+n*cell.z)];
+}
+uint mxRecord=0u;
+void mxWrite(uint k,vec3 v){
+    uvec3 bits=floatBitsToUint(v);
+    mxWork[k]=bits.x;mxWork[k+1u]=bits.y;mxWork[k+2u]=bits.z;
+}
+#endif
+// Positive linear HDR cannot produce this marker. Each half-float
+// digit is an exact small integer, including at coplanar depth ties.
+vec4 mxTicket(uint i){return vec4(-1.,float(i&1023u),float(i>>10u),1.);}
+#elif defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MESH_COMPUTE)
 // Opaque and cutout materials write the same per-sample record. These
 // declarations are absent from all non-reflecting and non-mesh programs.
-#if defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MESH_COMPUTE)
 #ifdef GENGINE_MESH_COMPUTE
 layout(local_size_x=8,local_size_y=8) in;
 layout(binding=0,rgba16f) writeonly uniform image2DMS meResult;
@@ -2549,7 +3355,7 @@ uniform int meTile;
 #endif
 #endif
 
-#ifdef GENGINE_MESH_LIGHTS
+#if defined(GENGINE_MESH_LIGHTS) || defined(GENGINE_MIXED_SURFACE)
 // Mesh emitters use the same primitive ownership as the spatial GELM.
 // Each oriented face has its own reconstruction, including masked sheets.
 layout(std430,binding=9) readonly buffer SurfaceGeometry {uint meGeometry[];};
@@ -2663,11 +3469,102 @@ MeshStencil meSurface(uint side,vec3 p,uint book,out MeshStencil tile,out bool o
     return base;
 }
 
-#ifdef GENGINE_MESH_REFLECTIONS
+#if defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MIXED_SURFACE)
 layout(std430,binding=11) readonly buffer SurfaceRegions {uint meScene[];};
 vec3 mePoint(uint k) {
     return uintBitsToFloat(uvec3(meScene[k],meScene[k+1u],meScene[k+2u]));
 }
+#ifdef GENGINE_MIXED_SURFACE
+// Unsigned 6:10 (bias 40) and signed 1:6:9 (bias 61). All nonzero
+// magnitudes are normal. Restore the exponent before interpolation.
+float mxFlux(uint v){
+    v&=65535u;
+    return v==0u?0.:uintBitsToFloat((v<<13u)+(87u<<23u));
+}
+float mxMoment(uint v){
+    uint m=v&32767u;
+    return m==0u?0.:uintBitsToFloat(((v&32768u)<<16u)|((m<<14u)+(66u<<23u)));
+}
+vec3 mxRGB(uint a,uint b){return vec3(mxFlux(a),mxFlux(a>>16u),mxFlux(b));}
+vec3 mxSky(vec3 dir,float r){
+    if(geSplits[14].w<=0.)return vec3(0.);
+    return textureLod(gePrefiltered,environmentDirection(dir,geSplits[15].yz),
+                      r*(geSplits[14].w-1.)).rgb*geSplits[15].w;
+}
+vec4 mxTexel(ivec2 p,ivec2 size){
+    p=(p+size)%size;
+    vec4 t=unpackUnorm4x8(meScene[meScene[14]+uint(p.y*size.x+p.x)]);
+    t.rgb=mix(pow((t.rgb+.055)/1.055,vec3(2.4)),t.rgb/12.92,lessThanEqual(t.rgb,vec3(.04045)));
+    return t;
+}
+vec4 mxLayer(vec2 uv){
+    ivec2 size=ivec2(meScene[6],meScene[7]);
+    vec2 p=fract(uv)*vec2(size)-.5,f=fract(p);
+    ivec2 a=ivec2(floor(p));
+    return mix(mix(mxTexel(a,size),mxTexel(a+ivec2(1,0),size),f.x),
+               mix(mxTexel(a+ivec2(0,1),size),mxTexel(a+ivec2(1),size),f.x),f.y);
+}
+// The projected eye uses the complete authored forward composite. Outside
+// that view, visit front-facing zero-diffuse layers before the backing hit.
+// Repeat nearest traversal instead of truncating a fixed-size hit array.
+// Equal-depth ties retain the source draw/triangle order (last over first).
+vec3 mxOver(vec3 p,vec3 r,float limit,vec3 backing){
+    uint nodes=meScene[4],tree=meScene[13],faces=tree+8u*nodes;
+    vec3 inv=1./mix(r,vec3(1.e-15),lessThan(abs(r),vec3(1.e-15)));
+    float last=0.,through=1.;
+    uint prior=~0u;
+    vec3 result=vec3(0.);
+    for(uint layer=0u;layer<meScene[5] && through>0.;++layer){
+        float nearest=limit;
+        uint owner=0u,hit=0u;
+        vec2 bary=vec2(0.);
+        for(uint i=0u;i<nodes;){
+            uint k=tree+8u*i;
+            vec3 a=(mePoint(k)-p)*inv,b=(mePoint(k+3u)-p)*inv;
+            vec3 lo=min(a,b),hi=max(a,b);
+            if(max(max(last,lo.z),max(lo.x,lo.y))>min(min(nearest,hi.z),min(hi.x,hi.y))){
+                i=meScene[k+6u];continue;
+            }
+            ++i;
+            uint leaf=meScene[k+7u],j=faces+16u*(leaf&0xfffffffu);
+            for(uint f=0u;f<(leaf>>28u);++f,j+=16u){
+                vec3 e=mePoint(j+3u),g=mePoint(j+6u),h=cross(r,g);
+                float det=dot(e,h);
+                if(det<=1.e-12)continue;
+                vec3 d=p-mePoint(j),q=cross(d,e);
+                float u=dot(d,h)/det,v=dot(r,q)/det,t=dot(g,q)/det;
+                uint id=meScene[j+15u];
+                if(u<0. || v<0. || u+v>1. || t<=0. || t<last || t>nearest ||
+                   (t==last && id>=prior) || (t==nearest && hit!=0u && id<=owner))continue;
+                nearest=t;owner=id;hit=j;bary=vec2(u,v);
+            }
+        }
+        if(hit==0u)break;
+        last=nearest;prior=owner;
+        vec3 x=mePoint(hit+9u),y=mePoint(hit+12u);
+        vec2 uv=x.xy*(1.-bary.x-bary.y)+vec2(x.z,y.x)*bary.x+y.yz*bary.y;
+        vec4 tint=mxLayer(uv);
+        float alpha=tint.a*uintBitsToFloat(meScene[10]);
+        vec3 n=normalize(cross(mePoint(hit+3u),mePoint(hit+6u)));
+        vec2 ab=textureLod(geBrdfLut,vec2(clamp(dot(n,-r),0.,1.),1.),0.).rg;
+        // The supported dirt material is a unit-roughness metal. Static
+        // rays have no shadow atlas for a second punctual evaluation.
+        result+=through*alpha*(tint.rgb*ab.x+ab.y)*mxSky(reflect(r,n),1.);
+        through*=1.-alpha;
+    }
+    return result+through*backing;
+}
+uint mxBaseCount(){
+    uint ctl=meGeometry[14];
+    return ctl==meGeometry[10]?meGeometry[7]:meGeometry[ctl+1u];
+}
+vec3 mxOutgoing(uint offset,uint site){
+    uint base=mxBaseCount();
+    if(site>=base)return mePoint(offset+2u*base+4u*(site-base));
+    uint k=offset+2u*site;
+    return mxRGB(meScene[k],meScene[k+1u]);
+}
+#endif
 // Off-screen diffuse radiance in the reflection direction. Escape links
 // are strictly increasing and authenticated by the file reader.
 // Re-test a previous hit for an initial search distance. A hint is
@@ -2689,11 +3586,17 @@ vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter
     vec3 inv=1./mix(r,vec3(1.e-15),lessThan(abs(r),vec3(1.e-15)));
     float distanceToHit=meEstimateLimit(hint,p,r);
     uint nearest=0xffffffffu;
-    uint nodes=meScene[1],triangles=4u+8u*nodes;
+#ifdef GENGINE_MIXED_SURFACE
+    const uint tree=56u;
+    uint skin=0u;
+#else
+    const uint tree=4u;
+#endif
+    uint nodes=meScene[1],triangles=tree+8u*nodes;
     for(;;){
         uint i=0u;
         while(i<nodes){
-            uint k=4u+8u*i;
+            uint k=tree+8u*i;
             vec3 a=(mePoint(k)-p)*inv,b=(mePoint(k+3u)-p)*inv;
             vec3 lo=min(a,b),hi=max(a,b);
             if(max(max(0.,lo.z),max(lo.x,lo.y))>min(min(distanceToHit,hi.z),min(hi.x,hi.y))){
@@ -2717,11 +3620,15 @@ vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter
                 if(v<0. || v+u>1.)continue;
                 float t=dot(g,q)/det;
                 if(t<=0. || t>=distanceToHit)continue;
+#ifndef GENGINE_MIXED_SURFACE
                 if((tag>>31u)!=0u){
                     uvec2 cell=min(uvec2(8.*vec2(u,v)),uvec2(7u));
                     uint bit=8u*cell.y+cell.x;
                     if((meScene[j+10u+(bit>>5u)]&(1u<<(bit&31u)))==0u)continue;
                 }
+#else
+                skin=meScene[j+10u];
+#endif
                 distanceToHit=t;
                 hint=j;
                 nearest=side+uint(det<0.);
@@ -2729,7 +3636,13 @@ vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter
             }
         }
         if(nearest!=0xffffffffu)break;
-        if(distanceToHit>=1.e30)return vec3(0.);
+        if(distanceToHit>=1.e30){
+#ifdef GENGINE_MIXED_SURFACE
+            return mxOver(p,r,1.e30,mxSky(r,0.));
+#else
+            return vec3(0.);
+#endif
+        }
         distanceToHit=1.e30;
     }
     MeshStencil tile;
@@ -2740,9 +3653,25 @@ vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter
     MeshStencil s=meSurface(nearest,p+r*distanceToHit,meDictionary(),tile,overlap);
     uint offset=triangles+12u*meScene[2];
     vec3 color=vec3(0.);
+#ifdef GENGINE_MIXED_SURFACE
+    for(int j=0;j<4;++j)color+=mxOutgoing(offset,s.site[j])*s.weight[j];
+    if(overlap)for(int j=0;j<4;++j)color+=mxOutgoing(offset,tile.site[j])*tile.weight[j];
+    if(skin!=0u){
+        uint record=meScene[12]+12u*(skin-1u);
+        // Diffuse return and constant Le are stored separately. Only a
+        // mirror hit on this exact proxy takes over its direct highlight.
+        bool paired=meScene[record+3u]==1u;
+        if(includeEmitters || !paired)color+=mePoint(record+9u);
+#ifndef GENGINE_MESH_COMPUTE
+        if(includeEmitters && paired && skin<=geMixedProxy[0])mxMirrorProxy=geMixedProxy[skin];
+#endif
+    }
+    return mxOver(p,r,distanceToHit,color);
+#else
     for(int j=0;j<4;++j)color+=meRadiance(meScene[offset+s.site[j]])*s.weight[j];
     if(overlap)for(int j=0;j<4;++j)color+=meRadiance(meScene[offset+tile.site[j]])*tile.weight[j];
     return color;
+#endif
 }
 #endif
 
@@ -2874,7 +3803,156 @@ vec3 meSource(DirectSurface s,vec3 p,uint id,float fraction,float specularWeight
     return color*flux;
 }
 
-#ifdef GENGINE_MESH_REFLECTIONS
+#ifdef GENGINE_MIXED_CAPTURE
+// Reduce bounds of complete leaves containing paired lights. A ray
+// rejected by the union also misses every one of these leaves under
+// the original slab test. No triangle epsilon or point radius estimate.
+uint mxOrdered(uint u){
+    return u^((u>>31u)!=0u?0xffffffffu:0x80000000u);
+}
+void mxCollect(uint id,uint stride){
+    uint nodes=meScene[1];
+    for(uint i=id;i<nodes;i+=stride){
+        uint k=56u+8u*i,leaf=meScene[k+7u];
+        uint j=56u+8u*nodes+12u*(leaf&0xfffffffu);
+        for(uint f=0u;f<(leaf>>28u);++f,j+=12u){
+            uint skin=meScene[j+10u];
+            if(skin==0u || meScene[meScene[12]+12u*(skin-1u)+3u]!=1u)continue;
+            uint slot=mxWork[9]+6u*(skin-1u);
+            uint group=mxWork[9]+6u*(64u+(skin-1u)/4u);
+            for(uint axis=0u;axis<3u;++axis){
+                uint lo=mxOrdered(meScene[k+axis]),hi=mxOrdered(meScene[k+3u+axis]);
+                atomicMin(mxWork[slot+axis],lo);
+                atomicMax(mxWork[slot+3u+axis],hi);
+                atomicMin(mxWork[group+axis],lo);
+                atomicMax(mxWork[group+3u+axis],hi);
+            }
+        }
+    }
+}
+#endif
+
+#if defined(GENGINE_MIXED_SURFACE) && !defined(GENGINE_MESH_COMPUTE)
+float mxBound(uint u){
+    return uintBitsToFloat(u^((u>>31u)!=0u?0x80000000u:0xffffffffu));
+}
+vec3 mxCorner(uint k){
+    return vec3(mxBound(mxWork[k]),mxBound(mxWork[k+1u]),mxBound(mxWork[k+2u]));
+}
+#ifdef GE_PROJECTED_RECEIVER
+bool mxIntersects(uint k,vec3 p,vec3 inv){
+    if(mxWork[k]==0xffffffffu)return false;
+    vec3 a=(mxCorner(k)-p)*inv,b=(mxCorner(k+3u)-p)*inv;
+    vec3 lo=min(a,b),hi=max(a,b);
+    return max(max(0.,lo.z),max(lo.x,lo.y))<=min(hi.z,min(hi.x,hi.y));
+}
+bool mxPossibleProxy(vec3 p,vec3 r){
+    vec3 inv=1./mix(r,vec3(1.e-15),lessThan(abs(r),vec3(1.e-15)));
+    uint start=mxWork[9],count=meScene[8];
+    for(uint i=0u;i<count;i+=4u){
+        if(!mxIntersects(start+6u*(64u+i/4u),p,inv))continue;
+        for(uint j=i;j<min(i+4u,count);++j)
+            if(mxIntersects(start+6u*j,p,inv))return true;
+    }
+    return false;
+}
+#endif
+// The atlas contains diffuse outgoing radiance, layered transmission and
+// miss radiance. Keep exact emitter ownership and the sharp ray outside it.
+layout(binding=30) uniform samplerCubeArray mxRadiance;
+#ifdef GE_MIXED_POINTS
+const bool mxHybrid=true;
+#else
+uniform bool mxHybrid;
+#endif
+// A metal fitting close to an emitter can see a much smaller portion
+// of its surroundings than any free-space probe. Measure separation in
+// units of a probe texel across the enclosure, in world space.
+float mxProximity(vec3 p,float edge){
+    uint start=mxWork[9],count=meScene[8];
+    float closest=1.e10;
+    for(uint i=0u;i<count;i+=4u){
+        uint group=start+6u*(64u+i/4u);
+        if(mxWork[group]==0xffffffffu)continue;
+        vec3 lo=mxCorner(group),hi=mxCorner(group+3u);
+        vec3 margin=(hi-lo)/edge;
+        if(any(lessThan(p,lo-margin)) || any(greaterThan(p,hi+margin)))continue;
+        for(uint j=i;j<min(i+4u,count);++j){
+            uint k=start+6u*j;
+            if(mxWork[k]==0xffffffffu)continue;
+            vec3 a=mxCorner(k),b=mxCorner(k+3u);
+            vec3 d=(p-clamp(p,a,b))*edge/max(b-a,vec3(1.e-6));
+            closest=min(closest,dot(d,d));
+        }
+    }
+    return 1.-smoothstep(0.,1.,closest);
+}
+uint mxAnchorFace=0u;
+vec3 mxAnchor=vec3(0.);
+// Normalized weights alone cannot distinguish a good pair from two
+// occluded probes. Preserve support before the numerical weight floors.
+float mxProbeSupport=1.;
+struct MxGather {
+    vec4 a,b;
+    float blend;
+};
+vec4 mxCenter(uint i){
+    uint k=12u+4u*i;
+    return uintBitsToFloat(uvec4(mxWork[k],mxWork[k+1u],mxWork[k+2u],mxWork[k+3u]));
+}
+MxGather mxGather(vec3 p,vec3 g){
+    vec4 box=uintBitsToFloat(uvec4(mxWork[0],mxWork[1],mxWork[2],mxWork[3]));
+    uvec3 dims=uvec3(mxWork[4],mxWork[5],mxWork[6]);
+    uvec3 cell=uvec3(clamp((p-box.xyz)*box.w,vec3(0.),vec3(dims-1u)));
+    uint n=mxWork[8];
+    uint k=12u+4u*n+2u*(cell.x+dims.x*(cell.y+dims.y*cell.z));
+    uvec2 lookup=uvec2(mxWork[k],mxWork[k+1u]);
+    vec4 a=vec4(0.),b=a;
+    float first=0.,second=0.;
+    float support=0.;
+    for(uint i=0u;i<min(8u,n);++i){
+        uint index=(lookup[i>>2u]>>(8u*(i&3u)))&255u;
+        vec4 center=mxCenter(index);
+        vec3 d=p-center.xyz;
+        float D=max(1.e-5,length(d));
+        vec3 r=D>1.e-5?d:-g;
+        float range=1./max(1.e-6,textureLod(mxRadiance,vec4(r,index),0.).a)-.01;
+        float h=max(.02,.15*center.w);
+        float w=1./(D*D+h*h);
+        float plane=dot(g,d);
+        float facing=smoothstep(-.5*h,h,-plane);
+        float visible=smoothstep(-3.*h,-h,range-D);
+        support=max(support,facing*visible);
+        w*=.00001+facing;
+        // A blocked probe samples only a fraction of the distance to p.
+        // Rank the fallback by that fraction squared (projected area),
+        // so a small enclosure cannot tie a much more open candidate.
+        // This affects relative weights only. Full visibility is unchanged.
+        float reach=min(1.,(max(0.,range)+h)/D);
+        w*=.0001*reach*reach+visible;
+        vec4 v=vec4(d,index);
+        if(w>first){second=first;b=a;first=w;a=v;}
+        else if(w>second){second=w;b=v;}
+    }
+    mxProbeSupport=support;
+    return MxGather(a,b,second/(first+second));
+}
+// Reproject each individual VNDF direction. Intersect the receiver ray
+// with the measured radial shell. A sky miss keeps its world direction.
+vec3 mxIncident(vec4 v,vec3 l,float lod){
+    float D=1./max(1.e-6,textureLod(mxRadiance,vec4(l,v.w),0.).a)-.01;
+    float along=dot(v.xyz,l);
+    float t=sqrt(max(0.,D*D-dot(v.xyz,v.xyz)+along*along))-along;
+    vec3 r=(t>.001 && D<59000.)?v.xyz+t*l:l;
+    return textureLod(mxRadiance,vec4(r,v.w),lod).rgb;
+}
+vec3 mxFiltered(MxGather probes,vec3 l,float lod){
+    vec3 first=mxIncident(probes.a,l,lod);
+    return mix(first,mxIncident(probes.b,l,lod),probes.blend);
+}
+#endif
+
+#if defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MIXED_SURFACE)
 // Integrate a visible GGX distribution of secondary directions. Rotate
 // between strata within a pixel. The sequence has no frame or screen seed.
 vec3 meGlossyRay(DirectSurface s,uint owner,vec3 p,vec3 g) {
@@ -2899,8 +3977,21 @@ vec3 meGlossyRay(DirectSurface s,uint owner,vec3 p,vec3 g) {
 #else
     int samples=max(1,gl_NumSamples);
     int stratum=gl_SampleID;
+#ifdef GENGINE_MIXED_SURFACE
+    MxGather probes;
+    float lod=0.;
+    if(mxHybrid){
+        probes=mxGather(p,g);
+        lod=log2(max(1.,.2*a*float(textureSize(mxRadiance,0).x)));
+    }
 #endif
+#endif
+#ifdef GENGINE_MIXED_REFINE
+    int tap=int(gl_LocalInvocationIndex&15u);
+    for(int j=tap;j<min(count,tap+1);++j){
+#else
     for(int j=0;j<count;++j){
+#endif
         float i=float(j*samples+stratum);
         float u=(i+.5)/float(samples*count);
         float phi=2.39996323*i;
@@ -2913,13 +4004,27 @@ vec3 meGlossyRay(DirectSurface s,uint owner,vec3 p,vec3 g) {
         if(nl<=0. || dot(l,g)<=0.)continue;
         // Smith G2 divided by the view G1 already included in the VNDF.
         float G=nl*(nv+root)/max(1.e-10,nl*root+nv*sqrt(s.alphaSquared+(1.-s.alphaSquared)*nl*nl));
+#if defined(GENGINE_MIXED_SURFACE) && !defined(GENGINE_MESH_COMPUTE)
+        if(mxHybrid){
+            // A sub-texel lobe can resolve a small foreground feature.
+            // Keep its angular support limited to the actual hit triangle.
+            vec3 incident=mxAnchorFace!=0u && meEstimateLimit(mxAnchorFace,p,l)<1.e30 ?
+                mxAnchor:mxFiltered(probes,l,lod);
+            sum+=incident*meFresnel(s,h)*G;
+            continue;
+        }
+#endif
         bool emitter;
         uint hint=hints[j&1];
         vec3 q=meReflection(owner,p,l,false,emitter,hint);
         hints[j&1]=hint;
         if(!emitter)sum+=q*meFresnel(s,h)*G;
     }
+#ifdef GENGINE_MIXED_REFINE
+    return sum;
+#else
     return sum/float(count);
+#endif
 }
 #endif
 
@@ -3019,10 +4124,32 @@ void meGather(DirectSurface s,vec3 p,float specularWeight,uint book,uint n,bool 
 
 // Keep the narrow-lobe integration separate from the broad indirect
 // response so each sample can be evaluated either here or in compute.
-#ifdef GENGINE_MESH_REFLECTIONS
+#if defined(GENGINE_MESH_REFLECTIONS) || defined(GENGINE_MIXED_SURFACE)
 vec4 meSecondary(DirectSurface s,uint side,vec3 p,vec3 g,vec3 R,float roughness,float mirror){
     float blend=0.;
     vec3 spec=vec3(0.);
+#if defined(GENGINE_MIXED_SURFACE) && !defined(GENGINE_MESH_COMPUTE)
+    // Share one traversal site. A sub-texel glossy anchor carries no
+    // paired emission and must not suppress the live specular highlight.
+    vec3 reflected=vec3(0.);
+    bool anchor=mxHybrid && mirror==0. && roughness<.12 && dot(g,R)>0.;
+    if(mirror>0. || anchor){
+#ifdef GE_PROJECTED_RECEIVER
+        if(!anchor && mxHybrid && geProjectedHit.a==1. && !mxPossibleProxy(p,R))
+            reflected=geProjectedHit.rgb;
+        else
+#endif
+        {
+            bool emitter;
+            uint hint=0u;
+            reflected=meReflection(side,p,R,!anchor,emitter,hint);
+            if(anchor){mxAnchorFace=hint;mxAnchor=reflected;}
+#ifdef GE_PROJECTED_RECEIVER
+            else reflected=projectedIncident(reflected);
+#endif
+        }
+    }
+#endif
     if(roughness<.48 && mirror<1.){
         spec=meGlossyRay(s,side,p,g);
         blend=1.-smoothstep(.12,.48,roughness);
@@ -3030,9 +4157,11 @@ vec4 meSecondary(DirectSurface s,uint side,vec3 p,vec3 g,vec3 R,float roughness,
     if(mirror>0.){
         // A nonzero mirror component implies roughness < .045, inside
         // the interval where the narrow lobe replaces the broad one.
+#if !defined(GENGINE_MIXED_SURFACE) || defined(GENGINE_MESH_COMPUTE)
         bool emitter;
         uint hint=0u;
         vec3 reflected=meReflection(side,p,R,true,emitter,hint);
+#endif
         spec=mix(spec,reflected*meFresnel(s,s.N),mirror);
         blend=1.;
     }
@@ -3040,6 +4169,120 @@ vec4 meSecondary(DirectSurface s,uint side,vec3 p,vec3 g,vec3 R,float roughness,
 }
 #endif
 
+#ifdef GENGINE_MIXED_SURFACE
+#ifndef GENGINE_MESH_COMPUTE
+// Optional precision is a residual on top of a complete result. Never
+// choose winners by arrival order. The whole tier tapers out before its
+// storage fills, including tickets issued before the count was known.
+uint mxPending=~0u;
+vec3 mxChange,mxEstimated;
+void mxRefine(DirectSurface s,uint side,vec3 p,vec3 g,float ao,float blend,
+              vec3 estimate,float risk){
+    uint start=mxWork[10],quota=mxCapacity/2u;
+    bool high=risk>=.45;
+    uint counter=start+(high?0u:1u);
+    uint slot=atomicAdd(mxWork[counter],1u);
+    if(slot>=quota){
+        atomicMin(mxWork[counter],quota);
+        return;
+    }
+    uint k=start+4u+(slot+(high?0u:quota))*mxStride;
+    mxRecord=k;
+    mxWrite(k,p);mxWork[k+3u]=side;
+    mxWrite(k+4u,s.N);mxWork[k+7u]=floatBitsToUint(s.alphaSquared);
+    mxWrite(k+8u,s.V);mxWork[k+11u]=floatBitsToUint(blend);
+    mxWrite(k+12u,s.F0);mxWork[k+15u]=floatBitsToUint(ao);
+    mxWrite(k+16u,g);
+    mxWrite(k+20u,estimate);
+    mxWork[k+27u]=floatBitsToUint(smoothstep(.065,.09,risk));
+    mxWork[k+31u]=floatBitsToUint(smoothstep(.45,.55,risk));
+}
+// One lookup serves both directional fields. Address all four primary
+// weights explicitly so the loads can overlap. The contact fringe keeps
+// its own four coefficients and is accumulated after the primary stencil.
+void mxSite(uint site,float weight,uint count,vec3 g,vec3 N,vec3 R,
+            inout vec3 sky,inout vec3 indirect,inout vec3 broad){
+    if(weight<=0.)return;
+    for(uint field=0u;field<2u;++field){
+        vec3 q,m;
+        if(site<count){
+            uint k=6u*site+3u*field;
+            uint a=meTransport[k],b=meTransport[k+1u],c=meTransport[k+2u];
+            q=mxRGB(a,b);
+            m=vec3(mxMoment(b>>16u),mxMoment(c),mxMoment(c>>16u));
+        }else{
+            uint k=6u*count+12u*(site-count)+6u*field;
+            q=uintBitsToFloat(uvec3(meTransport[k],meTransport[k+1u],meTransport[k+2u]));
+            m=uintBitsToFloat(uvec3(meTransport[k+3u],meTransport[k+4u],meTransport[k+5u]));
+        }
+        q*=weight;
+        vec3 slope=m-g*dot(g,m);
+        vec3 value=q*max(0.,1.+2.*dot(slope,N));
+        if(field==0u)sky+=value;
+        else indirect+=value;
+        broad+=q*max(0.,1.+2.*dot(slope,R));
+    }
+}
+vec3 mxEvaluate(DirectSurface s,vec3 p,float roughness,float ao,float metallic){
+    uint tri=geLightmapFirst+uint(gl_PrimitiveID);
+    uint block=3u*(tri>>4u),mask=geLightmapWords[block];
+    uint bit=1u<<(2u*(tri&15u)+uint(!gl_FrontFacing));
+    if((mask&bit)==0u)return vec3(0.);
+    uint side=geLightmapWords[block+2u]+uint(bitCount(mask&(bit-1u)))-3u*((meGeometry[3]+15u)/16u);
+    vec3 R=reflect(-s.V,s.N),g=geSunPlane;
+    if(dot(g,s.V)<0.)g=-g;
+    if(dot(g,R)>0.)mxMirror=1.-smoothstep(0.,.045*.045,roughness*roughness);
+    // A pure delta with zero diffuse response cannot consume either
+    // field. Still perform complete hit, proxy and projected composition.
+    bool pure=mxHybrid && mxMirror==1. && s.diffuse==vec3(0.);
+    MeshStencil tile;
+    bool overlap=false;
+    MeshStencil base;
+    if(!pure)base=meSurface(side,p,0u,tile,overlap);
+    vec3 sky=vec3(0.),indirect=vec3(0.),broad=vec3(0.);
+    if(!pure){
+        uint count=mxBaseCount();
+        mxSite(base.site.x,base.weight.x,count,g,s.N,R,sky,indirect,broad);
+        mxSite(base.site.y,base.weight.y,count,g,s.N,R,sky,indirect,broad);
+        mxSite(base.site.z,base.weight.z,count,g,s.N,R,sky,indirect,broad);
+        mxSite(base.site.w,base.weight.w,count,g,s.N,R,sky,indirect,broad);
+        if(overlap)for(int j=0;j<4;++j)
+            mxSite(tile.site[j],tile.weight[j],count,g,s.N,R,sky,indirect,broad);
+    }
+    // As in the v4 receiver the broad lobe uses directional irradiance.
+    // Narrow GGX rays integrate outgoing hits or the live HDR on a miss.
+    float t=1.-clamp(dot(s.N,s.V),0.,1.);
+    vec3 F=s.F0+(max(vec3(1.-roughness),s.F0)-s.F0)*(t*t*t*t*t);
+    // A delta hit can suppress one live proxy highlight. Always evaluate
+    // it here, including the transition. Overflow also stays fully inline.
+    if(!mxHybrid && mxCapacity!=0u && roughness<.48 && mxMirror==0.){
+        uint slot=atomicAdd(mxWork[0],1u);
+        if(slot<mxCapacity){
+            uint k=4u+slot*mxStride;
+            mxRecord=k;
+            mxWrite(k,p);mxWork[k+3u]=side;
+            mxWrite(k+4u,s.N);mxWork[k+7u]=floatBitsToUint(s.alphaSquared);
+            mxWrite(k+8u,s.V);mxWork[k+11u]=floatBitsToUint(1.-smoothstep(.12,.48,roughness));
+            mxWrite(k+12u,s.F0);mxWork[k+15u]=floatBitsToUint(ao);
+            mxWrite(k+16u,g);
+            mxWrite(k+20u,(1.-F)*s.diffuse*PI*(sky+indirect));
+            mxWrite(k+24u,F*broad);
+            return vec3(0.);
+        }
+    }
+    vec4 secondary=meSecondary(s,side,p,g,R,roughness,mxMirror);
+    vec3 spec=mix(F*broad,secondary.rgb,secondary.a);
+    vec3 result=((1.-F)*s.diffuse*PI*(sky+indirect)+spec)*ao;
+    if(mxHybrid && mxCapacity!=0u && secondary.a>0. && mxMirror==0. &&
+       (metallic>.065 || mxProbeSupport<1.)){
+        mxPending=side;
+        mxChange=(spec-F*broad)*ao;
+        mxEstimated=secondary.rgb;
+    }
+    return result;
+}
+#endif
+#else
 #ifdef GENGINE_MESH_COMPUTE
 vec3 meEvaluate(DirectSurface s,vec3 p,float roughness,uint side) {
 #else
@@ -3122,10 +4365,91 @@ vec3 meEvaluate(DirectSurface s,vec3 p,float roughness) {
     return direct+(1.-F)*s.diffuse*PI*bounce+spec;
 }
 #endif
+#endif
 
 void main()
 {
-#ifdef GENGINE_MESH_COMPUTE
+#ifdef GENGINE_MIXED_CAPTURE
+    int i=int(gl_GlobalInvocationID.x),layer=int(mxLayerStart+gl_WorkGroupID.y);
+    ivec2 size=imageSize(mxOutput).xy;
+    if(i>=size.x*size.y)return;
+    uint pixels=uint(size.x*size.y);
+    // One global partition of the original leaf set over all batches.
+    mxCollect(uint(layer)*pixels+uint(i),pixels*6u*mxWork[8]);
+    ivec2 at=ivec2(i%size.x,i/size.x);
+    vec2 st=(vec2(at)+.5)*2./vec2(size)-1.;
+    vec3 r=normalize(mxDirection(layer%6,st));
+    vec3 p=mxRead(12u+4u*uint(layer/6));
+    bool emitter;
+    uint face=0u;
+    vec3 q=meReflection(0xffffffffu,p,r,false,emitter,face);
+    float depth=min(60000.,meEstimateLimit(face,p,r));
+    // Filter inverse distance so a sliver of sky cannot override a wall.
+    vec4 value=vec4(q,1./(.01+depth));
+    if(any(isnan(value)) || any(greaterThan(abs(value),vec4(65504.))))atomicOr(mxWork[7],1u);
+    imageStore(mxOutput,ivec3(at,layer),value);
+#elif defined(GENGINE_MESH_COMPUTE) && defined(GENGINE_MIXED_SURFACE)
+    // Validate ownership before writing any color. Early depth can still
+    // admit an earlier, subsequently occluded surface at this same sample.
+#ifdef GENGINE_MIXED_REFINE
+    uint start=mxWork[10];
+    uint quota=mxRefinement/2u;
+    uint i=mxCommit?gl_GlobalInvocationID.x:gl_GlobalInvocationID.x/16u;
+    bool lower=i>=quota;
+    uint end=mxWork[start+uint(lower)]+(lower?quota:0u);
+    // Four aligned samples per evaluation group. The partial tail keeps
+    // every lane at the shared barrier, with no stale address reads.
+    if((mxCommit?i:4u*gl_WorkGroupID.x)>=end)return;
+    uint k=start+4u+min(i,end-1u)*mxStride;
+#else
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=mxWork[0])return;
+    uint k=4u+i*mxStride;
+#endif
+    uint xy=mxWork[k+19u];
+    ivec2 at=ivec2(xy&32767u,(xy>>15u)&32767u);
+    meLane=int(xy>>30u);
+    if(mxCommit){
+        if(mxWork[k+35u]!=0u)
+            imageStore(mxTarget,at,meLane,vec4(mxRead(k),uintBitsToFloat(mxWork[k+23u])));
+        return;
+    }
+    bool winner=imageLoad(mxTarget,at,meLane)==mxTicket(i);
+#ifdef GENGINE_MIXED_REFINE
+    uint lane=gl_LocalInvocationIndex;
+    float low=1.-smoothstep(.72,1.,float(mxWork[start+1u])/float(quota));
+    float high=1.-smoothstep(.72,1.,float(mxWork[start])/float(quota));
+    float amount=high*mix(low,1.,uintBitsToFloat(mxWork[k+31u]))*uintBitsToFloat(mxWork[k+27u]);
+    vec3 value=vec3(0.);
+    if(i<end && winner && amount>0. && (lane&15u)<14u){
+        DirectSurface s=DirectSurface(mxRead(k+4u),mxRead(k+8u),mxRead(k+12u),vec3(0.),uintBitsToFloat(mxWork[k+7u]));
+        value=meGlossyRay(s,mxWork[k+3u],mxRead(k),mxRead(k+16u));
+    }
+    mxDirections[lane]=value;
+    barrier();
+    if((lane&15u)!=0u || i>=end)return;
+    mxWork[k+35u]=uint(winner);
+    if(!winner)return;
+    vec3 color=mxRead(k+28u);
+    if(amount>0.){
+        vec3 glossy=vec3(0.);
+        for(uint j=0u;j<14u;++j)glossy+=mxDirections[lane+j];
+        vec3 delta=(glossy/14.-mxRead(k+20u))*uintBitsToFloat(mxWork[k+11u])*uintBitsToFloat(mxWork[k+15u]);
+        color+=amount*delta;
+    }
+#else
+    mxWork[k+35u]=uint(winner);
+    if(!winner)return;
+    DirectSurface s=DirectSurface(mxRead(k+4u),mxRead(k+8u),mxRead(k+12u),vec3(0.),uintBitsToFloat(mxWork[k+7u]));
+    vec3 glossy=meGlossyRay(s,mxWork[k+3u],mxRead(k),mxRead(k+16u));
+    vec3 spec=mix(mxRead(k+24u),glossy,uintBitsToFloat(mxWork[k+11u]));
+    vec3 color=(mxRead(k+20u)+spec)*uintBitsToFloat(mxWork[k+15u]);
+    color+=mxRead(k+28u);
+#endif
+    color+=mxRead(k+32u);
+    uvec3 bits=floatBitsToUint(clamp(color,vec3(0.),vec3(65504.))*uintBitsToFloat(mxWork[k+23u]));
+    mxWork[k]=bits.x;mxWork[k+1u]=bits.y;mxWork[k+2u]=bits.z;
+#elif defined(GENGINE_MESH_COMPUTE)
     // x and y are physical pixel addresses. z covers every MSAA stratum.
     // A cleared position has no surface at this sample. Leave its original
     // color, depth and stencil unchanged.
@@ -3168,6 +4492,16 @@ void main()
     }
 #endif
 
+#ifdef GE_INDEXED_SUN
+    // Keep all lanes through both derivatives. No remaining material,
+    // visibility, normal or shadow operation needs a helper invocation.
+    vec2 sampleST=interpolateAtSample(fs_in.TexCoords,gl_SampleID)*frameTiling;
+    geTexelX=dFdx(sampleST);
+    geTexelY=dFdy(sampleST);
+    geWorldX=dFdx(fs_in.FragPos);
+    geWorldY=dFdy(fs_in.FragPos);
+    if(gl_HelperInvocation)return;
+#endif
 #ifdef GENGINE_SURFACE_LIGHTING
     // Geometry depends on sample ownership and position only. Complete
     // the address walk before keeping material and BRDF inputs live.
@@ -3175,14 +4509,26 @@ void main()
                                   geAddress.ids,geAddress.weights,geAddress.region);
 #endif
 #ifdef GENGINE_VIEW_LIGHTS
-    geSunPlane=unitOr(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos)),unitOr(fs_in.Normal,vec3(0,1,0)));
+#ifdef GE_INDEXED_SUN
+    geSunPlane=unitOr(cross(geWorldX,geWorldY),unitOr(fs_in.Normal,vec3(0,1,0)));
+#else
+    geSunPlane=unitOr(viewOriented(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos))),unitOr(fs_in.Normal,vec3(0,1,0)));
+#endif
 #endif
     vec2 surfaceUV=GE_SURFACE_INPUT(fs_in.TexCoords);
     vec2 uvs=surfaceUV*u_tiling;
+#if defined(GE_LOCAL_RETURN) && !defined(GENGINE_SHARED_OPAQUE_MATERIAL)
+    vec4 baseTexel = geCoverageTexel;
+#else
     vec4 baseTexel = geBaseSample();
+#endif
     vec3 albedo = baseTexel.rgb;
 #ifdef GENGINE_TYPED_MATERIAL
     albedo *= baseColor.rgb;
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse())albedo=min(albedo*workingColor.rgb,vec3(workingColor.a));
+    geSheetTint=albedo;
+#endif
     float metallic = metallicFactor;
     float roughness = roughnessScale;
     vec4 normalTexel;
@@ -3208,14 +4554,20 @@ void main()
     if ((frameTextureMask & 8u) != 0u)
         roughness *= meSurfaceTexel(roughnessMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(2u)];
     }
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse())roughness=clamp(roughness+workingFinish.x,workingFinish.y,1.);
+#endif
     float ao = (frameTextureMask & 16u) != 0u ? mix(1.0,
         meSurfaceTexel(aoMap, surfaceUV, fs_in.LocalPosition, fs_in.LocalNormal)[SCALAR_CHANNEL(4u)], aoStrength) : 1.0;
     vec3 N = unitOr(GE_SURFACE_INPUT(fs_in.Normal), vec3(0, 1, 0));
     if ((frameTextureMask & 2u) != 0u && normalStrength > 0.0) {
+#ifndef GE_INDEXED_SUN
         if (frameMapping == 1)
             N = unitOr(fs_in.NormalMatrix * geTriplanarNormal(normalMap, fs_in.LocalPosition,
                 fs_in.LocalNormal, normalStrength, normalConvention == 0 ? -1.0 : 1.0), N);
-        else {
+        else
+#endif
+        {
             if(!paired)normalTexel=meTexel(normalMap,uvs);
             N = getNormalFromMap(uvs,normalTexel.xyz);
         }
@@ -3229,14 +4581,43 @@ void main()
 #ifdef GENGINE_VIEW_LIGHTS
     // w=1 gives the vector to the eye. w=0 gives the parallel camera back axis.
     vec4 eye = geSplits[6];
+#ifdef GENGINE_PLANAR_CAPTURE
+    eye.xyz-=2.*dot(geReflector,eye)*geReflector.xyz;
+#elif defined(GENGINE_PROJECTED_VIEW)
+    if(geMirrorPass<0.)eye.xyz-=2.*dot(geMirrorPlane,eye)*geMirrorPlane.xyz;
+#endif
     vec3 V = unitOr(eye.xyz - GE_SURFACE_INPUT(fs_in.FragPos) * eye.w, N);
 #else
     vec3 V = unitOr(viewPos - fs_in.FragPos, N);
 #endif
-#ifdef GENGINE_MESH_LIGHTS
+#ifdef GE_LOCAL_RETURN
+    vec3 returnSide=unitOr(GE_SURFACE_INPUT(fs_in.Normal),geSunPlane);
+    if(geTwoSidedUV()){
+        // Preserve the tangent and bitangent displacements on the back.
+        // Only the component along the smooth basis normal changes sign.
+        if(!geResponse() && !gl_FrontFacing)N=reflect(N,returnSide);
+        returnSide=geSunPlane;
+        if(dot(returnSide,V)<0.)returnSide=-returnSide;
+        geIncidentPlane=returnSide;
+    }
+#endif
+#if defined(GENGINE_MESH_LIGHTS) || defined(GENGINE_MIXED_SURFACE)
     if(!gl_FrontFacing)N=-N;
     roughness=meFilterRoughness(roughness,unitOr(fs_in.Normal,geSunPlane));
     N=meValidNormal(N,V,geSunPlane);
+#endif
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse()){
+        geShadingPlane=dot(geSunPlane,V)<0. ? -geSunPlane : geSunPlane;
+        vec3 basis=GE_SURFACE_INPUT(fs_in.Normal);
+        if(!(dot(basis,basis)>1.e-24))N=geShadingPlane;
+        else if(!gl_FrontFacing)N=reflect(N,normalize(basis));
+        N=meValidNormal(N,V,geShadingPlane);
+    }
+#endif
+    // Keep the light and shadow state out of the glossy integration.
+#ifdef GE_PROJECTED_RECEIVER
+    if(geMirrorPass>0.)geProjectedHit=projectedHit(N,V,clamp(roughness,0.,1.));
 #endif
     DirectSurface surface = directSurface(N, V, albedo, metallic, roughness);
 #ifndef GE_SINGLE_SUN
@@ -3244,7 +4625,10 @@ void main()
 #endif
     vec3 color = 0.05 * albedo * ao;
 #ifdef GENGINE_VIEW_LIGHTS
-#ifdef GENGINE_MESH_LIGHTS
+#ifdef GENGINE_MIXED_SURFACE
+    color=gl_HelperInvocation ? vec3(0.) :
+        mxEvaluate(surface,interpolateAtSample(fs_in.FragPos,gl_SampleID),roughness,ao,metallic);
+#elif defined(GENGINE_MESH_LIGHTS)
     // The authenticated field includes direct emission and indirect transport.
     // Neither the legacy ambient nor a second environment belongs to that sum.
     // Retain helper lanes for all material and normal derivatives. The
@@ -3279,39 +4663,168 @@ void main()
         bool hasLightmap=lightmapIrradiance(surface.N,mapped,fallbackWeight);
 #ifdef GENGINE_IRRADIANCE_FIELD
         if(!hasLightmap || fallbackWeight>0.0)
-            color=fieldIrradiance(surface.N)*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
+            color=geUseDiffuse(fieldIrradiance(surface.N))*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
 #endif
         if(hasLightmap){
+#ifdef GE_SURFACE_RESPONSE
+            geFrontIncident=mix(mapped,geFrontIncident,compatibleFade(mapped,geFrontIncident,fallbackWeight));
+#endif
             vec3 baked=mapped*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
             color=mix(baked,color,compatibleFade(baked,color,fallbackWeight));
         }
     }
 #elif defined(GENGINE_IRRADIANCE_FIELD)
     else
-        color=fieldIrradiance(surface.N)*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
+        color=geUseDiffuse(fieldIrradiance(surface.N))*(1.0-surface.F0)*(1.0-metallic)*albedo*ao;
 #endif
+#ifdef GE_PROJECTED_RECEIVER
+    // A direct or lightmapped view can have real finite hits with no
+    // environment map. The miss then has zero incoming radiance.
+    if(geMirrorPass>0. && geSplits[14].w<=0.){
+        float r=clamp(roughness,0.,1.);
+        float t=1.-clamp(dot(surface.N,surface.V),0.,1.);
+        vec3 weight=surface.F0+(max(vec3(1.-r),surface.F0)-surface.F0)*(t*t*t*t*t);
+        color+=weight*geProjectedHit.rgb*ao;
+    }
+#endif
+#endif
+#ifdef GE_SURFACE_RESPONSE
+    if(geResponse() && (geThin() || workingFinish.z>0.)){
+#ifdef GE_LOCAL_RETURN
+        if(geSplits[14].z>0. && geCovered && !gl_HelperInvocation){
+            vec3 p=(fs_in.FragPos-geFieldWorld.xyz)/geFieldWorld.w;
+            vec3 local=geLocalReturn(p,returnSide,N,geTwoSidedUV());
+            color+=local*(1.-surface.F0)*(1.-metallic)*albedo*ao;
+            geFrontIncident+=local;
+        }
+#endif
+        float energy=min(1.,geFiberEnergy(dot(N,V),max(.25,workingFinish.w)));
+        color=mix(color,geFrontIncident*ao,energy*workingFinish.z*albedo);
+        // Only transmission needs a second address. Query the opposite
+        // side once and mix it with the entire reflected closure.
+        if(geThin()){
+            geOpposite=true;
+            vec3 e=vec3(0.);
+            bool found=false;
+#ifdef GENGINE_DIRECTIONAL_LIGHTMAP
+#ifdef GENGINE_SURFACE_LIGHTING
+            geAddress.valid=locateSurface(interpolateAtSample(fs_in.FragPos,gl_SampleID),
+                                         geAddress.ids,geAddress.weights,geAddress.region);
+#endif
+            float fade;
+            found=lightmapIrradiance(-N,e,fade);
+#endif
+#ifdef GENGINE_IRRADIANCE_FIELD
+            if(!found)e=fieldIrradiance(-N);
+#else
+            if(!found && geSplits[14].w>0.)
+                e=textureLod(geIrradiance,environmentDirection(-N,geSplits[15].yz),0.).rgb*geSplits[15].w;
+#endif
+#ifdef GE_LOCAL_RETURN
+            if(geSplits[14].z>0. && geCovered && !gl_HelperInvocation){
+                vec3 p=(fs_in.FragPos-geFieldWorld.xyz)/geFieldWorld.w;
+                e+=geLocalReturn(p,-returnSide,-N,geTwoSidedUV());
+            }
+#endif
+            geOpposite=false;
+            color=mix(color,e*ao*albedo,workingSheet.y);
+        }
+    }
+#endif
+#ifdef GE_LOCAL_RETURN
+    // Material gradients and the geometric plane are already evaluated.
+    // The direct kernels use explicit levels and have no quad derivatives.
+    if(geCovered && !gl_HelperInvocation){
 #endif
 #ifdef GE_SINGLE_SUN
-    // The frame admitted one unrestricted directional light and no
-    // local records. Keep the same BRDF, cascade blend and owner filter.
-    if((!frameLights || frameDirectional) && dot(surface.N,lightDir)>0.){
+    // One unrestricted directional owner. Accumulate it first, exactly
+    // as in viewDirect, before any independently culled Point records.
+    vec3 direct=vec3(0.);
+#ifdef GE_INDEXED_SUN
+    // Test the selected lobe before any disk work. These are precisely
+    // the two zero-return conditions in directBRDF on response materials.
+    float nl=dot(surface.N,lightDir);
+    bool accepts=dot(geShadingPlane,lightDir)<0. ? geThin() && nl<0. : nl>0.;
+    if((!frameLights || frameDirectional) && accepts){
+#else
+    if((!frameLights || frameDirectional) && geReceives(dot(surface.N,lightDir))){
+#endif
         float visible=1.;
         if(geSplits[1].z!=0. && geReceiveShadows && geShadowOwners.x==0u)
             visible=geDirectionalVisibility(geSunPages[0],0u);
-        color+=directBRDF(surface,lightDir)*directionallightColor*visible;
+#ifdef GE_INDEXED_SUN
+        if(visible>0.)
+#endif
+            direct=directBRDF(surface,lightDir)*directionallightColor*visible;
     }
+#ifdef GE_INDEXED_POINTS
+    color+=viewDirect(surface,direct);
+#else
+    color+=direct;
+#endif
 #else
     if (any(notEqual(geShadowOwners, uvec4(0xffffffffu))) || geSplits[0].w>0.) gePrepareSurfaceShadows(surface.N);
-#ifdef PROFILE_SHADOW_RECEIVER
+#if defined(PROFILE_SHADOW_RECEIVER) && !defined(GE_MIXED_POINTS)
     color += geSplits[0].z != 0.0 ? viewDirect(surface) : uniformDirect(surface);
 #else
     color += viewDirect(surface);
 #endif
 #endif
+#ifdef GE_LOCAL_RETURN
+    }
+#endif
 #else
     color += uniformDirect(surface);
 #endif
 
+#ifdef GENGINE_ANALYTIC_INDIRECT
+    // E/pi excludes direct, sky, and emission. Shade before MSAA resolve,
+    // including when this fragment is seen by the reflected camera.
+    vec3 incident;
+    float unusedFade;
+    if(lightmapIrradiance(surface.N,incident,unusedFade) && geCovered && !gl_HelperInvocation)
+        color+=incident*(1.-surface.F0)*(1.-metallic)*albedo*ao;
+#elif defined(GE_LOCAL_RETURN)
+#ifdef GE_SURFACE_RESPONSE
+    if(!geResponse() || (!geThin() && workingFinish.z==0.))
+#endif
+    if(geSplits[14].z>0. && metallic<1. && geCovered && !gl_HelperInvocation){
+        vec3 p=(fs_in.FragPos-geFieldWorld.xyz)/geFieldWorld.w;
+        vec3 incident=geLocalReturn(p,returnSide,surface.N,geTwoSidedUV());
+        color+=incident*(1.-surface.F0)*(1.-metallic)*albedo*ao;
+    }
+#endif
+#ifdef GENGINE_MIXED_SURFACE
+    if(mxPending!=~0u){
+        // Rank contrast against the actual lit pixel. Small metal lobes
+        // can miss an occluder even when the probe reports low contrast.
+        // The score selects precision only and never scales illumination.
+        vec3 contrast=abs(mxChange)/(.18+color+max(vec3(0.),color-mxChange));
+        float edge=float(textureSize(mxRadiance,0).x);
+        float width=sqrt(surface.alphaSquared)*edge;
+        float narrow=1.-smoothstep(1.25,1.75,width);
+        vec3 p=interpolateAtSample(fs_in.FragPos,gl_SampleID);
+        float reflected=max(contrast.x,max(contrast.y,contrast.z));
+        float level=max(color.x,max(color.y,color.z));
+        // A strong direct term masks some contact error. It cannot
+        // increase the angular resolution of the captured lobe.
+        float contact=metallic>.065 ? mxProximity(p,edge)/(1.+level/.36) : 0.;
+        float risk=metallic*max(narrow,max(contact,reflected));
+        // Even a dielectric can have a strong grazing reflection. If no
+        // probe sees the receiver reliably, validate significant changes
+        // with the same exact GGX integral. Never scale the radiance.
+        risk=max(risk,(1.-mxProbeSupport)*reflected);
+        if(risk>.065){
+            vec3 g=dot(geSunPlane,surface.V)<0.?-geSunPlane:geSunPlane;
+            mxRefine(surface,mxPending,p,g,ao,
+                     1.-smoothstep(.12,.48,roughness),mxEstimated,risk);
+        }
+    }
+    if(mxRecord!=0u){
+        mxWrite(mxRecord+28u,color);
+        color=vec3(0.);
+    }
+#endif
     #ifdef GENGINE_TYPED_MATERIAL
     #ifdef GENGINE_EXTENDED_PBR
     color += ((frameTextureMask & 32u) != 0u)
@@ -3321,6 +4834,20 @@ void main()
     color += emissive;
     #endif
     #endif
+#ifdef GENGINE_MIXED_SURFACE
+    if(mxRecord!=0u){
+        uvec2 xy=uvec2(gl_FragCoord.xy);
+        mxWork[mxRecord+19u]=xy.x|(xy.y<<15u)|(uint(gl_SampleID)<<30u);
+        float coverage=1.;
+#ifdef GENGINE_PROJECTED_VIEW
+        if(geMirrorPass<0.)coverage=geMirrorCoverage;
+#endif
+        mxWork[mxRecord+23u]=floatBitsToUint(coverage);
+        mxWrite(mxRecord+32u,color);
+        FragColor=mxTicket((mxRecord-4u-(mxHybrid?mxWork[10]:0u))/mxStride);
+        return;
+    }
+#endif
 #if defined(GENGINE_VIEW_LIGHTS) && !defined(GENGINE_DIRECTIONAL_LIGHTMAP)
     // A stale emissive field has no usable night lighting. The Editor can
     // explicitly request a material preview with coverage and picking intact.
@@ -3352,6 +4879,16 @@ void main()
     }
 #endif
     FragColor = vec4(color, 1.0);
+#ifdef GENGINE_PROJECTED_VIEW
+    if(geMirrorPass<0.){
+        FragColor.a*=geMirrorCoverage;
+        // Straight-alpha blending supplies its own coverage multiplier.
+#ifndef GENGINE_SHARED_OPAQUE_MATERIAL
+        if(frameAlphaMode!=2 || framePremultiplied)
+#endif
+        FragColor.rgb*=geMirrorCoverage;
+    }
+#endif
 #endif
 }
 

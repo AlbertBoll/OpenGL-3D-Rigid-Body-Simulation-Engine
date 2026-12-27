@@ -57,7 +57,10 @@ namespace GEngine
         {
             if (!usage.limit) InitializeLimit();
             const auto lighting = StaticLighting::liveBytes.load(std::memory_order_relaxed);
-            const bool protect = lighting > StaticLighting::Legacy ||
+            // A switch can retain more storage than a large lightmap even
+            // when neither scene has one. Keep the dedicated-device reserve
+            // through upload, first use and retirement, independent of mode.
+            const bool protect = usage.dedicatedCapacityKnown || lighting > StaticLighting::Legacy ||
                 incomingLighting > StaticLighting::Legacy - std::min(lighting, StaticLighting::Legacy);
             GpuGrowthRoom room;
             room.reserve = protect ? usage.limit / 8 : 0;
@@ -86,17 +89,18 @@ namespace GEngine
         if (kind >= GpuMemoryKind::Count || (bytes_ && kind != kind_)) return false;
         if (bytes == bytes_) return true;
         const bool large = bytes > bytes_ && bytes - bytes_ >= 4 * StaticLighting::MiB;
-        const auto room = bytes > bytes_ ? GrowthRoom(large) : GpuGrowthRoom{};
+        const auto room = bytes > bytes_ ? GrowthRoom(true) : GpuGrowthRoom{};
         const auto available = bytes_ + room.available;
         // Record the actual decision sample. A later device query after rollback
         // cannot distinguish external pressure from a logical limit.
-        if (bytes > available || (large && (kind == GpuMemoryKind::Viewport || kind == GpuMemoryKind::Shadow))) {
+        if (bytes > available || large) {
             if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"); path && *path) {
                 try {
                     std::ofstream(PathFromUtf8(path),std::ios::app)
                         << "admit," << unsigned(kind) << ',' << bytes_ << ',' << bytes << ',' << usage.live << ','
                         << room.logical << ',' << room.sampled << ',' << room.device << ',' << room.reserve << ','
-                        << available << ',' << (bytes <= available) << '\n';
+                        << available << ',' << (bytes <= available) << ',' << SDL_GetPerformanceCounter()
+                        << ',' << SDL_GetPerformanceFrequency() << '\n';
                 } catch (...) { /* Diagnostics never affect admission. */ }
             }
         }

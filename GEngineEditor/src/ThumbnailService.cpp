@@ -351,6 +351,19 @@ namespace GEngine::Editor
             std::shared_ptr<ThumbnailDisk::Entry> ready;
         };
         std::unique_ptr<Capture> capture;
+
+        // The previous UI draw can still sample the card being replaced.
+        // Keep its charge and GL name through that draw, without waiting
+        // on the frame thread. Only one scene card is published at a time.
+        struct RetiredCard {
+            FrameBuffer pixels;
+            GLsync fence;
+            RetiredCard(FrameBuffer&& prior,GLsync lastUse) : pixels(std::move(prior)),fence(lastUse) {}
+            RetiredCard(const RetiredCard&)=delete;
+            RetiredCard& operator=(const RetiredCard&)=delete;
+            ~RetiredCard(){glDeleteSync(fence);}
+        };
+        std::optional<RetiredCard> retiringCard;
         bool Dependencies(ThumbnailDisk::Entry&) const;
         void PumpCapture();
         void CaptureFailed(const char*);
@@ -576,7 +589,7 @@ namespace GEngine::Editor
         }
         // The host has crossed the outgoing GPU fence. Release even finished
         // images before the transition plan samples available storage.
-        s.sceneReply.reset();s.readingScene.clear();s.capture.reset();
+        s.sceneReply.reset();s.readingScene.clear();s.capture.reset();s.retiringCard.reset();
         s.environmentInspector={};s.environmentFaces={};s.ReleaseOriginal();
         s.sceneWriting=s.checkedActive=s.captureDue=s.saveCamera=s.recall=false;
         s.refreshOnOpen.clear();

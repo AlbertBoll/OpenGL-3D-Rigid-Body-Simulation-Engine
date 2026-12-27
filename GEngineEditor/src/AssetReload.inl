@@ -389,7 +389,8 @@ void ProjectContent::State::PollReload(bool editing)
 {
     using namespace std::chrono;
     auto events=watch.Poll();
-    if(const auto& view=doc.ViewSettings();!events.Empty() && view.lightingQuality!=Project::LightingQuality::Standard &&
+    if(const auto& view=doc.ViewSettings();!events.Empty() && view.directionalLightmap &&
+       (view.lightingQuality!=Project::LightingQuality::Standard || view.directionalLightmap->analyticIndirect) &&
        (events.Contains(view.LightingUri()) || events.Contains(view.directionalLightmap->uri))){
         doc.RecheckLightingFiles();
         reloadRedraw=true;

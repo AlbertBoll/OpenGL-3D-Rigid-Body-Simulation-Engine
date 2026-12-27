@@ -29,12 +29,17 @@ struct CompactVisibility {
     // Only the number of reusable incident records changes. Preserve both
     // 16-byte lists, all eight lobes, and the 32-byte stream per 4x lane.
     static constexpr unsigned fullSlots=3u<<19,localSlots=fullSlots/2,refills=fullSlots/8;
+    // The low 21 bits of a stream entry address a completed incident
+    // record. The remaining bits carry the pixel, mask and contact index.
+    static constexpr unsigned maxSlots=1u<<21,sharedBits=18,sharedSlots=1u<<sharedBits;
+    unsigned incidentSlots=fullSlots;
+    bool Expanded() const {return local && incidentSlots>localSlots;}
     static constexpr unsigned span=128,localSpan=96,narrowSpan=64;
     static_assert(localSpan%8==0 && narrowSpan%8==0 && narrowSpan<localSpan && localSpan<=span);
     unsigned hybridSpan{}; // Selected once per generation. Zero for non-hybrid storage.
-    static_assert(localSlots<fullSlots && fullSlots<=(1u<<21) && refills%64==0);
-    static constexpr std::uint64_t CacheBytes(unsigned h,unsigned localWidth=0){
-        return 32ull+72ull*(localWidth?localSlots:fullSlots)+32ull*refills+128ull*(localWidth?localWidth:span)*h;
+    static_assert(sharedSlots<localSlots && localSlots<fullSlots && fullSlots<=maxSlots && refills%64==0);
+    static constexpr std::uint64_t CacheBytes(unsigned h,unsigned localWidth=0,unsigned slots=fullSlots){
+        return 32ull+72ull*slots+32ull*refills+128ull*(localWidth?localWidth:span)*h;
     }
     GLuint winner{},records{},table{},buckets{};
     GLsync lastUse{};
@@ -176,6 +181,8 @@ struct CompactVisibility {
             const auto& name=params[i].declaration.name;
             const auto* word=mat.PackedWords().data()+mat.Parameters()[i].wordOffset;
             auto rgb=[&]{return glm::vec4(value(word[0]),value(word[1]),value(word[2]),0.f);};
+            // The compact mesh-emission kernel has no sheet or post-filter lanes.
+            if(name=="workingSheet" && value(*word)!=0.f)return false;
             if(name=="baseColor"){row.albedo=rgb();fields|=1;}
             if(name=="metalness"){row.dielectric=rgb();fields|=2;}
             if(name=="emissive"){row.radiance=rgb();fields|=4;}
@@ -215,18 +222,7 @@ struct CompactVisibility {
         }
         return true;
     }
-    enum class Raster : unsigned { Opaque, Masked, MaskOwners };
-    static SceneShaders::Recipe Visibility(Raster mode){
-        const bool owners=mode==Raster::MaskOwners;
-        auto recipe=SceneShaders::Files("compact visibility",{{Asset::VERTEX,"compact_visibility.vert"},
-            {Asset::FRAGMENT,"compact_visibility.frag"}},unsigned(mode),
-            owners?"#define MASKED 1\n#define SIDE_OWNERS 1\n#define geLightmapFirst geMaskFirst\n":
-            mode==Raster::Masked?"#define MASKED 1\n":"",
-            [](auto,std::string& text){RenderBackend::ReplaceAll(text,"// FRAME_BLOCK",RenderBackend::FrameBlock);});
-        recipe.coverage=owners;
-        return recipe;
-    }
-    static bool UseCompactLight(bool preferCompact,unsigned samples,unsigned height,GLint64& limit){
+    static bool UseCompactLight(bool preferCompact,unsigned samples,unsigned height,GLint64& limit,unsigned& sites){
         const char* value=SDL_getenv("GENGINE_COMPACT_LIGHTING");
         // A packed stripe location has seven x bits and eleven y bits.
         if((!preferCompact && (!value || std::string_view(value)!="1")) || samples!=4 || height>2048)return false;
@@ -238,7 +234,7 @@ struct CompactVisibility {
         constexpr int required=GL_SUBGROUP_FEATURE_SHUFFLE_BIT_KHR|GL_SUBGROUP_FEATURE_BALLOT_BIT_KHR;
         if(!(stages&GL_COMPUTE_SHADER_BIT) || (features&required)!=required || size!=32)return false;
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&limit);
-        if(limit<GLint64(CacheBytes(height,narrowSpan)))return false;
+        if(limit<GLint64(CacheBytes(height,narrowSpan,localSlots)))return false;
         // Once per authenticated generation, after first-use admission. Only
         // specialize the VDC3 byte stream. Other layouts keep the original kernel.
         GLint buffer{};
@@ -248,16 +244,22 @@ struct CompactVisibility {
         glGetNamedBufferSubData(buffer,0,sizeof(header),header);
         const auto extra=header[14]+8ull*header[8];
         if(header[1]!=4 || header[8]>=255 || extra>=header[10])return false;
+        sites=header[7];
         glGetNamedBufferSubData(buffer,4*extra,sizeof(tag),&tag);
         return tag==0x33434456u;
     }
     // The installed reference stays unmodified. Every consumer uses the
     // same compute specialization for surface addressing and coverage.
-    static SceneShaders::Recipe Transport(unsigned samples,bool rays,const char* kernel=nullptr,unsigned localWidth=0){
+    static SceneShaders::Recipe Transport(unsigned samples,bool rays,const char* kernel=nullptr,unsigned localWidth=0,
+                                          unsigned slots=fullSlots){
         auto defs=std::format("#define GENGINE_MESH_COMPUTE 1\n#define COVERAGE {}\n",samples);
         if(rays)defs+="#define GENGINE_REFLECTION_PASS 1\n";
         if(kernel)defs+=std::format("#define {} 1\n#define CACHE_SLOTS {}u\n#define CACHE_REFILLS {}u\n",
-                                    kernel,localWidth?localSlots:fullSlots,refills);
+                                    kernel,rays && localWidth?localSlots:slots,refills);
+        if(kernel && !rays){
+            defs+=std::format("#define CACHE_SHARED_BITS {}u\n",sharedBits);
+            if(localWidth && slots>localSlots)defs+="#define GE_WIDE_CACHE 1\n";
+        }
         if(localWidth)defs+=std::format("#define GE_LOCAL_REFLECTIONS 1\n#define RECORD_LAYERS 6\n#define CACHE_WIDTH {}u\n",localWidth);
         const auto file=kernel?(rays?"compact_reflection.comp":"compact_lighting.comp"):SceneShaders::Surface;
         return SceneShaders::Files(kernel?kernel:"compact transport",{{Asset::COMPUTE,file}},
@@ -277,7 +279,8 @@ struct CompactVisibility {
             });
     }
     std::expected<bool,SubmissionError> Prepare(unsigned w,unsigned h,unsigned samples,bool preferCompact,
-            std::span<const PreparedDraw> draws,const SceneResident& scene,const RenderBackend::MaterialBatch& batch){
+            std::span<const PreparedDraw> draws,const SceneResident& scene,const RenderBackend::MaterialBatch& batch,
+            bool allowExpansion){
         width=w;height=h;rate=samples;
         glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE,&maxBufferTexels);
         if(samples>1){
@@ -300,7 +303,8 @@ struct CompactVisibility {
         auto bytes=common+112ull*span*h*rate;
         if(!EmissiveReplay::Fits(bytes))return false;
         GLint64 limit{};
-        const bool canLight=UseCompactLight(preferCompact,rate,h,limit);
+        unsigned sites=0;
+        const bool canLight=UseCompactLight(preferCompact,rate,h,limit,sites);
         // The local path recycles the emission plane after shading. No
         // parallel secondary image or second scene acceleration store.
         if(canLight && CompactReflections::Requested(preferCompact,draws.size(),triangles)){
@@ -309,13 +313,26 @@ struct CompactVisibility {
             // allowance. A narrower scratch stripe can avoid the larger
             // non-hybrid allocation when the regular stripe just misses.
             for(unsigned stripe:{localSpan,narrowSpan}){
-                const auto cache=CacheBytes(h,stripe);
+                const auto cache=CacheBytes(h,stripe,localSlots);
                 const auto total=common+96ull*stripe*h*rate+growth+cache;
                 if(limit<GLint64(cache) || !EmissiveReplay::Fits(total+CompactReflections::driverRoom))continue;
                 local=std::make_unique<CompactReflections>();
                 hybridSpan=stripe;
                 compactLight=true;
                 bytes=total;
+                incidentSlots=localSlots;
+                // Expand only after the normal 96-column path fits. Keep
+                // the 64-column pressure fallback and both admission margins.
+                const auto demand=std::min<std::uint64_t>({1ull*w*h,sites,maxSlots});
+                if(allowExpansion && stripe==localSpan && demand>localSlots){
+                    const auto n=std::bit_ceil(static_cast<unsigned>(demand));
+                    const auto larger=CacheBytes(h,stripe,n);
+                    const auto cost=total-cache+larger;
+                    if(limit>=GLint64(larger) && EmissiveReplay::Fits(cost+CompactReflections::driverRoom)){
+                        bytes=cost;
+                        incidentSlots=n;
+                    }
+                }
                 break;
             }
         }
@@ -327,16 +344,16 @@ struct CompactVisibility {
         auto m=SceneShaders::Files("compact material",{{Asset::COMPUTE,"compact_material.comp"}},rate,
             std::format("#define COVERAGE {}\n#define RECORD_LAYERS {}\n",rate,planes),
             [](auto,std::string& text){RenderBackend::ReplaceAll(text,"// FRAME_BLOCK",RenderBackend::FrameBlock);});
-        for(auto [destination,recipe]:{std::pair{&opaque,Visibility(Raster::Opaque)},std::pair{&masked,Visibility(Raster::Masked)},
+        for(auto [destination,recipe]:{std::pair{&opaque,VisibilityRecipe(VisibilityRaster::Opaque)},std::pair{&masked,VisibilityRecipe(VisibilityRaster::Masked)},
                 std::pair{&material,m},std::pair{&reflection,Transport(rate,true,local?"GE_REFLECT":nullptr,hybridSpan)},
-                std::pair{&lighting,Transport(rate,false,compactLight?"GE_SHADE":nullptr,hybridSpan)}}){
+                std::pair{&lighting,Transport(rate,false,compactLight?"GE_SHADE":nullptr,hybridSpan,incidentSlots)}}){
             auto shader=SceneShaders::Create(recipe);
             if(!shader)return std::unexpected(SubmissionError{recipe.label,shader.error()});
             *destination=std::move(*shader);
         }
         if(compactLight){
             for(auto [dest,kernel]:{std::pair{&claim,"GE_CLAIM"},std::pair{&fill,"GE_FILL"},std::pair{&refine,"GE_REFINE"}}){
-                auto shader=SceneShaders::Create(Transport(rate,false,kernel,hybridSpan));
+                auto shader=SceneShaders::Create(Transport(rate,false,kernel,hybridSpan,incidentSlots));
                 if(!shader)return std::unexpected(SubmissionError{kernel,shader.error()});
                 *dest=std::move(*shader);
             }
@@ -389,7 +406,7 @@ struct CompactVisibility {
         glTextureStorage3D(records,1,GL_RGBA32F,local?hybridSpan:span,height,planes*rate);
         if(compactLight){
             glCreateBuffers(1,&incident);
-            glNamedBufferStorage(incident,CacheBytes(h,hybridSpan),nullptr,0);
+            glNamedBufferStorage(incident,CacheBytes(h,hybridSpan,incidentSlots),nullptr,0);
             glClearNamedBufferData(incident,GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,nullptr);
         }
         if(local){
@@ -400,8 +417,8 @@ struct CompactVisibility {
         }
         if(glGetError()!=GL_NO_ERROR)return Error("compact surface storage",Code::Driver);
         if(!EmissiveReplay::Fits(0))return false;
-        if(compactLight)Log::GetCoreLogger()->info("Compact lighting active (VDC3), {} bytes, stripe {}",
-            CacheBytes(h,hybridSpan),local?hybridSpan:span);
+        if(compactLight)Log::GetCoreLogger()->info("Compact lighting active (VDC3), {} bytes, stripe {}, {} incident slots",
+            CacheBytes(h,hybridSpan,incidentSlots),local?hybridSpan:span,incidentSlots);
         Log::GetCoreLogger()->info("Compact visibility {}x{} {}x {} bytes, {} draws, {} triangles, {} handles",
                                    w,h,rate,bytes,draws.size(),triangles,handles.size());
         return true;
@@ -435,7 +452,6 @@ struct CompactVisibility {
         glUniform2fv(1,rate,positions);
         glBindImageTexture(1,records,0,GL_TRUE,0,GL_READ_WRITE,GL_RGBA32F);
         glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-        const unsigned slots=local?localSlots:fullSlots;
         const unsigned stripe=local?hybridSpan:span;
         for(unsigned x=0;x<width;x+=stripe){
             const unsigned nx=(std::min(stripe,width-x)+7)/8,ny=(height+7)/8;
@@ -456,7 +472,10 @@ struct CompactVisibility {
             }
             if(compactLight){
                 glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-                glClearNamedBufferSubData(incident,GL_R32UI,0,32+4*slots,GL_RED_INTEGER,GL_UNSIGNED_INT,nullptr);
+                // Primary claims are disjoint by stripe. Reset them once per
+                // frame. Only counters and collision slots cross a boundary.
+                const unsigned clearSlots=x?sharedSlots:incidentSlots;
+                glClearNamedBufferSubData(incident,GL_R32UI,0,32+4*clearSlots,GL_RED_INTEGER,GL_UNSIGNED_INT,nullptr);
                 dispatch(claim,nx,ny,1);
                 glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
                 glBindImageTexture(0,winner,0,GL_FALSE,0,GL_READ_ONLY,GL_R32UI);

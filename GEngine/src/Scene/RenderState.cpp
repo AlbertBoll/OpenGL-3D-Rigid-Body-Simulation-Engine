@@ -197,7 +197,7 @@ namespace GEngine
         };
         bool SameCamera(const std::optional<RenderCameraComponent>&a,const std::optional<RenderCameraComponent>&b) {
             if(bool(a)!=bool(b))return false;if(!a)return true;
-            return a->projection==b->projection&&SameFloat(a->verticalFovRadians,b->verticalFovRadians)
+            return a->projection==b->projection&&SameFloat(a->shiftY,b->shiftY)&&SameFloat(a->verticalFovRadians,b->verticalFovRadians)
                 &&SameFloat(a->orthographicHeight,b->orthographicHeight)&&SameFloat(a->nearPlane,b->nearPlane)
                 &&SameFloat(a->farPlane,b->farPlane)&&a->visibleLayers==b->visibleLayers&&a->primary==b->primary;
         }
@@ -473,7 +473,7 @@ namespace GEngine
             const auto uuid=node.uuid;
             if(!FiniteMatrix(cache.world))return std::unexpected(TransformError{TransformErrorCode::NonFiniteTransform,uuid});
             cache.mesh=o.mesh;cache.visibility=o.visibility;cache.camera=o.camera;cache.light=o.light;
-            if((cache.camera&&(!std::isfinite(cache.camera->verticalFovRadians)||!std::isfinite(cache.camera->orthographicHeight)
+            if((cache.camera&&(!std::isfinite(cache.camera->shiftY)||!std::isfinite(cache.camera->verticalFovRadians)||!std::isfinite(cache.camera->orthographicHeight)
                 ||!std::isfinite(cache.camera->nearPlane)||!std::isfinite(cache.camera->farPlane)))
                 ||(cache.light&&(!std::isfinite(cache.light->intensity)||!std::isfinite(cache.light->range)
                 ||!std::isfinite(cache.light->innerConeRadians)||!std::isfinite(cache.light->outerConeRadians)

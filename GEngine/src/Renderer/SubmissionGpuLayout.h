@@ -143,7 +143,8 @@ uniform uint geMaterialOffset;
 #define framePremultiplied (geMaterialWords[geMaterialOffset].w != 0u)
 #define frameMasked (frameAlphaMode == 1)
 #define frameTiling uintBitsToFloat(geMaterialWords[geMaterialOffset+1u].xy)
-#define frameTyped (geMaterialWords[geMaterialOffset+1u].z != 0u)
+#define frameTyped ((geMaterialWords[geMaterialOffset+1u].z & 1u) != 0u)
+#define frameTwoSided ((geMaterialWords[geMaterialOffset+1u].z & 2u) != 0u)
 #define frameTextureMask geMaterialWords[geMaterialOffset+1u].w
 #define frameHasBaseColor ((frameTextureMask & 1u) != 0u)
 #define frameMapping int(geMaterialWords[geMaterialOffset+2u].x)

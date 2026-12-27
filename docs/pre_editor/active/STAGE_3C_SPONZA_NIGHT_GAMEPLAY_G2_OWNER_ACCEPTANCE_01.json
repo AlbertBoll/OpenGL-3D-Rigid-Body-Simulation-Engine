@@ -1,0 +1,69 @@
+{
+  "kind": "STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G2_OWNER_ACCEPTANCE",
+  "recorded_utc": "2026-12-27T15:57:48.983496+00:00",
+  "authority": "The Owner completed manual inspection, approved Sponza Night Gameplay G2 with the recorded exceptions and explicitly authorized final standard Release integration, one Git commit, one annotated tag, a push of both refs, verification and stop.",
+  "disposition": "OWNER_APPROVED_G2_CHECKPOINT_WITH_DOCUMENTED_EXCEPTIONS",
+  "scope": {
+    "project": "GEngine Showcase",
+    "scene_id": "96dcf5ea39ca73fb",
+    "scene_sha256": "521d1e32ca5e3bf9266a050d904be44e56e15102ca9a3b408c31ecee36edb1d9",
+    "design": "23 hanging lanterns and six votives, 29 paired Points, authored materials, moon, sky and exposure from the accepted G1 scene",
+    "lighting": "GELM0009, GEHF0001 and 1024x1024 GERV0004, connected surface support, local occluder-aware contacts, signed independent front and reverse illumination",
+    "runtime": "Ordinary editable OpenGL scene, standard renderer integration and reviewed performance optimizations",
+    "solver_blocks_preserved": 1933,
+    "g1_sha256": "c62ad8c91dd7903e9440c140c3f769d1554b41907bebb904edd31d4e6bf7d702"
+  },
+  "review": "docs/pre_editor/realtime_lighting/STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G2_REVIEW.md",
+  "review_before_acceptance_sha256": "d882ccda0c16213f76b33bbcfaa1930ec0e909f2fb60dd7083ebb69b9d989422",
+  "standard_release": {
+    "solution": "GEngine.sln",
+    "target": "GEngineEditor",
+    "configuration": "Release x64",
+    "toolchain": "Visual Studio 2022, MSBuild 17.14.51+25f168cee",
+    "command": "MSBuild.exe GEngine.sln /t:GEngineEditor /p:Configuration=Release /p:Platform=x64 /m:2 /nr:false",
+    "result": "PASS, incremental, zero warnings and errors, 318 deployed assets checked, zero copies",
+    "products_match_reviewed": 337,
+    "shared_identities_checked": 313,
+    "reviewed_editor_sha256": "3793d7fdd0e1c476137c1a830543deb88d80fe33df1a88f8704a6c4b04fd24db",
+    "final_sha256": {
+      "bin/Development/Release/GEngine/GEngine.lib": "bbd617842f703cbef0c3692bef94205921c8de36421b2cba5d25846d7de5b3b5",
+      "bin/Development/Release/GEngineEditor/GEngineEditor.exe": "3793d7fdd0e1c476137c1a830543deb88d80fe33df1a88f8704a6c4b04fd24db",
+      "bin/Development/Release/assets/Shaders/pbr_cascade_shadow.frag": "9d6af19e9769371b4848c368f2ba014565eb11bc659ea4fb8d6f6f846b65f9db"
+    },
+    "products_manifest_sha256": "828a26ac94b9b96942fb9abb6f7e9ebe41503805e833be35541f83cf139b5594"
+  },
+  "lighting_sha256": {
+    "GELM0009": "6615ee63a6519ffad37a0c6c7b959344a5eb5ff17ba7189e4c1f2de84c244b34",
+    "GEHF0001": "65af1ab6b0a13e6937041829f7a87c3545d3dd86c57b054095d9dd941ab3de59",
+    "GEHF_payload": "a9f9f3f2e9b3e27bd1622d7cf70818494e6fd2badbd6153a9305938272429a4c",
+    "GERV0004": "40eea1da1274c160bd65b3c4707f3acf93b844f4dd9f0dc042015b785f580c23"
+  },
+  "verification": {
+    "smoke": "PASS. Untitled Sandbox to Sponza Night Gameplay and back, clean exit and five current preference files restored.",
+    "minimum_free_gpu_mib": 1719,
+    "smoke_sha256": "723b665dc2a486555535c6f75e0e0ff8675a7c714d31f366acb405fafbee5ffe",
+    "preservation_sha256": "c649b164e9ecd777e5906a6b0d4bdc51f6b81472d1566f800b346e3320da5faa"
+  },
+  "predecessor": "c964bbc036161a7319d43874813bb4966210a93e",
+  "authorized_refs": {
+    "remote": "origin",
+    "url": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+    "branch": "refs/heads/pre-editor/refactor",
+    "annotated_tag": "refs/tags/pre-editor-stage-3c-sponza-night-gameplay-g2-checkpoint",
+    "force": false
+  },
+  "checkpoint": "pre-editor-checkpoints/stage-3c-sponza-night-gameplay-g2-checkpoint.json",
+  "receipt": "docs/pre_editor/realtime_lighting/STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G2_PUBLICATION_REPORT.md",
+  "exceptions": [
+    "Reflected fixture silhouettes are incomplete.",
+    "Warm off-probe reflections remain missing in places, especially Silk Arcade paving.",
+    "The 60 FPS preference remains unresolved. The reviewed 30 FPS target was met in the reported windows.",
+    "Bistro Night received a focused GL check of the complete lighting pair. Full-scene rendering and timing were not repeated. The projected 1142 MiB free is below the 1260 MiB study guard."
+  ],
+  "performance_waiver": false,
+  "production_approval": false,
+  "gameplay_g3": "OUTSTANDING",
+  "stage_3c": "OPEN",
+  "phase_43": "NOT_APPROVED",
+  "next_action": "STOP after the verified G2 publication receipt. No additional development authorized."
+}

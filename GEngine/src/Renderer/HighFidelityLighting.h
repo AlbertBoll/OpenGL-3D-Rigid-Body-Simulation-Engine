@@ -17,7 +17,7 @@ namespace GEngine
             GpuMemoryCharge charge;
             unsigned buffer{};
             ~Store();
-            bool Upload(std::span<const unsigned> words);
+            bool Upload(std::span<const unsigned> words, std::span<const unsigned> tail = {});
         };
         // A switch between the two surface tiers can share the exact
         // authenticated grid. The last submitted frame keeps it alive.
@@ -33,6 +33,8 @@ namespace GEngine
         // Opaque and masked owners share the same triangle-side table.
         struct Side : DirectionalLightmap::Draw { bool opaque{}; };
         std::vector<Side> sides;
+        std::vector<DirectionalLightmap::Draw> overlays;
+        std::vector<EntityRenderId> proxies;
 
         // Contains CPU data only. Never owns a GL generation or a live reservation.
         struct Prepared;

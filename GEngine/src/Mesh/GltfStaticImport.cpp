@@ -206,8 +206,18 @@ namespace GEngine::Project::ImportDetail
             auto get=[&](cgltf_attribute_type type){return cgltf_find_accessor(&input,type,0);};
             const auto pos=get(cgltf_attribute_type_position),normal=get(cgltf_attribute_type_normal),
                        uv=get(cgltf_attribute_type_texcoord),tangent=get(cgltf_attribute_type_tangent);
+            const cgltf_accessor* suppliedBitangent=nullptr;
             for (std::size_t a=0;a<input.attributes_count;++a) {
                 auto& attr=input.attributes[a];
+                // Split shading normals can disagree with the original tangent
+                // frame. Keep both directions, including degenerate witnesses.
+                if (attr.type==cgltf_attribute_type_custom && attr.name && std::string_view(attr.name)=="_GE_BITANGENT") {
+                    if (suppliedBitangent || !pos || !normal || !tangent || !attr.data || attr.data->type!=cgltf_type_vec3 ||
+                        attr.data->component_type!=cgltf_component_type_r_32f || attr.data->count!=pos->count)
+                        return Bad("Expected one float3 bitangent per signed tangent.");
+                    suppliedBitangent=attr.data;
+                    continue;
+                }
                 if (attr.index || (attr.type!=cgltf_attribute_type_position && attr.type!=cgltf_attribute_type_normal &&
                     attr.type!=cgltf_attribute_type_tangent && attr.type!=cgltf_attribute_type_texcoord)) return Bad("Unsupported primitive attribute "+std::string(attr.name));
             }
@@ -216,6 +226,7 @@ namespace GEngine::Project::ImportDetail
                 return Bad("Invalid position, normal, UV0 or tangent accessor.");
             const std::size_t count=pos->count, indices=input.indices ? input.indices->count : count;
             Primitive part;
+            part.preserveSplitFrame=suppliedBitangent!=nullptr;
             part.material=static_cast<std::uint32_t>(input.material ? input.material-d.materials : fallback);
             const auto& bindings=c.model.materials[part.material].bindings;
             if (!uv && std::ranges::any_of(bindings,[](auto& b){return b.has_value();})) return Bad("Textured primitive has no UV0.");
@@ -235,6 +246,8 @@ namespace GEngine::Project::ImportDetail
                     auto& n=part.normals[i];
                     part.tangents[i]={t[0],t[1],t[2]};
                     part.bitangents[i]={t[3]*(n[1]*t[2]-n[2]*t[1]),t[3]*(n[2]*t[0]-n[0]*t[2]),t[3]*(n[0]*t[1]-n[1]*t[0])};
+                    if (suppliedBitangent && !cgltf_accessor_read_float(suppliedBitangent,i,part.bitangents[i].data(),3))
+                        return Bad("Cannot read supplied bitangent.");
                 }
             }
             part.indices.resize(indices);

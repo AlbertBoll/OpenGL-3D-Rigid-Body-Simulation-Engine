@@ -215,6 +215,9 @@ Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::sp
             out.largestLighting = std::max(out.largestLighting, size_t(bytes));
         }
     };
+    // Mixed surface data has no trial-view cost. The entire pair is
+    // forecast again after outgoing retirement, including transfer storage.
+    if(view.MixedSurface())return out;
     addLighting(view.directionalLightmap);
     if(view.lightingQuality!=LightingQuality::Standard){
         const auto path=ResolveProjectUri(project.Root(),view.LightingUri());

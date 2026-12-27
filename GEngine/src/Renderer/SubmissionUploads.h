@@ -26,7 +26,7 @@ namespace GEngine::RenderBackend
             Asset::MaterialInstanceHandle handle;
             std::uint64_t publication{},revision{};
             std::uint32_t coverage{},opacity{};
-            bool typed{};
+            bool typed{},twoSided{};
             auto operator<=>(const Key&) const = default;
         };
         std::unique_ptr<Key[]> keys;
@@ -89,7 +89,8 @@ namespace GEngine::RenderBackend
                     if(uv && bg)mask|=256u;
                 }
             }
-            return Key{m.Instance(),m.PublicationRevision(),m.Revision(),mask,std::bit_cast<std::uint32_t>(role->opacity),role->typedMaterial};
+            return Key{m.Instance(),m.PublicationRevision(),m.Revision(),mask,std::bit_cast<std::uint32_t>(role->opacity),role->typedMaterial,
+                       m.Pipeline().Description().cull==CullMode::None};
         }
         bool Matches(const RenderFrame& frame,std::span<const ScenePipeline> roles) const
         {
@@ -145,7 +146,9 @@ namespace GEngine::RenderBackend
                 destination[2]=std::bit_cast<std::uint32_t>(role->opacity);
                 destination[3]=pipeline.transparentBlend==TransparentBlend::PremultipliedAlpha;
                 destination[4]=destination[5]=std::bit_cast<std::uint32_t>(1.f);
-                destination[6]=role->typedMaterial;
+                // Bit zero remains the typed flag. Expose the real culling
+                // contract independently of opacity and texture layout.
+                destination[6]=role->typedMaterial?(result.keys[i].twoSided?3u:1u):0u;
                 // Keep mesh capability in the key for shared materials. Only
                 // publish it when this material also requests mesh tangents.
                 destination[7]=result.keys[i].coverage & ~64u;

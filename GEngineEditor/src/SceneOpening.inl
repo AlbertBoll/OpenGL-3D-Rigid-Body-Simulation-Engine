@@ -130,10 +130,11 @@ struct SceneOpening
     Clock::time_point deadline;
     size_t remainingBytes{};
     unsigned uploadCalls{};
-    bool AdmitUpload(size_t bytes)
+    bool AdmitUpload(size_t bytes,bool continueStored=false)
     {
         // An indivisible mesh may use a whole slice, as in single-mesh admission.
-        if(uploadCalls>=MaxUploads || (uploadCalls && bytes>remainingBytes) || Clock::now()>=deadline)return false;
+        if(uploadCalls>=MaxUploads || (uploadCalls && bytes>(continueStored?UploadBytes:remainingBytes)) ||
+           Clock::now()>=deadline)return false;
         remainingBytes-=std::min(bytes,remainingBytes);++uploadCalls;return true;
     }
 
@@ -146,7 +147,8 @@ struct SceneOpening
                   << room.reserve << ',' << room.available << ',' << plan.images << ',' << plan.expanded << ','
                   << plan.sharedBytes << ',' << plan.geometry << ',' << plan.lighting << ',' << plan.staging << ','
                   << plan.products << ',' << plan.environmentScratch << ',' << plan.shadows << ',' << plan.views << ','
-                  << plan.expected << ',' << plan.upper << ',' << plan.floor << '\n';
+                  << plan.expected << ',' << plan.upper << ',' << plan.floor << ',' << SDL_GetPerformanceCounter()
+                  << ',' << SDL_GetPerformanceFrequency() << '\n';
             trace << "owners," << stage;
             for (auto bytes : usage.byKind) trace << ',' << bytes;
             trace << '\n';
@@ -232,7 +234,8 @@ struct SceneOpening
             if (exhausted) return false;
         }
         std::shared_ptr<PreparedDirectionalLightmap> lightmap;
-        if (const auto& ref = doc->ViewSettings().directionalLightmap) {
+        bool optionalMapUnavailable=false;
+        if (const auto& ref = doc->ViewSettings().directionalLightmap; ref && !ref->mixedSurface) {
             const auto budget = StaticLighting::Device().Ceiling();
             auto ready = Poll(lightmapRead, [this, budget, ref = *ref]() -> Result<std::shared_ptr<PreparedDirectionalLightmap>> {
                 auto path = ResolveProjectUri(doc->Project().Root(), ref.uri);
@@ -241,10 +244,13 @@ struct SceneOpening
             }, std::max(size_t{48} << 20, budget + (16u << 20)));
             if (!ready || !*ready) return ready;
             auto result = lightmapRead.get();
-            if (!result) return std::unexpected(result.error());
-            lightmap = std::move(*result);
+            if (!result) {
+                if (!ref->analyticIndirect || cancelled.load()) return std::unexpected(result.error());
+                optionalMapUnavailable=true;
+                if(auto& logger=Log::GetCoreLogger())logger->warn("Cannot prepare analytic indirect {}. Using live lighting.",ref->uri);
+            } else lightmap = std::move(*result);
         }
-        auto admitted = doc->AdmitOpeningView(std::move(lightmap));
+        auto admitted = doc->AdmitOpeningView(std::move(lightmap),optionalMapUnavailable);
         if (!admitted) return std::unexpected(admitted.error());
         viewReady = true;
         TracePlan("lighting", GpuMemoryCharge::Forecast());
@@ -253,8 +259,12 @@ struct SceneOpening
 
     Result<bool> AdmitStorage(size_t bytes)
     {
-        if (!balanced) return bytes <= GpuMemoryCharge::Forecast().available;
-        return EnsureSpace(bytes + plan.AfterUploads(), bytes);
+        // Advance can overlap early uploads with incremental parking. Do
+        // not spend the next phase's headroom while that parking is still
+        // catching up. Advance drives MakeRoom once per slice until balanced.
+        const auto target = bytes + plan.AfterUploads() + plan.staging;
+        if (!balanced) return target <= GpuMemoryCharge::Forecast().available;
+        return EnsureSpace(target, bytes);
     }
 
     Result<bool> FinishTransfers()
@@ -273,7 +283,15 @@ struct SceneOpening
         // Neither driver staging nor SSBO readback proves residency for
         // the first lit draw. Allow for the complete lighting payload and
         // the largest reusable multisample visibility image on switches.
-        const auto firstUse = plan.lighting + plannedViews.sampleOwners;
+        auto firstUse = plan.lighting + plannedViews.sampleOwners;
+        if (plan.geometry && doc->ViewSettings().samples == 4 && plannedViews.sampleOwners) {
+            // First use can make an entire 4x RGBA16F/D32F pair resident.
+            // Give outgoing stores a chance to retire before that draw.
+            // This is a device forecast, never a second logical charge.
+            const auto room = GpuMemoryCharge::Forecast();
+            firstUse += 3 * plannedViews.sampleOwners + (128ull << 20)
+                      + ((1ull << 30) - std::min<std::uint64_t>(room.reserve, 1ull << 30));
+        }
         auto ready = EnsureSpace(plan.AfterUploads(), std::max(plan.EnvironmentPeak(), plan.firstSpot), 0, firstUse);
         if (ready && *ready && traceLoading) {
             TracePlan("before-sky", GpuMemoryCharge::Forecast());
@@ -665,20 +683,27 @@ struct SceneOpening
                     storedTexture.emplace(std::move(*next));storedLevel=0;storedRow=0;storedOffset=0;
                 }
                 const auto levels=static_cast<unsigned>(std::bit_width(unsigned(std::max(d.width,d.height))));
+                // After one stripe of an already admitted immutable mip chain,
+                // issue another bounded copy while the same slice has time
+                // and calls left. Never grant credit to a different allocation,
+                // readback, generated mip or mesh.
+                bool sentRows=false;
                 while(storedLevel<levels){
                     const auto h=std::max(1,d.height>>storedLevel);
                     const int w=std::max(1,d.width>>storedLevel);
                     const int rowHeight=saved.nativeBlocks?4:1;
                     const size_t rowBytes=saved.nativeBlocks?size_t((w+3)/4)*16:size_t(w)*saved.channels;
-                    const auto groups=std::min(remainingBytes/rowBytes,size_t((h-storedRow+rowHeight-1)/rowHeight));
+                    const auto groups=std::min((sentRows?UploadBytes:remainingBytes)/rowBytes,
+                                               size_t((h-storedRow+rowHeight-1)/rowHeight));
                     const auto rows=std::min(h-storedRow,int(groups)*rowHeight);
                     const size_t bytes=groups*rowBytes;
-                    if(!rows || !AdmitUpload(bytes))return false;
+                    if(!rows || !AdmitUpload(bytes,sentRows))return false;
                     transferredImageBytes+=bytes;
                     const auto source=(storedLevel || saved.nativeBlocks)?std::span(saved.mips):data;
                     auto sent=Asset::AssetDetail::TextureBackend::AppendStoredRows(*storedTexture,storedLevel,storedRow,rows,
                         source.subspan(storedOffset,bytes));
                     if(!sent)return std::unexpected(Project::Error{Project::ErrorCode::Limit,{},sent.error().message});
+                    sentRows=true;
                     storedRow+=rows;storedOffset+=bytes;
                     if(storedRow==h){++storedLevel;storedRow=0;if(storedLevel==1 && !saved.nativeBlocks)storedOffset=0;}
                 }

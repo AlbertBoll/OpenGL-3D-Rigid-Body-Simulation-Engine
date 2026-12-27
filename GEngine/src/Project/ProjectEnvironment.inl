@@ -221,7 +221,7 @@ Result<void> WritePanoramaCard(const std::filesystem::path& path,const Asset::Ra
             const auto* p=image.rgbe.data()+4*(std::size_t(sy)*image.width+sx);
             const float scale=p[3]?std::ldexp(1.f,int(p[3])-136):0.f;
             for(int c=0;c<3;++c){
-                const float linear=p[c]*scale;
+                const float linear=p[c]*scale*image.linearGain[c];
                 const float mapped=linear/(1.f+linear);
                 const float srgb=mapped<=.0031308f?12.92f*mapped:1.055f*std::pow(mapped,1.f/2.4f)-.055f;
                 row[3*x+2-c]=static_cast<unsigned char>(std::clamp(std::lround(srgb*255.f),0l,255l));

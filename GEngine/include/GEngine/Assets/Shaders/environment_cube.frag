@@ -6,13 +6,14 @@ layout(binding=2) uniform sampler2D brdf;
 uniform int mode,face,level;
 uniform vec2 extent;
 uniform float gain;
+uniform vec3 sourceGain=vec3(1.);
 uniform vec2 previewCenter;
 uniform float previewZoom;
 const float pi=3.141592653589793;
 vec3 rgbeTexel(ivec2 at,ivec2 size){
     at=ivec2(at.x<0?size.x-1:at.x>=size.x?0:at.x,clamp(at.y,0,size.y-1));
     vec4 pixel=round(texelFetch(panorama,at,0)*255.0);
-    return pixel.a==0.0?vec3(0):pixel.rgb*exp2(pixel.a-136.0);
+    return pixel.a==0.0?vec3(0):pixel.rgb*exp2(pixel.a-136.0)*sourceGain;
 }
 // Interpolate linear radiance, never encoded mantissas or exponents.
 vec3 sourceRadiance(vec2 uv){

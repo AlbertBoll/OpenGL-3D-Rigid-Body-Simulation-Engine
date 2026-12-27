@@ -265,7 +265,18 @@ namespace GEngine::SceneShaders
                 if (!required && !inputs->MatchesDisk()) { obsolete.store(true); return; }
                 if (!costs.firstUseStart) costs.firstUseStart = SDL_GetPerformanceCounter();
                 const auto before = Clock::now();
-                FirstUse(item.incoming);
+                if (item.target->recipe.prepareDispatch)
+                {
+                    // Trigger deferred native compilation in the importer,
+                    // during loading. No invocation can touch scene data.
+                    glUseProgram(item.incoming);
+                    glDispatchCompute(0, 1, 1);
+                    glFinish();
+                    glUseProgram(0);
+                    if (glGetError() != GL_NO_ERROR)
+                        throw std::runtime_error("Driver rejected compute preparation");
+                }
+                else FirstUse(item.incoming);
                 const auto cost = Milliseconds(before);
                 costs.firstUseMs += cost;
                 costs.maxFirstUseMs = (std::max)(costs.maxFirstUseMs, cost);

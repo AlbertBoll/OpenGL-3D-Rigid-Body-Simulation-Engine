@@ -76,6 +76,7 @@ namespace
             for (const auto& part : parts)
             {
                 if (control.Stopped()) return false;
+                if (part.preserveSplitFrame) digest.Range(std::string_view("split-frame-v1"));
                 digest.Value(part.materialSlot);
                 digest.Range(part.transform);
                 digest.Range(part.positions);

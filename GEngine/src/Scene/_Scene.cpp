@@ -1753,7 +1753,7 @@ namespace GEngine
         auto entity = ResolveSceneCamera(id);
         if (!entity) return std::unexpected(entity.error());
         const auto& intent = m_Registry.get<RenderCameraComponent>(*entity);
-        if (!std::isfinite(intent.verticalFovRadians) || !std::isfinite(intent.orthographicHeight) ||
+        if (!std::isfinite(intent.shiftY) || !std::isfinite(intent.verticalFovRadians) || !std::isfinite(intent.orthographicHeight) ||
             !std::isfinite(intent.nearPlane) || !std::isfinite(intent.farPlane))
             return std::unexpected(SceneCameraError{SceneCameraErrorCode::InvalidProjection, id});
         auto sampled = UpdateRenderState(resources);
@@ -1781,6 +1781,7 @@ namespace GEngine
             desc.orientation = glm::normalize(glm::quat_cast(basis));
             desc.projection = projection.projection;
             desc.verticalFovRadians = projection.verticalFovRadians;
+            desc.shiftY = projection.shiftY;
             desc.orthographicHeight = projection.orthographicHeight;
             desc.nearPlane = projection.nearPlane;
             desc.farPlane = projection.farPlane;

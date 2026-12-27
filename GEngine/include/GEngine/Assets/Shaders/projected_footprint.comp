@@ -1,0 +1,43 @@
+#version 460 core
+// The projection maps reciprocal eye depth affinely to window depth.
+// Store a coverage-weighted first moment beside the premultiplied HDR
+// mip chain. Scale before FP16 conversion to preserve the far range.
+// This quantity determines a filter width only. Depth tests still use
+// the original four D32F samples.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform sampler2DMS reflectedDepth;
+layout(binding=1) uniform sampler2DMS reflectedColor;
+layout(binding=2) uniform sampler2D colorChain;
+layout(binding=3) uniform sampler2D depthChain;
+layout(location=0) uniform int level;
+layout(rgba16f,binding=1) writeonly uniform image2D radiance;
+layout(r16f,binding=0) writeonly uniform image2D moment;
+
+// [1 3 3 1]/8 in both dimensions at a 2:1 reduction. Four bilinear
+// samples keep a subtexel highlight moving continuously between cells.
+// Use the same normalized centres for odd dimensions and both moments.
+vec4 reduceLevel(sampler2D src,vec2 centre,vec2 shift){
+    float lod=float(level-1);
+    vec2 other=vec2(-shift.x,shift.y);
+    return .25*(textureLod(src,centre-shift,lod)+textureLod(src,centre+shift,lod)+
+                textureLod(src,centre-other,lod)+textureLod(src,centre+other,lod));
+}
+void main(){
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(any(greaterThanEqual(p,imageSize(moment))))return;
+    if(level>0){
+        vec2 centre=(vec2(p)+.5)/vec2(imageSize(moment));
+        vec2 shift=.75/vec2(textureSize(colorChain,level-1));
+        imageStore(radiance,p,reduceLevel(colorChain,centre,shift));
+        imageStore(moment,p,reduceLevel(depthChain,centre,shift));
+        return;
+    }
+    float sum=0.;
+    for(int s=0;s<4;++s){
+        float d=texelFetch(reflectedDepth,p,s).r;
+        float a=texelFetch(reflectedColor,p,s).a;
+        // Zero closes a sample outside the current receiver aperture.
+        sum+=d>0. ? a*(1.-d) : 0.;
+    }
+    imageStore(moment,p,vec4(sum*(16384.*.25)));
+}

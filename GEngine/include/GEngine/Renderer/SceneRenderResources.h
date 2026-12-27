@@ -19,7 +19,7 @@ namespace GEngine
         None, Dense, Sparse, Cells, Spatial,
         SurfaceSpatial, SurfaceRegions, SurfaceSparse,
         SurfaceOpponent, SurfaceOpponentPanels, SurfaceSparsePanels,
-        EmissiveSurface, EmissiveSurfaceReflections, Count
+        EmissiveSurface, EmissiveSurfaceReflections, AnalyticIndirect, PagedAnalytic, MixedSurface, Count
     };
     enum class IndirectReceiver { LocalProbe, DirectionalField, ClassifiedCells,
                                   Count=18u*static_cast<unsigned>(LightmapLayout::Count) };
@@ -28,8 +28,14 @@ namespace GEngine
         return static_cast<LightmapLayout>(static_cast<unsigned>(kind)/18u);
     }
     constexpr bool UsesDirectionalLightmap(IndirectReceiver kind) { return LayoutOf(kind)!=LightmapLayout::None; }
-    constexpr bool UsesSparseLightmap(IndirectReceiver kind) { return LayoutOf(kind)>=LightmapLayout::Sparse; }
-    constexpr bool UsesSurfaceLighting(IndirectReceiver kind) { return LayoutOf(kind)>=LightmapLayout::SurfaceSpatial; }
+    constexpr bool UsesSparseLightmap(IndirectReceiver kind) {
+        return LayoutOf(kind)==LightmapLayout::MixedSurface || LayoutOf(kind)==LightmapLayout::PagedAnalytic ||
+               (LayoutOf(kind)>=LightmapLayout::Sparse && LayoutOf(kind)<=LightmapLayout::EmissiveSurfaceReflections);
+    }
+    constexpr bool UsesSurfaceLighting(IndirectReceiver kind) {
+        return LayoutOf(kind)==LightmapLayout::MixedSurface ||
+               (LayoutOf(kind)>=LightmapLayout::SurfaceSpatial && LayoutOf(kind)<=LightmapLayout::EmissiveSurfaceReflections);
+    }
     constexpr bool UsesLightmapCells(IndirectReceiver kind) { return LayoutOf(kind)==LightmapLayout::Cells; }
     constexpr IndirectReceiver WithDirectionalLightmap(IndirectReceiver base,LightmapLayout layout)
     {
@@ -146,6 +152,15 @@ namespace GEngine
         float value = 4.f; // [1, 8].
         bool operator==(const TriplanarBlendSharpness&) const = default;
     };
+    // Applied after texture filtering in scene-linear space. Transmission
+    // replaces the same fraction of the entire reflecting closure.
+    struct SurfaceResponse
+    {
+        std::array<float,3> colorGain{1,1,1};
+        float colorCeiling=1, roughnessBias=0, roughnessFloor=0;
+        float sheen=0, sheenRoughness=.5f, diffuseTransmission=0;
+        bool operator==(const SurfaceResponse&) const = default;
+    };
     struct MaterialAuthoringDesc
     {
         MaterialKind kind = MaterialKind::Standard;
@@ -166,6 +181,7 @@ namespace GEngine
         // Metallic, roughness and occlusion respectively. R/G/B/A are 0/1/2/3.
         std::array<std::uint8_t, 3> scalarChannels{};
         bool useMeshTangents=false;
+        std::optional<SurfaceResponse> response;
         bool operator==(const MaterialAuthoringDesc&) const = default;
     };
     struct MaterialAuthoringWork
@@ -370,6 +386,9 @@ namespace GEngine
         MaterialAuthoringWork MaterialWork() const noexcept { return m_MaterialWork; }
         // Renderer admission of the retained, exact CPU source; no geometry edits.
         static bool SupportsLocalProjection(Asset::MeshHandle, std::uint64_t revision);
+        // Conservative lower bound from a retained static triangle interval to the eye.
+        static double TriangleBoxDistanceSquared(Asset::MeshHandle, std::uint64_t revision,
+            std::size_t first, std::size_t count, const glm::mat4& world, const glm::vec3& eye);
         // Normal authoring passes CPU values/handles. These synchronous operations
         // publish only at the serial safe point; they never advance a frame.
         std::expected<SceneAssignmentChange, SceneResourceError>
@@ -466,6 +485,7 @@ namespace GEngine
         std::array<Asset::ShaderProgramHandle, 4> m_BuiltinPrograms{};
         Asset::ShaderProgramHandle m_OpaqueLitProgram{};
         bool m_OpaqueLitExtended{};
+        bool m_HasResponseMaterials{};
         bool m_PreferCompact{};
         std::array<bool,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReady{};
         std::array<std::unique_ptr<std::array<LocalProbeReceiver,3>>,static_cast<size_t>(IndirectReceiver::Count)> m_LocalProbeReceivers;

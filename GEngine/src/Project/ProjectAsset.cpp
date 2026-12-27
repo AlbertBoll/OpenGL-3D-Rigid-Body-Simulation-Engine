@@ -354,6 +354,7 @@ namespace GEngine::Project
                 }
             }
             ranges.push_back({p.positions,p.normals,p.tangents,p.bitangents,p.uvs,p.indices,p.material});
+            ranges.back().preserveSplitFrame=p.preserveSplitFrame;
         }
         auto gate=control; gate.maxEngineBytes=limit-used;
         MeshImportOptions options;

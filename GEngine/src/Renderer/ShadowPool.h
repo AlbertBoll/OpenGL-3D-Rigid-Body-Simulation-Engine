@@ -35,6 +35,7 @@ namespace GEngine::RenderDetail
         EntityRenderId light, view;
         Component::RenderLightKind kind{};
         unsigned resolution{}, layers{}, receiverLayers{};
+        bool wrapped{};
         unsigned requiredLayers{}; // Leading depth layers reachable by this view's receivers.
         unsigned record{};
         std::array<glm::mat4,6> matrix{};
@@ -52,10 +53,18 @@ namespace GEngine::RenderDetail
         unsigned dirtyMask{};
         std::array<int,4> rectangle{};
         unsigned imageLayer{},pageBinding{};
-        bool reused{};
+        bool reused{},configureWrap{};
         std::size_t cache{};
         std::vector<std::size_t> draws;
         std::vector<unsigned> masks;
+        struct Region {
+            glm::mat4 matrix;
+            std::array<int,4> rectangle;
+            unsigned layer;
+            std::size_t first,count;
+        };
+        std::vector<Region> regions;
+        std::vector<std::size_t> regionDraws;
     };
     class ShadowPool final
     {
@@ -69,6 +78,12 @@ namespace GEngine::RenderDetail
         unsigned spotBindingCount{};
         std::vector<ShadowCasterInput> casters;
         std::vector<ShadowCasterInput> priorCasters;
+        struct Envelope {
+            glm::vec3 center{},half{};
+            bool valid{};
+            glm::vec2 receiverDepth{};
+            bool operator==(const Envelope&) const = default;
+        };
         struct Fit
         {
             EntityRenderId light,view;
@@ -78,6 +93,8 @@ namespace GEngine::RenderDetail
             std::array<float,5> splits{};
             unsigned resolution{}, fittedLayers{};
             std::uint64_t casters{};
+            bool reflected{};
+            Envelope envelope{};
             bool operator==(const Fit&) const = default;
         };
         struct ProjectedBounds {
@@ -92,6 +109,12 @@ namespace GEngine::RenderDetail
         struct CascadeFit {
             glm::vec2 center{};
             float extent{}, low{}, high{};
+            glm::vec2 opticalShift{};
+            // Remaining coefficients in the packed orthographic receiver.
+            glm::vec3 depthRemap{};
+            bool windowed{};
+            glm::mat4 Window(const glm::mat4& basis,glm::vec2 opticalCenter,float radius,unsigned resolution,
+                const Envelope&,std::span<const ShadowCasterInput>,std::span<const ProjectedBounds>);
         };
         std::array<std::array<CascadeFit,5>,2> cascadeFits{};
         std::uint64_t casterRevision{};
@@ -120,8 +143,8 @@ namespace GEngine::RenderDetail
         {
             EntityRenderId light,view;
             Component::RenderLightKind kind{};
-            bool valid{},used{},staged{},newTarget{};
-            unsigned resolution{},layers{},validLayers{};
+            bool valid{},used{},staged{},newTarget{},wrapped{};
+            unsigned resolution{},layers{},validLayers{},storedLayers{};
             unsigned imageLayer{};
             unsigned casterLayers{};
             glm::vec3 pointOrigin{};
@@ -134,6 +157,7 @@ namespace GEngine::RenderDetail
             std::array<Layer,6> layer;
             std::uint64_t touched{};
         };
+        void PlanRegions(ShadowWork&,const Cache&);
         std::array<Cache,MaxGenerations> cache_;
         struct SpotPage;
         std::array<std::weak_ptr<SpotPage>,MaxGenerations> spotPages_;

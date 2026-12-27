@@ -92,6 +92,12 @@ namespace GEngine::Project
             f.choice("normalConvention", d.normalConvention, {"NegativeY","PositiveY"});
             f.choice("normalBasis",d.useMeshTangents,{"UVDerivatives","MeshTangents"});
             f.boolean("doubleSided", d.doubleSided); f.choice("blend", d.blend, {"StraightAlpha","PremultipliedAlpha"});
+            f.optional("surfaceResponse",d.response,[](Fields& t, SurfaceResponse& r){
+                t.vector("colorGain",r.colorGain,3); t.num("colorCeiling",r.colorCeiling);
+                t.num("roughnessBias",r.roughnessBias); t.num("roughnessFloor",r.roughnessFloor);
+                t.num("sheen",r.sheen); t.num("sheenRoughness",r.sheenRoughness);
+                t.num("diffuseTransmission",r.diffuseTransmission);
+            });
             const char* roles[] = {"BaseColor","Normal","Metallic","Roughness","AO","Emissive"};
             f.object("bindings", [&](Fields& bindings){
                 for (std::size_t i = 0; i < m.bindings.size(); ++i) {

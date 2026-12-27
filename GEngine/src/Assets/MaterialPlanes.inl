@@ -319,6 +319,7 @@ void main(){
         run(layout->greenOnly?2:1);
         if(glGetError()!=GL_NO_ERROR)
             return std::unexpected(TextureError{TextureErrorCode::Storage,{},"Material plane copy failed."});
+        result->m_Storage->hints=packed.m_Storage->hints;
         packed=std::move(*result);
         return true;
     }

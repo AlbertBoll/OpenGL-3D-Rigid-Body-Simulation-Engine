@@ -3,13 +3,17 @@
 bool ValidEmissiveSurface(Words grid, Words detail, const DirectionalLightmap& map,
                           std::stop_token stop)
 {
-    if(grid.size()<16 || grid[0]!=0x32564c53u || grid[1]!=4 || grid[2]!=grid.size() ||
+    const bool mixed=map.mixedSurface;
+    if(grid.size()<16 || grid[0]!=0x32564c53u || grid[1]!=(mixed?5u:4u) || grid[2]!=grid.size() ||
        !map.spatial || !map.indexedSides || grid[6]!=map.indexedSides)return false;
     const size_t sides=grid[6], sites=grid[7], lamps=grid[8], patches=grid[9];
     const size_t coefficients=grid[10], geometry=grid[12], columns=grid[13], table=grid[14];
-    if(!sites || !lamps || geometry!=16+sides || columns!=geometry+12*patches ||
+    if(!sites || (mixed ? lamps!=0 : !lamps) || geometry!=16+sides || columns!=geometry+12*patches ||
        table<columns || (table-columns)%2 || coefficients<table+8*lamps ||
-       grid[11]!=grid.size() || grid[15]!=3*(sites+1) || coefficients+grid[15]>grid.size())return false;
+       grid[11]!=grid.size())return false;
+    if(mixed){
+        if((grid[15]!=1 && grid[15]!=2) || coefficients+6*sites>grid.size())return false;
+    }else if(grid[15]!=3*(sites+1) || coefficients+grid[15]>grid.size())return false;
 
     size_t patch=0, column=columns, site=0;
     for(size_t i=16;i<geometry;i++){
@@ -49,6 +53,7 @@ bool ValidEmissiveSurface(Words grid, Words detail, const DirectionalLightmap& m
     Words dictionary;
     const bool colored=extension<coefficients && grid[extension]==0x33434456u;
     const bool angular=colored || (extension<coefficients && grid[extension]==0x32434456u);
+    if(mixed && extension<coefficients && grid[extension]!=0x314c5443u)return false;
     if(angular || (extension<coefficients && grid[extension]==0x31434456u)){
         // VDC2 reserves FF for an extra signed first moment. Large
         // light tables instead keep one unrestricted ID per record.
@@ -81,6 +86,7 @@ bool ValidEmissiveSurface(Words grid, Words detail, const DirectionalLightmap& m
         }
     }else if(site!=sites)return false;
 
+    if(mixed)return ValidMixedSurface(grid,detail,map,site,stop);
     const Words samples=grid.subspan(coefficients);
     const Words links=samples.subspan(grid[15]);
     const size_t limit=samples[3*sites];

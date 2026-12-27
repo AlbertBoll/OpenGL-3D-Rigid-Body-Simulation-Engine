@@ -15,6 +15,13 @@ uniform mat4 geSpotDepthMatrix;
 #endif
 #ifdef VERTEX_LAYERS
 uniform mat4 geDepthMatrices[6];
+#ifdef GE_LAYER_PACKETS
+struct ShadowRow {
+    mat4 model;
+    uvec4 range, surface, entityId, meshId, materialId, domains;
+};
+layout(std430,binding=4) readonly buffer ShadowRows { ShadowRow geShadowObjects[]; };
+#endif
 #ifdef POINT
 out vec4 FragPos;
 #endif
@@ -31,10 +38,20 @@ void main() {
     vertexLocalNormal=normal;
 #ifdef VERTEX_LAYERS
     uint mask=geShadowLayers;
+    mat4 model=u_model;
+#ifdef GE_LAYER_PACKETS
+    // All regular indexed draws have base instance zero. Indirect
+    // commands carry a nonzero resident slot and their own layer mask.
+    uint address=uint(gl_BaseInstanceARB);
+    if(address!=0u){
+        mask=address&63u;
+        model=geShadowObjects[address>>6u].model;
+    }
+#endif
     for(int n=0;n<gl_InstanceID;++n) mask &= mask-1u;
     int layer=findLSB(mask);
     gl_Layer=layer;
-    vec4 world=u_model*vec4(position,1.0);
+    vec4 world=model*vec4(position,1.0);
 #ifdef POINT
     FragPos=world;
 #endif

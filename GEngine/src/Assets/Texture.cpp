@@ -110,6 +110,33 @@ namespace GEngine::Asset
         GLuint name = 0;
         GLenum blockFormat{};
         bool greenOnly{};
+        struct Hints {
+            std::array<unsigned,4> narrow{},glossy{};
+            unsigned samples{};
+            void Append(const TextureDesc& d,int row,int count,std::span<const std::byte> bytes){
+                if(d.colorSpace!=TextureColorSpace::Linear || d.kind!=TextureKind::Image2D)return;
+                const bool packed=d.format==TextureFormat::PackedMaterialBG8;
+                if(!packed && d.format!=TextureFormat::RGBA8)return;
+                if(!row)*this={};
+                const auto width=size_t(d.width);
+                const unsigned components=packed?2u:4u;
+                if(bytes.size()<width*count*components)return;
+                // At most 32x32 probes as rows pass the uploader. Independent
+                // of driver tiling, partial upload boundaries and mip cache hits.
+                const int dx=(d.width+31)/32,dy=(d.height+31)/32;
+                for(int y=row+(dy/2+dy-row%dy)%dy;y<row+count;y+=dy){
+                    for(int x=dx/2;x<d.width;x+=dx){
+                        const auto* p=bytes.data()+(size_t(y-row)*width+x)*components;
+                        for(unsigned k=0;k<components;++k){
+                            const auto v=std::to_integer<unsigned>(p[k]),slot=packed?2-k:k;
+                            narrow[slot]+=v<=16;
+                            glossy[slot]+=v<=127;
+                        }
+                        ++samples;
+                    }
+                }
+            }
+        } hints;
         // Keep the actual allocation alive through independent registry changes.
         // The driver can charge host commit per view even for identical storage.
         struct Store {
@@ -143,6 +170,14 @@ namespace GEngine::Asset
         return *this;
     }
     TextureResource::operator bool() const noexcept { return m_Storage && m_Storage->name; }
+
+    AssetDetail::TextureBackend::LobeHints AssetDetail::TextureBackend::Lobes(const TextureResource& texture,unsigned channel)
+    {
+        if(!texture.m_Storage || channel>=4)return {};
+        const auto& hint=texture.m_Storage->hints;
+        if(!hint.samples)return {};
+        return {float(hint.narrow[channel])/float(hint.samples),float(hint.glossy[channel])/float(hint.samples)};
+    }
 
     std::expected<TextureResource, TextureError> TextureResource::Create(const TextureDesc& desc, TexturePixels pixels)
     {
@@ -178,6 +213,7 @@ namespace GEngine::Asset
             return std::unexpected(TextureError{TextureErrorCode::Allocation, {}, "Texture owner allocation failed"});
         if (!pending.m_Storage->charge.Resize(desc.kind==TextureKind::Cube?GpuMemoryKind::Environment:GpuMemoryKind::Texture, AllocationBytes(desc,*format)))
             return std::unexpected(TextureError{TextureErrorCode::Allocation, {}, "Image and mip levels exceed the available GPU memory budget."});
+        if(!bytes.empty())pending.m_Storage->hints.Append(desc,0,desc.height,bytes);
         const auto target = Target(desc.kind);
         UploadState restore(target);
         glGenTextures(1, &pending.m_Storage->name);
@@ -414,6 +450,7 @@ namespace GEngine::Asset
         }else{
             if(bytes.size()!=size_t(w)*count*format->channels)
                 return std::unexpected(TextureError{TextureErrorCode::InvalidPixels,{},"Invalid stored mip byte count."});
+            if(!level)texture.m_Storage->hints.Append(d,row,count,bytes);
             if(Split(texture)){
                 ReadbackState pack;
                 return TransferPlanes(texture,level,row,w,count,{},bytes);
@@ -545,6 +582,7 @@ namespace GEngine::Asset
         const GLenum target=Target(d.kind);
         UploadState state(target);glBindTexture(target,m_Image.m_Storage->name);
         const int count=int(rows.size()/stride);
+        m_Image.m_Storage->hints.Append(d,row,count,rows);
         glTexSubImage2D(cube?GL_TEXTURE_CUBE_MAP_POSITIVE_X+face:target,0,0,row,d.width,count,packed?GL_RG:GL_RGBA,GL_UNSIGNED_BYTE,rows.data());
         m_Rows+=count;return {};
     }

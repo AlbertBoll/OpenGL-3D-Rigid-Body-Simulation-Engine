@@ -66,6 +66,19 @@ namespace GEngine
             return SpotLightData{entry.entity, entry.revisions.light, position, direction,
                 color, light.intensity, light.range, light.innerConeRadians, light.outerConeRadians, shadows, light.attenuation,layers};
         }
+        void RetainOffscreen(RenderCpu::OffscreenLights& outside,const FrameCapacity& admitted,
+                             const EntityRenderState& entry) noexcept {
+            if(outside.incomplete)return;
+            if(outside.Count()>=MaxFrameLights){outside.incomplete=true;return;}
+            auto item=MakeLight(entry);
+            if(!item){outside.incomplete=true;return;}
+            try {
+                if(auto p=std::get_if<PointLightData>(&*item))
+                    outside.points.push_back({admitted.pointLights,*p});
+                else if(auto s=std::get_if<SpotLightData>(&*item))
+                    outside.spots.push_back({admitted.spotLights,*s});
+            }catch(const std::bad_alloc&){outside.incomplete=true;}
+        }
         struct LightFilter {
             const FrameCamera* view{};
             CameraFrustum frustum;
@@ -74,7 +87,7 @@ namespace GEngine
                     view=&cameras[0];frustum=CameraFrustum::FromCamera(*view);
                 }
             }
-            std::expected<bool,FrameError> Includes(const EntityRenderState& entry) const {
+            std::expected<bool,FrameError> Includes(const EntityRenderState& entry,bool& outside) const {
                 const auto& light=*entry.light;
                 auto enabled=Contributes(light);
                 if(!enabled || !*enabled || !view)return enabled;
@@ -101,7 +114,8 @@ namespace GEngine
                     const double center=entry.world[3][axis];
                     bounds.minimum[axis]=center-light.range;bounds.maximum[axis]=center+light.range;
                 }
-                return frustum.Test(bounds)!=BoundsVisibility::Outside;
+                outside=frustum.Test(bounds)==BoundsVisibility::Outside;
+                return !outside;
             }
         };
         std::expected<void, FrameError> EmitLight(RenderFrameBuilder& builder, const EntityRenderState& entry)
@@ -118,6 +132,7 @@ namespace GEngine
 
         struct ExtractedEntity
         {
+            bool outside{};
             std::optional<FrameError> contributionError;
             std::optional<FrameError> drawError;
             std::optional<std::expected<LightValue, FrameError>> light;
@@ -140,7 +155,7 @@ namespace GEngine
                 auto& output = lane.output[i];
                 if (entry.light)
                 {
-                    auto contributes = lane.filter->Includes(entry);
+                    auto contributes = lane.filter->Includes(entry,output.outside);
                     if (!contributes) output.contributionError = contributes.error();
                     else if (*contributes) output.light.emplace(MakeLight(entry));
                 }
@@ -209,6 +224,7 @@ namespace GEngine
             stats.tasks = *ran;
             FrameCapacity capacity{cameras.size(), 0, debugLines.size()};
             EntityRenderId overflow;
+            RenderCpu::OffscreenLights outside;
             bool authoredEnergy=false;
             // Preserve the serial two-pass failure order: all contribution/resource
             // checks precede camera/light/draw emission validation. No shared counters.
@@ -223,6 +239,7 @@ namespace GEngine
                         ++stats.lightCandidates;
                         if (output.contributionError)
                             return std::unexpected(RenderExtractionError{input.state.entity, *output.contributionError});
+                        if (output.outside)RetainOffscreen(outside,capacity,input.state);
                         if (!output.light) ++stats.nonContributingLights;
                         else
                         {
@@ -258,6 +275,7 @@ namespace GEngine
             const bool inspection=!authoredEnergy && ReserveInspection(capacity,config);
             auto builder = RenderCpu::FrameAccess::Create(capacity,task.Revisions().light,task.CpuDomain(),task.Target(),task.FullTransformChange());
             if (!builder) return std::unexpected(RenderExtractionError{{}, builder.error()});
+            RenderCpu::FrameAccess::RetainLights(*builder,std::move(outside));
             if (inspection) if (auto added=builder->AddLight(*config.inspectionLight);!added)
                 return std::unexpected(RenderExtractionError{config.inspectionLight->entity,added.error()});
             for (const auto& camera : cameras)
@@ -306,6 +324,7 @@ namespace GEngine
         FrameCapacity capacity{cameras.size(), 0, debugLines.size()};
         const LightFilter filter(cameras);
         std::array<std::size_t,MaxFrameLights> admitted;
+        RenderCpu::OffscreenLights outside;
         std::size_t admittedCount{};
         std::size_t ordinal{};
         EntityRenderId overflow;
@@ -318,7 +337,9 @@ namespace GEngine
             {
                 authoredEnergy|=entry.light->intensity>0;
                 ++stats.lightCandidates;
-                auto contributes = filter.Includes(entry);
+                bool offscreen{};
+                auto contributes = filter.Includes(entry,offscreen);
+                if(offscreen)RetainOffscreen(outside,capacity,entry);
                 if (!contributes) return std::unexpected(RenderExtractionError{entry.entity, contributes.error()});
                 if (!*contributes) ++stats.nonContributingLights;
                 else
@@ -364,6 +385,7 @@ namespace GEngine
         for (const auto& camera : cameras)
             if (auto added = builder->AddCamera(camera); !added)
                 return std::unexpected(RenderExtractionError{camera.entity, added.error()});
+        RenderCpu::FrameAccess::RetainLights(*builder,std::move(outside));
         std::size_t nextLight{};
         ordinal=0;
         for (auto entry : state->entities)

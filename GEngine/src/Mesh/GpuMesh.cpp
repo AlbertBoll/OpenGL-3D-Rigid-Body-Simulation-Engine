@@ -144,6 +144,102 @@ namespace GEngine
     }
 
     namespace {
+        // Same lifetime as the arena range and shadow partition metadata.
+        // Bound the work even for assets with many overlapping submeshes.
+        using Patches=std::vector<GeometryArena::SurfaceRange>;
+        thread_local std::unordered_map<const VertexAttribute*,Patches> patches;
+        bool RegisterPatches(const MeshAsset& source,const VertexAttribute* owner) {
+            if(source.UpdateIntent()!=MeshUpdateIntent::Static || source.Submeshes().size()>256)return false;
+            const auto layout=source.Layout();
+            const auto p=std::ranges::find(layout.attributes,VertexSemantic::Position,&VertexAttribute::semantic);
+            if(p==layout.attributes.end() || p->scalar!=VertexScalarFormat::Float32 || p->components!=3)return false;
+            const auto point=[&](std::size_t i){
+                std::uint32_t index{};
+                if(source.IndexFormat()==MeshIndexFormat::UInt16)std::memcpy(&index,source.Indices().data()+i*2,2);
+                else if(source.IndexFormat()==MeshIndexFormat::UInt32)std::memcpy(&index,source.Indices().data()+i*4,4);
+                else index=static_cast<std::uint32_t>(i);
+                glm::vec3 v;
+                std::memcpy(&v,source.Vertices().data()+index*layout.strideBytes+p->offsetBytes,3*sizeof(float));
+                return v;
+            };
+            const auto elements=source.IndexFormat()==MeshIndexFormat::None?source.VertexCount():source.IndexCount();
+            auto remaining=2*elements;
+            Patches fits;
+            fits.reserve(source.Submeshes().size());
+            // Several storefronts can share one indexed range. Retain
+            // separate plane fits, never another copy of their vertex data.
+            struct Face { glm::vec3 a,b,c,n;float area; };
+            std::vector<Face> faces;
+            for(const auto& part:source.Submeshes()){
+                if(!part.elementCount || part.elementCount%3 || part.elementCount>remaining)return false;
+                remaining-=part.elementCount;
+                auto& range=fits.emplace_back();
+                range.lo=range.hi=point(part.firstElement);
+                const auto end=part.firstElement+part.elementCount;
+                faces.clear();
+                const bool fit=part.elementCount<=3*16384;
+                for(auto k=part.firstElement;k<end;k+=3){
+                    const auto a=point(k),b=point(k+1),c=point(k+2);
+                    range.lo=glm::min(range.lo,glm::min(a,glm::min(b,c)));
+                    range.hi=glm::max(range.hi,glm::max(a,glm::max(b,c)));
+                    if(!fit)continue;
+                    const auto n=glm::cross(b-a,c-a);
+                    const auto twice=glm::length(n);
+                    if(twice>0.f && std::isfinite(twice))faces.push_back({a,b,c,n/twice,.5f*twice});
+                }
+                if(faces.empty())continue;
+                // A thin single sheet may have a little warp. Use its
+                // midplane only if the entire range is a good fit.
+                const auto& axis=*std::ranges::max_element(faces,{},&Face::area);
+                float low=0,high=0,area=0;
+                for(const auto& face:faces){
+                    area+=face.area;
+                    for(const auto& v:{face.a,face.b,face.c}){
+                        const auto h=glm::dot(v-axis.a,axis.n);
+                        low=std::min(low,h);high=std::max(high,h);
+                    }
+                }
+                range.area=area;
+                if(high-low<=.02f*std::sqrt(area) &&
+                   std::ranges::all_of(faces,[&](const auto& f){return glm::dot(f.n,axis.n)>.99f;})){
+                    range.planes.push_back({axis.a+.5f*(high+low)*axis.n,axis.n,range.lo,range.hi,area,.5f*(high-low)});
+                    continue;
+                }
+                // Bound discovery on curved meshes. Start from large faces,
+                // not the first triangle (often trim). Use a scale-relative
+                // fit here and check the transformed error in world units.
+                for(unsigned k=0;k<12 && !faces.empty();++k){
+                    const auto& seed=*std::ranges::max_element(faces,{},&Face::area);
+                    GeometryArena::PlanePatch plane{seed.a,seed.n,seed.a,seed.a};
+                    const float tolerance=.0005f*std::sqrt(seed.area);
+                    std::erase_if(faces,[&](const Face& face){
+                        if(glm::dot(face.n,plane.normal)<.99999f)return false;
+                        const auto distance=[&](glm::vec3 v){return std::abs(glm::dot(v-plane.origin,plane.normal));};
+                        const auto error=std::max(distance(face.a),std::max(distance(face.b),distance(face.c)));
+                        if(error>tolerance)return false;
+                        plane.deviation=std::max(plane.deviation,error);
+                        plane.area+=face.area;
+                        plane.lo=glm::min(plane.lo,glm::min(face.a,glm::min(face.b,face.c)));
+                        plane.hi=glm::max(plane.hi,glm::max(face.a,glm::max(face.b,face.c)));
+                        return true;
+                    });
+                    if(!plane.area)break;
+                    if(plane.area>=.01f*area)range.planes.push_back(plane);
+                }
+            }
+            if(fits.empty())return false;
+            patches.emplace(owner,std::move(fits));
+            return true;
+        }
+    }
+
+    const GeometryArena::SurfaceRange* GeometryArena::Surface(const GpuMesh& mesh,std::size_t submesh) {
+        const auto it=patches.find(mesh.Layout().attributes.data());
+        if(it==patches.end() || submesh>=it->second.size())return nullptr;
+        return &it->second[submesh];
+    }
+
+    namespace {
         thread_local std::unordered_map<const VertexAttribute*,std::vector<ShadowGeometry::Geometry>> shadowGeometry;
         bool RegisterShadowRanges(const MeshAsset& source,const VertexAttribute* identity,GLuint vao,GLint base,unsigned first) {
             if(source.UpdateIntent()!=MeshUpdateIntent::Static || source.IndexFormat()==MeshIndexFormat::None ||
@@ -214,14 +310,19 @@ namespace GEngine
         MeshUpdateIntent intent = MeshUpdateIntent::Static;
         std::shared_ptr<StaticPage> page;
         GeometryArena::Range range;
-        bool hasShadowRanges{};
+        bool hasShadowRanges{},hasPatches{};
         LocalBounds bounds;
         void RequireContext() const
         {
             GLContextThread::RequireCurrent("GpuMesh operation/retirement");
             Asset::AssetDetail::RequireInvariant(context == SDL_GL_GetCurrentContext());
         }
-        ~Storage() { RequireContext(); if(hasShadowRanges)shadowGeometry.erase(attributes.data()); if(range.vao)geometryRanges.erase(attributes.data()); }
+        ~Storage() {
+            RequireContext();
+            if(hasPatches)patches.erase(attributes.data());
+            if(hasShadowRanges)shadowGeometry.erase(attributes.data());
+            if(range.vao)geometryRanges.erase(attributes.data());
+        }
     };
 
     GpuMesh::GpuMesh() noexcept = default;
@@ -299,6 +400,11 @@ namespace GEngine
         s.vertices = source.VertexCount(); s.indices = source.IndexCount();
         s.indexFormat = source.IndexFormat(); s.intent = source.UpdateIntent();
         s.bounds = source.Bounds();
+        try {
+            s.hasPatches=RegisterPatches(source,s.attributes.data());
+        } catch(const std::bad_alloc&) {
+            // Planar metadata is optional. Retain the regular material path.
+        }
         std::expected<std::shared_ptr<StaticPage>, GpuMeshError> allocation;
         if (allowPage) allocation = StaticRangePage(source);
         if(!allocation)return std::unexpected(allocation.error());
@@ -310,7 +416,8 @@ namespace GEngine
             glNamedBufferSubData(page->indices,page->indexUsed,source.Indices().size(),source.Indices().data());
             if(DriverFailed("static geometry upload"))return Error(Code::Driver,"static geometry upload");
             page->vertexUsed+=source.Vertices().size();page->indexUsed+=source.Indices().size();
-            s.page=std::move(page);s.range={s.page->vao,GLenum(small?GL_UNSIGNED_SHORT:GL_UNSIGNED_INT),first,base};
+            s.page=std::move(page);s.range={s.page->vao,GLenum(small?GL_UNSIGNED_SHORT:GL_UNSIGNED_INT),first,base,
+                s.page->indices,GLuint(StaticPage::indexLimit/(small?2:4))};
             geometryRanges.emplace(s.attributes.data(),s.range);
             s.hasShadowRanges=RegisterShadowRanges(source,s.attributes.data(),s.range.vao,s.range.baseVertex,s.range.firstIndex);
             return result;
@@ -367,7 +474,8 @@ namespace GEngine
         }
         if (DriverFailed("mesh creation")) return Error(Code::Driver, "Driver rejected mesh creation");
         if(s.intent==MeshUpdateIntent::Static && s.indexFormat!=MeshIndexFormat::None) {
-            s.range={s.vao.m_VertexArrayRef,s.indexFormat==MeshIndexFormat::UInt16?GLenum(GL_UNSIGNED_SHORT):GLenum(GL_UNSIGNED_INT),0,0};
+            s.range={s.vao.m_VertexArrayRef,s.indexFormat==MeshIndexFormat::UInt16?GLenum(GL_UNSIGNED_SHORT):GLenum(GL_UNSIGNED_INT),0,0,
+                s.index.m_IndexBufferRef,GLuint(s.indices)};
             geometryRanges.emplace(s.attributes.data(),s.range);
         }
         s.hasShadowRanges=RegisterShadowRanges(source,s.attributes.data(),s.vao.m_VertexArrayRef,0,0);

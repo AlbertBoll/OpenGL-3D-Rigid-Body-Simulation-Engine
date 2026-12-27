@@ -1,0 +1,890 @@
+#version 450 core
+// Store E/pi for six signed axes and an optional surface normal. Edits may
+// reuse first-hit addresses, never the preceding view's shaded colour.
+layout(local_size_x=32) in;
+layout(std430,binding=3) buffer Surfaces {
+    uint sampleCount, occupiedCount, activeCount, overflow;
+    uint cells[];
+};
+layout(std430,binding=7) writeonly buffer Completion {
+    uvec4 captureCounts;
+};
+layout(std430,binding=6) buffer Return {
+    uvec4 geFieldGrid;
+    vec4 world;             // first probe centre, pitch
+    vec4 limits;            // ray length in cells
+    uint geFieldWords[];
+};
+#define GE_SCATTER 1
+#include "local_bounce.glsl"
+struct Source { vec4 positionRange, directionOuter, radianceInner; uvec4 meta; };
+const uint rays = 128u, maxSpans = 76u, maxSteps = 288u;
+const uint pathCount=2u*rays;
+layout(std430,binding=2) buffer Paths {
+    vec4 directions[pathCount];
+    uvec4 spans[pathCount*maxSpans];
+    uint steps[pathCount*maxSteps];
+    Source sources[];
+};
+uniform uvec2 materialReplay;
+uniform uvec3 replayOrigin;
+uniform int phase, sourceCount;
+uniform uint reuseVisibility;
+uniform vec3 dirtyMinimum, dirtyMaximum;
+shared vec4 light[7][33];
+shared vec2 moment[6][33];
+shared uint first, listHead;
+shared uint clipPlane[6],winner,frameCode,anchor;
+shared uint workIndex[128];
+shared uint highHits[32];
+bool smallHits(){return occupiedCount<=0xfffffu;}
+shared uint sourceMask[8]; // MaxFrameLights, in the original accumulation order.
+uint blocks(){return geFieldGrid.x*geFieldGrid.y*geFieldGrid.z;}
+uint linear(ivec3 p) { return uint(p.x+int(geFieldGrid.x)*(p.y+int(geFieldGrid.y)*p.z)); }
+uint laneOf(ivec3 p) { return uint((p.x&3)+4*(p.y&3)+16*(p.z&3)); }
+bool inside(ivec3 p) { return all(lessThan(uvec3(p),geFieldGrid.xyz)); }
+uvec2 occupation(uint b){return uvec2(cells[2u*b],cells[2u*b+1u]);}
+uint rankOf(uvec2 mask,uint bit)
+{
+    uint prior=(1u<<(bit&31u))-1u;
+    return bit<32u ? bitCount(mask.x&prior) : bitCount(mask.x)+bitCount(mask.y&prior);
+}
+bool present(uvec2 mask,uint bit){return (mask[bit>>5u] & (1u<<(bit&31u)))!=0u;}
+vec3 normalOf(uint code)
+{
+    vec2 q = unpackSnorm2x16(code);
+    vec3 n = vec3(q,1.-abs(q.x)-abs(q.y));
+    if (n.z < 0.) n.xy = (1.-abs(q.yx))*mix(vec2(-1.),vec2(1.),greaterThanEqual(q,vec2(0)));
+    return normalize(n);
+}
+uint packLight(vec3 e)
+{
+    float peak = max(e.x,max(e.y,e.z));
+    if (peak <= 0.) return 0u;
+    float exponent = clamp(ceil(log2(peak)),-126.,127.);
+    return packUnorm4x8(vec4(e * exp2(-exponent),(exponent+128.)/255.));
+}
+vec3 unpackLight(uint code)
+{
+    return unpackUnorm4x8(code).rgb*uintBitsToFloat((max(1u,code>>24u)-1u)<<23u);
+}
+
+uint encodeNormal(vec3 n)
+{
+    vec2 oct=n.xy/dot(abs(n),vec3(1));
+    if(n.z<0.)oct=(1.-abs(oct.yx))*mix(vec2(-1.),vec2(1.),greaterThanEqual(oct,vec2(0)));
+    return packSnorm2x16(oct);
+}
+vec3 faceOf(uint flags,uint shape)
+{
+    uint axis=(flags>>29u)&3u;
+    vec3 n;
+    n[axis]=1.;
+    if((shape>>31u)==0u){
+        n[(axis+1u)%3u]=float(bitfieldExtract(int(shape),0,13))/4095.;
+        n[(axis+2u)%3u]=float(bitfieldExtract(int(shape),13,13))/4095.;
+    }else{
+        n[(axis+1u)%3u]=float(bitfieldExtract(int(shape),0,11))/1023.;
+        n[(axis+2u)%3u]=float(bitfieldExtract(int(shape),11,10))/511.;
+    }
+    return (shape&(1u<<26u))!=0u?-normalize(n):normalize(n);
+}
+vec3 faceAt(uint at){return faceOf(cells[at+2u],cells[at+3u]);}
+uint surfaceSerial(uint at){return (at-5u*blocks())/4u;}
+uint directAt(uint at){return 5u*blocks()+6u*occupiedCount+surfaceSerial(at);}
+// Resolve the closest sample to the centre, breaking ties by the complete
+// surface record. List order and atomic allocation order are immaterial.
+uvec4 closer(uvec4 a,uvec4 b)
+{
+    uint da=uint(abs(int((a.z>>16u)&8191u)*2-8191));
+    uint db=uint(abs(int((b.z>>16u)&8191u)*2-8191));
+    if(da!=db)return da<db?a:b;
+    // Position, flags, slope, winding and normal outrank albedo.
+    // A pure colour edit cannot select a different blocker.
+    if((a.z>>16u)!=(b.z>>16u))return a.z>b.z?a:b;
+    if(a.w!=b.w)return a.w>b.w?a:b;
+    if(a.x!=b.x)return a.x>b.x?a:b;
+    if(a.z!=b.z)return a.z>b.z?a:b;
+    return a.y>b.y?a:b;
+}
+// A closed thin shell may have an outward-facing surface on each side
+// inside one cell. Retain both opposing records, never a normal average.
+// Only bricks with such a pair carry a second mask. The padded mask costs
+// one record. The start of the primary array remains directly addressable.
+shared uint dual[2];
+uint beginOf(uint id){return cells[4u*blocks()+id]&0x7fffffffu;}
+uint secondSide(uint id,uvec2 mask,uint bit)
+{
+    uint list=cells[4u*blocks()+id];
+    if((list&0x80000000u)==0u)return 0u;
+    uint pairAt=beginOf(id)+4u*(bitCount(mask.x)+bitCount(mask.y));
+    uvec2 back=uvec2(cells[pairAt],cells[pairAt+1u]);
+    return present(back,bit)?pairAt+4u*(1u+rankOf(back,bit)):0u;
+}
+vec3 tap(uint at,uint flags)
+{
+    uint shape=cells[at+3u],axis=(flags>>29u)&3u;
+    vec3 p=vec3(0.);
+    p[axis]=float((flags>>16u)&8191u)/8191.-.5;
+    if((shape>>28u)!=0u){
+        p[(axis+1u)%3u]=float((flags>>16u)&1u)*.5-.25;
+        p[(axis+2u)%3u]=float((flags>>17u)&1u)*.5-.25;
+    }
+    return p;
+}
+uint maskOf(uint shape){return ((shape>>21u)&31u)|((shape>>23u)&224u);}
+bool hole(uint at,vec3 o,vec3 d)
+{
+    uint shape=cells[at+3u];
+    if((shape>>31u)==0u)return false;
+    uint coverage=maskOf(shape);
+    if(coverage==255u)return false;
+    vec3 inv=mix(vec3(-1.),vec3(1.),greaterThanEqual(d,vec3(0)))/max(abs(d),vec3(1.e-8));
+    vec3 centre=-o*inv;
+    vec3 lo=centre-.5*abs(inv),hi=centre+.5*abs(inv);
+    float near=max(0.,max(max(lo.x,lo.y),lo.z));
+    float far=min(min(hi.x,hi.y),hi.z);
+    if(near>=far)return false;
+    bvec3 mid=lessThanEqual(centre,vec3(near));
+    // Visit the subcells of the segment in order. No filtering between rays.
+    uvec3 sides=uvec3(equal(mid,greaterThanEqual(d,vec3(0))));
+    uint bit=sides.x+2u*sides.y+4u*sides.z;
+    if((coverage&(1u<<bit))!=0u)return false;
+    centre=mix(centre,vec3(far),mid);
+    for(int i=0;i<3;++i){
+        int k=centre.x<min(centre.y,centre.z)?0:centre.y<centre.z?1:2;
+        if(centre[k]>=far)break;
+        bit^=1u<<uint(k);
+        if((coverage&(1u<<bit))!=0u)return false;
+        centre[k]=far;
+    }
+    return true;
+}
+void storeSurface(uint at,uvec4 v,uint coverage)
+{
+    if((v.w>>31u)!=0u)v.w|=((coverage&31u)<<21u)|(((coverage>>5u)&7u)<<28u);
+    if(phase==7){
+        if(cells[at]!=v.x || (cells[at+2u]>>16u)!=(v.z>>16u) || cells[at+3u]!=v.w){
+            atomicOr(overflow,1u);
+            return;
+        }
+    }
+    cells[at]=v.x;cells[at+1u]=v.y;cells[at+2u]=v.z;cells[at+3u]=v.w;
+}
+bool opposite(inout uvec4 a,inout uvec4 b)
+{
+    if(all(equal(a,uvec4(0)))){a=b;b=uvec4(0);}
+    if(any(notEqual(b,uvec4(0)))){
+        if(all(equal(closer(a,b),b))){uvec4 t=b;b=a;a=t;}
+        if(dot(faceOf(a.z,a.w),faceOf(b.z,b.w))<-.8)return true;
+    }
+    if((a.w&(1u<<27u))==0u)return false;
+    // One physical sheet, independent lighting and shadow visibility per side.
+    b=a;b.w^=1u<<26u;b.x=encodeNormal(-normalOf(a.x));
+    return true;
+}
+void resolve(uint block,uint lane,uvec2 mask,uint probeAddress)
+{
+    if((mask.x|mask.y)==0u)return;
+    uint available=uint(cells.length())-5u*blocks();
+    if(sampleCount>available/5u)return; // raster already signalled failure
+    if(lane==0u){
+        listHead=cells[(phase==7?materialReplay.x:4u*blocks())+block];
+        dual[0]=0u;dual[1]=0u;
+    }
+    barrier();
+    uvec4 pos0=uvec4(0),pos1=uvec4(0),neg0=uvec4(0),neg1=uvec4(0);
+    uint cov[2]={0u,0u};
+    uint samples=0u;
+    for(uint i=listHead;i!=0u;){
+        ++samples;
+        uint base=phase==7?materialReplay.x+blocks()+5u*(i-1u):uint(cells.length())-5u*i;
+        uint record=cells[base];
+        uint bit=record>>24u;
+        if((bit&31u)==lane){
+            uvec4 v=uvec4(cells[base+1u],cells[base+2u],cells[base+3u],cells[base+4u]);
+            cov[bit>>5u]|=(v.w>>31u)==0u ? 255u : maskOf(v.w);
+            bool pos=(v.w&(1u<<26u))==0u;
+            if(bit==lane){
+                if(pos)pos0=closer(pos0,v);else neg0=closer(neg0,v);
+            }else{
+                if(pos)pos1=closer(pos1,v);else neg1=closer(neg1,v);
+            }
+        }
+        i=record&0xffffffu;
+    }
+    if(opposite(pos0,neg0))atomicOr(dual[0],1u<<lane);
+    if(opposite(pos1,neg1))atomicOr(dual[1],1u<<lane);
+    barrier();
+    uvec2 pairMask=uvec2(dual[0],dual[1]);
+    uint n=bitCount(mask.x)+bitCount(mask.y);
+    if(lane==0u){
+        uint extra=bitCount(pairMask.x)+bitCount(pairMask.y);
+        uint total=n+extra+(extra>0u?1u:0u);
+        // Keep the original list length for every occupied block, even
+        // where there is no usable probe at the centre of that block.
+        if(limits.w!=0.){
+            uint pageBase=uint(limits.y+limits.z);
+            uint index=pageBase+8u*18u*uint(limits.z)+(probeAddress-pageBase)/18u;
+            if(phase==7){
+                if(geFieldWords[index]!=samples)atomicOr(overflow,1u);
+            }else geFieldWords[index]=samples;
+        }
+        if(phase==7){
+            first=beginOf(block);
+            uint pairAt=first+4u*n;
+            bool paired=(cells[4u*blocks()+block]>>31u)!=0u;
+            if(listHead==0u || paired!=(extra!=0u) ||
+               (paired && any(notEqual(pairMask,uvec2(cells[pairAt],cells[pairAt+1u]))))){
+                atomicOr(overflow,1u);
+                first=0u;
+            }
+        }else{
+            uint offset=atomicAdd(occupiedCount,total);
+            first=5u*blocks()+4u*offset;
+            if(4u*(offset+total)+5u*sampleCount>available || 7u*(offset+total)>available || listHead==0u){
+                atomicOr(overflow,1u);
+                first=0u;
+            }else if(extra>0u){
+                cells[first+4u*n]=pairMask.x;
+                cells[first+4u*n+1u]=pairMask.y;
+            }
+            cells[4u*blocks()+block]=first|(extra>0u?0x80000000u:0u);
+        }
+    }
+    barrier();
+    if(first==0u)return;
+    for(uint halfBlock=0u;halfBlock<2u;++halfBlock){
+        uint bit=lane+32u*halfBlock;
+        if(!present(mask,bit))continue;
+        storeSurface(first+4u*rankOf(mask,bit),halfBlock==0u?pos0:pos1,cov[halfBlock]);
+        if(present(pairMask,bit))storeSurface(first+4u*(n+1u+rankOf(pairMask,bit)),halfBlock==0u?neg0:neg1,cov[halfBlock]);
+    }
+}
+// Shadow tests here apply only to the source-to-secondary-surface leg.
+// The primary shadow maps and per-receiver filter remain authoritative.
+bool blade(ivec3 cell,ivec3 block,vec3 p,vec3 dir)
+{
+    uint id=linear(block);
+    uint at=beginOf(id)+4u*rankOf(occupation(id),laneOf(cell));
+    return hole(at,p-vec3(cell)-.5,dir);
+}
+bool visible(vec3 p,vec3 normal,vec3 l,float distance)
+{
+    p+=normal;
+    ivec3 cell=ivec3(floor(p)), move=ivec3(sign(l));
+    vec3 stride=1./max(abs(l),vec3(1e-7));
+    vec3 edge=stride*mix(fract(p),1.-fract(p),greaterThanEqual(l,vec3(0)));
+    uint offset=2u*blocks();
+    float end=distance*(4./world.w)-dot(l,normal);
+    bool empty=false;
+    for(uint i=0u;i<4u*(geFieldGrid.x+geFieldGrid.y+geFieldGrid.z);++i){
+        if(empty){
+            // Empty 4^3 block. Preserve the scalar DDA's sequence of
+            // floating-point additions and Z/Y/X order at equal crossings.
+            ivec3 lane=cell&3;
+            ivec3 left=mix(lane,3-lane,greaterThan(move,ivec3(0)));
+            vec3 e1=edge+stride,e2=e1+stride,e3=e2+stride;
+            vec3 leave=mix(edge,e1,greaterThan(left,ivec3(0)));
+            leave=mix(leave,e2,equal(left,ivec3(2)));
+            leave=mix(leave,e3,equal(left,ivec3(3)));
+            int axis=leave.x<min(leave.y,leave.z)?0:leave.y<leave.z?1:2;
+            if(leave[axis]>=end)return true;
+            uvec3 stop=uvec3(floatBitsToUint(leave[axis]))+
+                uvec3(greaterThanEqual(ivec3(0,1,2),ivec3(axis)));
+            ivec3 crossings=ivec3(lessThan(floatBitsToUint(edge),stop))+
+                            ivec3(lessThan(floatBitsToUint(e1),stop))+
+                            ivec3(lessThan(floatBitsToUint(e2),stop))+
+                            ivec3(lessThan(floatBitsToUint(e3),stop));
+            cell+=crossings*move;
+            edge=mix(edge,e1,greaterThan(crossings,ivec3(0)));
+            edge=mix(edge,e2,greaterThan(crossings,ivec3(1)));
+            edge=mix(edge,e3,greaterThan(crossings,ivec3(2)));
+            edge=mix(edge,e3+stride,greaterThan(crossings,ivec3(3)));
+        }else{
+            int k=edge.x<min(edge.y,edge.z)?0:edge.y<edge.z?1:2;
+            if(edge[k]>=end)return true;
+            cell[k]+=move[k];edge[k]+=stride[k];
+        }
+        ivec3 b=cell>>2;
+        if(!inside(b))return true;
+        uint at=offset+2u*linear(b);
+        uvec2 casters=uvec2(cells[at],cells[at+1u]);
+        empty=(casters.x|casters.y)==0u;
+        if(present(casters,laneOf(cell)) && !blade(cell,b,p,l))return false;
+    }
+    return true;
+}
+
+// Occlusion of the unchanged source-to-surface segment is geometric.
+bool lit(vec3 p,vec3 n,vec3 l,float distance,uint bit,inout uint blocked)
+{
+    if((reuseVisibility&bit)!=0u)return (blocked&bit)==0u;
+    if(visible(p,n,l,distance))return true;
+    blocked|=bit;
+    return false;
+}
+vec3 irradiance(vec3 p,vec3 normal,vec3 face,vec3 worldPosition,bool receives,inout uint blocked)
+{
+    vec3 total = vec3(0);
+    for (uint word=0u; word<uint(sourceCount+31)/32u; ++word) {
+        uint pending=sourceMask[word];
+        while(pending!=0u){
+            uint i=32u*word+uint(findLSB(pending));
+            pending&=pending-1u;
+            uvec4 meta = sources[i].meta;
+            bool shadows = receives && (meta.x & 256u) != 0u;
+            uint bit=meta.w;
+            if ((meta.x & 255u) == 0u) {
+                vec3 l = -sources[i].directionOuter.xyz;
+                float nl = dot(normal,l);
+                if (nl > 0. && dot(face,l)>0. && (!shadows || lit(p,face,l,1e9,bit,blocked)))
+                    total += sources[i].radianceInner.rgb*nl;
+                continue;
+            }
+            vec4 pr = sources[i].positionRange;
+            vec3 v = pr.xyz - worldPosition;
+            float d2 = dot(v,v);
+            if (d2 >= pr.w*pr.w || d2 <= 1e-8 || dot(v,normal) <= 0. || dot(v,face)<=0.) continue;
+            float d = sqrt(d2);
+            vec3 l = v / d;
+            float r = 1. - d/pr.w;
+            uint mode = (meta.x >> 16u) & 255u;
+            float t = min(1., mode == 0u ? 2.*r : r/(1.-uintBitsToFloat(meta.z)));
+            float fade = mode == 2u ? t : mode == 3u ? t*t : smoothstep(0.,1.,t);
+            if ((meta.x & 255u) == 2u) {
+                vec4 dir = sources[i].directionOuter;
+                float c = dot(dir.xyz,-l);
+                if (c < dir.w) continue;
+                float inner = sources[i].radianceInner.w;
+                float a = inner == dir.w ? 1. : min(1.,(c-dir.w)/(inner-dir.w));
+                uint angular = meta.x >> 24u;
+                fade *= r*r*(angular == 0u ? smoothstep(0.,1.,a) : angular == 2u ? a*a : a);
+            }
+            if (shadows && !lit(p,face,l,d,bit,blocked)) continue;
+            total += sources[i].radianceInner.rgb * ((80./d) * max(0.,dot(normal,l)) * fade);
+        }
+    }
+    return total;
+}
+
+// Each live workgroup visits the compacted records, regardless of the
+// surface side or half-block. Store the cell in shared memory
+// once. A common 4 by 4 wall then takes one lane group even when oblique.
+uint scheduleSurfaces(uint id,uint lane,uvec2 mask)
+{
+    uint n=bitCount(mask.x)+bitCount(mask.y);
+    uint start=beginOf(id);
+    uint pairAt=start+4u*n;
+    bool paired=(cells[4u*blocks()+id]>>31u)!=0u;
+    uvec2 other=paired?uvec2(cells[pairAt],cells[pairAt+1u]):uvec2(0u);
+    for(uint bit=lane;bit<64u;bit+=32u){
+        if(present(mask,bit))workIndex[rankOf(mask,bit)]=bit;
+        if(present(other,bit))workIndex[n+rankOf(other,bit)]=bit;
+    }
+    barrier();
+    return n+bitCount(other.x)+bitCount(other.y);
+}
+uint tileAddress(uint index,uint primaryCount,uint start)
+{
+    // A dual-side brick puts one padded mask between its two lists.
+    return start+4u*(index+uint(index>=primaryCount));
+}
+
+// Relight occupied samples only. The dirty box contains both old and new
+// source extents. Iterate emitters in submission order on every update.
+// Resolve checks all seven words per compacted record, including
+// synthetic back faces and the extra pair-mask entries.
+void shade(ivec3 block,uint id,uint lane,uvec2 mask)
+{
+    if((mask.x|mask.y)==0u)return;
+    float width = .25*world.w;
+    vec3 origin = world.xyz-2.5*width;
+    vec3 lo = origin+vec3(block)*world.w;
+    if(any(lessThan(lo+world.w,dirtyMinimum)) || any(greaterThan(lo,dirtyMaximum)))return;
+    // Cull the whole workgroup against each finite light once. Keep all
+    // overlapping lights, including cones and off-camera contributors.
+    if(lane<8u)sourceMask[lane]=0u;
+    barrier();
+    for(uint i=lane;i<uint(sourceCount);i+=32u){
+        vec4 pr=sources[i].positionRange;
+        vec3 v=pr.xyz-clamp(pr.xyz,lo-width,lo+world.w+width);
+        if((sources[i].meta.x&255u)==0u || dot(v,v)<=pr.w*pr.w)
+            atomicOr(sourceMask[i>>5u],1u<<lane);
+    }
+    barrier();
+    uint n=bitCount(mask.x)+bitCount(mask.y);
+    uint start=beginOf(id);
+    uint count=scheduleSurfaces(id,lane,mask);
+    for(uint k=lane;k<count;k+=32u){
+        uint at=tileAddress(k,n,start);
+        uint bit=workIndex[k];
+        uint flags=cells[at+2u];
+        vec3 p=vec3(block*4)+vec3((uvec3(bit)>>uvec3(0,2,4))&3u)+.5;
+        p+=tap(at,flags);
+        vec3 diffuse=vec3(unpackHalf2x16(cells[at+1u]),unpackHalf2x16(flags).x);
+        uint shadowAt=5u*blocks()+4u*occupiedCount+(at-5u*blocks())/4u;
+        uint blocked=reuseVisibility!=0u?(cells[shadowAt]&reuseVisibility):0u;
+        vec3 e=irradiance(p,normalOf(cells[at]),faceAt(at),origin+width*p,(flags>>31u)!=0u,blocked);
+        cells[shadowAt]=blocked;
+        cells[directAt(at)]=packLight(diffuse*e*(1./3.14159265359));
+    }
+}
+
+// Two interleaved rotations of the same equal-area rule. Both use 128
+// directions per probe. Neither the camera nor the lights choose a phase.
+uint packBlock(ivec3 p)
+{
+    uvec3 q=uvec3(abs(p));
+    return q.x|(q.y<<10u)|(q.z<<20u);
+}
+void build(uint index)
+{
+    uint ordinal=index%rays;
+    float y = (float(ordinal)+.5)*(2./float(rays))-1.;
+    float phi = 2.39996323*float(ordinal);
+    vec3 d = vec3(sqrt(1.-y*y)*vec2(cos(phi),sin(phi)),y);
+    if(index>=rays)d=d.zxy;
+    vec3 stride = 1./max(abs(d),vec3(1e-6));
+    vec3 edge = .5*stride;
+    ivec3 move = ivec3(sign(d)), cell = ivec3(2), block = ivec3(0);
+    uint count = 0u;
+    uvec2 mask = uvec2(0);
+    // No more than ceil(sqrt(3)*162)+3 crossed unit planes, or
+    // ceil(sqrt(3)*162/4)+3 block planes including partial end blocks.
+    for (uint s=0u; s<maxSteps; ++s) {
+        int k = edge.x < min(edge.y,edge.z) ? 0 : edge.y < edge.z ? 1 : 2;
+        float t = edge[k];
+        if (t >= limits.x){
+            steps[s*pathCount+index]=(floatBitsToUint(limits.x*.25)-0x3e000000u)>>6u;
+            break;
+        }
+        cell[k] += move[k];
+        edge[k] += stride[k];
+        ivec3 next = cell>>2;
+        if (any(notEqual(next,block))) {
+            spans[count*pathCount+index] = uvec4(packBlock(block),mask,linear(block));
+            ++count;
+            mask = uvec2(0);
+            block = next;
+        }
+        uint b = laneOf(cell);
+        mask[b>>5u] |= 1u<<(b&31u);
+        // Encode the subcell itinerary once per direction. Every probe
+        // starts at a voxel centre and follows the same half-cell crossings.
+        float exitStep=min(min(edge.x,edge.y),min(edge.z,limits.x));
+        vec3 centre=(vec3(cell)-2.)*mix(-stride,stride,greaterThanEqual(d,vec3(0.)));
+        bvec3 behind=lessThanEqual(centre,vec3(t));
+        uvec3 side=uvec3(equal(behind,greaterThanEqual(d,vec3(0))));
+        uint slot=side.x+2u*side.y+4u*side.z;
+        uint covered=1u<<slot;
+        centre=mix(centre,vec3(exitStep),behind);
+        for(int j=0;j<3;++j){
+            int m=centre.x<min(centre.y,centre.z)?0:centre.y<centre.z?1:2;
+            if(centre[m]>=exitStep)break;
+            slot^=1u<<uint(m);
+            covered|=1u<<slot;
+            centre[m]=exitStep;
+        }
+        // Positive voxel depths divided by four lie in [1/8,40.5].
+        // Preserve the same precision as the primary path.
+        steps[s*pathCount+index]=((floatBitsToUint(.25*t)-0x3e000000u)>>6u)|(covered<<24u);
+    }
+    spans[count*pathCount+index] = uvec4(packBlock(block),mask,linear(block));
+    directions[index] = vec4(d,float(count+1u));
+}
+bool nearSurface(ivec3 p)
+{
+    // No interpolant can reach a surface more than one probe interval
+    // plus the one-voxel normal bias away. The next block begins 5.5 cells away.
+    for (int z=-1; z<=1; ++z)
+    for (int y=-1; y<=1; ++y)
+    for (int x=-1; x<=1; ++x) {
+        ivec3 b = p+ivec3(x,y,z);
+        if (inside(b) && any(notEqual(occupation(linear(b)),uvec2(0)))) return true;
+    }
+    return false;
+}
+// The path is monotone on all three axes, including ties in the
+// translated traversal. Select the nearest occupied Z slice, then row,
+// then column in its travel direction. No per-cell scan or sorting.
+uint leadingCell(uvec2 mask,vec3 d)
+{
+    uint upper=uint(d.z<0.?mask.y!=0u:mask.x==0u);
+    uint h=mask[upper];
+    uint z=uint(d.z<0.?findMSB(h):findLSB(h))&16u;
+    uint slice=(h>>z)&65535u;
+    uint y=uint(d.y<0.?findMSB(slice):findLSB(slice))&12u;
+    uint row=(slice>>y)&15u;
+    return 32u*upper+z+y+uint(d.x<0.?findMSB(row):findLSB(row));
+}
+float entryDistance(uint step){
+    return uintBitsToFloat(0x3e000000u+((step&0xffffffu)<<6u));
+}
+uint trace(ivec3 origin,uint ray,vec4 d,out float visibility)
+{
+    visibility=2.;
+    uint start=linear(origin);
+    uint fallback=0u;
+    float stop=limits.x*.25;
+    // One unsigned subtraction checks all three monotone spans. A field
+    // is at most 512 blocks on each axis. Bit 9 of each ten-bit
+    // lane guards against crossing the nearest boundary without a borrow.
+    bvec3 positive=greaterThanEqual(d.xyz,vec3(0.));
+    ivec3 room=mix(origin,ivec3(geFieldGrid.xyz)-1-origin,positive);
+    const uint guard=512u|(512u<<10u)|(512u<<20u);
+    uint extent=guard|packBlock(room);
+    uint j=0u,block=0u,packedBlock=0u;
+    uvec2 mask=uvec2(0u),hits=uvec2(0u);
+    for(;;){
+        // Let lanes with different first-hit distances finish the cheap
+        // part of the walk together. Keep the remaining bits in this span.
+        while((hits.x|hits.y)==0u && j<uint(d.w)){
+            // Issue two independent reads where the second span is
+            // inside the grid. Consume only the first if it has a hit.
+            uint next=min(j+1u,uint(d.w)-1u);
+            uvec4 a=spans[j*pathCount+ray];
+            uvec4 b=spans[next*pathCount+ray];
+            if(((extent-a.x)&guard)!=guard)break;
+            bool valid=next>j && ((extent-b.x)&guard)==guard;
+            uvec2 ma=occupation(start+a.w);
+            uvec2 mb=occupation(start+(valid?b.w:0u));
+            uvec2 ha=ma&a.yz;
+            bool firstHit=(ha.x|ha.y)!=0u;
+            if(!firstHit && !valid)break;
+            j+=firstHit?1u:2u;
+            packedBlock=firstHit?a.x:b.x;
+            block=start+(firstHit?a.w:b.w);
+            mask=firstHit?ma:mb;
+            hits=firstHit?ha:mb&b.yz;
+        }
+        if((hits.x|hits.y)==0u)return fallback;
+        {
+            ivec3 deltaBlock=ivec3((uvec3(packedBlock)>>uvec3(0,10,20))&511u);
+            ivec3 p=origin+mix(-deltaBlock,deltaBlock,positive);
+            uint b=leadingCell(hits,d.xyz);
+            hits[b>>5u]&=~(1u<<(b&31u));
+            uint addr=beginOf(block)+4u*rankOf(mask,b);
+            ivec3 offset=(p-origin)*4-2+ivec3((uvec3(b)>>uvec3(0,2,4))&3u);
+            ivec3 distance=abs(offset);
+            uint s=uint(distance.x+distance.y+distance.z)-1u;
+            uint key=steps[s*pathCount+ray];
+            float entry=entryDistance(key);
+            if(entry>=stop)return fallback;
+            uint kind=cells[addr+3u];
+            if((kind>>31u)!=0u && (maskOf(kind)&(key>>24u))==0u)continue;
+            vec3 n=faceAt(addr);
+            float facing=dot(n,d.xyz);
+            // Visibility can stop at a voxel with no eligible outgoing
+            // radiance. The selected plane must still lie in front of
+            // the ray origin on the incident side.
+            if(facing>=0.){
+                uint alt=secondSide(block,mask,b);
+                if(alt!=0u){addr=alt;n=faceAt(addr);facing=dot(n,d.xyz);}
+            }
+            uint flags=cells[addr+2u];
+            vec3 delta=vec3(offset)+tap(addr,flags);
+            float plane=dot(delta,n);
+            float last=entryDistance(steps[(s+1u)*pathCount+ray]);
+            if(entry<2.){
+                visibility=entry;
+                if(abs(facing)>1.e-6)visibility=clamp(.25*plane/facing,entry,min(2.,last));
+            }else if(facing<0. && plane<0.){
+                if(fallback!=0u && plane<4.*stop*facing)return fallback;
+                if((kind>>31u)==0u){
+                    float miss=4.*last*facing-plane;
+                    uint axis=(flags>>29u)&3u;
+                    vec3 u=abs(n);
+                    float spread=.5*(u.x+u.y+u.z-u[axis]);
+                    if(miss>.0006+.000035*last && spread>.0005){
+                        float limit=.25*plane/facing;
+                        // At most one voxel diameter of extrapolation.
+                        limit=min(limit,.25*sqrt(3.)+last);
+                        stop=min(stop,limit);
+                        fallback=surfaceSerial(addr)+1u;
+                        continue;
+                    }
+                }
+            }
+            return facing<0. && plane<0.?surfaceSerial(addr)+1u:0u;
+        }
+    }
+}
+
+// Fit support to locally coherent surfaces. A sloping plane can intersect
+// the interpolation cube with an axial offset up to three pitches. Use
+// moments alone for isolated fragments, without extending them as walls.
+uint surfaceAt(ivec3 cell,int axis,int toward)
+{
+    ivec3 p=cell>>2;
+    if(!inside(p))return 0u;
+    uint b=linear(p),bit=laneOf(cell);
+    uvec2 mask=occupation(b);
+    if(!present(mask,bit))return 0u;
+    uint at=beginOf(b)+4u*rankOf(mask,bit);
+    if(faceAt(at)[axis]*float(toward)>0.){
+        uint alt=secondSide(b,mask,bit);
+        if(alt!=0u)return alt;
+    }
+    return at;
+}
+uint support(ivec3 probe,int k,int signDir)
+{
+    ivec3 start=4*probe+2;
+    int a=(k+1)%3,b=(k+2)%3;
+    for(int i=1;i<=12;++i){
+        ivec3 centre=start;
+        centre[k]+=i*signDir;
+        uint index=surfaceAt(centre,k,signDir);
+        if(index==0u)continue;
+        uint pos=cells[index+2u]>>16u;
+        if(int((pos>>13u)&3u)!=k || (cells[index+3u]>>28u)!=0u)continue;
+        vec3 n=faceAt(index);
+        if(abs(n[k])<.55)continue;
+        vec2 slope=vec2(n[a],n[b])/n[k];
+        if(any(greaterThan(abs(slope),vec2(1.001))))continue;
+        float extent=float(i)+float(signDir)*(float(pos&8191u)/8191.-.5);
+        if(extent>4.*(1.+abs(slope.x)+abs(slope.y))+.125)continue;
+        int near=0;
+        for(int j=0;j<4;++j){
+            int u=j<2?a:b;
+            int step=int(2*(j&1)-1);
+            ivec3 q=centre;
+            q[u]+=step;
+            float delta=float(pos&8191u)/8191.-step*n[u]/n[k];
+            q[k]+=int(floor(delta));
+            uint other=surfaceAt(q,k,signDir);
+            if(other!=0u && abs(dot(n,faceAt(other)))>.9)++near;
+        }
+        if(near<3)continue;
+        // Keep the front side open, and guard the far side at an MSAA
+        // edge. Distances are stored in 1/80 cells, slopes in SNORM8.
+        extent+=n[k]*float(signDir)>0.?-.0625:.0625;
+        return (uint(round(extent*80.))<<16u)|packSnorm4x8(vec4(slope,0,0));
+    }
+    return 1023u<<16u;
+}
+// One explicit surface-space transfer. Phase 5 sees only the completed
+// first order. Previous updates and partial higher orders never feed it.
+uint nextAt(uint at){return 5u*blocks()+5u*occupiedCount+surfaceSerial(at);}
+void scatter(ivec3 block,uint id,uint lane,uvec2 mask)
+{
+    if((mask.x|mask.y)==0u)return;
+    uint n=bitCount(mask.x)+bitCount(mask.y);
+    uint start=beginOf(id);
+    uint count=scheduleSurfaces(id,lane,mask);
+    for(uint k=lane;k<count;k+=32u){
+        uint at=tileAddress(k,n,start);
+        uint bit=workIndex[k];
+        uint flags=cells[at+2u];
+        vec3 p=vec3((uvec3(bit)>>uvec3(0,2,4))&3u)-2.;
+        p+=tap(at,flags);
+        vec3 diffuse=vec3(unpackHalf2x16(cells[at+1u]),unpackHalf2x16(flags).x);
+        vec3 normal=normalOf(cells[at]);
+        bool split=(cells[at+3u]&(1u<<27u))!=0u;
+        vec3 flux=geLocalReturn(vec3(block)+.25*p,faceAt(at),normal,split);
+        cells[nextAt(at)]=packLight(clamp(diffuse,0.,1.)*flux);
+    }
+}
+
+void main()
+{
+    if(phase==0){build(gl_GlobalInvocationID.x);return;}
+    // Exactly one workgroup, ordered after the two complete transfers.
+    // Light-only dispatches must never rewrite a pending capture record.
+    if(phase==8){
+        if(gl_LocalInvocationIndex==0u)
+            captureCounts=uvec4(sampleCount,occupiedCount,activeCount,overflow);
+        return;
+    }
+    uint lane=gl_LocalInvocationIndex;
+    if(phase==1 || phase==7){
+        // Partial workgroups only touch complete blocks. The old
+        // global count also remains a guard for a full material replay.
+        if(phase==7 && all(equal(gl_NumWorkGroups,geFieldGrid.xyz)) && materialReplay.y!=sampleCount){
+            if(lane==0u)atomicOr(overflow,1u);
+            return;
+        }
+        ivec3 block=ivec3(gl_WorkGroupID);
+        if(phase==7)block+=ivec3(replayOrigin);
+        uint id=linear(block);
+        uvec2 mask=occupation(id);
+        if((mask.x|mask.y)==0u)return;
+        uint record=geLocalAddress(uvec3(block));
+        if(record==0u){
+            if(lane==0u)atomicOr(overflow,1u);
+            return;
+        }
+        resolve(id,lane,mask,record);
+        return;
+    }
+    uint page=gl_WorkGroupID.y+gl_NumWorkGroups.y*gl_WorkGroupID.z;
+    if(page>=uint(limits.z))return;
+    uint tile=geFieldWords[uint(limits.y)+page];
+    uint sub=gl_WorkGroupID.x;
+    ivec3 probe=ivec3(((uvec3(tile)>>uvec3(0,8,16))&255u)*2u + ((uvec3(sub)>>uvec3(0,1,2))&1u));
+    if(!inside(probe))return;
+    uint id=linear(probe);
+    uint base=uint(limits.y+limits.z)+(8u*page+sub)*18u;
+    uvec2 mask=occupation(id);
+    if(overflow!=0u){
+        if((phase==3 || phase==4) && (lane<12u || lane==15u))geFieldWords[base+lane]=0u;
+        return;
+    }
+    if(phase==2){shade(probe,id,lane,mask);return;}
+    if(phase==5){scatter(probe,id,lane,mask);return;}
+    bool fresh=phase==3;
+    if(fresh) {
+        if(present(mask,laneOf(ivec3(2))) || !nearSurface(probe)){
+            if(lane<12u || lane==15u)geFieldWords[base+lane]=0u;
+            return;
+        }
+        if(lane<6u)clipPlane[lane]=support(probe,int(lane%3u),lane<3u?1:-1);
+        // Reclaim the temporary list space for first-hit addresses.
+        // If the cache fills, traverse those paths again on demand.
+        if(lane==0u){
+            winner=0xffffffffu;frameCode=0u;
+            uint wanted=(atomicAdd(activeCount,1u)+1u)*(smallHits()?80u:96u);
+            uint used=5u*blocks()+7u*occupiedCount;
+            uint freeWords=uint(cells.length())-used;
+            first=wanted<=freeWords ? uint(cells.length())-wanted : 0u;
+            geFieldWords[base+17u]=first;
+        }
+        barrier();
+        uint h=base+12u;
+        if(lane==0u){
+            uint packedDistance=(clipPlane[0]>>16u)|((clipPlane[1]>>16u)<<10u)|((clipPlane[2]>>16u)<<20u);
+            uint slope=clipPlane[0]|clipPlane[1]|clipPlane[2]|clipPlane[3]|clipPlane[4]|clipPlane[5];
+            geFieldWords[h+3u]=packedDistance|0x80000000u|(uint((slope&65535u)!=0u)<<30u);
+        }
+    }else if(geFieldWords[base+6u]==0u)return;
+    uint slot=fresh ? first : geFieldWords[base+17u];
+    vec4 sum[6];
+    vec2 depth[6];
+    for (int a=0; a<6; ++a) {
+        sum[a] = vec4(0);
+        depth[a] = vec2(0);
+    }
+    const uint count = rays;
+    bool build=fresh || slot==0u;
+    uvec4 serial=uvec4(0);
+    if(!build){
+        uvec2 pair=uvec2(cells[slot+lane],cells[slot+lane+32u]);
+        if(smallHits()){
+            uint high=cells[slot+64u+(lane&15u)]>>((lane>>4u)*16u);
+            serial.xy=pair&0xfffffu;
+            serial.zw=(pair>>20u)|(((uvec2(high)>>uvec2(0,8))&255u)<<12u);
+        }else{
+            uvec3 packedHits=uvec3(pair,cells[slot+lane+64u]);
+            serial.xyz=packedHits&0xffffffu;
+            serial.w=(packedHits.x>>24u)|((packedHits.y>>16u)&0xff00u)|((packedHits.z>>8u)&0xff0000u);
+        }
+    }
+    uint offset=(uint(probe.x+probe.y+probe.z)&1u)*rays;
+    uint best=0xffffffffu;
+    if(build)for(uint i=lane;i<count;i+=32u){
+        vec4 path=directions[offset+i];
+        float s;
+        uint hit=trace(probe,offset+i,path,s);
+        serial[i>>5u]=hit;
+        if(fresh){
+            workIndex[i]=hit;
+            if(hit!=0u)best=min(best,(floatBitsToUint(s)&0xffffff80u)|i);
+            for (int a=0;a<6;++a){
+                float w=max(0.,(a%2==0?1.:-1.)*path[a/2]);
+                float w2=w*w,w4=w2*w2,narrow=w4*w4*w4;
+                sum[a].a+=narrow;
+                float ax=s<2.?s*w:2.;
+                depth[a]+=narrow*vec2(ax,ax*ax);
+            }
+        }
+    }
+    if(fresh && slot!=0u){
+        if(smallHits()){
+            cells[slot+lane]=serial.x|(serial.z<<20u);
+            cells[slot+lane+32u]=serial.y|(serial.w<<20u);
+            highHits[lane]=(serial.z>>12u)|((serial.w>>12u)<<8u);
+        }else{
+            cells[slot+lane]=serial.x|(serial.w<<24u);
+            cells[slot+lane+32u]=serial.y|((serial.w&0xff00u)<<16u);
+            cells[slot+lane+64u]=serial.z|((serial.w&0xff0000u)<<8u);
+        }
+    }
+    vec3 g=vec3(0.);
+    uint guide;
+    if(fresh){
+        atomicMin(winner,best);
+        barrier();
+        if(slot!=0u && smallHits() && lane<16u)
+            cells[slot+64u+lane]=highHits[lane]|(highHits[lane+16u]<<16u);
+        if(lane==0u){
+            uvec3 slope;
+            for(uint k=0u;k<3u;++k)slope[k]=(clipPlane[k]&65535u)|(clipPlane[k+3u]<<16u);
+            uint countSlope=uint(slope.x!=0u)+uint(slope.y!=0u)+uint(slope.z!=0u);
+            // Reuse two otherwise empty slope words for the normal
+            // of the closest resolved oblique sheet and its measured
+            // cosine integral. Keep every active support plane.
+            if(countSlope<=1u && winner!=0xffffffffu){
+                uint hit=workIndex[winner&127u];
+                uint at=5u*blocks()+4u*(hit-1u);
+                vec3 n=faceAt(at);
+                uint k=(cells[at+2u]>>29u)&3u;
+                if(abs(n[k])<1.-4e-6){
+                    frameCode=slope.z!=0u?3u:slope.y!=0u?2u:1u;
+                    anchor=encodeNormal(n);
+                    slope.x=slope[frameCode-1u];
+                    slope.y=anchor;
+                }
+            }
+            geFieldWords[base+12u]=slope.x;
+            geFieldWords[base+13u]=slope.y;
+            if(frameCode==0u)geFieldWords[base+14u]=slope.z;
+            geFieldWords[base+16u]=(clipPlane[3]>>16u)|((clipPlane[4]>>16u)<<10u)|
+                       ((clipPlane[5]>>16u)<<20u)|(frameCode<<30u);
+        }
+        barrier();
+        guide=frameCode;
+        if(guide!=0u)g=gePlaneNormal(anchor);
+    }else{
+        guide=geFieldWords[base+16u]>>30u;
+        if(guide!=0u)g=gePlaneNormal(geFieldWords[base+13u]);
+    }
+    vec3 extra=vec3(0.);
+    for(uint i=lane;i<count;i+=32u){
+        uint hit=serial[i>>5u];
+        vec3 d=directions[offset+i].xyz;
+        vec3 e=vec3(0.);
+        if(hit!=0u){
+            uint at=5u*blocks()+5u*occupiedCount+hit-1u;
+            e=unpackLight(cells[at+occupiedCount]);
+            if(phase==6)e+=unpackLight(cells[at]);
+        }
+        for(int a=0;a<6;++a){
+            float w=max(0.,(a%2==0?1.:-1.)*d[a/2]);
+            sum[a].rgb+=e*w;
+        }
+        extra+=e*max(dot(d,g),0.);
+    }
+    for (int a=0; a<6; ++a) {
+        light[a][lane] = sum[a];
+        if(fresh)moment[a][lane] = depth[a];
+    }
+    light[6][lane]=vec4(extra,0.);
+    barrier();
+    if(lane==6u && guide!=0u){
+        vec3 acc=vec3(0.);
+        for(int k=0;k<32;++k)acc+=light[6][k].rgb;
+        geFieldWords[base+14u]=packLight(acc*(4./float(count)));
+    }
+    // Each of the six axis reductions has a single writer.
+    if (lane < 6u) {
+        vec4 s = vec4(0);
+        vec2 m = vec2(0);
+        for (int i=0; i<32; ++i) {
+            s += light[lane][i];
+            if(fresh)m += moment[lane][i];
+        }
+        geFieldWords[base+lane] = packLight(s.rgb*(4./float(count)));
+        if(fresh)geFieldWords[base+6u+lane] = packHalf2x16(m / max(s.w,1e-5));
+    }
+}

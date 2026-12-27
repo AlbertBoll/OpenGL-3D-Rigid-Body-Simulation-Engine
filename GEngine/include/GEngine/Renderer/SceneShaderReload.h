@@ -40,7 +40,7 @@ namespace GEngine
         // swaps remain restricted to Update at a safe presentation boundary.
         void PumpRequired(bool interacting);
         std::expected<bool, std::string> PrepareDisplay();
-        std::expected<bool, std::string> PrepareView(bool sharedDepth);
+        std::expected<bool, std::string> PrepareView(bool sharedDepth, bool localDiffuseBounce = false);
         using Schedule = std::function<bool(std::function<void()>, std::size_t)>;
         bool Update(const Schedule&);
         // Private child entry point. No application, project or user settings.

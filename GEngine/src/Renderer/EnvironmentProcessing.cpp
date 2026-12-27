@@ -255,12 +255,13 @@ namespace GEngine
         return {chain(r.edge)+auxiliary,std::size_t(r.brdfEdge)*r.brdfEdge*8,std::size_t(r.width)*r.height*4,
                 InteractiveSlice*UploadRing::maxSlots,auxiliary+chain(r.edge)};
     }
-    struct EnvironmentOriginalPanorama::Storage {Texture texture;std::unique_ptr<UploadRing> ring=std::make_unique<UploadRing>();unsigned row{};bool ready{};};
+    struct EnvironmentOriginalPanorama::Storage {std::array<float,3> gain{1.f,1.f,1.f};Texture texture;std::unique_ptr<UploadRing> ring=std::make_unique<UploadRing>();unsigned row{};bool ready{};};
     EnvironmentOriginalPanorama::EnvironmentOriginalPanorama():storage_(std::make_unique<Storage>()){}
     EnvironmentOriginalPanorama::~EnvironmentOriginalPanorama()=default;
     Project::Result<bool> EnvironmentOriginalPanorama::Advance(const Asset::RadiancePanorama& source){
         GLContextThread::RequireCurrent("Original HDR inspection");
         if(storage_->ready)return true;
+        storage_->gain=source.linearGain;
         auto result=UploadSource(storage_->texture,*storage_->ring,storage_->row,source,GpuMemoryKind::Environment);
         if(result && *result){storage_->ready=true;storage_->ring.reset();}
         return result;
@@ -456,6 +457,7 @@ namespace GEngine
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,image);
         glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,s.lut->image.name);
         Set(shader,"mode",lut?4:raw?8:mode==EnvironmentPreview::Cubemap?2:mode==EnvironmentPreview::Panorama?6:mode==EnvironmentPreview::FaceStrip?7:1);
+        if(raw)glProgramUniform3fv(shader,glGetUniformLocation(shader,"sourceGain"),1,original->storage_->gain.data());
         Set(shader,"gain",(raw?1.f:s.scale)*std::exp2(std::clamp(ev,-10.f,10.f)));
         Set(shader,"previewZoom",framing.zoom);glProgramUniform2f(shader,glGetUniformLocation(shader,"previewCenter"),framing.x,framing.y);
         Set(shader,"level",mode==EnvironmentPreview::Prefiltered?int(std::min(mip,s.mips-1)):0);
@@ -684,6 +686,7 @@ namespace GEngine
                 glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,w.panorama.name);
                 glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_CUBE_MAP,convolution?w.skyName:0);
                 Set(shader,"face",int(s.face));Set(shader,"mode",s.kind==3?5:s.kind==2?1:0);
+                if(!convolution)glProgramUniform3fv(shader,glGetUniformLocation(shader,"sourceGain"),1,w.source->radiance->linearGain.data());
                 if(convolution)Set(shader,"roughness",float(s.mip)/float(g.mips-1));else Set(shader,"gain",1.f/g.scale);
                 const auto rows=std::min(s.height()-w.row,std::max(1u,regionScale*(convolution?2048u:32768u)/s.edge));
                 Rectangle(k,k.fbo,shader,s.edge,s.height(),w.row,rows);w.row+=rows;

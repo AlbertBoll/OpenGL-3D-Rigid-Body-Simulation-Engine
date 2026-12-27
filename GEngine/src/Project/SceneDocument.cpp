@@ -154,6 +154,7 @@ namespace GEngine::Project
             if(v.projection==Component::CameraProjection::Perspective){
                 auto degrees=glm::degrees(v.verticalFovRadians);f.num("verticalFovDegrees",degrees);
                 if(f.src)v.verticalFovRadians=glm::radians(degrees);
+                if(f.src || v.shiftY!=0.f)f.num("shiftY",v.shiftY);
             }else f.num("orthographicHeight",v.orthographicHeight);
             f.num("nearPlane",v.nearPlane);f.num("farPlane",v.farPlane);
             f.num("visibleLayers",v.visibleLayers);f.boolean("primary",v.primary);
@@ -288,6 +289,7 @@ namespace GEngine::Project
                 if(w.src || view.skyIntensity!=1)w.num("skyIntensity",view.skyIntensity);
                 if(w.src || !view.skyVisible)w.boolean("skyVisible",view.skyVisible);
                 if(w.src || view.iblEnabled)w.boolean("iblEnabled",view.iblEnabled);
+                if(w.src || view.localDiffuseBounce)w.boolean("localDiffuseBounce",view.localDiffuseBounce);
                 if(w.src || view.iblIntensity!=1.f)w.num("iblIntensity",view.iblIntensity);
                 w.optional("localLightingProbe",view.localProbe,[&](Fields& n,LocalLightingProbe& p){
                     n.object("environment",[&](Fields& asset){AssetFields(asset,p.environment);});
@@ -316,6 +318,9 @@ namespace GEngine::Project
                 w.optional("directionalLightmap",view.directionalLightmap,[](Fields& f,DirectionalLightmapReference& map){
                     f.str("uri",map.uri,true); f.str("sha256",map.sha256,true);
                     if(f.src || map.fallbackSkyScale!=1.f)f.num("fallbackSkyScale",map.fallbackSkyScale);
+                    if(f.src || map.analyticIndirect)f.boolean("analyticIndirect",map.analyticIndirect);
+                    if(f.src || map.mixedSurface)f.boolean("mixedSurface",map.mixedSurface);
+                    if(f.src || map.diagnostic)f.boolean("diagnostic",map.diagnostic);
                     if(!map.ValidScale())
                         f.fail("Lightmap fallback sky fraction must be between zero and one.");
                     if(!map.uri.starts_with("project://Assets/") || !map.uri.ends_with(".gelm") ||
@@ -522,7 +527,7 @@ namespace GEngine::Project
                 if(e.id==previous)return false;
                 previous=e.id;
                 if(!e.visibility.enabled || !(e.visibility.layers & view.visibleLayers))continue;
-                const bool light=e.light && e.lightEnabled && e.light->intensity>0;
+                const bool light=e.light && e.lightEnabled && (view.MixedSurface() || e.light->intensity>0);
                 if(!light && !e.mesh && !e.model && !e.visual && !e.environment)continue;
                 bool movable=false;
                 size_t depth=0;
@@ -589,10 +594,12 @@ namespace GEngine::Project
         const auto& b=candidate;
         if(a.skyDegrees!=b.skyDegrees || a.iblEnabled!=b.iblEnabled || a.iblIntensity!=b.iblIntensity)return false;
         LightmapInputs source,current;
-        if(!CollectLightmapInputs(baked,source,a) || !CollectLightmapInputs(contents_,current,b))return false;
+        if(!CollectLightmapInputs(baked,source,b.MixedSurface()?b:a) || !CollectLightmapInputs(contents_,current,b))return false;
         // Compare effective transport inputs by ID. Authored defaults may become
         // explicit on save and unrelated editor revisions can change row order.
-        const auto entities=[](const LightmapInputs& inputs){
+        const bool mixed=b.MixedSurface();
+        if(mixed && a.visibleLayers!=b.visibleLayers)return false;
+        const auto entities=[mixed](const LightmapInputs& inputs){
             Wire::MutableDocument normalized(yyjson_mut_doc_new(nullptr),yyjson_mut_doc_free);
             if(!normalized)throw std::bad_alloc();
             auto* array=yyjson_mut_arr(normalized.get());
@@ -604,6 +611,7 @@ namespace GEngine::Project
                 const auto& record=*input.record;
                 e.parent=record.parent;
                 e.transform=input.Pose(record.transform);
+                if(mixed)e.visibility=record.visibility;
                 if(input.geometry){
                     e.mesh=record.mesh;
                     e.model=record.model;
@@ -612,7 +620,7 @@ namespace GEngine::Project
                 if(input.environment)e.environment=record.environment;
                 if(input.light){
                     e.light=record.light;
-                    NormalizeLightmapLight(*e.light);
+                    if(!mixed)NormalizeLightmapLight(*e.light);
                 }
                 auto* row=yyjson_mut_obj(normalized.get());
                 if(!row || !yyjson_mut_arr_append(array,row))throw std::bad_alloc();

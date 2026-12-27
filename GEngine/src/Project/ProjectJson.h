@@ -179,6 +179,7 @@ namespace GEngine::Project::ImportDetail
         std::vector<MeshImportUV> uvs;
         std::vector<std::uint32_t> indices;
         std::uint32_t material = 0;
+        bool preserveSplitFrame = false;
     };
     // Shared by the two private static import adapters. Sources remain immutable until package installation.
     struct Context

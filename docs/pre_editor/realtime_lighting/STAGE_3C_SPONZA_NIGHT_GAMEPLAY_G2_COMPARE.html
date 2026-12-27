@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Sponza Night Gameplay · G2 lighting review</title>
+<style>
+:root{--ink:#f5eee2;--soft:#c3c8d0;--gold:#f0b77b;--blue:#b3d2ec;--line:#373f49}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 3%;max-width:1720px;background:#111419;color:var(--ink);font:16px/1.48 "Segoe UI",system-ui,sans-serif}
+header,nav,.row,footer,.sources,.controls{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+header,.row,footer{justify-content:space-between}
+header,footer{padding:16px 0;font-size:.88rem;color:var(--soft)}
+header{border-bottom:1px solid var(--line)}
+small,header b{color:var(--gold);font-weight:600;letter-spacing:.13em;text-transform:uppercase;font-size:.74rem}
+a{color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:white}
+h1,h2,p{margin:0}
+h1,h2{font:normal clamp(2.2rem,3.5vw,3.95rem)/1.1 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:clamp(1.6rem,2.1vw,2.3rem);margin:7px 0 12px}
+p{color:var(--soft);max-width:72ch}
+.row{margin:22px 0}
+.row p{text-align:right;font-size:.94rem}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,21%);gap:clamp(20px,2.25vw,40px)}
+#stage,.thumb{display:block;position:relative;isolation:isolate;aspect-ratio:16/9;overflow:hidden;background:#050608}
+#stage{touch-action:pan-y;user-select:none;cursor:ew-resize;--split:100%}
+#stage img,.thumb img{display:block;position:absolute;pointer-events:none}
+.plane{position:absolute;left:var(--panX,0%);top:var(--panY,0%);width:var(--zoom,100%);height:var(--zoom,100%)}
+#areas{font-size:.89rem;color:var(--soft);gap:7px 16px;margin-bottom:16px}
+#areas button{padding:4px 9px;border:1px solid var(--line);border-radius:4px}
+#areas [aria-pressed=true]{border-color:var(--gold)}
+.editor{width:117.6470588%;height:111.1111111%;left:-8.8235294%;top:-7.4346405%}
+.reference{width:100%;height:100%;inset:0}
+#other{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split))}
+#stage.split:after{content:"";position:absolute;inset:0 auto 0 var(--split);width:2px;background:var(--ink);box-shadow:0 0 6px black}
+.controls{margin:15px 0}
+button,input{cursor:pointer;color:inherit;font:inherit;accent-color:var(--gold)}
+button{padding:0;border:0;background:transparent;color:var(--soft)}
+button:hover,[aria-pressed=true]{color:var(--gold)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+.controls button{font-weight:600;border-bottom:2px solid transparent;padding-bottom:4px}
+.controls [aria-pressed=true]{border-color:var(--gold)}
+input{flex:1;min-width:140px}
+#views{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+#views button{text-align:left;font-size:.88rem}
+.thumb{margin-bottom:6px}
+[aria-pressed=true] .thumb{outline:2px solid var(--gold);outline-offset:2px}
+aside{display:flex;flex-direction:column;gap:18px}
+aside section+section{border-top:1px solid var(--line);padding-top:15px}
+aside p+p,.sources{margin-top:12px}
+aside p{font-size:.95rem}
+.sources{font-size:.87rem;gap:14px}
+.numbers{display:grid;grid-template-columns:auto auto;gap:6px 12px;align-items:baseline;margin:.6rem 0;font-size:.86rem}
+.numbers dt{color:var(--soft)}
+.numbers dd{text-align:right;margin:0;font-variant-numeric:tabular-nums;color:var(--ink)}
+.numbers dd:first-of-type{color:var(--gold);font-size:1.07rem}
+.note{font-size:.85rem;color:#abb7c4}
+footer{border-top:1px solid var(--line);margin-top:26px}
+[hidden]{display:none!important}
+@media(max-width:1040px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr}.row p{text-align:left}aside section+section{padding:0;border:0}}
+@media(max-width:690px){#views{grid-template-columns:repeat(3,minmax(0,1fr))}aside{grid-template-columns:1fr}.controls{gap:10px 16px}.controls input{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header><b>GEngine &nbsp; / &nbsp; Stage 3C &nbsp; · &nbsp; G2</b><nav>
+<a href="STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G2_REVIEW.md">Technical review</a>
+<a href="../../../logs/pre_editor/gameplay-g2/compare03/comparison.json">Image measurements</a>
+<a href="../../../logs/pre_editor/gameplay-g2/editor03/timings.json">Piloted frame times</a>
+<a href="../../../logs/pre_editor/gameplay-g2/editor04/timings.json">Free View frame times</a></nav></header>
+<main>
+<div class="row"><h1>Sponza Night Gameplay</h1><p>High Fidelity &nbsp; · &nbsp; OpenGL &nbsp; · &nbsp; Release x64<br>1920 × 1080 &nbsp; · &nbsp; 4× MSAA &nbsp; · &nbsp; 16× AF &nbsp; · &nbsp; High shadows</p></div>
+<div class="layout">
+<section aria-label="Image comparison">
+<div id="stage">
+<div class="plane"><img id="g2" class="editor" draggable="false" alt="Moon Court in the G2 Editor" src="../../../logs/pre_editor/gameplay-g2/editor03/court.png"></div>
+<div id="other" hidden><div class="plane"><img id="right" alt=""></div></div>
+</div>
+<div class="controls" aria-label="Comparison source">
+<button aria-pressed="true" data-mode="solo">G2</button>
+<button aria-pressed="false" data-mode="g1">G2 / G1 preview</button>
+<button aria-pressed="false" data-mode="control">G2 / Cycles</button>
+<input id="wipe" type="range" min="0" max="100" value="50" aria-label="G2 coverage in percent" hidden>
+</div>
+<nav id="areas" aria-label="Matched detail crops"><small>Inspect</small>
+<button id="wide" aria-pressed="true">Full frame</button>
+<button id="detailA" aria-pressed="false"></button>
+<button id="detailB" aria-pressed="false"></button></nav>
+<nav id="views" aria-label="Six saved cameras"></nav>
+</section>
+<aside>
+<section aria-live="polite"><small id="index">Camera 01 / 06</small>
+<h2 id="name">Moon Court</h2><p id="note"></p><p id="instruction" class="note"></p>
+<dl class="numbers">
+<dt>Stationary</dt><dd id="fps"></dd>
+<dt>Frame time, p95</dt><dd id="p95"></dd>
+<dt>G1 → G2 error</dt><dd id="error"></dd>
+</dl>
+<p class="note">Mean absolute luma error against Cycles in 0–255 display levels, measured in 25,228 bins per view. Lower is closer.</p></section>
+<section><small>Open original images</small>
+<nav class="sources" aria-label="Full image files"><a id="full" target="_blank" rel="noopener">G2 window</a><a id="old" target="_blank" rel="noopener">G1 window</a><a id="control" target="_blank" rel="noopener">Cycles</a></nav>
+<p class="note" id="dims"></p>
+<p class="note">All three views use AgX Base at +1.43 EV. The Editor fits its render to a 2176 × 1224 viewport. The camera toolbar is visible above the image. The original links include the full Editor window.</p></section>
+</aside>
+</div>
+</main>
+<footer><span>Owner review &nbsp; · &nbsp; Open and unpublished</span><nav>
+<a href="../../../logs/pre_editor/gameplay-g2/editor04/free-start.png">Free View start ↗</a>
+<a href="../../../logs/pre_editor/gameplay-g2/editor04/forward-end.png">After travel ↗</a>
+<a href="../../../logs/pre_editor/gameplay-g2/editor03/votive.png">Votive lantern 27 ↗</a>
+<a href="../../../logs/pre_editor/gameplay-g2/editor03/point27.png">Inspect Point 27 ↗</a>
+</nav></footer>
+<script>
+const byId = id => document.getElementById(id);
+const root = '../../../logs/pre_editor/';
+const camera = [
+  ['court','Moon Court','Follow the cool moonlit strip across the paving. Compare the underside of the arches, the deep passage and the warm pools around the lanterns.'],
+  ['silk','Silk Arcade','Inspect the folds of the velvet and the plaster under the balconies. The paving on the right lacks part of the warm reflection seen in Cycles.'],
+  ['lion','Lion relief','Check the carved face, the recessed stone behind it and the arch above the lamp.'],
+  ['floor','Floor lanterns','Compare the dark contact at the bronze foot with the sharp highlights and the shape of the reflection on the paving.'],
+  ['hanging','Hanging lanterns','Look at the vault over the opaque cap, the pane brightness and the cool return on the surrounding stone.'],
+  ['grazing','Grazing paving','Follow the warm streaks across the uneven stones and the cool band in the distance. Compare their widths and the dark gaps.']
+];
+const results={
+  court:[39.16,26.92,5.92,3.27],silk:[49.76,21.48,4.95,3.45],lion:[57.68,19.17,3.96,2.47],
+  floor:[63.01,16.90,5.32,3.60],hanging:[72.65,15.00,6.50,2.65],grazing:[44.57,23.84,4.91,3.94]
+};
+// Centers refer to the native render. Scale the two registered planes together.
+const details={
+  court:[['Upper arches',967,227,2.25],['Moonlit paving',1333,891,2]],
+  silk:[['Velvet folds',405,542,2],['Missing warm reflection',1200,940,3]],
+  lion:[['Carved face',960,465,2],['Recess and ledge',1030,795,2]],
+  floor:[['Bronze contact',960,862,2.5],['Paving highlight',998,1010,2.5]],
+  hanging:[['Plaster beside lantern',1227,573,2.5],['Frame and panes',960,501,2]],
+  grazing:[['Left reflection',479,827,2.25],['Right reflection',1483,838,2.25]]
+};
+const stage=byId('stage'), wipe=byId('wipe'), buttons=[...document.querySelectorAll('[data-mode]')];
+let mode='solo',selected=0,area=0;
+const areas=['wide','detailA','detailB'].map(byId);
+function focusArea(i){
+  area=i;
+  const options=[['Full frame',960,540,1],...details[camera[selected][0]]];
+  const [,x,y,z]=options[i];
+  const offset=f=>Math.max(1-z,Math.min(0,.5-f*z))*100+'%';
+  stage.style.setProperty('--panX',offset(x/1920));
+  stage.style.setProperty('--panY',offset(y/1080));
+  stage.style.setProperty('--zoom',z*100+'%');
+  areas.forEach((b,k)=>{b.textContent=options[k][0];b.setAttribute('aria-pressed',String(i===k))});
+}
+areas.forEach((b,i)=>b.onclick=()=>focusArea(i));
+function split(){
+  stage.style.setProperty('--split',mode==='solo'?'100%':wipe.value+'%');
+  stage.classList.toggle('split',mode!=='solo' && +wipe.value>0 && +wipe.value<100);
+}
+function display(){
+  const [key,label,note]=camera[selected];
+  const files={g2:root+'gameplay-g2/editor03/'+key+'.png',g1:root+'gameplay-g1/finalEditor/'+key+'.png',control:root+'gameplay-g2/compare01/'+key+'-control.png'};
+  const [fps,p95,before,after]=results[key].map(n=>n.toFixed(2));
+  byId('fps').textContent=fps+' FPS';
+  byId('p95').textContent=p95+' ms';
+  byId('error').textContent=before+' → '+after;
+  byId('full').href=files.g2;
+  byId('old').href=files.g1;
+  byId('control').href=files.control;
+  byId('g2').src=files.g2;
+  byId('g2').alt=label+' · G2 Editor';
+  byId('index').textContent='Camera 0'+(selected+1)+' / 06';
+  byId('name').textContent=label;
+  byId('note').textContent=note;
+  byId('dims').textContent=selected<2?'The retained full-rig Cycles control is 1920 × 1080.':'This matching Cycles control is 960 × 540. Compare lighting at the scale of the smaller image.';
+  byId('other').hidden=wipe.hidden=mode==='solo';
+  if(mode!=='solo'){
+    byId('right').className=mode==='control'?'reference':'editor';
+    byId('right').src=files[mode];
+    byId('right').alt=label+(mode==='control'?' · Cycles':' · G1 Editor');
+  }
+  byId('instruction').textContent=mode==='solo'?'Choose a comparison, then drag across the image. Keys 1–6 select a camera.':'G2 is on the left. '+(mode==='control'?'Cycles':'The G1 preview')+' is on the right. Drag the image or move the slider.';
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  [...byId('views').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+  focusArea(area);
+  split();
+}
+function choose(i){selected=i;area=0;display()}
+camera.forEach(([key,label],i)=>{
+  const b=document.createElement('button'),thumb=document.createElement('span'),im=document.createElement('img');
+  thumb.className='thumb';
+  im.alt='';
+  im.className='editor';
+  im.src=root+'gameplay-g2/editor03/'+key+'.png';
+  thumb.append(im);
+  b.append(thumb,document.createTextNode(label));
+  b.onclick=()=>choose(i);
+  byId('views').append(b);
+});
+buttons.forEach(b=>b.onclick=()=>{mode=b.dataset.mode;display()});
+wipe.oninput=split;
+function place(e){
+  const rect=stage.getBoundingClientRect();
+  wipe.value=String(100*(e.clientX-rect.left)/rect.width);
+  split();
+}
+stage.onpointerdown=e=>{
+  if(e.button!==0)return;
+  if(mode==='solo'){mode='g1';display()}
+  stage.setPointerCapture(e.pointerId);
+  place(e);
+};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))place(e)};
+document.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&/^[1-6]$/.test(e.key))choose(+e.key-1)});
+display();
+</script>
+</body>
+</html>

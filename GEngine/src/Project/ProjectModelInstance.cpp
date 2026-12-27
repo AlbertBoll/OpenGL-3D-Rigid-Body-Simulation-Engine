@@ -169,8 +169,18 @@ namespace GEngine::Project
             rootReflected ^= (scale.x<0) ^ (scale.y<0) ^ (scale.z<0);
         }
         ModelInstanceBinding result;
+        // The transform graph visits UUIDs in order. Fresh random IDs here
+        // made equal-depth imported faces change both pick and color winners
+        // after reopening. Keep each model's authored node/primitive order
+        // together. The scene still allocates a new runtime identity on every
+        // creation and the owning root remains the only serialized ID.
+        std::uint64_t nextChild = root.GetUUID();
+        nextChild ^= instance.asset.id + 0x9e3779b97f4a7c15ull + (nextChild<<6) + (nextChild>>2);
         auto create=[&](const std::string& name,_Entity parent)->Result<_Entity>{
-            auto child=scene.CreateEntity(name);
+            // Authored entities already exist. Skip their IDs, any earlier
+            // instance's children and the reserved null value, including on wrap.
+            do { ++nextChild; } while (!nextChild || scene.GetEntityByUUID(nextChild));
+            auto child=scene.CreateEntityWithUUID(nextChild,name);
             if (!child) return Failed(project,"Cannot create model child "+name);
             tx.children.push_back(*child);
             if (!scene.SetParent(*child,parent)) return Failed(project,"Cannot parent model child "+name);

@@ -85,6 +85,26 @@ namespace GEngine::StaticLighting
         return end;
     }
 
+    // GELM0009 stores one texel per occupied lane in canonical side order.
+    // With a 4096-wide atlas, adding a zero-based lane rank to the tagged
+    // prefix produces exactly the packed (x,y) word used by GELM0005.
+    // Validate the prefix, including empty blocks, before use on the GPU.
+    template<class ReadWord>
+    std::optional<unsigned> ReadLinearSides(unsigned triangles, unsigned width, unsigned height, ReadWord read) {
+        if (!triangles || triangles > 8u*1024u*1024u || width!=4096u ||
+            !height || height>4096u || height%4u) return {};
+        unsigned next=0;
+        for (unsigned i=0;i<triangles;i+=16u) {
+            const unsigned mask=read();
+            if (triangles-i<16u && (mask>>(2u*(triangles-i)))) return {};
+            if (read()!=mask || read()!=(0x80000000u|next)) return {};
+            next+=std::popcount(mask);
+        }
+        // Four-row padding is the only permitted unaddressed space.
+        if (next<=width*(height-4u) || next>width*height) return {};
+        return next;
+    }
+
     // Optional exterior visibility for resolved sharp receivers. Each bit
     // answers "can this surface sample see the exterior in this direction?".
     // The 64 x 32 bit grid contains no irradiance, colour or reflection data.

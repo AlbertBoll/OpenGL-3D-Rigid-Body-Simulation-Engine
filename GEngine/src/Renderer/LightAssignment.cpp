@@ -120,6 +120,67 @@ namespace GEngine::RenderBackend
         }
     }
 
+    void AssignLightVolumes(const ViewLightRecords& records,const glm::mat4& projection,
+        const glm::mat4& view,std::span<std::uint32_t> masks)
+    {
+        const unsigned dirs=masks[4],locals=masks[5],cols=masks[6],words=masks[7];
+        const unsigned rows=(masks[3]-1)/LightTileEdge+1;
+        const auto tileEnd=8+std::size_t(cols)*rows*words;
+        const bool depthMasks=masks.size()>tileEnd;
+        const auto clip=glm::dmat4(projection)*glm::dmat4(view);
+        const auto clipRows=glm::transpose(clip);
+        const double determinant=glm::determinant(clip);
+        const bool projectable=std::isfinite(determinant) && determinant!=0;
+        const TileBounds full{0,0,cols-1,rows-1};
+        std::array<std::uint32_t,(MaxFrameLights+31)/32> fullScreen{};
+        const auto depthRow=glm::transpose(glm::dmat4(view))[2];
+        for(unsigned i=0;i<locals;++i){
+            if(depthMasks)AssignDepth(records.packed[dirs+i],depthRow,i,words,
+                masks.subspan(tileEnd));
+            const auto bounds=projectable?Project(records.packed[dirs+i],clipRows,masks[2],masks[3]):full;
+            if(!bounds.left && !bounds.bottom && bounds.right==full.right && bounds.top==full.top){
+                fullScreen[i/32]|=1u<<(i%32);
+                continue;
+            }
+            for(unsigned y=bounds.bottom;y<=bounds.top;++y)
+                for(unsigned x=bounds.left;x<=bounds.right;++x)
+                    masks[8+(std::size_t(y)*cols+x)*words+i/32]|=1u<<(i%32);
+        }
+        if(std::any_of(fullScreen.begin(),fullScreen.begin()+words,[](auto mask){return mask!=0;}))
+            for(std::size_t tile=8;tile<tileEnd;tile+=words)
+                for(unsigned word=0;word<words;++word)masks[tile+word]|=fullScreen[word];
+    }
+
+    std::expected<RenderFrame,FrameError> IncludeOffscreenLights(const RenderFrame& frame) noexcept
+    {
+        const auto& extra=RenderCpu::FrameAccess::Storage(frame)->offscreen;
+        FrameCapacity capacity{1};
+        capacity.directionalLights=frame.DirectionalLights().size();
+        capacity.pointLights=frame.PointLights().size()+extra.points.size();
+        capacity.spotLights=frame.SpotLights().size()+extra.spots.size();
+        if(extra.incomplete)return std::unexpected(FrameError{FrameErrorCode::LightLimitExceeded,FrameSection::Lights});
+        auto next=RenderFrameBuilder::Create(capacity,frame.LightRevision());
+        if(!next)return std::unexpected(next.error());
+        if(auto r=next->AddCamera(frame.Cameras().front());!r)return std::unexpected(r.error());
+        for(const auto& light:frame.DirectionalLights())
+            if(auto r=next->AddLight(light);!r)return std::unexpected(r.error());
+        const auto append=[&](auto primary,const auto& clipped)->std::expected<void,FrameError>{
+            size_t index=0;
+            for(const auto& entry:clipped){
+                while(index<entry.before){
+                    if(auto r=next->AddLight(primary[index++]);!r)return r;
+                }
+                if(auto r=next->AddLight(entry.light);!r)return r;
+            }
+            for(;index<primary.size();++index)
+                if(auto r=next->AddLight(primary[index]);!r)return r;
+            return {};
+        };
+        if(auto r=append(frame.PointLights(),extra.points);!r)return std::unexpected(r.error());
+        if(auto r=append(frame.SpotLights(),extra.spots);!r)return std::unexpected(r.error());
+        return std::move(*next).Finalize();
+    }
+
     std::expected<std::shared_ptr<const ViewLightData>,FrameError> PrepareViewLights(const RenderFrame& frame) noexcept
     {
         try {
@@ -183,30 +244,7 @@ namespace GEngine::RenderBackend
             auto masks=std::make_shared<std::vector<std::uint32_t>>(tileEnd+(depthMasks?DepthSlices*words:0),0);
             std::copy(port.begin(),port.end(),masks->begin());
             (*masks)[4]=dirs;(*masks)[5]=locals;(*masks)[6]=cols;(*masks)[7]=words;
-            if(words){
-                const auto clip=glm::dmat4(camera.projection)*glm::dmat4(camera.view);
-                const auto clipRows=glm::transpose(clip);
-                const double determinant=glm::determinant(clip);
-                const bool projectable=std::isfinite(determinant) && determinant!=0;
-                const TileBounds full{0,0,cols-1,rows-1};
-                std::array<std::uint32_t,(MaxFrameLights+31)/32> fullScreen{};
-                const auto depthRow=glm::transpose(glm::dmat4(camera.view))[2];
-                for(unsigned i=0;i<locals;++i){
-                    if(depthMasks)AssignDepth(next->records->packed[dirs+i],depthRow,i,words,
-                        std::span(*masks).subspan(tileEnd));
-                    const auto bounds=projectable?Project(next->records->packed[dirs+i],clipRows,port[2],port[3]):full;
-                    if(!bounds.left && !bounds.bottom && bounds.right==full.right && bounds.top==full.top){
-                        fullScreen[i/32]|=1u<<(i%32);
-                        continue;
-                    }
-                    for(unsigned y=bounds.bottom;y<=bounds.top;++y)
-                        for(unsigned x=bounds.left;x<=bounds.right;++x)
-                            (*masks)[8+(std::size_t(y)*cols+x)*words+i/32]|=1u<<(i%32);
-                }
-                if(std::any_of(fullScreen.begin(),fullScreen.begin()+words,[](auto mask){return mask!=0;}))
-                    for(std::size_t tile=8;tile<tileEnd;tile+=words)
-                        for(unsigned word=0;word<words;++word)(*masks)[tile+word]|=fullScreen[word];
-            }
+            if(words)AssignLightVolumes(*next->records,camera.projection,camera.view,*masks);
             next->assignment=std::move(masks);
             return next;
         }catch(const std::bad_alloc&){return std::unexpected(FrameError{FrameErrorCode::AllocationFailed,FrameSection::Lights});}

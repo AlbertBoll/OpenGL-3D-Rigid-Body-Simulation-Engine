@@ -147,7 +147,8 @@ namespace GEngine::Project
                 });
             }
         };
-        std::unique_ptr<LightingChange> lightingChange, outgoingLighting;
+        std::unique_ptr<LightingChange> lightingChange, outgoingLighting, mixed;
+        bool mixedPending{};
         struct Sky {
             SceneRenderResources* resources{};
             Asset::TextureHandle texture;
@@ -271,7 +272,7 @@ namespace GEngine::Project
         }
         bool ValidCamera(const Component::RenderCameraComponent& c)
         {
-            CameraSnapshotDesc d;d.exposureEV=c.exposureEV;d.toneMapping=c.toneMapping;d.projection=c.projection;d.verticalFovRadians=c.verticalFovRadians;
+            CameraSnapshotDesc d;d.exposureEV=c.exposureEV;d.toneMapping=c.toneMapping;d.projection=c.projection;d.verticalFovRadians=c.verticalFovRadians;d.shiftY=c.shiftY;
             d.orthographicHeight=c.orthographicHeight;d.nearPlane=c.nearPlane;d.farPlane=c.farPlane;
             return bool(CameraSnapshot::Create(d));
         }
@@ -455,6 +456,10 @@ namespace GEngine::Project
             reflection=lightmap && visibility->planes && visibility->panorama ?
                 ReflectionReceiver::Radiance : ReflectionReceiver::Depth;
         const auto base=LightingReceiver(diffuse,reflection,direct);
+        if(lightmap && lightmap->mixedSurface)return base;
+        if(lightmap && lightmap->analyticIndirect)
+            return WithDirectionalLightmap(base,lightmap->sparseIndex ?
+                LightmapLayout::PagedAnalytic : LightmapLayout::AnalyticIndirect);
         if(lightmap && lightmap->spatial)
             return WithDirectionalLightmap(base,LightmapLayout::Spatial);
         return WithDirectionalLightmap(base,bool(lightmap),lightmap && lightmap->sparseIndex,lightmap && lightmap->hasCells);
@@ -472,6 +477,21 @@ namespace GEngine::Project
         const HighFidelityLighting* surface,std::vector<LightmapDrawRange>& ranges) const
     {
         ranges.clear();
+        if(surface && map.mixedSurface)for(const auto& row:surface->overlays){
+            // Authenticate the authored transparent owners, but never issue
+            // opaque lightmap addresses or change their draw order.
+            const auto* model=ModelBinding(row.owner);
+            const auto* owner=Find(row.owner);
+            if(!model || !owner || !owner->model)return false;
+            const auto draw=std::ranges::find_if(model->draws,[&](const ModelDrawBinding& part){
+                return part.node==row.node && part.mesh==row.mesh && part.primitive==row.primitive;
+            });
+            if(draw==model->draws.end() || !Resolve(draw->entity))return false;
+            const auto& models=providers_->models.models;
+            const auto it=models.find(owner->model->asset.uri);
+            if(it==models.end() || row.mesh>=it->second.meshes.size() ||
+               MeshDepthShape(Resources(),it->second.meshes[row.mesh],row.primitive,providers_->reflectionShapes)!=row.geometry)return false;
+        }
         for(const auto& row:map.draws){
             // Template meshes have a live renderer on the owner itself.
             // Their indexed positions must match the bake just like imported draws.
@@ -566,14 +586,18 @@ namespace GEngine::Project
         const bool hasField=bool(target.irradianceField);
         const auto receiver=ActiveIndirectReceiver();
         const auto base=WithDirectionalLightmap(receiver,false);
-        target.fieldReceivers=(hasField || target.reflectionVisibility || providers_->lightmap || contents_.view.correlatedDirectSpecular)?
+        // Leave unmapped draws on their original material program, including
+        // two-sided cutouts and their projected views.
+        const bool replacesDiffuse=providers_->lightmap && !providers_->lightmap->analyticIndirect;
+        target.fieldReceivers=(hasField || target.reflectionVisibility || replacesDiffuse || contents_.view.correlatedDirectSpecular)?
             Resources().LocalProbeReceivers(base):std::span<const LocalProbeReceiver>{};
         target.directionalLightmap.reset();
         target.highFidelity.reset();
         target.lightmapReceivers={};
         target.cellLightmapReceivers={};
         target.lightmapDraws={};
-        if(const auto& map=providers_->lightmap; map && map->texture){
+        if(const auto& map=providers_->lightmap; map && (map->texture ||
+            (map->mixedSurface && providers_->highFidelity && providers_->highFidelity->base==map))){
             if(providers_->lightmapInputsDirty){
                 providers_->lightmapInputsCurrent=map->InputsMatch();
                 providers_->lightmapInputsDirty=false;
@@ -581,7 +605,8 @@ namespace GEngine::Project
             }
             if(providers_->checkedLightmapRevision!=revision_){
                 auto& ranges=providers_->lightmapDraws;
-                if(!providers_->lightmapInputsCurrent || (providers_->highFidelity &&
+                if(!providers_->lightmapInputsCurrent || (map->analyticIndirect && providers_->assetReloadPending) ||
+                   (providers_->highFidelity &&
                    (!providers_->highFidelityCurrent || providers_->assetReloadPending)) ||
                    !MatchesLightmapScene(map->sourceScene,contents_.view) ||
                    !ResolveLightmapRanges(*map,providers_->highFidelity.get(),ranges))ranges.clear();
@@ -800,11 +825,29 @@ namespace GEngine::Project
         return {};
     }
 
-    Result<void> SceneDocument::AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap)
+    Result<void> SceneDocument::AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap,
+                                                  bool optionalMapUnavailable)
     {
         if (!resources_ || runtime_)
             return std::unexpected(Error{ErrorCode::Conflict, project_.file, "No staged scene view."});
-        if (auto applied = ApplyViewResources(contents_.view, true, std::move(lightmap)); !applied) return applied;
+        if(contents_.view.MixedSurface()){
+            if(!contents_.view.ValidLighting())
+                return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid mixed lighting request."});
+            auto live=contents_.view;
+            live.directionalLightmap.reset();
+            live.lightingQuality=LightingQuality::Standard;
+            live.lightingSha256.clear();
+            if(auto applied=ApplyViewResources(live,true);!applied)return applied;
+            providers_->mixedPending=contents_.view.lightingQuality==LightingQuality::HighFidelity;
+            if(auto& logger=Log::GetCoreLogger();logger && providers_->mixedPending)
+                logger->info("Mixed surface pending outgoing retirement. Live lighting in trial view.");
+        }else if(optionalMapUnavailable && contents_.view.ValidLighting() && contents_.view.directionalLightmap &&
+           contents_.view.directionalLightmap->analyticIndirect){
+            // Keep the authored reference for inspection, save and reopen.
+            auto live=contents_.view;
+            live.directionalLightmap.reset();
+            if(auto applied=ApplyViewResources(live,true);!applied)return applied;
+        }else if (auto applied = ApplyViewResources(contents_.view, true, std::move(lightmap)); !applied) return applied;
         runtime_ = std::make_unique<Runtime>();
         return {};
     }
@@ -1484,6 +1527,10 @@ namespace GEngine::Project
     void SceneDocument::RecheckLightingFiles()
     {
         ++providers_->inputEpoch;
+        if(providers_->lightmap && providers_->lightmap->analyticIndirect){
+            providers_->lightmapInputsDirty=true;
+            providers_->checkedLightmapRevision=0;
+        }
         // The watcher reports both sides of an atomic rename. Compare the
         // active pins, never load an unrequested replacement from disk.
         if(const auto& surface=providers_->highFidelity){
@@ -1925,8 +1972,10 @@ namespace GEngine::Project
            job->quality!=view.lightingQuality || data->panelsOnly!=surface->panelsOnly ||
            data->companion.digest!=surface->companion.digest || data->baseDigest!=surface->baseDigest ||
            !gpu || data->DeviceBytes()!=gpu)return keep();
-        size_t backing=(data->words.capacity()+data->geometry.capacity())*sizeof(unsigned)+
-                             data->sides.capacity()*sizeof(HighFidelityLighting::Side);
+        data->proxies=surface->proxies;
+        size_t backing=data->fileBytes+data->sides.capacity()*sizeof(HighFidelityLighting::Side)+
+            data->overlays.capacity()*sizeof(DirectionalLightmap::Draw)+data->proxies.capacity()*sizeof(EntityRenderId)+
+            data->proxyOwners.capacity()*sizeof(std::uint64_t);
         auto& backup=*job->backup;
         // The active map, its surface supplement and this acknowledged
         // worker must be the only readers. Never release a shared base.
@@ -1993,6 +2042,89 @@ namespace GEngine::Project
         return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
     }
 
+    bool SceneDocument::MixedLightingPending() const { return providers_->mixedPending; }
+
+    // Only the published document advances this work. Neither the trial frame
+    // nor an opening preview can borrow space against an unsignalled fence.
+    Result<bool> SceneDocument::AdvanceMixedLighting()
+    try {
+        auto& p=*providers_;
+        if(!p.mixedPending)return true;
+        auto& pending=p.mixed;
+        const auto& view=contents_.view;
+        auto finish=[&](Result<bool> result){
+            if(!result || *result){pending.reset();p.mixedPending=false;}
+            return result;
+        };
+        auto fail=[&](const char* message){
+            return finish(std::unexpected(Error{ErrorCode::Conflict,project_.file,message}));
+        };
+        if(!view.MixedSurface() || view.lightingQuality!=LightingQuality::HighFidelity || p.assetReloadPending)
+            return fail("Mixed lighting inputs changed. Using live lighting.");
+        const auto& ref=*view.directionalLightmap;
+        if(!pending){
+            auto base=ResolveProjectUri(project_.Root(),ref.uri);
+            auto file=ResolveProjectUri(project_.Root(),view.LightingUri());
+            if(!base || !file)return fail("Missing mixed lighting pair.");
+            std::error_code ec;
+            const auto bytes=std::filesystem::file_size(*file,ec);
+            if(ec || bytes<88 || bytes>UINT32_MAX)return fail("Missing or invalid mixed surface companion.");
+            auto directory=DirectionalLightmap::Prepare(project_,*base,ref.sha256,StaticLighting::Device().Ceiling());
+            if(!directory)return finish(std::unexpected(directory.error()));
+            const auto table=DirectionalLightmap::MixedBytes(**directory);
+            if(!table)return fail("Missing, stale or incompatible mixed directory.");
+            const auto peak=std::max(2ull*table,table+bytes-88+StaticLighting::SurfaceTransfer(bytes));
+            const auto room=GpuMemoryCharge::Forecast(peak);
+            if(auto& log=Log::GetCoreLogger())log->info(
+                "Mixed admission peak={} logical={} device={} reserve={} available={} managed={}",
+                peak,room.logical,room.device,room.reserve,room.available,GpuMemoryCharge::Usage().live);
+            if(!room.sampled || peak>room.available || !StaticLighting::Device().AllowsSurface(
+               StaticLighting::liveBytes.load(),table+bytes-88,true))
+                return fail("Insufficient GPU headroom for the complete mixed generation. Using live lighting.");
+            auto map=DirectionalLightmap::Load(project_,*base,ref.sha256,StaticLighting::Device().Ceiling(),std::move(*directory));
+            if(!map)return finish(std::unexpected(map.error()));
+            if(!(*map)->mixedSurface || !(*map)->inputsCurrent || !MatchesLightmapScene((*map)->sourceScene,view))
+                return fail("Mixed directory or scene inputs are stale. Using live lighting.");
+            auto job=std::make_unique<Providers::LightingChange>();
+            job->revision=revision_;job->epoch=p.inputEpoch;
+            job->map=std::move(*map);job->quality=view.lightingQuality;
+            job->receiver=WithDirectionalLightmap(ReceiverFor({}, {}, {},view.correlatedDirectSpecular),
+                                                   LightmapLayout::MixedSurface);
+            job->Start(*file,view.lightingSha256,ref.sha256,false);
+            pending=std::move(job);
+        }
+        auto& job=*pending;
+        if(job.revision!=revision_ || job.epoch!=p.inputEpoch)return fail("Mixed lighting inputs changed during preparation.");
+        if(!job.programsReady){
+            auto linked=resources_->PrepareLocalProbeReceivers(job.receiver,true);
+            if(!linked)return finish(std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,DescribeSceneResourceError(linked.error())}));
+            job.programsReady=*linked;
+        }
+        if(!job.done.load(std::memory_order_acquire))return false;
+        if(job.error)return finish(std::unexpected(*job.error));
+        if(!job.programsReady)return false;
+        if(!job.prepared || job.prepared->diagnostic!=ref.diagnostic)
+            return fail("The requested mixed generation has different diagnostic coverage.");
+        for(auto id:job.prepared->proxyOwners){
+            if(!id){job.prepared->proxies.emplace_back();continue;}
+            const auto* entity=Find(id);
+            auto resolved=Resolve(id);
+            if(!resolved || !entity || !entity->light || !entity->lightEnabled || entity->light->intensity<=0 ||
+               entity->light->kind==Component::RenderLightKind::Directional)
+                return fail("Mixed emitter proxy has no active local light.");
+            job.prepared->proxies.push_back(*resolved);
+        }
+        job.publishing=true;
+        auto result=ApplyViewResources(view);
+        if(!result)return finish(std::unexpected(result.error()));
+        if(auto& log=Log::GetCoreLogger())log->info("Mixed surface active. {} measured sites of {}. {}",
+            job.prepared->measured,job.prepared->sites,ref.diagnostic?"Diagnostic only":"Complete");
+        return finish(true);
+    } catch(const std::exception& e) {
+        providers_->mixed.reset();providers_->mixedPending=false;
+        return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
+    }
+
     void SceneDocument::CancelLightingQuality()
     {
         providers_->lightingChange.reset();
@@ -2004,6 +2136,10 @@ namespace GEngine::Project
         const auto& view=contents_.view;
         auto& pending=providers_->lightingChange;
         if(quality==view.lightingQuality){pending.reset();return true;}
+        if(view.MixedSurface()){
+            if(auto changed=SetLightingQuality(quality);!changed)return std::unexpected(changed.error());
+            return true;
+        }
         if(!providers_->lightmap || view.LightingUri().empty() || view.UsesIrradianceField())
             return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Surface lighting needs a compatible directional lightmap."});
         if(!pending){
@@ -2107,6 +2243,20 @@ namespace GEngine::Project
     {
         if(!value.ValidLighting() || !value.ValidFilters())
             return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,"Invalid lighting quality or bake identity."});
+        const auto* deferred=providers_->mixed.get();
+        const bool committing=deferred && deferred->publishing;
+        if(value.MixedSurface() && !committing &&
+           (value.lightingQuality==LightingQuality::Standard || !providers_->highFidelity ||
+            value.directionalLightmap!=contents_.view.directionalLightmap ||
+            value.lightingSha256!=contents_.view.lightingSha256)){
+            auto live=value;
+            live.directionalLightmap.reset();
+            live.lightingQuality=LightingQuality::Standard;
+            live.lightingSha256.clear();
+            if(auto applied=ApplyViewResources(live,opening);!applied)return applied;
+            providers_->mixedPending=value.lightingQuality==LightingQuality::HighFidelity;
+            return {};
+        }
         Asset::SamplerHandle sampler{};
         float effective=effectiveAnisotropy_;
         if(opening || value.anisotropy!=contents_.view.anisotropy || value.textureDetail!=contents_.view.textureDetail){
@@ -2145,7 +2295,8 @@ namespace GEngine::Project
         if(reserved>lightingBudget)
             return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
         auto lightmap=providers_->lightmap;
-        if(!value.directionalLightmap)lightmap.reset();
+        if(committing)lightmap=deferred->map;
+        else if(!value.directionalLightmap)lightmap.reset();
         else if(!lightmap || !contents_.view.directionalLightmap ||
                 value.directionalLightmap->uri!=contents_.view.directionalLightmap->uri ||
                 value.directionalLightmap->sha256!=contents_.view.directionalLightmap->sha256){
@@ -2153,17 +2304,28 @@ namespace GEngine::Project
             auto path=ResolveProjectUri(project_.Root(),item.uri);
             if(!path)return std::unexpected(path.error());
             auto loaded=DirectionalLightmap::Load(project_,*path,item.sha256,lightingBudget-reserved,std::move(prepared));
-            if(!loaded)return std::unexpected(loaded.error());
-            lightmap=std::move(*loaded);
-            if(!lightmap->inputsCurrent)
+            if(!loaded){
+                if(!item.analyticIndirect)return std::unexpected(loaded.error());
+                lightmap.reset();
+                if(auto& logger=Log::GetCoreLogger())logger->warn("Analytic indirect unavailable. Using live lighting for {}.",item.uri);
+            }else lightmap=std::move(*loaded);
+            if(lightmap && !lightmap->inputsCurrent)
                 if(auto& logger=Log::GetCoreLogger())logger->warn("Directional lightmap input assets changed. Re-bake {}.",item.uri);
+        }
+        if(lightmap && lightmap->mixedSurface!=value.MixedSurface())
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Mixed lighting needs explicit pair ownership."});
+        if(lightmap && lightmap->analyticIndirect!=value.directionalLightmap->analyticIndirect){
+            if(!value.directionalLightmap->analyticIndirect)
+                return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Analytic indirect requires explicit scene ownership."});
+            lightmap.reset();
+            if(auto& logger=Log::GetCoreLogger())logger->warn("Wrong lightmap ownership. Using live lighting.");
         }
         if(lightmap && lightmap->charge.Bytes()>lightingBudget-reserved)
             return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
         // Keep the old generation alive while staging and linking. Never
         // release it to create room for an uncommitted replacement.
         auto surface=providers_->highFidelity;
-        auto* change=providers_->lightingChange.get();
+        const auto* change=committing ? deferred : providers_->lightingChange.get();
         if(change && !change->publishing)change=nullptr;
         if(value.lightingQuality==LightingQuality::Standard){
             // A corrupt companion must never prevent returning to a good
@@ -2215,6 +2377,7 @@ namespace GEngine::Project
             if(auto applied=applyTargets_(value);!applied)return applied;
         }else if(value.samples!=contents_.view.samples && applySamples_)
             if(auto applied=applySamples_(value.samples);!applied)return applied;
+        if(!value.MixedSurface()){providers_->mixed.reset();providers_->mixedPending=false;}
         if(sampler){resources_->SetWorldTextureSampler(sampler);effectiveAnisotropy_=effective;}
         providers_->irradianceField=std::move(field);
         if(providers_->reflectionVisibility!=visibility)providers_->checkedReflectionRevision=0;

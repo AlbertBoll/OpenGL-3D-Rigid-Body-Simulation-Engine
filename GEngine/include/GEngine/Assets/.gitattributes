@@ -70,3 +70,11 @@
 /Shaders/terrain.vert text eol=crlf
 /Shaders/texture.vert text eol=crlf
 /Shaders/unlit.frag text eol=lf
+
+# Preserve the six additional Stage 3C shader inputs at the G2 checkpoint.
+/Shaders/local_bounce.comp text eol=lf
+/Shaders/local_bounce.frag text eol=lf
+/Shaders/local_bounce.glsl text eol=lf
+/Shaders/local_bounce.vert text eol=lf
+/Shaders/projected_footprint.comp text eol=crlf
+/Shaders/projected_replay.comp text eol=lf

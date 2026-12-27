@@ -44,7 +44,8 @@ namespace GEngine
         const std::streamoff length=pinned?std::streamoff(pinned->size()):std::streamoff(input.tellg());
         const auto ceiling=StaticLighting::Device().Ceiling();
         // The format and the configured payload are independent bounds.
-        constexpr size_t largestHeader=sizeof(Header)+sizeof(Digest)+sizeof(projection);
+        constexpr size_t largestHeader=sizeof(Header)+sizeof(Digest)+
+            std::max(sizeof(projection),MaxPointLayers*sizeof(std::array<float,4>));
         if(length<std::streamoff(sizeof(Header)) || size_t(length)>ceiling+largestHeader)
             return fail(ErrorCode::Limit,"Invalid reflection depth allocation.");
         if(!pinned){
@@ -57,18 +58,22 @@ namespace GEngine
         const auto& bytes=*pinned;
         std::memcpy(&header,bytes.data(),sizeof(Header));
         const bool radiance=std::memcmp(header.magic,"GERV0003",8)==0;
-        const bool keyed=radiance || std::memcmp(header.magic,"GERV0002",8)==0;
+        const bool points=std::memcmp(header.magic,"GERV0004",8)==0;
+        const bool keyed=points || radiance || std::memcmp(header.magic,"GERV0002",8)==0;
         const size_t offset=sizeof(Header)+(keyed?sizeof(Digest):0);
         constexpr size_t planesBytes=1024*512*3*4;
         constexpr int levels=6;
         constexpr auto mipBytes=[](int level)->size_t{return (256>>level)*(128>>level)*8;};
-        size_t extra=0;
+        if(points && (header.layers<=PointLayerBase || header.layers>PointLayerBase+MaxPointLayers))
+            return fail(ErrorCode::InvalidDocument,"Invalid stationary point depth count.");
+        const size_t originBytes=points?(header.layers-PointLayerBase)*sizeof(std::array<float,4>):0;
+        size_t extra=originBytes;
         if(radiance){
             extra=sizeof(projection)+planesBytes;
             for(int level=0;level<levels;++level)extra+=mipBytes(level);
         }
         if((!keyed && std::memcmp(header.magic,"GERV0001",8)) || header.size<16 || header.size>1024 ||
-           (header.layers!=15 && (radiance || header.layers!=14)) ||
+           (!points && header.layers!=15 && (radiance || header.layers!=14)) ||
            bytes.size()!=offset+2ull*header.layers*header.size*header.size+extra)
             return fail(ErrorCode::InvalidDocument,"Unsupported reflection depth layout.");
         for(size_t i=0;i<3;++i){
@@ -91,6 +96,15 @@ namespace GEngine
         map->capture=header.capture;map->reach=header.reach;map->layers=header.layers;
         if(keyed)std::memcpy(map->staticGeometry.emplace().data(),bytes.data()+sizeof(Header),sizeof(Digest));
         const auto* tail=bytes.data()+bytes.size()-extra;
+        if(points){
+            map->pointOrigins.resize(header.layers-PointLayerBase);
+            std::memcpy(map->pointOrigins.data(),tail,originBytes);
+            for(auto i=map->pointOrigins.begin();i!=map->pointOrigins.end();++i){
+                if(!std::ranges::all_of(*i,[](float v){return std::isfinite(v);}) || (*i)[3]<=0.f ||
+                   std::find(map->pointOrigins.begin(),i,*i)!=i)
+                    return fail(ErrorCode::InvalidDocument,"Invalid or duplicate stationary point origin and range.");
+            }
+        }
         if(radiance){
             if(!SupportsRadiance())return fail(ErrorCode::Limit,"Insufficient texture units for reflection radiance.");
             auto& p=map->projection;
@@ -108,7 +122,7 @@ namespace GEngine
             for(auto q=tail+planesBytes;q<bytes.data()+bytes.size();q+=2)
                 if(q[1]>=0x7c)return fail(ErrorCode::InvalidDocument,"Invalid reflection radiance or distance.");
         }
-        const size_t gpuBytes=bytes.size()-offset-(radiance?sizeof(projection):0);
+        const size_t gpuBytes=bytes.size()-offset-originBytes-(radiance?sizeof(projection):0);
         GLint maxLayers{},maxExtent{};
         glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&maxLayers);
         glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxExtent);

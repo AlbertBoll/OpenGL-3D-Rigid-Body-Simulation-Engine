@@ -21,6 +21,10 @@ namespace GEngine
         // a planar reflector and one roughness-filtered volume point sample.
         unsigned planes{}, panorama{};
         std::array<float,28> projection{};
+        // GERV0004 appends octahedral, normalized radial depths for stationary
+        // Points. Each layer is pinned to its world origin and cutoff in metres.
+        static constexpr unsigned PointLayerBase=15, MaxPointLayers=32;
+        std::vector<std::array<float,4>> pointOrigins;
         static bool SupportsRadiance();
         ~ReflectionVisibility();
         static Project::Result<std::shared_ptr<const ReflectionVisibility>> Load(

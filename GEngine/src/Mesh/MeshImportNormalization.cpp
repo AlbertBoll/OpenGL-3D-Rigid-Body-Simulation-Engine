@@ -116,6 +116,7 @@ namespace GEngine
                 {part.uvs.size(),Field::UV},{part.tangents.size(),Field::Tangent},{part.bitangents.size(),Field::Bitangent}}};
             for (auto [size,field]:sizes)
                 if (size && size!=count) return Error(Code::AttributeCountMismatch,p,size,field);
+            if (part.preserveSplitFrame && (!normals || !tangents)) return Error(Code::MissingAttribute,p,0,Field::Tangent);
             if (tangents!=!part.bitangents.empty()) return Error(Code::AttributeCountMismatch,p,0,Field::Bitangent);
             if (!normals && options.normals==MissingMeshNormals::Reject) return Error(Code::MissingAttribute,p,0,Field::Normal);
             if (!uvs && options.uvs==MissingMeshUVs::Reject) return Error(Code::MissingAttribute,p,0,Field::UV);
@@ -139,7 +140,7 @@ namespace GEngine
                     const V n=ToDouble(part.normals[v]);
                     if (!std::all_of(n.begin(),n.end(),[](double x){return std::isfinite(x);})) return Error(Code::NonFiniteAttribute,p,v,Field::Normal);
                     frame.normal=Scale(V{Dot(c0,n),Dot(c1,n),Dot(c2,n)},1/determinant);
-                    if (!Unit(frame.normal)) return Error(Code::InvalidDirection,p,v,Field::Normal);
+                    if (!part.preserveSplitFrame && !Unit(frame.normal)) return Error(Code::InvalidDirection,p,v,Field::Normal);
                 }
                 if (uvs)
                 {
@@ -152,6 +153,12 @@ namespace GEngine
                     frame.tangent=Transform(m,ToDouble(part.tangents[v]),false);
                     frame.bitangent=Transform(m,ToDouble(part.bitangents[v]),false);
                     if (options.flipV) frame.bitangent=Scale(frame.bitangent,-1);
+                    if (part.preserveSplitFrame) {
+                        if (!Store(frame.normal,out.normal)) return Error(Code::NonFiniteAttribute,p,v,Field::Normal);
+                        if (!Store(frame.tangent,out.tangent)) return Error(Code::NonFiniteAttribute,p,v,Field::Tangent);
+                        if (!Store(frame.bitangent,out.bitangent)) return Error(Code::NonFiniteAttribute,p,v,Field::Bitangent);
+                        continue;
+                    }
                     if (!Unit(frame.tangent)) return Error(Code::InvalidDirection,p,v,Field::Tangent);
                     if (!Unit(frame.bitangent)) return Error(Code::InvalidDirection,p,v,Field::Bitangent);
                 }
@@ -187,6 +194,7 @@ namespace GEngine
             for (std::size_t v=0;v<count;++v)
             {
                 if ((v & 1023) == 0 && control.Stopped()) return Error(Code::Cancelled,p,v);
+                if (part.preserveSplitFrame) continue;
                 auto& f=frames[base+v]; auto& out=vertices[base+v];
                 if (!Unit(f.normal)) return Error(Code::NormalGenerationFailed,p,v,Field::Normal);
                 if (!tangents && !uvs)

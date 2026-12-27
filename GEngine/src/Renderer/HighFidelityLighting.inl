@@ -29,6 +29,7 @@ namespace GEngine
         bool FinitePair(unsigned word) {
             return (word&0x7c00u)!=0x7c00u && (word&0x7c000000u)!=0x7c000000u;
         }
+#include "MixedSurface.inl"
 #include "EmissiveSurface.inl"
 #include "IncidentLists.inl"
         bool ValidCoefficients(Words data,unsigned stride,bool opponent=false) {
@@ -138,16 +139,18 @@ namespace GEngine
         // The same n words hold 16*n bits followed by n 16-bit face IDs.
         // A column can straddle words. An odd n shares its last word with
         // ID zero. Ascending set bits preserve the authored tie breaker.
-        void PackBins(Words grid,std::span<unsigned> geometry) {
-            const size_t gap=grid[11]-grid[10];
+        void PackBins(std::span<unsigned> grid,std::stop_token stop) {
+            // ValidGrid proves the bins are disjoint and ordered. Each
+            // transpose needs only its own source until it is complete.
+            std::vector<unsigned> dst;
             const size_t first=grid[9]-size_t(16)*grid[14];
             for(size_t j=first;j<grid[9];j+=16){
+                if(stop.stop_requested())return;
                 const size_t at=grid[j+12],end=at+size_t(grid[j+9])*grid[j+10];
                 for(size_t bin=at;bin<end;++bin){
                     const size_t begin=grid[bin],n=grid[bin+1]-begin;
                     if(!n)continue;
-                    auto dst=geometry.subspan(begin-gap,n);
-                    std::ranges::fill(dst,0u);
+                    dst.assign(n,0u);
                     for(size_t k=0;k<n;++k){
                         const auto entry=grid[begin+k];
                         dst[(n+k)/2]|=(entry&65535u)<<(16*((n+k)%2));
@@ -156,6 +159,7 @@ namespace GEngine
                             dst[bit/32]|=1u<<(bit%32);
                         }
                     }
+                    std::copy_n(dst.data(),n,grid.data()+begin);
                 }
             }
         }
@@ -165,15 +169,26 @@ namespace GEngine
         // plane directions, and one shared child payload per split.
         bool ValidPackedRegions(Words b,Words r) {
             if(r.size()<18 || r[0]!=0x31505342u || r[1]!=r.size() ||
-               r[6]!=6 || r[7]!=b.size() || r[8]!=16 || r[11]!=3 ||
+               r[6]!=6 || r[7]!=b.size() || r[8]!=16 || (r[11]!=3 && r[11]!=4) ||
                r[r.size()-1]!=r[0] || r[r.size()-2]!=b.size())return false;
             const size_t normals=r[2], roots=r[3], nodes=r[4], count=r[5];
+            // Layout 4 adds a second, complete tree on a subset of signed
+            // receivers. A panel/region miss may not cross a solid to reach
+            // the triangle-wide GELM sample. The original forest is unchanged.
+            const bool contact=r[11]==4;
+            const size_t blocks=(size_t(b[3])+15)/16;
+            const size_t directory=16+3*normals+3*nodes;
+            const size_t extra=contact ? 2*blocks+r[12] : 0;
             if(normals>=0x08000000u || !roots || roots>=b[13] || nodes>=0x40000000u ||
                !count || count>=0x40000000u || r[9]!=16+3*normals ||
-               r[10]!=r[9]+3*nodes || r[10]+6*count+2!=r.size())return false;
-            for(size_t i=12;i<16;i++)if(r[i])return false;
+               r[10]!=directory+extra || r[10]+6*count+2!=r.size())return false;
+            if(contact){
+                if(b[4]!=3*blocks || !r[12] || r[12]>2*size_t(b[3]) ||
+                   r[13]!=directory || r[14]>nodes || r[15]>=count)return false;
+            }else for(size_t i=12;i<16;i++)if(r[i])return false;
             for(size_t i=16;i<r[9];i++)if(!Finite(r[i]))return false;
             size_t next=0,site=0,used=0;
+            bool covering=false;
             auto walk=[&](auto&& self,unsigned kind,unsigned id,unsigned depth)->bool {
                 if(depth>30)return false;
                 if(!kind)return true;
@@ -182,6 +197,7 @@ namespace GEngine
                 const size_t start=r[9]+3*next++;
                 const unsigned flags=r[start], value=r[start+2];
                 const unsigned left=flags&3u,right=(flags>>2)&3u;
+                if(covering && ((flags&16u) || !left || !right))return false;
                 if((flags>>5)>=normals || !Finite(r[start+1]) || (!left && !right) ||
                    ((left==0 || right==0) && (left==2 || right==2) && value))return false;
                 // The first branch is the next node. Two adjacent leaves
@@ -195,6 +211,22 @@ namespace GEngine
                 if(!(b[i]&0x80000000u))continue;
                 if(!walk(walk,(b[i]&0x40000000u)?1u:2u,b[i]&0x3fffffffu,0))return false;
                 ++used;
+            }
+            if(contact){
+                if(next!=r[14] || site!=r[15])return false;
+                covering=true;
+                size_t first=directory+2*blocks, ptr=first;
+                for(size_t i=0;i<blocks;i++){
+                    const unsigned mask=r[directory+2*i];
+                    const size_t left=size_t(b[3])-16*i;
+                    if((left<16 && (mask>>(2*left))) || r[directory+2*i+1]!=ptr)return false;
+                    ptr+=std::popcount(mask);
+                }
+                if(ptr!=r[10])return false;
+                for(size_t i=first;i<ptr;i++){
+                    if(!(r[i]&0x80000000u) ||
+                       !walk(walk,(r[i]&0x40000000u)?1u:2u,r[i]&0x3fffffffu,0))return false;
+                }
             }
             return used==roots && next==nodes && site==count &&
                    ValidCoefficients(r.subspan(r[10],6*count),6,true);
@@ -292,7 +324,7 @@ namespace GEngine
         // Reservation drains the context before releasing the live count.
     }
 
-    bool HighFidelityLighting::Store::Upload(std::span<const unsigned> data) {
+    bool HighFidelityLighting::Store::Upload(std::span<const unsigned> words,std::span<const unsigned> tail) {
         // Bound the transfer with a real staging buffer. Neither a large
         // initial-data pointer nor a second full-size GL store is needed.
         struct Stage {
@@ -305,7 +337,7 @@ namespace GEngine
                 }
             }
         } stage;
-        const auto n=data.size_bytes();
+        const auto n=words.size_bytes()+tail.size_bytes();
         const auto page=StaticLighting::SurfacePage(n);
         const auto room=GpuMemoryCharge::Forecast(n);
         if(!n || !room.sampled || n+2*page>room.available ||
@@ -326,9 +358,11 @@ namespace GEngine
             return actual==GLint64(size) && glGetError()==GL_NO_ERROR;
         };
         if(!create(buffer,n,0) || !create(stage.buffer,page,GL_DYNAMIC_STORAGE_BIT))return false;
-        for(size_t i=0;i<data.size();i+=verify.size()){
+        // Geometry can straddle the coefficient range in the private CPU
+        // image. Append both slices to one charged, contiguous GPU store.
+        size_t offset=0;
+        for(const auto data:{words,tail})for(size_t i=0;i<data.size();i+=verify.size()){
             const auto bytes=sizeof(unsigned)*std::min(verify.size(),data.size()-i);
-            const auto offset=sizeof(unsigned)*i;
             // Both stores are already charged. Still allow for transient
             // driver staging and sample the board again before every write.
             const auto now=StaticLighting::Device();
@@ -340,8 +374,9 @@ namespace GEngine
             // Reading the copied range into client memory already waits
             // for that copy. The stage and generation still drain at retirement.
             if(glGetError()!=GL_NO_ERROR || std::memcmp(verify.data(),data.data()+i,bytes))return false;
+            offset+=bytes;
         }
-        return true;
+        return offset==n;
     }
 
     Project::Result<std::string> HighFidelityLighting::Pin(const std::filesystem::path& path) {
@@ -377,11 +412,15 @@ namespace GEngine
         DirectionalLightmap::Input companion;
         SurfaceFile::Digest baseDigest{}, pin{};
         LightmapLayout layout{};
-        bool panelsOnly{}, reuse{};
-        size_t selected{}, gridOffset{}, gridWords{}, uploadGridWords{};
+        bool panelsOnly{}, reuse{}, diagnostic{};
+        unsigned measured{}, sites{};
+        size_t fileBytes{}, selected{}, gridOffset{}, gridWords{}, coefficientOffset{}, uploadGridWords{};
         size_t DeviceBytes() const {return selected-4*gridWords+4*uploadGridWords;}
         std::vector<Side> sides;
-        std::vector<unsigned> words, geometry;
+        std::vector<DirectionalLightmap::Draw> overlays;
+        std::vector<std::uint64_t> proxyOwners;
+        std::vector<EntityRenderId> proxies;
+        std::unique_ptr<unsigned[]> words;
     };
 
     Project::Result<std::shared_ptr<HighFidelityLighting::Prepared>> HighFidelityLighting::Prepare(
@@ -404,7 +443,8 @@ namespace GEngine
         std::array<unsigned,14> header{};
         file.seekg(0);
         if(!file.read(reinterpret_cast<char*>(header.data()),sizeof(header)) ||
-           std::memcmp(header.data(),"GEHF0001",8))return invalid;
+           std::memcmp(header.data(),map.mixedSurface?"GEHF0002":"GEHF0001",8) ||
+           (map.mixedSurface && panelsOnly))return invalid;
         Digest base{};
         std::memcpy(base.data(),header.data()+2,base.size());
         const size_t gridWords=header[10], regionWords=header[11], maskWords=header[12], rows=header[13];
@@ -417,21 +457,41 @@ namespace GEngine
         if(!GlobalMemoryStatusEx(&memory) || 2*size_t(length)>std::min(memory.ullAvailPhys,memory.ullAvailPageFile))
             return fail(ErrorCode::Limit,"Insufficient free memory to verify the High Fidelity bake.");
         if(stop.stop_requested())return cancelled;
-        std::vector<unsigned> bytes(size_t(length)/4);
+        // Authenticate the entire private image, including any payload the
+        // selected tier will omit. A chunk boundary is also a cancellation
+        // point. Nothing in this buffer is used unless all reads succeed.
+        auto storage=std::make_unique_for_overwrite<unsigned[]>(size_t(length)/4);
+        std::span<unsigned> bytes(storage.get(),size_t(length)/4);
+        struct Hash {
+            BCRYPT_HASH_HANDLE handle{};
+            ~Hash(){if(handle)BCryptDestroyHash(handle);}
+        } fileHash,bodyHash;
+        if(BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE,&fileHash.handle,nullptr,0,nullptr,0,0)<0)return invalid;
+        auto* data=reinterpret_cast<unsigned char*>(storage.get());
+        const auto body=size_t(length)-32;
         file.seekg(0);
-        if(!file.read(reinterpret_cast<char*>(bytes.data()),length) || file.peek()!=EOF ||
-           !std::equal(header.begin(),header.end(),bytes.begin()))return invalid;
-        if(stop.stop_requested())return cancelled;
+        for(size_t at=0;at<body;){
+            if(stop.stop_requested())return cancelled;
+            const auto n=std::min<size_t>(8u<<20,body-at);
+            if(!file.read(reinterpret_cast<char*>(data+at),n) ||
+               BCryptHashData(fileHash.handle,data+at,ULONG(n),0)<0)return invalid;
+            at+=n;
+        }
+        if(!file.read(reinterpret_cast<char*>(data+body),32) || file.peek()!=EOF ||
+           !std::equal(header.begin(),header.end(),bytes.begin()) ||
+           BCryptDuplicateHash(fileHash.handle,&bodyHash.handle,nullptr,0,0)<0)return invalid;
+        // The embedded pin covers the body. The companion identity covers
+        // that same body followed by the verified 32-byte trailer.
         Digest digest{};
-        auto data=reinterpret_cast<unsigned char*>(bytes.data());
-        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,data,ULONG(length-32),digest.data(),32)<0 ||
-           std::memcmp(digest.data(),data+length-32,32) || Hex(digest)!=pin)
+        if(BCryptFinishHash(bodyHash.handle,digest.data(),32,0)<0 ||
+           std::memcmp(digest.data(),data+body,32) || Hex(digest)!=pin)
             return fail(ErrorCode::Conflict,"The High Fidelity bake changed or is damaged. Restore the matching file.");
         auto candidate=std::make_shared<Prepared>();
+        candidate->fileBytes=size_t(length);
         candidate->baseDigest=base;
         candidate->companion.path=path;
-        if(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,data,ULONG(length),
-                      candidate->companion.digest.data(),32)<0)return invalid;
+        if(BCryptHashData(fileHash.handle,data+body,32,0)<0 ||
+           BCryptFinishHash(fileHash.handle,candidate->companion.digest.data(),32,0)<0)return invalid;
         if(stop.stop_requested())return cancelled;
         auto& sides=candidate->sides;
         size_t triangles=0;
@@ -453,7 +513,7 @@ namespace GEngine
         const auto& last=map.draws.back();
         if(grid[3]!=size_t(last.first)+last.triangles || grid[4]!=map.chartOffset ||
            grid[5]!=map.draws.size())return invalid;
-        const bool emissive=grid[1]==4;
+        const bool emissive=grid[1]==4 || map.mixedSurface;
         if(emissive){
             if(rows || !regionWords || !ValidEmissiveSurface(grid,detail,map,stop))
                 return stop.stop_requested()?cancelled:invalid;
@@ -464,10 +524,29 @@ namespace GEngine
         if(stop.stop_requested())return cancelled;
         candidate->panelsOnly=panelsOnly;
         candidate->layout=Layout(rows!=0,regionWords!=0,grid[1]==3,panelsOnly,emissive);
+        if(map.mixedSurface){
+            candidate->layout=LightmapLayout::MixedSurface;
+            candidate->diagnostic=grid[15]==2;
+            candidate->measured=detail[11];candidate->sites=grid[7];
+            for(size_t i=0;i<detail[8];++i){
+                const auto* r=detail.data()+detail[12]+12*i;
+                // One slot per skin. Keep the zero (visible-only) slot so a
+                // mirror hit can identify its exact analytic counterpart.
+                candidate->proxyOwners.push_back(r[4] | (std::uint64_t(r[5])<<32));
+            }
+            for(size_t i=0;i<detail[9];++i){
+                const auto* r=detail.data()+detail[12]+12*detail[8]+16*i;
+                auto& row=candidate->overlays.emplace_back();
+                std::memcpy(&row.owner,r,8);
+                row.node=r[2];row.mesh=r[3];row.primitive=r[4];row.first=r[5];row.triangles=r[6];
+                std::memcpy(row.geometry.data(),r+8,32);
+            }
+        }
         candidate->pin=digest;
         candidate->selected=selected;
         candidate->gridOffset=14+15*rows;
         candidate->gridWords=gridWords;
+        candidate->coefficientOffset=grid[10];
         candidate->reuse=shared && shared->companion.digest==candidate->companion.digest;
         if(!panelsOnly && maskWords)CutIndex{}.Prepare(detail);
         if(stop.stop_requested())return cancelled;
@@ -475,23 +554,21 @@ namespace GEngine
         if(candidate->reuse){
             const auto& source=*shared->grid;
             candidate->uploadGridWords=(source.geometry.charge.Bytes()+source.coefficients.charge.Bytes())/4;
-        }else{
-            // Geometry addresses span the original grid. The shader removes
-            // the coefficient gap from post-coefficient addresses only.
-            const size_t lo=grid[10],hi=grid[11];
-            auto& geometry=candidate->geometry;
-            geometry.resize(gridWords-(hi-lo));
-            std::copy_n(grid.data(),lo,geometry.data());
-            std::copy(grid.begin()+hi,grid.end(),geometry.begin()+lo);
-            if(!emissive)PackBins(grid,geometry);
-            else if(preferCompact){
-                auto upload=std::span<unsigned>(bytes).subspan(candidate->gridOffset,gridWords);
-                candidate->uploadGridWords=PackIncidentLists(upload,geometry,stop);
+        }else if(emissive){
+            // ValidEmissiveSurface proves that the coefficients end at the
+            // end of the grid. Geometry already occupies a contiguous prefix.
+            if(preferCompact && !map.mixedSurface){
+                candidate->uploadGridWords=PackIncidentLists(bytes.subspan(candidate->gridOffset,gridWords),stop);
                 if(stop.stop_requested())return cancelled;
                 if(!candidate->uploadGridWords || candidate->uploadGridWords>gridWords)return invalid;
             }
+        }else{
+            // Geometry addresses span the original grid. The shader removes
+            // the coefficient gap from post-coefficient addresses only.
+            PackBins(bytes.subspan(candidate->gridOffset,gridWords),stop);
+            if(stop.stop_requested())return cancelled;
         }
-        candidate->words=std::move(bytes);
+        candidate->words=std::move(storage);
         return candidate;
     } catch(const std::exception& e) {
         return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
@@ -510,7 +587,7 @@ namespace GEngine
         };
         const auto pressure=fail(ErrorCode::Limit,"Insufficient GPU space for High Fidelity and the current scene. Close unused views or GPU applications.");
         const auto invalid=fail(ErrorCode::InvalidDocument,"The High Fidelity bake is incomplete or incompatible. Restore the matching .gehf file.");
-        if(!map || !map->texture || !map->buffer || !map->sparseIndex || map->hasCells ||
+        if(!map || (!map->texture && !map->mixedSurface) || !map->buffer || !map->sparseIndex || map->hasCells ||
            map->draws.empty() || (!prepared && !map->inputsCurrent && !map->InputsMatch()))
             return fail(ErrorCode::Conflict,"High Fidelity requires a current compatible directional lightmap.");
         const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
@@ -519,7 +596,7 @@ namespace GEngine
             if(!result)return std::unexpected(result.error());
             prepared=std::move(*result);
         }
-        const size_t length=prepared->words.size()*sizeof(unsigned);
+        const size_t length=prepared->fileBytes;
         if(prepared->companion.path!=path || prepared->panelsOnly!=panelsOnly ||
            Hex(prepared->pin)!=pin || Hex(prepared->baseDigest)!=basePin ||
            (prepared->reuse && (!shared || prepared->companion.digest!=shared->companion.digest)))return invalid;
@@ -542,23 +619,31 @@ namespace GEngine
         // subsequent GL admission or verification fails during rollback.
         candidate->companion=prepared->companion;
         candidate->sides=prepared->sides;
-        auto payload=Words(prepared->words).subspan(prepared->gridOffset,selected/4);
+        if(prepared->proxyOwners.size()!=prepared->proxies.size())return invalid;
+        candidate->proxies=prepared->proxies;
+        candidate->overlays=prepared->overlays;
+        auto payload=Words(prepared->words.get(),length/4).subspan(prepared->gridOffset,selected/4);
         const auto grid=payload.first(gridWords);
         const auto detail=payload.subspan(gridWords);
-        struct Job { Store* store; Words data; };
+        struct Job {
+            Store* store{};
+            Words data{},tail{};
+            size_t Bytes() const {return data.size_bytes()+tail.size_bytes();}
+        };
         std::array<Job,3> jobs{Job{&candidate->detail,detail}};
         if(prepared->reuse)candidate->grid=previous->grid;
         else {
             auto dataSet=std::make_shared<Grid>();
-            jobs[1]={&dataSet->geometry,prepared->geometry};
-            jobs[2]={&dataSet->coefficients,grid.subspan(grid[10],prepared->uploadGridWords-prepared->geometry.size())};
+            jobs[1]={&dataSet->geometry,grid.first(grid[10]),grid[1]>=4?Words{}:grid.subspan(grid[11])};
+            jobs[2]={&dataSet->coefficients,grid.subspan(prepared->coefficientOffset,
+                                                        prepared->uploadGridWords-jobs[1].Bytes()/4)};
             candidate->grid=std::move(dataSet);
         }
-        std::ranges::sort(jobs,[](const auto& a,const auto& b){return a.data.size()>b.data.size();});
+        std::ranges::sort(jobs,[](const auto& a,const auto& b){return a.Bytes()>b.Bytes();});
         size_t peak=0,paid=0;
         for(const auto& job:jobs){
-            if(job.data.empty())continue;
-            const auto n=job.data.size_bytes();
+            const auto n=job.Bytes();
+            if(!n)continue;
             peak=std::max(peak,paid+n+StaticLighting::SurfaceTransfer(n));
             paid+=n;
         }
@@ -567,7 +652,7 @@ namespace GEngine
         glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE,&block);
         glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS,&bindings);
         glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS,&fragments);
-        if(block<=0 || jobs.front().data.size_bytes()>size_t(block) ||
+        if(block<=0 || jobs.front().Bytes()>size_t(block) ||
            bindings<=int(Detail) || fragments<8 || glGetError()!=GL_NO_ERROR)
             return fail(ErrorCode::Limit,"This GPU cannot bind the High Fidelity lighting buffers.");
         const auto now=StaticLighting::Device();
@@ -575,7 +660,7 @@ namespace GEngine
            !now.pressureKnown || StaticLighting::liveBytes.load()!=live ||
            std::min(now.available,now.dedicated-now.managed)<now.Headroom()+peak)return pressure;
         for(const auto& job:jobs)
-            if(!job.data.empty() && !job.store->Upload(job.data))return pressure;
+            if(job.Bytes() && !job.store->Upload(job.data,job.tail))return pressure;
         const auto final=StaticLighting::Device();
         if(!final.pressureKnown || final.available<final.Headroom() || final.managed>final.dedicated ||
            final.dedicated-final.managed<final.Headroom() || final.dedicated!=now.dedicated ||
@@ -583,7 +668,7 @@ namespace GEngine
         if(auto& logger=Log::GetCoreLogger())
             logger->info("{} verified {} GPU bytes in {} stores. Transfer peak {}. "
                          "Available {} before and {} after. Reserve {}. Total live lighting {}. Shared grid {}.",
-                         panelsOnly?"Balanced":"High Fidelity",prepared->DeviceBytes(),detail.empty()?2:3,peak,
+                         prepared->diagnostic?"Mixed diagnostic":panelsOnly?"Balanced":"High Fidelity",prepared->DeviceBytes(),detail.empty()?2:3,peak,
                          now.available,final.available,final.Headroom(),live+total,prepared->reuse);
         candidate->base=std::move(map);
         return candidate;

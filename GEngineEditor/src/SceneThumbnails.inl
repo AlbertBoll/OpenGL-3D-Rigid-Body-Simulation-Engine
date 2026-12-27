@@ -24,28 +24,35 @@ namespace
             usage.byKind[size_t(GpuMemoryKind::Shadow)]).c_str(),uri);
     }
 
+    // Tags 0 and 1 retain the original preview record. For shifted
+    // perspective slot 8 can store shift instead of height.
+    constexpr double ShiftedPerspective=2.;
     std::array<double,12> EncodePreview(const CameraSnapshotDesc& v)
     {
+        const bool shifted=v.projection==Component::CameraProjection::Perspective && v.shiftY!=0.;
         return {v.position.x,v.position.y,v.position.z,v.orientation.w,v.orientation.x,v.orientation.y,v.orientation.z,
-                double(v.projection==Component::CameraProjection::Orthographic),v.orthographicHeight,
+                shifted ? ShiftedPerspective : double(v.projection==Component::CameraProjection::Orthographic),
+                shifted ? v.shiftY : v.orthographicHeight,
                 v.verticalFovRadians,v.nearPlane,v.farPlane};
     }
 
     std::optional<CameraSnapshotDesc> DecodePreview(const std::array<double,12>& a)
     {
-        if(a[11]==0 || (a[7]!=0 && a[7]!=1))return {};
+        if(a[11]==0 || (a[7]!=0 && a[7]!=1 && a[7]!=ShiftedPerspective))return {};
         CameraSnapshotDesc v;
         v.position={a[0],a[1],a[2]};v.orientation={a[3],a[4],a[5],a[6]};
-        if(a[7])v.projection=Component::CameraProjection::Orthographic;
-        v.orthographicHeight=a[8];v.verticalFovRadians=a[9];v.nearPlane=a[10];v.farPlane=a[11];
+        if(a[7]==1.)v.projection=Component::CameraProjection::Orthographic;
+        if(a[7]==ShiftedPerspective)v.shiftY=a[8];else v.orthographicHeight=a[8];
+        v.verticalFovRadians=a[9];v.nearPlane=a[10];v.farPlane=a[11];
         if(!CameraSnapshot::Create(v))return {};
         return v;
     }
 
     bool MatchesPreview(const CameraSnapshotDesc& a,const CameraSnapshotDesc& b)
     {
-        return a.projection==b.projection && a.orthographicHeight==b.orthographicHeight &&
-            a.verticalFovRadians==b.verticalFovRadians && a.nearPlane==b.nearPlane && a.farPlane==b.farPlane &&
+        return a.projection==b.projection &&
+            (a.projection==Component::CameraProjection::Orthographic ? a.orthographicHeight==b.orthographicHeight :
+             a.shiftY==b.shiftY && a.verticalFovRadians==b.verticalFovRadians) && a.nearPlane==b.nearPlane && a.farPlane==b.farPlane &&
             glm::distance(a.position,b.position)<1e-4 && std::abs(glm::dot(a.orientation,b.orientation))>1.-1e-7;
     }
 
@@ -268,6 +275,11 @@ void ThumbnailService::State::ReadVisibleScenes(bool defer)
         std::vector<Job>& list;
         ~Filter(){std::erase_if(list,[](const Job& j){return j.item.kind==AssetKind::Scene;});}
     } filter{visible};
+    if(retiringCard){
+        if(glClientWaitSync(retiringCard->fence,0,0)==GL_TIMEOUT_EXPIRED)return;
+        // If polling fails, normal GL deletion remains the safe fallback.
+        retiringCard.reset();
+    }
     const auto& current=doc.Project().startupScene;
     const int frame=ImGui::GetFrameCount();
     if(sceneRead){
@@ -293,6 +305,13 @@ void ThumbnailService::State::ReadVisibleScenes(bool defer)
             card.size={saved.w,saved.h};card.dependencies=std::move(saved.ids);
             card.pixels=std::move(capture->image);
             SceneRoom(uri,true);
+            if(auto old=cards.find(uri);old!=cards.end() && old->second.scene && old->second.pixels){
+                if(auto fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0)){
+                    // Release the CPU view before moving its attachment.
+                    old->second.image.reset();
+                    retiringCard.emplace(std::move(*old->second.pixels),fence);
+                }
+            }
             PublishCard(uri,std::move(card));
             capture.reset();++renders;
             TraceSceneCard("committed",uri);

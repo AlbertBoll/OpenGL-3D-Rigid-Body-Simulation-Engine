@@ -97,18 +97,28 @@ bool request(uint side,inout MeshStencil a,uint loc){
         uint slot,low;
         // Reserve independent first choices across stripes. Always verify
         // the actual site. Losing requests spill to the shared pool.
-        const uint spillSlots=1u<<18u;
+        const uint spillSlots=1u<<CACHE_SHARED_BITS;
         uint stripes=(uint(imageSize(meResult).x)+CACHE_WIDTH-1u)/CACHE_WIDTH;
         uint bucket=(capacity-spillSlots)/stripes;
         uint h=id*2654435769u;
         umulExtended(h,bucket,slot,low);
-        slot+=spillSlots+(uint(meTileOrigin)/CACHE_WIDTH)*bucket;
+        uint origin=spillSlots+(uint(meTileOrigin)/CACHE_WIDTH)*bucket;
+        slot+=origin;
         // Probe before allocating the subgroup's single contiguous job range.
         uint prev=atomicCompSwap(claims[slot],0u,key);
+#ifdef GE_WIDE_CACHE
+        // Keep collision victims in the stripe across frames when possible.
+        // The step comes from the site, never the lane or execution order.
+        for(int probe=0;probe<3 && prev!=0u && prev!=key;probe++){
+            uint alt=slot+min(bucket,1u+((h>>13u)&127u));
+            slot=alt>=origin+bucket?alt-bucket:alt;
+            prev=atomicCompSwap(claims[slot],0u,key);
+        }
+#endif
         if(prev!=0u && prev!=key){
             // An odd stride visits the full power-of-two pool. Bound the
             // search and retain per-lane finite evaluation on exhaustion.
-            slot=h>>(32u-18u);
+            slot=h>>(32u-CACHE_SHARED_BITS);
             for(int j=0;j<39;j++){
                 prev=atomicCompSwap(claims[slot],0u,key);
                 if(prev==0u || prev==key)break;

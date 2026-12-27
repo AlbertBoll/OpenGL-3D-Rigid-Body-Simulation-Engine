@@ -59,6 +59,7 @@ namespace GEngine
             bool primary = true;
             ToneMapping toneMapping = ToneMapping::PbrNeutral;
             float exposureEV = 0.f;
+            float shiftY = 0.f;
             bool operator==(const RenderCameraComponent&) const = default;
         };
 

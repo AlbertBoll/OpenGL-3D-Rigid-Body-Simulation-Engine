@@ -3,6 +3,7 @@
 #include "../Core/FramebufferBackend.h"
 #include <bit>
 #include <format>
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace GEngine::RenderDetail
 {
@@ -103,6 +104,7 @@ namespace GEngine::RenderDetail
         for(auto& next:std::span(work).first(workCount)){
             next.depth=nullptr;next.dirtyMask=0;next.rectangle={};next.visibility={};next.reused=false;
             next.draws.clear();next.masks.clear();
+            next.regions.clear();next.regionDraws.clear();
         }
         workCount=FirstSpot;spotBindingCount=0;spotBindings.fill(nullptr);
         priorCasters.swap(casters);casters.clear();
@@ -187,6 +189,147 @@ namespace GEngine::RenderDetail
         for(auto& entry:cache_)if(entry.image && entry.kind==Kind::Directional && entry.image.use_count()==1)entry={};
         fits={};
     }
+    glm::mat4 ShadowPool::CascadeFit::Window(const glm::mat4& basis,glm::vec2 opticalCenter,float radius,
+        unsigned resolution,const Envelope& scene,std::span<const ShadowCasterInput> casters,
+        std::span<const ProjectedBounds> projected)
+    {
+        // Retain the logical fit on this object for the next coverage proof.
+        // Only the copy controls where the current depth values live.
+        windowed=true;
+        auto fit=*this;
+        const float texel=2.f*extent/float(resolution);
+        const float step=std::max(texel,.125f);
+        // Cover the intersection of the logical page with the
+        // complete scene plus filter support. Snap the last possible
+        // tap outwards on the existing light-space texel grid.
+        const float guard=14.f*texel;
+        for(unsigned j=0;j<2;++j){
+            const float anchor=std::round(scene.center[j]/texel)*texel;
+            const float edge=scene.half[j]+guard-extent;
+            const float right=std::max(anchor,std::ceil((scene.center[j]+edge)/texel)*texel);
+            const float left=std::min(anchor,std::floor((scene.center[j]-edge)/texel)*texel);
+            fit.center[j]=std::clamp(fit.center[j],left,right);
+        }
+        const float radiusZ=std::max(.875f*radius,scene.half.z+2.f*step);
+        const float z0=std::floor((scene.center.z-radiusZ)/step)*step;
+        const float z1=std::ceil((scene.center.z+radiusZ)/step)*step;
+        if(z1-z0<=fit.high-fit.low){
+            fit.low=z0;
+            fit.high=z1;
+        }else if(projected.size()==casters.size()){
+            // Bound the union of every possible window centred in
+            // this grid cell. Intersect its light-space column with
+            // each caster's world slabs. Include noncasting receivers
+            // unconditionally and round the result outwards.
+            const float side=2.f*extent;
+            const auto centre=(glm::floor(fit.center/side)+.5f)*side;
+            const auto axes=glm::transpose(glm::mat3(basis));
+            const auto offset=axes[0]*centre.x+axes[1]*centre.y;
+            const auto spread=(glm::abs(axes[0])+glm::abs(axes[1]))*side;
+            float lower=scene.receiverDepth.x,upper=scene.receiverDepth.y;
+            for(std::size_t n=0;n<projected.size();++n){
+                const auto& row=projected[n];
+                const float pad=256.f*std::numeric_limits<float>::epsilon()*
+                    (1.f+side+glm::dot(glm::abs(row.center)+row.radius+glm::abs(offset),glm::vec3(1.f)));
+                if(glm::any(glm::greaterThan(glm::abs(glm::vec2(row.center)-centre),
+                    glm::vec2(row.radius)+side+pad)))continue;
+                const auto& b=casters[n].bounds;
+                auto a=row.center.z-row.radius.z-pad,z=row.center.z+row.radius.z+pad;
+                for(unsigned j=0;j<3;++j){
+                    const float slope=axes[2][j];
+                    if(std::abs(slope)<.0625f)continue;
+                    const float u=(float(b.minimum[j])-offset[j]-spread[j]-pad)/slope;
+                    const float v=(float(b.maximum[j])-offset[j]+spread[j]+pad)/slope;
+                    a=std::max(a,std::min(u,v));
+                    z=std::min(z,std::max(u,v));
+                }
+                if(a<=z){lower=std::min(lower,a);upper=std::max(upper,z);}
+            }
+            if(lower<=upper){
+                lower=std::floor(lower/step)*step-step;
+                upper=std::ceil(upper/step)*step+step;
+                if(upper-lower<=fit.high-fit.low){fit.low=lower;fit.high=upper;}
+            }
+        }
+        // Light-space high maps to depth zero. Preserve the physical
+        // blocker search distance and the logical receiver confidence.
+        const float span=high-low;
+        depthRemap={high-fit.high,(fit.high-fit.low)/span-1.f,
+                    ((high-fit.high)+(low-fit.low))/span};
+        opticalShift=(fit.center-opticalCenter)/extent;
+        const auto cells=glm::round(fit.center/texel);
+        // Represent the integer translation exactly on power-of-two pages.
+        auto page=glm::ortho(-extent,extent,-extent,extent,-fit.high,-fit.low);
+        page[3].x=-cells.x*(2.f/resolution);
+        page[3].y=-cells.y*(2.f/resolution);
+        return page*basis;
+    }
+
+    // A world texel always occupies the same location modulo the page size.
+    // Split each entering strip at the physical seams. Each piece has its
+    // own fixed orthographic projection, independent of the route to it.
+    void ShadowPool::PlanRegions(ShadowWork& next,const Cache& entry)
+    {
+        const auto& p=next.projection;
+        const int width=int(p.resolution);
+        const auto origin=[&](const glm::mat4& m){
+            return glm::ivec2(glm::vec2(m[3])*(-.5f*width));
+        };
+        const bool stable=entry.valid && entry.wrapped && entry.casterRevision==casterRevision &&
+            entry.casterLayers==p.receiverLayers && entry.culled;
+        for(unsigned i=0;i<p.requiredLayers;++i){
+            if(!(next.dirtyMask&(1u<<i)))continue;
+            const auto& matrix=p.matrix[i];
+            const auto paint=[&](glm::ivec2 lo,glm::ivec2 hi){
+                if(lo.x>=hi.x || lo.y>=hi.y)return;
+                for(int y=lo.y&-width;y<hi.y;y+=width)for(int x=lo.x&-width;x<hi.x;x+=width){
+                    const glm::ivec2 base{x,y};
+                    const auto a=glm::max(lo-base,glm::ivec2(0));
+                    const auto b=glm::min(hi-base,glm::ivec2(width));
+                    auto page=matrix;
+                    page[3][0]=-2.f*(x/width);
+                    page[3][1]=-2.f*(y/width);
+                    auto crop=glm::dmat4(1);
+                    for(int j=0;j<2;++j){
+                        crop[j][j]=double(width)/(b[j]-a[j]);
+                        crop[3][j]=double(width-a[j]-b[j])/(b[j]-a[j]);
+                    }
+                    LayerPlanes planes;
+                    planes.Fit(crop*glm::dmat4(page));
+                    auto& draws=next.regionDraws;
+                    const auto first=draws.size();
+                    for(std::size_t n=0;n<casters.size();++n){
+                        if(!(entry.pendingMasks[n]&(1u<<i)))continue;
+                        const auto& bounds=casters[n].bounds;
+                        std::array<std::array<double,2>,3> ends{};
+                        std::array<double,3> magnitude{};
+                        for(unsigned j=0;j<3;++j){
+                            ends[j]={bounds.minimum[j],bounds.maximum[j]};
+                            magnitude[j]=std::max(std::abs(ends[j][0]),std::abs(ends[j][1]));
+                        }
+                        if(!planes.valid || !planes.Excludes(ends,magnitude))draws.push_back(casters[n].ordinal);
+                    }
+                    // Even an empty patch clears depth from the previous tile.
+                    next.regions.push_back({page,{a.x,a.y,b.x-a.x,b.y-a.y},i,first,draws.size()-first});
+                }
+            };
+            const auto start=origin(matrix),end=start+width;
+            const auto& old=entry.layer[i].matrix;
+            if(stable && i<entry.validLayers && glm::mat3(matrix)==glm::mat3(old) && matrix[3].z==old[3].z){
+                const auto prior=origin(old);
+                const auto lo=glm::max(start,prior),hi=glm::min(end,prior+width);
+                if(lo.x<hi.x && lo.y<hi.y){
+                    paint(start,{lo.x,end.y});
+                    paint({hi.x,start.y},end);
+                    paint({lo.x,start.y},{hi.x,lo.y});
+                    paint({lo.x,hi.y},{hi.x,end.y});
+                    continue;
+                }
+            }
+            paint(start,end);
+        }
+    }
+
     std::expected<void,SubmissionError> ShadowPool::Prepare(unsigned slot,const ShadowProjection& p,
         std::uint64_t budget,std::uint64_t externalBytes,bool cull)
     {
@@ -216,7 +359,7 @@ namespace GEngine::RenderDetail
             workCount=std::max(workCount,slot+1);
             return {};
         };
-        if(previous && previous->valid && sameRadialDepth && previous->casterRevision==casterRevision &&
+        if(previous && previous->valid && previous->wrapped==p.wrapped && sameRadialDepth && previous->casterRevision==casterRevision &&
            previous->casterLayers==p.receiverLayers && previous->culled==cull && previous->validLayers==p.requiredLayers){
             bool equal=true;
             for(unsigned i=0;i<p.requiredLayers;++i)equal&=previous->layer[i].matrix==p.matrix[i];
@@ -237,17 +380,20 @@ namespace GEngine::RenderDetail
         }
         Cache* entry=previous;
         if(!entry){auto allocated=Acquire(p,previous,budget,externalBytes);if(!allocated)return std::unexpected(allocated.error());entry=*allocated;}
-        const bool samePlacement=cull && entry->valid && sameRadialDepth && entry->casterLayers==p.receiverLayers &&
+        const bool samePlacement=cull && entry->valid && entry->wrapped==p.wrapped && sameRadialDepth && entry->casterLayers==p.receiverLayers &&
             entry->culled==cull && p.requiredLayers==entry->validLayers &&
             (p.kind==Kind::Directional || (entry->pointOrigin==p.position && entry->pointRange==p.range)) &&
             std::equal(p.matrix.begin(),p.matrix.begin()+p.requiredLayers,entry->layer.begin(),
                        [](const auto& matrix,const auto& layer){return matrix==layer.matrix;});
         const bool store=broad && casters.size()<=8192;
+        // Region culling reads the current candidate's per-caster membership.
+        if(p.wrapped && (!store || p.kind!=Kind::Directional))
+            return std::unexpected(SubmissionError{"Directional window metadata",SubmissionCode::InvalidShadowSettings});
         const bool incremental=store && samePlacement && entry->casterRevision==priorRevision_ &&
             priorCasters.size()==casters.size() && entry->masks.size()==casters.size();
         entry->pendingMasks.clear();if(store)entry->pendingMasks.resize(casters.size());
         membership.clear();
-        const bool track=store && samePlacement && entry->casterRevision==priorRevision_ && changedCount_ &&
+        const bool track=!p.wrapped && store && samePlacement && entry->casterRevision==priorRevision_ && changedCount_ &&
             changedCount_<=changes_.size();
         for(unsigned i=0;i<p.layers;++i)entry->layer[i].next.clear();
         for(const auto& caster:casters){
@@ -287,7 +433,10 @@ namespace GEngine::RenderDetail
         }
         for(unsigned i=0;i<p.requiredLayers;++i){
             const auto& layer=entry->layer[i];
-            if(!entry->valid || i>=entry->validLayers || !sameRadialDepth || layer.matrix!=p.matrix[i] || layer.keys!=layer.next)next.dirtyMask|=1u<<i;
+            // A mirror can temporarily be the only user of a far page.
+            // An inactive slice is still in the same array. Revalidate its
+            // exact transform and ordered depth keys before using it again.
+            if(!entry->valid || entry->wrapped!=p.wrapped || i>=entry->storedLayers || !sameRadialDepth || layer.matrix!=p.matrix[i] || layer.keys!=layer.next)next.dirtyMask|=1u<<i;
         }
         if(track && next.dirtyMask && entry->valid && entry->image.use_count()==1){
             std::array<int,4> rect{int(p.resolution),int(p.resolution),0,0};
@@ -338,6 +487,8 @@ namespace GEngine::RenderDetail
             for(unsigned i=0;i<p.layers;++i)(*allocated)->layer[i].next.swap(entry->layer[i].next);
             (*allocated)->pendingMasks.swap(entry->pendingMasks);entry=*allocated;next.dirtyMask=(1u<<p.requiredLayers)-1;
         }
+        next.configureWrap=p.kind==Kind::Directional && (!entry->valid || entry->wrapped!=p.wrapped);
+        if(p.wrapped && next.dirtyMask)PlanRegions(next,*entry);
         // A retained generation always gets fresh storage before a write. The
         // receiver binds only this submission's inspected generation and matrices.
         entry->used=true;entry->culled=cull;
@@ -471,9 +622,12 @@ namespace GEngine::RenderDetail
         auto& next=work[slot];if(!next.depth)return;
         auto& entry=cache_[next.cache];const auto& p=next.projection;
         if(!next.reused)entry.masks.swap(entry.pendingMasks);
+        entry.storedLayers=entry.valid && entry.wrapped==p.wrapped && p.kind==Kind::Directional ?
+            std::max(p.requiredLayers,entry.storedLayers) : p.requiredLayers;
+        entry.wrapped=p.wrapped;
         entry.valid=true;entry.validLayers=p.requiredLayers;entry.touched=serial_;entry.casterRevision=casterRevision;entry.casterLayers=p.receiverLayers;
         entry.pointOrigin=p.position;entry.pointRange=p.range;
-        for(unsigned i=0;i<p.layers;++i){
+        for(unsigned i=0;i<p.requiredLayers;++i){
             auto& layer=entry.layer[i];layer.matrix=p.matrix[i];if(!next.reused)layer.keys.swap(layer.next);
             next.visibility.layers[i].submittedCasters=(next.dirtyMask&(1u<<i))?next.visibility.layers[i].visible:0;
         }
@@ -483,6 +637,11 @@ namespace GEngine::RenderDetail
                 next.visibility.layers[layer].submittedCasters+=(mask>>layer)&1u;
         }
         next.visibility.total.submittedCasters=next.draws.size();
+        if(!next.regions.empty()){
+            for(auto& layer:next.visibility.layers)layer.submittedCasters=0;
+            for(const auto& region:next.regions)next.visibility.layers[region.layer].submittedCasters+=region.count;
+            next.visibility.total.submittedCasters=next.regionDraws.size();
+        }
         entry.visibility=next.visibility;
         out.light=p.light;out.view=p.view;out.generation=entry.image->StorageIdentity();out.layers=p.layers;
         out.resolution=p.resolution;out.matrices=p.matrix;out.dirtyMask=next.dirtyMask;out.visibility=next.visibility;

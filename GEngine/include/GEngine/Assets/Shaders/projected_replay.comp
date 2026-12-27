@@ -1,0 +1,91 @@
+#version 450 core
+// One bit per ordinary cutout triangle. Ordered LESS and the original
+// alpha/derivative shader have already chosen a unique owner per sample.
+layout(local_size_x=64) in;
+layout(binding=0,r32ui) readonly uniform uimage2DMS winners;
+layout(std430,binding=1) buffer Used { uint bits[]; };
+layout(std430,binding=2) readonly buffer Source { uint indices[]; };
+layout(binding=0) uniform sampler2DMS apertureDepth;
+layout(std430,binding=3) buffer Elements { uint outputIndex[]; };
+struct Command {
+    uint count,instances,first;
+    int base;
+    uint baseInstance;
+    uint source,triangles,shortIndex;
+    uint total,passes,offset;
+    int origin;
+    uint instance,lo,hi,reserved;
+};
+layout(std430,binding=4) buffer Jobs { Command commands[]; };
+layout(std430,binding=5) writeonly buffer Addresses { uint original[]; };
+layout(location=0) uniform uvec4 windowBounds;
+layout(location=1) uniform int firstJob;
+layout(location=2) uniform uint limit;
+const uint ordinary=0x40000000u;
+
+uint indexAt(uint i,bool narrow) {
+    return narrow?(indices[i>>1u]>>((i&1u)*16u))&65535u:indices[i];
+}
+
+void main(){
+    if(firstJob==-2){
+        uvec2 cell=gl_GlobalInvocationID.xy;
+        if(any(greaterThanEqual(cell,windowBounds.zw)))return;
+        uint open=0u;
+        for(uint y=0u;y<4u && open==0u;++y)for(uint x=0u;x<4u;++x){
+            ivec2 p=ivec2(cell*4u+uvec2(x,y));
+            if(any(greaterThanEqual(p,ivec2(windowBounds.xy))))continue;
+            for(int s=0;s<4;++s)open|=floatBitsToUint(texelFetch(apertureDepth,p,s).r);
+        }
+        outputIndex[cell.x+cell.y*windowBounds.z]=open;
+        return;
+    }
+    if(firstJob==-3){
+        uint j=gl_WorkGroupID.x;
+        if(commands[j].hi==0u)return;
+        uvec2 a=uvec2(commands[j].lo&65535u,commands[j].lo>>16u);
+        uvec2 size=uvec2(commands[j].hi&65535u,commands[j].hi>>16u)-a;
+        for(uint i=gl_LocalInvocationIndex;i<size.x*size.y;i+=64u){
+            uvec2 p=a+uvec2(i%size.x,i/size.x);
+            if(outputIndex[p.x+p.y*windowBounds.z]!=0u){
+                atomicOr(commands[j].passes,1u);
+                break;
+            }
+        }
+        return;
+    }
+    if(firstJob<0){
+        uvec2 p=uvec2(gl_GlobalInvocationID.x,gl_WorkGroupID.y);
+        if(any(greaterThanEqual(p,windowBounds.zw)))return;
+        ivec2 at=ivec2(p+windowBounds.xy);
+        uint last=0u;
+        for(int s=0;s<4;++s){
+            uint id=imageLoad(winners,at,s).r;
+            if(id!=last && id-ordinary<limit){
+                uint bit=id-ordinary;
+                atomicOr(bits[bit>>5u],1u<<(bit&31u));
+            }
+            last=id;
+        }
+        return;
+    }
+    uint job=uint(firstJob)+gl_WorkGroupID.y;
+    uint begin=commands[job].first/3u,end=begin+commands[job].triangles;
+    uint word=(begin>>5u)+gl_GlobalInvocationID.x;
+    if(word*32u>=end)return;
+    uint live=bits[word];
+    while(live!=0u){
+        uint id=word*32u+uint(findLSB(live));
+        live&=live-1u;
+        if(id<begin || id>=end)continue;
+        // The per-job output range can hold every source triangle. The
+        // fragment shader maps the compact primitive back to its old ID.
+        uint src=commands[job].source+3u*(id-begin);
+        uint at=commands[job].first+atomicAdd(commands[job].count,3u);
+        bool narrow=commands[job].shortIndex!=0u;
+        outputIndex[at]=indexAt(src,narrow);
+        outputIndex[at+1u]=indexAt(src+1u,narrow);
+        outputIndex[at+2u]=indexAt(src+2u,narrow);
+        original[at/3u]=ordinary+id;
+    }
+}

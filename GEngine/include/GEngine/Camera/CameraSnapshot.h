@@ -55,6 +55,8 @@ namespace GEngine
         CameraViewport viewport;
         std::uint32_t visibleLayers = ~std::uint32_t{0};
         float exposureEV = 0.f;
+        // Perspective film shift, in fractions of the frame height (+up).
+        double shiftY = 0.;
     };
 
     struct CameraNdcPoint

@@ -36,6 +36,9 @@ namespace GEngine
         std::span<const std::uint32_t> indices;
         std::uint32_t materialSlot = 0;
         std::array<double, 16> transform{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+        // Explicit independent axes are orthogonalized *after* interpolation.
+        // A finite zero axis records a missing frame at that corner.
+        bool preserveSplitFrame = false;
     };
 
     enum class MeshImportField : std::uint8_t

@@ -108,17 +108,29 @@ namespace GEngine::Asset
             };
             const auto magic=line();
             if(!magic || (*magic!="#?RADIANCE" && *magic!="#?RGBE"))return reject(TextureErrorCode::Decode,"Expected a Radiance RGBE header.");
-            bool rgbe=false;
+            bool rgbe=false,calibrated=false;
+            RadiancePanorama image;
             for(;;){
                 const auto field=line();if(!field)return reject(TextureErrorCode::Decode,"Invalid Radiance header.");
                 if(field->empty())break;
+                // Radiance allows application-specific header fields. A linear
+                // multiplier retains exact RGB ratios across the shared exponent.
+                constexpr std::string_view key="GENGINE_LINEAR_GAIN=";
+                if(field->starts_with(key)){
+                    std::istringstream values{std::string(field->substr(key.size()))};
+                    std::string tail;
+                    auto& rgb=image.linearGain;
+                    if(calibrated || !(values>>rgb[0]>>rgb[1]>>rgb[2]) || (values>>tail) ||
+                       !std::ranges::all_of(rgb,[](float x){return std::isfinite(x) && x>=0.f && x<=64.f;}))
+                        return reject(TextureErrorCode::Decode,"Invalid RGBE linear gain.");
+                    calibrated=true;
+                }
                 if(field->starts_with("FORMAT=")){
                     if(*field!="FORMAT=32-bit_rle_rgbe")return reject(TextureErrorCode::Decode,"Use RGBE Radiance encoding.");
                     rgbe=true;
                 }
             }
             auto extent=line();
-            RadiancePanorama image;
             image.preparationLease=std::move(slot);
             std::string yAxis,xAxis,extra;
             std::istringstream parse{std::string(extent.value_or(""))};
@@ -185,7 +197,9 @@ namespace GEngine::Asset
                     target[3]=static_cast<unsigned char>(exponent);
                     for(int c=0;c<3;++c){
                         target[c]=scan[c*image.width+x];
-                        image.maximum=(std::max)(image.maximum,target[c]*scale);
+                        const float value=target[c]*scale*image.linearGain[c];
+                        if(!std::isfinite(value))return reject(TextureErrorCode::Decode,"Radiance out of range.");
+                        image.maximum=(std::max)(image.maximum,value);
                     }
                 }
             }

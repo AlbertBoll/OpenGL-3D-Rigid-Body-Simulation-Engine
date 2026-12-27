@@ -1821,6 +1821,14 @@ namespace GEngine::Editor
                     s.worldRevision=s.propertyRevision=0;
                 }
             }
+            if(s.document->MixedLightingPending() && !opening && !s.lightingEdit && !s.pilot &&
+               s.mode==E::EditorMode::Edit && s.document->Resources().Publication().CanPublish()){
+                auto ready=s.document->AdvanceMixedLighting();
+                if(!ready){
+                    s.lightingError=ready.error().detail;
+                    if(auto& log=Log::GetCoreLogger())log->warn("Mixed surface fallback to live lighting. {}",s.lightingError);
+                }else if(*ready){s.lightingError.clear();s.worldRevision=0;}
+            }
             // Link at most one newly admitted receiver per update. Continue
             // presenting the previous document until validation, allocation
             // and the settings transaction all succeed.
@@ -2048,7 +2056,7 @@ namespace GEngine::Editor
                 !session->document->WorkingPosesDiffer()) {
                 const auto capacity = StaticLighting::Device();
                 const auto largeField = [&](const SceneViewSettings& view) {
-                    if (view.lightingQuality == LightingQuality::Standard) return false;
+                    if (view.lightingQuality == LightingQuality::Standard || view.MixedSurface()) return false;
                     auto file = ResolveProjectUri(descriptor->Root(), view.LightingUri());
                     std::error_code ec;
                     const auto bytes = file ? fs::file_size(*file, ec) : 0;
@@ -2117,8 +2125,10 @@ namespace GEngine::Editor
             }
             if (!preparing->programsReady)
             {
+                const auto& view = preparing->doc->ViewSettings();
                 auto ready = shaderReload->PrepareView(
-                    m_RenderTarget->Description().Storage.Depth == FramebufferFormat::Depth24Stencil8);
+                    m_RenderTarget->Description().Storage.Depth == FramebufferFormat::Depth24Stencil8,
+                    view.localDiffuseBounce && view.AllowsLocalDiffuseBounce());
                 if (!ready) { fail(ready.error()); return; }
                 preparing->programsReady = *ready;
             }
@@ -2136,7 +2146,10 @@ namespace GEngine::Editor
                         const auto panel = session ? session->Pane(i).pixels : progress->panelPixels[i].Width ?
                             progress->panelPixels[i] : EditorViewportPixelSize{client.Width, client.Height};
                         const auto size = resolution.Target(panel);
-                        if (view.lightingQuality == LightingQuality::HighFidelity && view.samples > 1)
+                        // A 4x HDR/depth pair can become resident at first use even
+                        // with no baked lighting. Feed the existing pre-sky retirement
+                        // forecast for ordinary views too, without billing it twice.
+                        if (view.samples == 4 || (view.lightingQuality == LightingQuality::HighFidelity && view.samples > 1))
                             workspace.sampleOwners = std::max(workspace.sampleOwners,
                                 size_t(size.Width) * size.Height * view.samples * sizeof(std::uint32_t));
                         if (i == (session ? session->activeView : saved.active)) progress->pixels = size;
@@ -2370,6 +2383,36 @@ namespace GEngine::Editor
             restoreViews = false;
             browser.Remember(pendingDescriptor->file);
             TraceOpening("published");
+            // A second shadowed point can enter the reflected or primary
+            // view on the first turn. Reserve its six faces while input is
+            // still disabled, after retiring the outgoing scene. Do not
+            // speculate among competing lamps or evict another generation.
+            const auto reservePointPair=[&]{
+                const auto& owners=session->shadowOwners[session->activeView];
+                if(!owners[2] || owners[3])return;
+                const Component::RenderLightComponent* other=nullptr;
+                EntityRenderId next{};
+                for(const auto& entity:session->document->Entities()){
+                    if(!entity.light || !entity.lightEnabled || !entity.light->castShadows ||
+                       entity.light->intensity<=0.f)continue;
+                    const auto id=session->document->Resolve(entity.id);
+                    if(!id)return;
+                    if(std::ranges::find(owners,*id)!=owners.end())continue;
+                    if(other || entity.light->kind!=Component::RenderLightKind::Point)return;
+                    other=&*entity.light;
+                    next=*id;
+                }
+                if(!other)return;
+                const auto& quality=GetShadowQuality();
+                const auto bytes=FrameSubmission::ProjectShadowBytes(*other,quality.resolution);
+                const auto room=GpuMemoryCharge::Forecast();
+                const auto guard=(2ull*64<<20)+((1ull<<30)-std::min<std::uint64_t>(room.reserve,1ull<<30));
+                if(!room.sampled || room.available<bytes+guard)return;
+                const auto ready=session->submission.ReserveProjectShadow(next,*other,{},quality.resolution,
+                    session->document->ViewSettings().shadows.byteBudget,quality.memory.allocatedDepthBytes,true);
+                session->submission.FinishShadowQuality(bool(ready));
+            };
+            reservePointPair();
             session->awaitingOpeningView=false;
             if(!opening->recoveryNotice.empty()){
                 session->message=opening->recoveryNotice+" Restored "+session->sceneName+".";
@@ -2411,6 +2454,7 @@ namespace GEngine::Editor
                 pane.initialLens.projection=lens->projection;
                 pane.initialLens.orthographicHeight=lens->orthographicHeight;
                 pane.initialLens.verticalFovRadians=lens->verticalFovRadians;
+                pane.initialLens.shiftY=lens->shiftY;
                 pane.initialLens.nearPlane=lens->nearPlane;pane.initialLens.farPlane=lens->farPlane;
                 pane.navigationOffset=SetNavigationPose(pane.camera,*lens);
                 pane.direction=ViewDirection::Free;pane.freeView.reset();
@@ -2599,6 +2643,7 @@ namespace GEngine::Editor
         targets.skyDegrees=sky.x;targets.skyIntensity=sky.y*s.authoredSkyScale;targets.projectSkySrgb=s.authoredProjectSky;
         if(settings.iblEnabled)targets.environmentLighting=s.authoredLighting.lock();
         targets.iblIntensity=sky.z;
+        targets.localDiffuseBounce=settings.localDiffuseBounce && settings.AllowsLocalDiffuseBounce();
         if(settings.localProbe || settings.NeedsIndirectReceiver())s.document->ApplyLocalProbe(targets);
         // A staged pose changes the rendered geometry before the document
         // revision advances. Use the same unmapped receivers as a stale edit
@@ -2776,6 +2821,10 @@ namespace GEngine::Editor
         }
         if(result && slot==s.activeView){
             s.viewLighting=result->submission.lighting;s.lightCapacityMessage.clear();
+            if(settings.localDiffuseBounce && !settings.AllowsLocalDiffuseBounce()){
+                s.viewLighting.localDiffuse=LocalDiffuseState::Fallback;
+                s.viewLighting.localDiffuseReason="This view is configured for another lighting provider.";
+            }
             s.shadowPayload=result->submission.shadowPoolBytes;
             for(std::size_t i=0;i<s.shadowReadback.size();++i){
                 const auto& owner=result->submission.ownedShadows[i];
@@ -3899,6 +3948,11 @@ namespace GEngine::Editor
                 const auto& status=s.lightCapacityMessage.empty()?s.message:s.lightCapacityMessage;
                 DrawBackgroundTasks(*shaderReload, &s.content, openingFailure);
                 ImGui::SameLine();
+                if(doc.ViewSettings().localDiffuseBounce && s.viewLighting.localDiffuse==LocalDiffuseState::Fallback){
+                    ImGui::TextDisabled("Local bounce inactive. Using scene lighting.");
+                    E::Tooltip(s.viewLighting.localDiffuseReason);
+                    ImGui::SameLine();
+                }
                 if(s.lightmapFallback){
                     if(s.baseColorPreview)ImGui::TextDisabled("Bake inactive. Showing base colors only.");
                     else if(s.NeedsUnlitPreview())ImGui::TextDisabled("Bake inactive. Inspection preview at 0 EV.");
@@ -4917,6 +4971,14 @@ namespace GEngine::Editor
                 if(ImGui::TreeNode("Scene lighting and filtering")){
                     E::ReadOnly("Device filtering limit",std::format("{:g}x",doc.MaximumAnisotropy()).c_str());
                     E::ReadOnly("Active filtering",std::format("{:g}x",doc.EffectiveAnisotropy()).c_str());
+                    if(doc.ViewSettings().localDiffuseBounce){
+                        const auto state=s.viewLighting.localDiffuse;
+                        E::ReadOnly("Local diffuse bounce",state==LocalDiffuseState::Active ? "Active" :
+                            state==LocalDiffuseState::Pending ? "Verifying" :
+                            state==LocalDiffuseState::Fallback ? "Using scene lighting" : "Inactive");
+                        if(state==LocalDiffuseState::Fallback)
+                            ImGui::TextWrapped("%s",s.viewLighting.localDiffuseReason);
+                    }
                     ImGui::TextWrapped("Lights in view  %zu directional / %zu local",s.viewLighting.directional,s.viewLighting.local);
                     if(ImGui::IsItemHovered())
                         ImGui::SetTooltip("Up to %zu lights contribute. Shadow capacity depends on the active view and memory budget.",MaxFrameLights);
@@ -5112,12 +5174,15 @@ namespace GEngine::Editor
                 }
             }
             {
-                E::PropertyRow row("Lighting Quality","Balanced uses baked surface lighting. High Fidelity also uses available reflection and surface detail data. Both require a matching bake.");
+                E::PropertyRow row("Lighting Quality",applied.MixedSurface() ?
+                    "Standard uses live lighting. High Fidelity requests the complete mixed lighting pair." :
+                    "Balanced uses baked surface lighting. High Fidelity also uses available reflection and surface detail data. Both require a matching bake.");
                 constexpr std::array modes{LightingQuality::Standard,LightingQuality::Balanced,LightingQuality::HighFidelity};
                 constexpr std::array labels{"Standard","Balanced","High Fidelity"};
                 const auto level=std::ranges::find(modes,applied.lightingQuality)-modes.begin();
                 if(ImGui::BeginCombo("##LightingQuality",labels[level])){
-                    for(size_t i=0;i<modes.size();++i)if(ImGui::Selectable(labels[i],i==level) && i!=level){
+                    for(size_t i=0;i<modes.size();++i)if((!applied.MixedSurface() || modes[i]!=LightingQuality::Balanced) &&
+                        ImGui::Selectable(labels[i],i==level) && i!=level){
                         s.qualityRevision=doc.Revision();
                         s.lightingEdit=modes[i];
                         s.lightingError.clear();
@@ -5134,12 +5199,35 @@ namespace GEngine::Editor
                     s.lightingEdit.reset();
                 }
             }
+            if(applied.MixedSurface()){
+                if(doc.MixedLightingPending())ImGui::TextDisabled("Mixed lighting pending. Live lighting active.");
+                else if(s.lightmapFallback)ImGui::TextWrapped("Mixed lighting inactive. Live lighting active.");
+                else if(s.viewLighting.mixedReflections==MixedReflectionState::Off)
+                    ImGui::TextWrapped("Waiting for mixed lighting in this view.");
+                else{
+                    if(applied.directionalLightmap->diagnostic)ImGui::TextWrapped("Diagnostic surface data active. Partial measurements.");
+                    else ImGui::TextDisabled("Mixed surface lighting active.");
+                    using Mode=MixedReflectionState;
+                    const char* path=nullptr;
+                    switch(s.viewLighting.mixedReflections){
+                        case Mode::Hybrid: path="Hybrid reflections active.";break;
+                        case Mode::Queued: path="Queued exact reflections active.";break;
+                        case Mode::Forward: path="Forward exact reflections active.";break;
+                        case Mode::PreparingHybrid: path="Preparing hybrid reflections. Forward exact active.";break;
+                        case Mode::PreparingQueue: path="Preparing the reflection queue. Forward exact active.";break;
+                        case Mode::HybridFallback: path="Hybrid reflections unavailable. Forward exact active.";break;
+                        case Mode::QueueFallback: path="Reflection queue unavailable. Forward exact active.";break;
+                        case Mode::Off: break;
+                    }
+                    if(path)ImGui::TextWrapped("%s",path);
+                }
+            }
             if(!s.lightingError.empty())ImGui::TextWrapped("%s",s.lightingError.c_str());
             else if(s.NeedsUnlitPreview())
                 ImGui::TextWrapped(applied.lightingQuality==LightingQuality::Standard ?
                     "Bake inactive. Save this draft and bake the edited scene to restore lighting." :
                     "Bake inactive. Undo the changes or select Standard to save a draft for a new bake.");
-            else if(s.lightmapFallback && applied.lightingQuality!=LightingQuality::Standard)
+            else if(!applied.MixedSurface() && s.lightmapFallback && applied.lightingQuality!=LightingQuality::Standard)
                 ImGui::TextWrapped("Surface lighting is inactive. Restore the bake or select Standard.");
             ImGui::BeginDisabled(!editing || s.pendingView || s.sampleEdit || s.lightingEdit);
             {
@@ -5773,6 +5861,7 @@ namespace GEngine::Editor
             if (v.projection==Component::CameraProjection::Perspective) {
                 float degrees=glm::degrees(v.verticalFovRadians);
                 if (E::Number("Vertical FOV (degrees)",degrees,.2f)) v.verticalFovRadians=glm::radians(degrees);
+                E::Number("Vertical shift",v.shiftY,.001f,"Fraction of frame height, positive up",E::Numeric::Closed(-2.f,2.f));
             } else E::Number("Orthographic height (m)",v.orthographicHeight,.05f);
             E::Number("Near clip (m)",v.nearPlane,.01f);E::Number("Far clip (m)",v.farPlane,.1f);
             DrawExposure(v.exposureEV);
@@ -6373,7 +6462,10 @@ namespace GEngine::Editor
             const auto projection=[](auto& e)->auto&{return e.camera->projection;};constexpr const char* names[]{"Perspective","Orthographic"};
             choice("Projection",projection,names);
             if(!field("Projection",projection).mixed){
-                if(first().camera->projection==Component::CameraProjection::Perspective)number("Vertical FOV (deg)",[](auto& e)->auto&{return e.camera->verticalFovRadians;},180./glm::pi<double>());
+                if(first().camera->projection==Component::CameraProjection::Perspective){
+                    number("Vertical FOV (deg)",[](auto& e)->auto&{return e.camera->verticalFovRadians;},180./glm::pi<double>());
+                    number("Vertical shift",[](auto& e)->auto&{return e.camera->shiftY;});
+                }
                 else number("Height (m)",[](auto& e)->auto&{return e.camera->orthographicHeight;});
             }
             number("Near clip (m)",[](auto& e)->auto&{return e.camera->nearPlane;});

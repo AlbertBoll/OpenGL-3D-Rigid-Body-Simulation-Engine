@@ -285,7 +285,7 @@ void ProjectEditorHost::RenderSceneViews(bool layoutPrepared)
         const bool projectionChanged=!was || was->position!=glm::dvec3(nav.GetPosition()) ||
             std::abs(glm::dot(was->orientation,glm::normalize(glm::dquat(rotation))))<1.-1.e-12 ||
             was->projection!=lens.projection || was->orthographicHeight!=lens.orthographicHeight ||
-            was->verticalFovRadians!=lens.verticalFovRadians || was->nearPlane!=lens.nearPlane || was->farPlane!=lens.farPlane ||
+            was->shiftY!=lens.shiftY || was->verticalFovRadians!=lens.verticalFovRadians || was->nearPlane!=lens.nearPlane || was->farPlane!=lens.farPlane ||
             was->viewport.logicalOrigin!=glm::dvec2(v.bounds[0]) || was->viewport.logicalSize!=glm::dvec2(v.logical.Width,v.logical.Height) ||
             was->viewport.pixelSize!=glm::uvec2(target->GetWidth(),target->GetHeight()) ||
             was->viewport.framingPixelSize!=glm::uvec2(v.framingPixels.Width,v.framingPixels.Height);

@@ -1,7 +1,7 @@
 // Included in SurfaceFile, after validation of the complete VDC3 graph.
 // Only the private upload image changes. The file, identity, site numbering,
 // contribution order and every visibility/moment/tint byte remain intact.
-size_t PackIncidentLists(std::span<unsigned> grid,std::vector<unsigned>& geometry,std::stop_token stop)
+size_t PackIncidentLists(std::span<unsigned> grid,std::stop_token stop)
 {
     const unsigned lamps=grid[8],sites=grid[7],columns=grid[13],table=grid[14];
     const size_t tag=table+8ull*lamps;
@@ -105,19 +105,25 @@ size_t PackIncidentLists(std::span<unsigned> grid,std::vector<unsigned>& geometr
 
     // Store a terminal prefix per patch. Consecutive columns inside a
     // patch are contiguous, but isolated sites can occur between patches.
+    // Validation proves ordered, contiguous pairs and at least two
+    // columns per patch. Each patch consumes 2N words and emits N+1.
+    // The write cursor cannot overtake the next unread pair.
     unsigned out=columns;
     for(unsigned i=0;i<grid[9];i++){
         const unsigned k=grid[12]+12*i;
         unsigned j=columns+2*grid[k+10];
-        geometry[k+10]=out-columns;
-        for(unsigned col=0;col<=grid[k+11];col++,j+=2)geometry[out++]=grid[j];
-        geometry[out++]=grid[j-2]+grid[j-1];
+        grid[k+10]=out-columns;
+        for(unsigned col=0;col<=grid[k+11];col++,j+=2)grid[out++]=grid[j];
+        grid[out++]=grid[j-2]+grid[j-1];
     }
-    geometry.erase(geometry.begin()+out,geometry.begin()+table);
-    geometry[14]=out;
-    geometry[10]=unsigned(geometry.size());
-    const auto stored=geometry.size()+grid[15]+words;
-    geometry[2]=unsigned(stored);
-    geometry[11]=geometry[2]|packed; // impossible in an unmodified GEHF0001 grid
+    // Only move the geometry tail. The CPU retains the original coefficient
+    // offset for both upload and retries, even though the GPU gap has shrunk.
+    const auto tail=grid[10]-table;
+    std::memmove(grid.data()+out,grid.data()+table,sizeof(unsigned)*tail);
+    grid[14]=out;
+    grid[10]=out+tail;
+    const auto stored=size_t(grid[10])+grid[15]+words;
+    grid[2]=unsigned(stored);
+    grid[11]=grid[2]|packed; // impossible in an unmodified GEHF0001 grid
     return stored;
 }

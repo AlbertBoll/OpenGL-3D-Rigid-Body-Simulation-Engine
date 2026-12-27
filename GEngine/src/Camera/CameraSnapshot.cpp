@@ -94,10 +94,12 @@ namespace GEngine
         if (desc.projection == Component::CameraProjection::Perspective)
         {
             if (!std::isfinite(desc.verticalFovRadians) || desc.verticalFovRadians <= 0 ||
-                desc.verticalFovRadians >= std::numbers::pi || desc.nearPlane <= 0)
+                desc.verticalFovRadians >= std::numbers::pi || desc.nearPlane <= 0 ||
+                !std::isfinite(desc.shiftY) || std::abs(desc.shiftY) > 2.)
                 return Error(Code::InvalidProjection, "perspective camera");
             projection = glm::perspectiveRH_NO(desc.verticalFovRadians, aspect, desc.nearPlane,
                                                desc.farPlane);
+            projection[2][1] = 2. * desc.shiftY;
         }
         else if (desc.projection == Component::CameraProjection::Orthographic)
         {

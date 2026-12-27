@@ -56,6 +56,7 @@ namespace GEngine
         IndirectReceiver receiver;
         bool objectDraws, radiance;
         bool replayMask{};
+        SceneShaders::PlanarPass planar{};
 
         SceneShaderRecipe(SceneMaterialKind k, std::span<const MaterialParameterDecl> p,
                           std::optional<MaterialKind> material = {}, bool local = false,
@@ -64,11 +65,18 @@ namespace GEngine
               objectDraws(k == SceneMaterialKind::Lit && material && GeometryArena::SupportsObjectDraws()),
               radiance(ReflectionFor(r) == ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance()) {}
 
+        static bool IndexedSurfaceProfile(IndirectReceiver kind) {
+            return LayoutOf(kind)==LightmapLayout::SurfaceOpponent &&
+                DiffuseReceiver(kind)==IndirectReceiver::LocalProbe &&
+                ReflectionFor(kind)==ReflectionReceiver::Depth;
+        }
+
         // Geometry and coefficients, optional region tree, or a separate
         // cutout receiver. Spatial GELM alone can use just the depth bound.
         unsigned SurfaceBlocks() const {
             if(LayoutOf(receiver)==LightmapLayout::EmissiveSurface)return 3u;
-            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections)return 7u;
+            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections ||
+               LayoutOf(receiver)==LightmapLayout::MixedSurface)return 7u;
             if(!UsesSurfaceLighting(receiver))return LayoutOf(receiver)==LightmapLayout::Spatial ? 16u : 0u;
             if(authored==MaterialKind::Masked)
                 return LayoutOf(receiver)==LightmapLayout::SurfaceSparse ? 8u : 0u;
@@ -107,7 +115,10 @@ namespace GEngine
 uniform int frameAlphaMode;
 uniform float frameAlphaCutoff, frameOpacity;
 uniform bool framePremultiplied;
-#ifdef GENGINE_SURFACE_MASK
+#ifdef GENGINE_PLANAR_CAPTURE
+uniform uint geMaskFirst;
+#endif
+#if defined(GENGINE_SURFACE_MASK) || defined(GENGINE_PLANAR_CAPTURE)
 #ifdef PROFILE_SHADOW_RECEIVER
 // This program runs only after ordered depth/coverage ownership has
 // been established. Early depth has no write side effects on replay.
@@ -119,21 +130,34 @@ uniform bool geRecordCoverage;
 #endif
 #endif
 void main() {
+#ifdef GE_LOCAL_RETURN
+    float coverage = geReadCoverage();
+#else
     float coverage = geBaseSample().a * frameOpacity * frameBaseAlpha;
     if (frameAlphaMode == 1 && coverage < frameAlphaCutoff) discard;
-#if defined(GENGINE_SURFACE_MASK) && !defined(PROFILE_SHADOW_RECEIVER)
+#endif
+#if (defined(GENGINE_SURFACE_MASK) || defined(GENGINE_PLANAR_CAPTURE)) && !defined(PROFILE_SHADOW_RECEIVER)
     if(geRecordCoverage){
+#ifdef GE_LOCAL_RETURN
+        if(!geCovered)discard;
+#endif
         geVisibleOwner=geMaskFirst+uint(gl_PrimitiveID);
         return;
     }
 #endif
     frameLightingMain();
+#ifdef GE_LOCAL_RETURN
+    if(!geCovered)discard;
+#endif
 #if defined(GENGINE_SURFACE_MASK) && defined(PROFILE_SHADOW_RECEIVER)
     // Check ties after the material and lighting derivatives.
     uint owner=geMaskFirst+uint(gl_PrimitiveID);
     if(imageLoad(geSampleOwners,ivec2(gl_FragCoord.xy),gl_SampleID).r!=owner)discard;
 #endif
     FragColor.a = frameAlphaMode == 2 ? coverage : 1.0;
+#ifdef GENGINE_PROJECTED_VIEW
+    if(geMirrorPass<0.)FragColor.a*=geMirrorCoverage;
+#endif
     if (frameAlphaMode == 2 && framePremultiplied) FragColor.rgb *= coverage;
 }
 )";
@@ -143,9 +167,19 @@ void main() {
         DescribePackedProgram(const char* vertex, const char* vertexFile, const std::string& source, const char* fragment,
                             SceneMaterialKind kind,
                             std::span<const MaterialParameterDecl> parameters, bool typed,
-                            bool pairedReceiver, bool objectDraws, bool sparseSurface)
+                            bool pairedReceiver, bool objectDraws, bool diskProfile, SceneShaders::PlanarPass planar,
+                            bool meshLighting)
         {
             std::string vertexSource(vertex), fragmentSource(source);
+            if(planar==SceneShaders::PlanarPass::Receiver){
+                fragmentSource.insert(fragmentSource.find('\n')+1,"#define GENGINE_PLANAR_RECEIVER 1\n");
+            }else if(planar!=SceneShaders::PlanarPass::None){
+                vertexSource.insert(vertexSource.find('\n')+1,"#define GENGINE_PLANAR_CAPTURE 1\n");
+                fragmentSource.insert(fragmentSource.find('\n')+1,"#define GENGINE_PLANAR_CAPTURE 1\n");
+            }else if(typed && kind==SceneMaterialKind::Lit && !meshLighting){
+                vertexSource.insert(vertexSource.find('\n')+1,"#define GENGINE_PROJECTED_VIEW 1\n");
+                fragmentSource.insert(fragmentSource.find('\n')+1,"#define GENGINE_PROJECTED_VIEW 1\n");
+            }
             if (kind == SceneMaterialKind::Lit)
                 fragmentSource.insert(fragmentSource.find('\n') + 1,
                     "#define GENGINE_PUNCTUAL_INV_RANGES vec2(gePointColor.w, geSpotShadow.w)\n"
@@ -215,7 +249,7 @@ flat out uvec2 geSceneSurfaceData;
             const Asset::ShaderVariant variants[]{
                 {{0}, {}}, {{1}, {{"PROFILE_SHADOW_RECEIVER", 1}, {"PROFILE_NO_FINITE_SUN", 1}}},
                 {{2}, {{"PROFILE_SHADOW_RECEIVER", 1}}}};
-            const auto count = !pairedReceiver ? 0u : sparseSurface ? 3u : 2u;
+            const auto count = !pairedReceiver ? 0u : diskProfile ? 3u : 2u;
             auto shader = Asset::ShaderDescription::Create({stages, {}, std::span(variants).first(count)});
             if (!shader)
                 return std::unexpected(SceneResourceError{"program creation", shader.error()});
@@ -225,7 +259,7 @@ flat out uvec2 geSceneSurfaceData;
         std::expected<Asset::ShaderDescription, SceneResourceError>
         DescribeSceneProgram(const SceneShaderRecipe& recipe, const SceneShaders::Sources* inputs = PublishedShaders())
         {
-            const auto& [kind,parameters,authoredKind,localProbe,receiver,objectDraws,radiance,replayMask] = recipe;
+            const auto& [kind,parameters,authoredKind,localProbe,receiver,objectDraws,radiance,replayMask,planar] = recipe;
             const bool typed = authoredKind.has_value();
             const char* fragment = recipe.Fragment();
             SceneShaders::Sources disk;
@@ -250,6 +284,8 @@ flat out uvec2 geSceneSurfaceData;
                     "#define GENGINE_SHARED_OPAQUE_MATERIAL 1\nlayout(early_fragment_tests) in;\n");
             else if (replayMask)
             {
+                if(!localProbe && planar==SceneShaders::PlanarPass::None)
+                    source.insert(source.find('\n')+1,"#define GENGINE_PROJECTED_INDICES 1\n");
                 // Depth, stencil and alpha were resolved in order. Keep the same
                 // pixel-frequency material, derivatives and full lighting program.
                 // EQUAL alone cannot distinguish coplanar samples or alpha holes.
@@ -259,16 +295,38 @@ flat out uvec2 geSceneSurfaceData;
 layout(early_fragment_tests) in;
 layout(binding=0, r32ui) readonly uniform uimage2DMS geSampleOwners;
 uniform uint geMaskFirst;
+#ifdef GENGINE_PROJECTED_INDICES
+layout(std430,binding=5) readonly buffer ReplayAddresses { uint geReplayOwners[]; };
+uniform bool geReplayIndexed;
+#endif
 void main() {
+#ifdef GE_LOCAL_RETURN
+    geReadCoverage();
+#else
     float coverage=geBaseSample().a * frameOpacity * frameBaseAlpha;
     if (frameAlphaMode==1 && coverage < frameAlphaCutoff) discard;
     frameLightingMain();
+#endif
     uint owner=geMaskFirst+uint(gl_PrimitiveID);
+#ifdef GENGINE_PROJECTED_INDICES
+    if(geReplayIndexed)owner=geReplayOwners[owner-0x40000000u];
+#endif
     int mask=0;
     for(int s=0;s<4;++s)
         if(imageLoad(geSampleOwners,ivec2(gl_FragCoord.xy),s).r==owner)mask|=1<<s;
+#ifdef GE_LOCAL_RETURN
+    // Every covered MSAA sample must still belong to this primitive.
+    // Keep the quad intact for derivatives, then skip light evaluation
+    // on lanes with no surviving sample.
+    geCovered=geCovered && (mask & gl_SampleMaskIn[0])!=0;
+    frameLightingMain();
+    if(!geCovered)discard;
+#endif
     gl_SampleMask[0]=mask;
     FragColor.a=1.;
+#ifdef GENGINE_PROJECTED_VIEW
+    if(geMirrorPass<0.)FragColor.a=geMirrorCoverage;
+#endif
 }
 )";
             }
@@ -290,10 +348,17 @@ void main() {
                 source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_SOLID 1\n");
             if(blocks==8)
                 source.insert(source.find('\n')+1,"#define GENGINE_SURFACE_MASK 1\n");
+            else if(LayoutOf(receiver)==LightmapLayout::PagedAnalytic)
+                source.insert(source.find('\n')+1,"#define GENGINE_ANALYTIC_INDIRECT 1\n#define GENGINE_PAGED_ANALYTIC 1\n");
+            else if(LayoutOf(receiver)==LightmapLayout::AnalyticIndirect)
+                source.insert(source.find('\n')+1,"#define GENGINE_ANALYTIC_INDIRECT 1\n");
             else if(UsesDirectionalLightmap(receiver))
                 source.insert(source.find('\n')+1,"#define GENGINE_DIRECTIONAL_LIGHTMAP 1\n");
-            if(LayoutOf(receiver)==LightmapLayout::EmissiveSurface ||
-               LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections){
+            const bool meshLighting=LayoutOf(receiver)==LightmapLayout::EmissiveSurface ||
+                                    LayoutOf(receiver)==LightmapLayout::EmissiveSurfaceReflections;
+            if(LayoutOf(receiver)==LightmapLayout::MixedSurface){
+                source.insert(source.find('\n')+1,"#define GENGINE_MIXED_SURFACE 1\n");
+            }else if(meshLighting){
                 source.insert(source.find('\n')+1,"#define GENGINE_MESH_LIGHTS 1\n#define GENGINE_SPATIAL_LIGHTMAP 1\n#define GENGINE_SPATIAL_BOUNDS 1\n");
                 if(blocks&4)source.insert(source.find('\n')+1,"#define GENGINE_MESH_REFLECTIONS 1\n");
             }else{
@@ -322,7 +387,9 @@ void main() {
                     Asset::ShaderErrorCode::FileRead, Asset::VERTEX, recipe.Vertex(), vertex.error}});
             return DescribePackedProgram(vertex.text.c_str(), recipe.Vertex(), source, fragment, kind, parameters, typed,
                                          authoredKind == MaterialKind::Standard || blocks==8, objectDraws,
-                                         LayoutOf(receiver) == LightmapLayout::SurfaceSparse);
+                                         LayoutOf(receiver)==LightmapLayout::SurfaceSparse ||
+                                             (authoredKind==MaterialKind::Standard && SceneShaderRecipe::IndexedSurfaceProfile(receiver)),
+                                         planar,meshLighting);
         }
 
         PipelineDesc DescribePipeline(const SceneMaterialDesc& desc,
@@ -345,7 +412,7 @@ void main() {
     // carries this immutable CPU reflection into the render context. The
     // synchronous API uses the same checks outside a resumable Editor load.
     static SceneShaders::PackedInterface InspectPacked(const Asset::Shader& shader, bool custom = false,
-                                                       std::span<const std::string> textures = {}, unsigned surfaceBlocks=0,bool profile=false)
+                                                       std::span<const std::string> textures = {}, unsigned surfaceBlocks=0,bool profile=false,bool mixed=false)
     {
         using namespace Asset;
         const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
@@ -376,10 +443,11 @@ void main() {
                         return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
                 }
                 else if(!custom && surfaceBlocks && (item.name=="SurfaceGeometry" || item.name=="SurfaceLight" ||
-                        item.name=="SurfaceRegions" || item.name=="SurfaceMasks" || item.name=="SurfaceBounds")) {
+                        item.name=="SurfaceRegions" || item.name=="SurfaceMasks" || item.name=="SurfaceBounds" ||
+                        (mixed && item.name=="MixedGloss"))) {
                     const unsigned bit=item.name=="SurfaceGeometry"?1u:item.name=="SurfaceLight"?2u:
-                                       item.name=="SurfaceRegions"?4u:item.name=="SurfaceMasks"?8u:16u;
-                    const GLint expected=bit==16 ? RenderBackend::SunBoundsBinding : bit==1 ? HighFidelityLighting::Geometry :
+                                       item.name=="SurfaceRegions"?4u:item.name=="SurfaceMasks"?8u:item.name=="MixedGloss"?32u:16u;
+                    const GLint expected=bit==32 ? 8 : bit==16 ? RenderBackend::SunBoundsBinding : bit==1 ? HighFidelityLighting::Geometry :
                                          bit==2 ? HighFidelityLighting::Coefficients : HighFidelityLighting::Detail;
                     const auto program=ShaderBackendAccess::Program(shader);
                     const auto index=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
@@ -469,7 +537,9 @@ void main() {
         if(profile && surfaceBlocks==11u)surfaceBlocks=3u;
         // In the no-finite-sun variant the driver may omit the unused
         // bounds block. If active, it must still match the declared ABI.
-        if(seen!=(surfaceBlocks ? (surfaceBlocks|16u) : 0u) && !(profile && seen==surfaceBlocks))
+        // Mixed retains all three immutable surface stores and ordinary live
+        // shadows. The writable query scratch has a separate binding and ABI.
+        if(mixed ? seen!=(7u|32u) : (seen!=(surfaceBlocks ? (surfaceBlocks|16u) : 0u) && !(profile && seen==surfaceBlocks)))
             return failure(ShaderErrorCode::Validation,"surface lighting","High Fidelity program has incompatible inputs");
         return reflected;
     }
@@ -1447,6 +1517,48 @@ void main() {
         return *assigned;
     }
 
+    // A broad object or shadow-part box can contain the camera even when
+    // the indexed triangles are clear. Refine only that interval, with no
+    // readback or retained span. Missing or changed geometry proves nothing.
+    double SceneRenderResources::TriangleBoxDistanceSquared(Asset::MeshHandle handle,
+        std::uint64_t revision, std::size_t first, std::size_t count,
+        const glm::mat4& world, const glm::vec3& eye)
+    {
+        auto* owner=GeometryPublisher(handle);
+        auto* record=owner?owner->FindSource(handle):nullptr;
+        if(!record || record->revision!=revision || !record->source)return 0.;
+        const auto& mesh=*record->source;
+        if(mesh.UpdateIntent()!=MeshUpdateIntent::Static || !count || count%3 ||
+           first>mesh.IndexCount() || count>mesh.IndexCount()-first)return 0.;
+        const auto layout=mesh.Layout();
+        const auto pos=std::ranges::find(layout.attributes,VertexSemantic::Position,&VertexAttribute::semantic);
+        if(pos==layout.attributes.end() || pos->scalar!=VertexScalarFormat::Float32 || pos->components!=3)
+            return 0.;
+        const auto elements=mesh.Indices(),vertices=mesh.Vertices();
+        const auto offset=pos->offsetBytes;
+        const bool small=mesh.IndexFormat()==MeshIndexFormat::UInt16;
+        if(!small && mesh.IndexFormat()!=MeshIndexFormat::UInt32)return 0.;
+        glm::dmat4 relative(world);
+        relative[3]-=glm::dvec4(eye,0.);
+        const auto point=[&](std::size_t i){
+            std::uint32_t index{};
+            if(small){std::uint16_t value;std::memcpy(&value,elements.data()+i*2,2);index=value;}
+            else std::memcpy(&index,elements.data()+i*4,4);
+            glm::vec3 p;
+            std::memcpy(&p,vertices.data()+index*layout.strideBytes+offset,12);
+            return glm::dvec3(relative*glm::dvec4(p,1.));
+        };
+        double distance=std::numeric_limits<double>::max();
+        for(auto i=first;i<first+count;i+=3){
+            const auto a=point(i),b=point(i+1),c=point(i+2);
+            const auto lo=glm::min(a,glm::min(b,c)),hi=glm::max(a,glm::max(b,c));
+            const auto delta=glm::clamp(glm::dvec3(0.),lo,hi);
+            distance=std::min(distance,glm::dot(delta,delta));
+            if(distance==0.)break;
+        }
+        return distance;
+    }
+
     bool SceneRenderResources::SupportsLocalProjection(Asset::MeshHandle handle, std::uint64_t revision)
     {
         auto* owner = GeometryPublisher(handle);
@@ -1598,7 +1710,7 @@ void main() {
         {
             // All opaque materials use the same packed interface and linked program.
             // Coverage programs retain their existing material declarations.
-            return d.kind == MaterialKind::Standard ||
+            return d.kind == MaterialKind::Standard || d.response ||
                    (d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Normal)] &&
                     (d.useMeshTangents || d.normalConvention == NormalMapConvention::PositiveY)) ||
                    d.textures[static_cast<std::size_t>(MaterialTextureSemantic::Emissive)].has_value() ||
@@ -1612,7 +1724,8 @@ void main() {
             using T = MaterialParameterType;
             const auto& c = d.scalarChannels;
             const std::uint32_t channels = c[0] | (c[1] << 2) | (c[2] << 4) | (d.useMeshTangents ? 1u<<6 : 0u);
-            return std::array<P, 15>{{
+            const auto r = d.response.value_or(SurfaceResponse{});
+            return std::array<P, 18>{{
                 {"baseColor", T::Float4, d.baseColor}, {"metallicFactor", T::Float, d.metallic},
                 {"roughnessScale", T::Float, d.roughness}, {"normalStrength", T::Float, d.normalStrength},
                 {"aoStrength", T::Float, d.aoStrength}, {"emissive", T::Float3, d.emissive},
@@ -1622,11 +1735,14 @@ void main() {
                 {"projectionScale", T::Float, d.projectionScale.value},
                 {"projectionSharpness", T::Float, d.blendSharpness.value},
                 {"normalConvention", T::Integer, static_cast<std::int32_t>(d.normalConvention)},
-                {"materialChannels", T::UnsignedInteger, channels}}};
+                {"materialChannels", T::UnsignedInteger, channels},
+                {"workingColor", T::Float4, std::array{r.colorGain[0],r.colorGain[1],r.colorGain[2],r.colorCeiling}},
+                {"workingFinish", T::Float4, std::array{r.roughnessBias,r.roughnessFloor,r.sheen,r.sheenRoughness}},
+                {"workingSheet", T::Float2, std::array{d.response ? 1.f : 0.f,r.diffuseTransmission}}}};
         }
-        std::span<const MaterialParameterDecl> Schema(const std::array<MaterialParameterDecl,15>& values, bool extended)
+        std::span<const MaterialParameterDecl> Schema(const std::array<MaterialParameterDecl,18>& values, bool extended)
         {
-            return std::span(values).first(extended ? values.size() : values.size() - 1);
+            return std::span(values).first(extended ? values.size() : 14);
         }
         template<class T> bool ReadParameter(const MaterialInstance& instance, std::string_view name, T& value)
         {
@@ -1636,6 +1752,34 @@ void main() {
                     if (auto* found = std::get_if<T>(&instance.Values()[i])) { value = *found; return true; }
             return false;
         }
+    }
+
+    SceneShaders::Recipe SceneShaders::MaskReplay(bool extended,bool reflected)
+    {
+        // The ordinary material program has no local lighting interface.
+        // Apply the same ownership wrapper to its exact packed PBR layout.
+        const auto defaults = AuthoredParameters(MaterialAuthoringDesc{});
+        SceneShaderRecipe recipe(SceneMaterialKind::Lit, Schema(defaults, extended), MaterialKind::Masked);
+        recipe.replayMask = true;
+        if(reflected)recipe.planar=PlanarPass::Capture;
+        auto result = SurfaceRecipe(recipe, {});
+        result.label = reflected ? "Reflected UV mask replay" : extended ? "Extended UV mask replay" : "UV mask replay";
+        return result;
+    }
+
+    SceneShaders::Recipe SceneShaders::Planar(PlanarPass pass)
+    {
+        // A secondary hit uses the original opaque or cutout material with
+        // its own normal convention. Mirrors cannot sample the capture here.
+        const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
+        const bool mask=pass==PlanarPass::Masked || pass==PlanarPass::MaskedExtended;
+        SceneShaderRecipe recipe(SceneMaterialKind::Lit,Schema(defaults,pass!=PlanarPass::Masked),
+                                 mask?MaterialKind::Masked:MaterialKind::Standard);
+        recipe.planar=pass;
+        auto result=SurfaceRecipe(recipe,{});
+        result.label=pass==PlanarPass::Receiver?"Forward planar receiver":
+                     mask?"Forward planar cutout":"Forward planar view";
+        return result;
     }
 
     std::expected<void, SceneResourceError>
@@ -1652,6 +1796,17 @@ void main() {
             !finiteRange(d.opacity, 0, 1) || !finiteRange(d.alphaCutoff, 0, 1) ||
             !finiteRange(d.projectionScale.value, .001f, 1024) || !finiteRange(d.blendSharpness.value, 1, 8))
             return MaterialFailure("material scalar range");
+        if (d.response) {
+            const auto& r=*d.response;
+            if ((d.kind != MaterialKind::Standard && d.kind != MaterialKind::Transparent) ||
+                d.mapping != TextureMappingMode::UV ||
+                !finiteRange(r.colorCeiling,0,1) || !finiteRange(r.roughnessBias,-1,1) ||
+                !finiteRange(r.roughnessFloor,0,1) || !finiteRange(r.sheen,0,1) ||
+                !finiteRange(r.sheenRoughness,0,1) || !finiteRange(r.diffuseTransmission,0,1) ||
+                (r.diffuseTransmission>0 && (!d.doubleSided || d.kind!=MaterialKind::Standard)))
+                return MaterialFailure("UV surface response or thin sheet sidedness");
+            for (float gain:r.colorGain) if (!finiteRange(gain,0,64)) return MaterialFailure("linear color gain");
+        }
         for (auto channel : d.scalarChannels) if (channel > 3) return MaterialFailure("scalar texture channel");
         for (float value : d.baseColor) if (!finiteRange(value, 0, 1)) return MaterialFailure("base color range");
         for (float value : d.emissive) if (!finiteRange(value, 0, 64)) return MaterialFailure("emissive range");
@@ -1735,6 +1890,11 @@ void main() {
         if (auto valid = PrepareMaterialTextures(desc); !valid) return std::unexpected(valid.error());
         Asset::MaterialTemplateHandle declaration;
         const bool extended = UsesExtendedPbr(desc);
+        if(!m_HasResponseMaterials && desc.kind==MaterialKind::Standard && desc.response){
+            m_HasResponseMaterials=true;
+            for(unsigned i=0;i<m_LocalProbeReady.size();++i)
+                if(SceneShaderRecipe::IndexedSurfaceProfile(static_cast<IndirectReceiver>(i)))m_LocalProbeReady[i]=false;
+        }
         for (std::size_t i = 0; i < m_MaterialWork.templates; ++i)
         {
             const auto& item = m_BuiltinMaterials[i];
@@ -1891,6 +2051,12 @@ void main() {
         if (builtin->extendedPbr) {
             std::uint32_t channels{};
             if (!ReadParameter(source, "materialChannels", channels)) return MaterialFailure("scalar channel schema");
+            std::array<float,4> color{},finish{};
+            std::array<float,2> sheet{};
+            if (!ReadParameter(source,"workingColor",color) || !ReadParameter(source,"workingFinish",finish) ||
+                !ReadParameter(source,"workingSheet",sheet)) return MaterialFailure("surface response schema");
+            if (sheet[0]!=0) d.response=SurfaceResponse{{color[0],color[1],color[2]},color[3],
+                                                        finish[0],finish[1],finish[2],finish[3],sheet[1]};
             d.useMeshTangents=(channels & (1u<<6))!=0;
             for (std::size_t i = 0; i < d.scalarChannels.size(); ++i)
                 d.scalarChannels[i] = static_cast<std::uint8_t>((channels >> (2*i)) & 3);
@@ -2056,10 +2222,12 @@ void main() {
             const bool replay=!opaque && !UsesDirectionalLightmap(kind) &&
                 (m_PreferCompact || (compact && std::string_view(compact)=="1"));
             const bool sparse=LayoutOf(kind)==LightmapLayout::SurfaceSparse;
+            const bool disk=sparse || (opaque && m_HasResponseMaterials && m_OpaqueLitExtended &&
+                                       SceneShaderRecipe::IndexedSurfaceProfile(kind));
             const bool paired=opaque || sparse || replay;
             const bool linked=receiver.materialProgram==programs[i] && receiver.shader.IsLinked();
             const bool needsProfile=linked && paired && !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader);
-            const bool needsSun=linked && sparse && !needsProfile &&
+            const bool needsSun=linked && disk && !needsProfile &&
                 !Asset::ShaderBackendAccess::ProfileReceiver(receiver.shader,true);
             if(linked && !needsProfile && !needsSun)continue;
             const auto defaults=AuthoredParameters(MaterialAuthoringDesc{});
@@ -2072,7 +2240,7 @@ void main() {
                 std::vector<SceneShaders::Recipe> requests;
                 requests.push_back(SceneShaders::SurfaceRecipe(recipe, variant));
                 if (paired && !linked && !replay) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
-                if (sparse && !linked) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {2}));
+                if (disk && !linked) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {2}));
                 for (auto& request : requests) request.primary &= primary;
                 auto ready = SceneShaders::Prepare(requests);
                 if (!ready) return std::unexpected(SceneResourceError{"probe receiver", ready.error()});
@@ -2164,7 +2332,8 @@ void main() {
         if (!available)
         {
             auto reflection = request.inspectPacked ? request.inspectPacked(*shader) :
-                InspectPacked(*shader,false,{},recipe?recipe->SurfaceBlocks():0,variant.value==1 || variant.value==2);
+                InspectPacked(*shader,false,{},recipe?recipe->SurfaceBlocks():0,variant.value==1 || variant.value==2,
+                              recipe && LayoutOf(recipe->receiver)==LightmapLayout::MixedSurface);
             if (!reflection) return std::unexpected(SceneResourceError{"packed reflection", reflection.error()});
             entry.packed = std::move(*reflection);
         }

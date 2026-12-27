@@ -17,6 +17,10 @@ namespace GEngine::Asset::AssetDetail
     };
     struct TextureBackend
     {
+        // A scheduling hint only. The fragment's actual filtered roughness
+        // always decides whether a local reflected hit may contribute.
+        struct LobeHints { float narrow{},glossy{}; };
+        static LobeHints Lobes(const TextureResource&,unsigned channel);
         struct StoredImage {
             TextureDesc desc;
             bool blocks{},greenOnly{};

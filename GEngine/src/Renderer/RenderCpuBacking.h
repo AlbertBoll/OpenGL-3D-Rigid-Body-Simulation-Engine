@@ -236,8 +236,19 @@ namespace GEngine::RenderCpu
         CpuOwner<const VisibilitySnapshot> visibility;
         std::uint64_t publicationEpoch{}, nextEpoch{};
     };
+    // A project view may later submit secondary cameras. Only the finite
+    // frustum test is reversible. Disabled lights, zero energy and layer
+    // exclusions never enter this list. Ordinals restore scene order.
+    struct OffscreenLights {
+        template<class T> struct Entry { size_t before{}; T light; };
+        std::vector<Entry<PointLightData>> points;
+        std::vector<Entry<SpotLightData>> spots;
+        bool incomplete{};
+        size_t Count() const noexcept {return points.size()+spots.size();}
+    };
     struct DrawStorage
     {
+        OffscreenLights offscreen;
         // Exactly one active row-owner representation.
         std::variant<std::unique_ptr<DrawItem[]>,CpuOwner<const DrawSnapshot>> rows;
         std::weak_ptr<Domain> domain;
@@ -281,5 +292,8 @@ namespace GEngine::RenderCpu
             const std::shared_ptr<Domain>&,const RenderTargetRevision&,bool fullTransformChange);
         static std::expected<void,FrameError> AddSceneDraw(RenderFrameBuilder&,const EntityRenderState&,std::size_t);
         static const DrawStorage* Storage(const RenderFrame&) noexcept;
+        static void RetainLights(RenderFrameBuilder& b,OffscreenLights lights) noexcept {
+            b.m_Frame.m_Draws->offscreen=std::move(lights);
+        }
     };
 }

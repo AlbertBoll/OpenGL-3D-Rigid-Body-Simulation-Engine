@@ -345,7 +345,7 @@ namespace GEngine::Editor
         struct CardPayload {std::uint64_t project,owner,id;};
         std::string selectedFolder;
         std::size_t historyAt{};
-        std::optional<StarterCollection> collection;
+        std::shared_ptr<const StarterCollection> collection;
         std::map<std::string,size_t> installed;
         ThumbnailService thumbs;
         ProjectAssetWatch watch{doc.Project()};
@@ -549,7 +549,7 @@ namespace GEngine::Editor
         {
             for(int i=0;i<int(Environments.size());++i)if(*Environments[i] && InstalledVisualAvailable(static_cast<InstalledVisual>(i)))
                 installedEnvironments.push_back({{0,std::string("engine://sky/")+Environments[i]},Kind::Environment,Environments[i],i,"Engine Content/Environments","Engine resource"});
-            IncludeEngine(items);
+            IncludeEngine(items,directories,installedEnvironments);
             const auto& project=owner.Project();
             if(owner.Untitled())
                 history.front()=ShapeFolder;
@@ -560,7 +560,8 @@ namespace GEngine::Editor
             GLint limit{};glGetIntegerv(GL_MAX_CUBE_MAP_TEXTURE_SIZE,&limit);cubeLimit=unsigned(std::max(limit,0));
             glGetIntegerv(GL_MAX_TEXTURE_SIZE,&imageLimit);
             if(Check(library,diagnostic) && *library){
-                collection=std::move(**library);collection->source.installedView=true;
+                (**library).source.installedView=true;
+                collection=std::make_shared<const StarterCollection>(std::move(**library));
                 for(size_t i=0;i<collection->assets.size();++i)
                     installed.emplace(collection->assets[i].ref.uri,i);
             }
@@ -699,7 +700,9 @@ namespace GEngine::Editor
             std::vector<DescriptorEntry> records;
             std::optional<BrowserMetadata::Index> index;
             size_t cursor{};
-            bool foldersComplete{};
+            bool foldersComplete{},untitled{};
+            std::shared_ptr<const StarterCollection> collection;
+            std::vector<Item> environments;
             std::chrono::steady_clock::time_point started;
 
             void DiscoverFolders()
@@ -748,6 +751,38 @@ namespace GEngine::Editor
                 tree.set_value({listing.directories,listing.items});
             }
 
+            // Sort the complete immutable catalogue and release the parsing
+            // scratch on the inventory worker. No live Editor state or GL
+            // objects participate. The owner retains the collection whose
+            // descriptor is referenced by the installed entries.
+            void FinishListing()
+            {
+                index.reset();
+                records.clear();
+                auto& directories=listing.directories;
+                auto& next=listing.items;
+                directories.emplace_back("Assets");
+                if(collection){
+                    std::set<std::string> folders;
+                    for(const auto& asset:collection->assets){
+                        const auto physical=PathFromUtf8(asset.ref.uri.substr(10));
+                        auto kind=physical.extension()==".gemodel"?Kind::Model:physical.extension()==".getexture"?Kind::Texture:Kind::Material;
+                        auto relative=physical.parent_path();
+                        if(kind!=Kind::Texture)relative=relative.parent_path();
+                        fs::path path=fs::path("Installed Collections")/"StarterAssetLibrary"/relative;
+                        const auto folder=Utf8(path);
+                        for(;!path.empty();path=path.parent_path())folders.insert(Utf8(path));
+                        next.push_back({{asset.ref.id,Descriptor::CollectionUri(asset.ref.uri)},kind,asset.title,0,folder,"Installed collection",&collection->source});
+                    }
+                    directories.insert(directories.end(),folders.begin(),folders.end());
+                }
+                if(!untitled && std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==project.startupScene;})){
+                    const auto scenePath=PathFromUtf8(project.startupScene.substr(10));
+                    next.push_back({{0,project.startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
+                }
+                IncludeEngine(next,directories,environments);
+            }
+
             bool Advance()
             {
                 if(!index){
@@ -775,12 +810,14 @@ namespace GEngine::Editor
                     log<<"index,"<<index->hits<<','<<index->parsed<<','<<records.size()<<','
                        <<std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count()<<'\n';
                 }
+                if(!stop->load(std::memory_order_relaxed))FinishListing();
                 return true;
             }
         };
         // Engine providers are available before the project inventory worker
         // finishes. Use the same cards in the partial and final listings.
-        void IncludeEngine(std::vector<Item>& next)
+        static void IncludeEngine(std::vector<Item>& next,std::vector<std::string>& directories,
+                                  const std::vector<Item>& environments)
         {
             for(auto folder:{"Engine Content",ShapeFolder,"Engine Content/Materials","Engine Content/Environments","Engine Content/Lights","Installed Collections"})
                 directories.emplace_back(folder);
@@ -791,7 +828,7 @@ namespace GEngine::Editor
             for(int i=0;i<int(Lights.size());++i)
                 next.push_back({{0,std::string("engine://light/")+Lights[i]},Kind::Light,Lights[i],i,"Engine Content/Lights","Engine resource"});
             next.push_back({{0,"engine://materials/default"},Kind::Material,"Default surface",0,"Engine Content/Materials","Engine resource"});
-            next.insert(next.end(),installedEnvironments.begin(),installedEnvironments.end());
+            next.insert(next.end(),environments.begin(),environments.end());
             std::ranges::sort(next,{},&Item::label);
             std::ranges::sort(directories);
             directories.erase(std::unique(directories.begin(),directories.end()),directories.end());
@@ -803,7 +840,7 @@ namespace GEngine::Editor
             if(!initialInventory || refresh)return;
             directories=std::move(partial.directories);directories.emplace_back("Assets");
             items=std::move(partial.scenes);
-            IncludeEngine(items);
+            IncludeEngine(items,directories,installedEnvironments);
             ++generation;
         }
         void Refresh()
@@ -813,6 +850,9 @@ namespace GEngine::Editor
                 inventoryStop=std::make_shared<std::atomic_bool>(false);
                 inventory=std::make_shared<InventoryWork>();
                 inventory->project=doc.Project();inventory->stop=inventoryStop;
+                inventory->untitled=doc.Untitled();
+                inventory->environments=installedEnvironments;
+                inventory->collection=collection;
                 rootFolders=inventory->roots.get_future();allFolders=inventory->tree.get_future();
                 refresh=false;
             }
@@ -825,6 +865,8 @@ namespace GEngine::Editor
                 inventoryTask.reset();
             ShowFolders(rootFolders);ShowFolders(allFolders);
             if(inventoryStep.wait_for(std::chrono::seconds(0))!=std::future_status::ready || !inventoryStep.get())return;
+            // A Save As can change which scene needs an explicit entry.
+            if(inventory->untitled!=doc.Untitled() || inventory->project.startupScene!=doc.Project().startupScene)refresh=true;
             auto listing=std::move(inventory->listing);
             inventory.reset();inventoryStop.reset();
             // An asset changed during discovery. Keep the old catalogue until its replacement is ready.
@@ -832,31 +874,13 @@ namespace GEngine::Editor
             initialInventory=false;
             auto& next=listing.items;
             if(!listing.diagnostic.empty())diagnostic=listing.diagnostic;
-            for(const auto& item:next){
-                auto before=stamps.find(item.ref.uri),now=listing.stamps.find(item.ref.uri);
-                if(before!=stamps.end() && now!=listing.stamps.end() && before->second!=now->second){thumbs.Invalidate(item.ref,false);textureInfo.erase(item.ref.uri);}
+            if(!stamps.empty())for(const auto& item:next){
+                const auto before=stamps.find(item.ref.uri);
+                if(before==stamps.end())continue;
+                const auto now=listing.stamps.find(item.ref.uri);
+                if(now!=listing.stamps.end() && before->second!=now->second){thumbs.Invalidate(item.ref,false);textureInfo.erase(item.ref.uri);}
             }
             stamps=std::move(listing.stamps);directories=std::move(listing.directories);
-            directories.emplace_back("Assets");
-            if(collection){
-                std::set<std::string> folders;
-                for(const auto& asset:collection->assets){
-                    const auto physical=PathFromUtf8(asset.ref.uri.substr(10));
-                    auto kind=physical.extension()==".gemodel"?Kind::Model:physical.extension()==".getexture"?Kind::Texture:Kind::Material;
-                    auto relative=physical.parent_path();
-                    if(kind!=Kind::Texture)relative=relative.parent_path();
-                    fs::path path=fs::path("Installed Collections")/"StarterAssetLibrary"/relative;
-                    const auto folder=Utf8(path);
-                    for(;!path.empty();path=path.parent_path())folders.insert(Utf8(path));
-                    next.push_back({{asset.ref.id,Descriptor::CollectionUri(asset.ref.uri)},kind,asset.title,0,folder,"Installed collection",&collection->source});
-                }
-                directories.insert(directories.end(),folders.begin(),folders.end());
-            }
-            if(!doc.Untitled() && std::ranges::none_of(next,[&](const auto& asset){return asset.ref.uri==doc.Project().startupScene;})){
-                const auto scenePath=PathFromUtf8(doc.Project().startupScene.substr(10));
-                next.push_back({{0,doc.Project().startupScene},Kind::Scene,Utf8(scenePath.stem()),0,Utf8(scenePath.parent_path()),"Project scene"});
-            }
-            IncludeEngine(next);
             items.swap(next);counts.fill(0);
             for(const auto& item:items)
                 if(item.semantic!="Project copy")++counts[int(item.kind)];
@@ -1730,6 +1754,13 @@ namespace GEngine::Editor
         ImGui::BeginDisabled(!settings.iblEnabled);
         changed|=number(EnvironmentValue::Ibl,"IBL intensity",settings.iblIntensity,.02f,0,8,1,"%.2f");
         ImGui::EndDisabled();
+        D::WorldSubheading("Indirect Lighting");
+        const bool hasTransport=!settings.AllowsLocalDiffuseBounce();
+        ImGui::BeginDisabled(hasTransport);
+        changed|=E::Check("Bounce local light",settings.localDiffuseBounce,hasTransport ?
+            "This view already has a lighting provider." :
+            "Estimate up to two diffuse bounces from directional, point and spot lights in a static layout. Light edits reuse compatible visibility. Geometry changes rebuild the field. Unsupported scenes retain direct lighting.");
+        ImGui::EndDisabled();
         D::WorldSubheading("Shared Environment Transform");
         changed|=number(EnvironmentValue::Rotation,"Environment rotation",settings.skyDegrees,.35f,-180,180,0,"%.1f deg");
         if(changed)Check(s.doc.SetViewSettings(settings),message);
@@ -1945,6 +1976,8 @@ namespace GEngine::Editor
             if(Choice("Material kind",f.kind,std::array{"Standard","Unlit","Masked","Transparent","Debug"})){
                 dirty=true;
                 if(f.kind!=MaterialKind::Transparent)f.blend=TransparentBlend::StraightAlpha;
+                if(f.kind!=MaterialKind::Standard && f.kind!=MaterialKind::Transparent)f.response.reset();
+                if(f.kind==MaterialKind::Transparent && f.response)f.response->diffuseTransmission=0;
                 lit=f.kind!=MaterialKind::Debug && f.kind!=MaterialKind::Unlit;
                 if(!lit){
                     MaterialAuthoringDesc defaults;
@@ -1972,7 +2005,10 @@ namespace GEngine::Editor
             }
         }
         if(D::Section("Advanced",D::Icon::Settings,false)){
-            dirty|=ImGui::Checkbox("Double sided",&f.doubleSided);
+            if(ImGui::Checkbox("Double sided",&f.doubleSided)){
+                dirty=true;
+                if(!f.doubleSided && f.response)f.response->diffuseTransmission=0;
+            }
             if(lit){
                 dirty|=Choice("Normal map convention",f.normalConvention,std::array{"Negative Y","Positive Y"});
                 if(m.bindings[static_cast<size_t>(ModelTextureUse::Normal)] && f.mapping==TextureMappingMode::UV)
@@ -1980,9 +2016,32 @@ namespace GEngine::Editor
                 dirty|=E::XYZ("Dielectric reflectance",f.dielectricReflectance.data(),.04f,.005f,"Normal-incidence linear RGB reflectance",E::Numeric::Closed(0.f,1.f));
             }
         }
+        if((f.kind==MaterialKind::Standard || f.kind==MaterialKind::Transparent) && f.mapping==TextureMappingMode::UV &&
+           D::Section("Surface response",D::Icon::Materials,false)){
+            bool enabled=f.response.has_value();
+            if(ImGui::Checkbox("Filtered UV response",&enabled)){
+                if(enabled)f.response.emplace();else f.response.reset();
+                dirty=true;
+            }
+            if(f.response){
+                auto& r=*f.response;
+                const auto unit=E::Numeric::Closed(0.f,1.f);
+                dirty|=E::XYZ("Linear RGB gain",r.colorGain.data(),1.f,.01f,"After filtering",E::Numeric::Closed(0.f,64.f));
+                dirty|=E::Number("Color ceiling",r.colorCeiling,.01f,nullptr,unit);
+                dirty|=E::Number("Roughness bias",r.roughnessBias,.01f,"After roughness scale",E::Numeric::Closed(-1.f,1.f));
+                dirty|=E::Number("Roughness floor",r.roughnessFloor,.01f,nullptr,unit);
+                dirty|=E::Number("Fabric sheen",r.sheen,.01f,nullptr,unit);
+                dirty|=E::Number("Sheen roughness",r.sheenRoughness,.01f,nullptr,unit);
+                if(f.doubleSided && f.kind==MaterialKind::Standard)
+                    dirty|=E::Number("Diffuse transmission",r.diffuseTransmission,.01f,"Two-sided sheet mix",unit);
+            }
+        }
         if(f.kind==MaterialKind::Debug)return;
         if(D::Section("UV and mapping",D::Icon::Grid,false)){
-            dirty|=Choice("Mapping",f.mapping,std::array{"UV","Triplanar"});
+            if(Choice("Mapping",f.mapping,std::array{"UV","Triplanar"})){
+                if(f.mapping!=TextureMappingMode::UV)f.response.reset();
+                dirty=true;
+            }
             dirty|=E::Number("Tile U",f.uvTiling[0],.01f);dirty|=E::Number("Tile V",f.uvTiling[1],.01f);
             if(f.mapping==TextureMappingMode::Triplanar){
                 dirty|=E::Number("Projection scale",f.projectionScale.value,.01f);

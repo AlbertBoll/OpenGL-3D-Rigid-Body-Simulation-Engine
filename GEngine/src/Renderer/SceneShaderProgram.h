@@ -23,6 +23,8 @@ namespace GEngine::SceneShaders
         // Opt in only for a known compute kernel with no sampler aliases.
         // Its importer dispatch has zero groups and no scene bindings.
         bool prepareDispatch{};
+        // View-dependent replay variants transfer to their actual consumer.
+        bool replay{};
         // A custom recipe first validates the authored interface, then applies
         // the same material packing adapter as its initial publication.
         std::function<void(Variant&)> materialPack;
@@ -46,7 +48,8 @@ namespace GEngine::SceneShaders
     Asset::ShaderCreationResult Create(const Recipe&, std::string* geometry = nullptr);
     Asset::ShaderCreationResult CreateFromFiles(std::span<const std::string> paths);
     // Called by resumable loading paths. False means retry next frame.
-    std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe>);
+    // Replay can claim its entire verified batch without packing it again.
+    std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe>, std::span<Asset::Shader*> claim = {});
     void AppendViewMaterials(std::vector<Recipe>&);
     void AppendPostProcessing(std::vector<Recipe>&);
     std::uint64_t CoverageRevision() noexcept;

@@ -27,6 +27,7 @@ namespace GEngine {
     struct EnvironmentGeneration;
     struct FrameSubmissionDesc;
     struct PreparedDirectionalLightmap;
+    struct PreparedReflectionVisibility;
     struct DirectionalLightmap;
     struct HighFidelityLighting;
     struct LightmapDrawRange;
@@ -179,6 +180,11 @@ namespace GEngine::Project
     struct ReflectionVisibilityReference
     {
         std::string uri, sha256;
+        std::string radianceSha256;
+        std::string RadianceUri() const {
+            if(radianceSha256.empty() || !uri.starts_with("project://Assets/") || !uri.ends_with(".gerv"))return {};
+            return uri.substr(0,uri.size()-5)+".gerc";
+        }
         bool operator==(const ReflectionVisibilityReference&) const = default;
     };
     struct DirectionalLightmapReference
@@ -292,6 +298,22 @@ namespace GEngine::Project
         static Result<std::unique_ptr<SceneDocument>> StageSandbox(Descriptor, EngineContext&);
         Result<void> AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap = {},
                                       bool optionalMapUnavailable = false);
+        // Optional, after the Editor has admitted an inspection-only preview.
+        Result<void> BeginOpeningPreview();
+        // Supply the immutable inputs on the first step only. Until completion
+        // the staged document owns every pending store. Only the neutral
+        // inspection path may use the hierarchy before lighting completes.
+        Result<bool> AdvanceOpeningView(std::shared_ptr<PreparedDirectionalLightmap> = {},
+            bool optionalMapUnavailable = false, std::shared_ptr<PreparedReflectionVisibility> = {});
+        // Zero steps keeps the surface file estimate until verified transfers.
+        struct OpeningPreviewSlice {
+            unsigned pageSteps{};
+            size_t remainingPeak{}, verifiedBytes{}, totalBytes{};
+        };
+        std::optional<OpeningPreviewSlice> OpeningPreviewWork() const noexcept;
+        // Installed payload of this view, for first-use planning only.
+        size_t LightingStorageBytes() const noexcept;
+        bool StopOpeningView() noexcept;
         // Read saved authoring on a worker. Only the graphics owner admits the isolated preview.
         static Result<SceneContents> ReadPreview(const Descriptor&,std::string_view uri);
         Result<std::unique_ptr<SceneDocument>> BeginPreview(std::string uri,SceneContents&& saved,
@@ -305,7 +327,7 @@ namespace GEngine::Project
         // before resuming the document, including a partial preparation.
         struct ParkedLighting { size_t gpu{}, backing{}; };
         std::optional<ParkedLighting> ParkOpeningLighting(size_t backingLimit);
-        Result<void> RestoreOpeningLighting();
+        Result<bool> RestoreOpeningLighting();
         Result<bool> AdmitOpeningStep(bool includePhysics=true, PreviewBindings* preview=nullptr);
         ~SceneDocument();
         SceneDocument(const SceneDocument&) = delete;
@@ -441,7 +463,9 @@ namespace GEngine::Project
         void MarkPostRevision(std::uint64_t nextRevision);
         void ApplyViewRevision(const SceneViewSettings&,std::uint64_t nextRevision);
         float maximumAnisotropy_=1.f, effectiveAnisotropy_=1.f;
-        Result<void> ApplyViewResources(const SceneViewSettings&,bool opening=false,
+        Result<void> ApplyViewResources(const SceneViewSettings&);
+        Result<bool> StepOpeningView(std::shared_ptr<PreparedDirectionalLightmap>,bool optionalMapUnavailable);
+        Result<bool> StepViewResources(const SceneViewSettings&,bool opening,
             std::shared_ptr<PreparedDirectionalLightmap> prepared={});
         bool MatchesLightmapScene(std::string_view bakedScene,const SceneViewSettings&) const;
         bool ResolveLightmapRanges(const DirectionalLightmap&,const HighFidelityLighting*,

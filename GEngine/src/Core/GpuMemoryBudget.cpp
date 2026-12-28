@@ -5,6 +5,9 @@
 #include "Core/Utf8Path.h"
 #include <algorithm>
 #include <fstream>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
+#pragma comment(lib,"dxgi.lib")
 
 namespace GEngine
 {
@@ -34,6 +37,34 @@ namespace GEngine
             }
         };
         thread_local PeakCapture capture;
+
+        // The Windows budget is per process and node. Only use a direct
+        // match to the active GL device. No driver-name inference, graphics
+        // device creation, reservation, or fallback to an arbitrary adapter.
+        void ConstrainLocalBudget(GpuGrowthRoom& room) noexcept
+        {
+            if (!GLAD_GL_EXT_memory_object_win32 || !glGetUnsignedBytevEXT) return;
+            LUID id{};
+            GLint mask{};
+            glGetUnsignedBytevEXT(GL_DEVICE_LUID_EXT, reinterpret_cast<GLubyte*>(&id));
+            glGetIntegerv(GL_DEVICE_NODE_MASK_EXT, &mask);
+            if ((!id.HighPart && !id.LowPart) || mask != 1) return;
+            using Microsoft::WRL::ComPtr;
+            thread_local ComPtr<IDXGIAdapter3> adapter;
+            thread_local LUID bound{};
+            if (!adapter || id.HighPart != bound.HighPart || id.LowPart != bound.LowPart) {
+                ComPtr<IDXGIFactory4> factory;
+                if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return;
+                ComPtr<IDXGIAdapter3> next;
+                if (FAILED(factory->EnumAdapterByLuid(id,IID_PPV_ARGS(&next)))) return;
+                adapter = std::move(next);
+                bound = id;
+            }
+            DXGI_QUERY_VIDEO_MEMORY_INFO local{};
+            if (SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)))
+                room.ConstrainLocal(local.Budget, local.CurrentUsage, usage.live);
+            else adapter.Reset();
+        }
         // Engine contexts on this adapter use a single graphics owner. A capacity query
         // at the first allocation is sufficient; board-wide occupancy is separate telemetry.
         void InitializeLimit() noexcept {
@@ -63,19 +94,21 @@ namespace GEngine
             const bool protect = usage.dedicatedCapacityKnown || lighting > StaticLighting::Legacy ||
                 incomingLighting > StaticLighting::Legacy - std::min(lighting, StaticLighting::Legacy);
             GpuGrowthRoom room;
-            room.reserve = protect ? usage.limit / 8 : 0;
-            const auto remaining = usage.limit - usage.live;
+            room.reserve = usage.dedicatedCapacityKnown ? StaticLighting::DeviceReserve(usage.limit) :
+                protect ? usage.limit / 8 : 0;
+            const auto remaining = usage.limit - std::min(usage.live,usage.limit);
             room.logical = remaining - std::min(remaining, room.reserve);
             room.available = room.logical;
             if (sampleDevice && (protect || planning) && GLAD_GL_NVX_gpu_memory_info)
             {
                 GLint current{};
                 glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &current);
-                room.sampled = current >= 0;
                 room.device = std::uint64_t(std::max(0, current)) * 1024;
+                room.sampled = current >= 0 && (!usage.dedicatedCapacityKnown || room.device <= usage.limit);
                 if (protect || room.sampled)
                     room.available = std::min(room.logical, room.device - std::min(room.device, room.reserve));
             }
+            if (sampleDevice) ConstrainLocalBudget(room);
             return room;
         }
     }
@@ -101,6 +134,10 @@ namespace GEngine
                         << room.logical << ',' << room.sampled << ',' << room.device << ',' << room.reserve << ','
                         << available << ',' << (bytes <= available) << ',' << SDL_GetPerformanceCounter()
                         << ',' << SDL_GetPerformanceFrequency() << '\n';
+                    if (room.localBudget)
+                        std::ofstream(PathFromUtf8(path),std::ios::app)
+                            << "local-budget," << usage.live << ',' << room.localUsage << ',' << room.localBudget
+                            << ',' << room.available << ',' << SDL_GetPerformanceCounter() << '\n';
                 } catch (...) { /* Diagnostics never affect admission. */ }
             }
         }

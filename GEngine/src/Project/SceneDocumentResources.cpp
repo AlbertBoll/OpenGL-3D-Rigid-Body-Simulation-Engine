@@ -29,6 +29,7 @@
 #include <thread>
 #include <atomic>
 #include <chrono>
+#include "../Core/OpeningTrace.h"
 #include "../Renderer/HighFidelityLighting.inl"
 
 namespace GEngine::Project
@@ -66,6 +67,7 @@ namespace GEngine::Project
         std::shared_ptr<const IrradianceField> irradianceField;
         std::shared_ptr<const ReflectionVisibility> reflectionVisibility;
         std::map<std::tuple<Asset::MeshHandle,uint64_t,unsigned>,ReflectionVisibility::Digest> reflectionShapes;
+        std::vector<EntityRenderId> movingShadowBoxes;
         std::uint64_t checkedReflectionRevision{};
         bool reflectionMatches{};
         std::shared_ptr<const DirectionalLightmap> lightmap;
@@ -81,6 +83,7 @@ namespace GEngine::Project
             Descriptor project;
             std::filesystem::path basePath,visibilityPath;
             std::string visibilityPin;
+            std::optional<ReflectionVisibility::RadianceFile> radiance;
             size_t limit{};
             std::shared_ptr<PreparedDirectionalLightmap> base;
             std::shared_ptr<const std::vector<unsigned char>> visibility;
@@ -91,15 +94,28 @@ namespace GEngine::Project
                     if(prepared && DirectionalLightmap::RecoverableBytes(**prepared))base=std::move(*prepared);
                 }
                 if(visibilityPath.empty() || stop.stop_requested())return;
-                std::ifstream file(visibilityPath,std::ios::binary|std::ios::ate);
-                const std::streamoff n=file.tellg();
-                if(!file || n<=0 || size_t(n)>limit+256)return;
-                auto bytes=std::make_shared<std::vector<unsigned char>>(size_t(n));
-                SurfaceFile::Digest digest{};
-                file.seekg(0);
-                if(file.read(reinterpret_cast<char*>(bytes->data()),n) && file.peek()==EOF &&
-                   BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,bytes->data(),ULONG(n),digest.data(),32)>=0 &&
-                   SurfaceFile::Hex(digest)==visibilityPin)visibility=std::move(bytes);
+                auto retain=[&](const auto& path,const auto& key,size_t available)
+                    -> std::shared_ptr<const std::vector<unsigned char>> {
+                    if(stop.stop_requested())return {};
+                    std::ifstream file(path,std::ios::binary|std::ios::ate);
+                    const std::streamoff n=file.tellg();
+                    if(!file || n<=0 || size_t(n)>available)return {};
+                    auto bytes=std::make_shared<std::vector<unsigned char>>(size_t(n));
+                    SurfaceFile::Digest digest{};
+                    file.seekg(0);
+                    if(file.read(reinterpret_cast<char*>(bytes->data()),n) && file.peek()==EOF &&
+                       BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,bytes->data(),ULONG(n),digest.data(),32)>=0 &&
+                       SurfaceFile::Hex(digest)==key)return bytes;
+                    return {};
+                };
+                // The two headers and all 32 origin and emitter records fit
+                // in 2 KiB. Only park a complete, recoverable pair.
+                const auto total=limit+2048;
+                visibility=retain(visibilityPath,visibilityPin,total);
+                if(visibility && radiance){
+                    radiance->bytes=retain(radiance->path,radiance->sha256,total-visibility->size());
+                    if(!radiance->bytes)visibility.reset();
+                }
             }
         };
         struct LightingChange {
@@ -115,19 +131,21 @@ namespace GEngine::Project
             bool inputsCurrent{};
             std::shared_ptr<HighFidelityLighting::Prepared> prepared;
             std::unique_ptr<OpeningBackup> backup;
+            std::unique_ptr<HighFidelityLighting::Upload> restoring;
             std::optional<Error> error;
-            std::atomic<bool> done{};
+            std::atomic<bool> stagingReserved{},done{};
             // Destroy first. A cancel or document close joins before releasing
             // immutable inputs, worker outputs or the last GPU owner.
             std::jthread worker;
-            void Start(std::filesystem::path path,std::string pin,std::string basePin,bool preferCompact) {
-                worker=std::jthread([this,path=std::move(path),pin=std::move(pin),basePin=std::move(basePin),preferCompact]
+            void Start(std::filesystem::path path,std::string pin,std::string basePin,bool preferCompact,
+                       bool opening=false) {
+                worker=std::jthread([this,path=std::move(path),pin=std::move(pin),basePin=std::move(basePin),preferCompact,opening]
                                     (std::stop_token stop){
                     try {
                         if(quality!=LightingQuality::Standard){
                             const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
                             auto result=HighFidelityLighting::Prepare(path,pin,basePin,*map,
-                                quality==LightingQuality::Balanced,shared,stop,preferCompact);
+                                quality==LightingQuality::Balanced,shared,stop,preferCompact,opening ? &stagingReserved : nullptr);
                             if(result)prepared=std::move(*result);
                             else error=result.error();
                         }
@@ -135,7 +153,9 @@ namespace GEngine::Project
                         // Its identity comes from the verified file digests,
                         // independent of any subsequent edits to source assets.
                         if(backup && prepared && !stop.stop_requested())backup->Prepare(basePin,stop);
-                        if(!backup && !error && !stop.stop_requested()){
+                        // During opening the verified GELM carries inputsCurrent
+                        // and the transaction watches its dependencies through publication.
+                        if(!opening && !backup && !error && !stop.stop_requested()){
                             inputsCurrent=map->InputsMatch([&]{return stop.stop_requested();});
                             if(!inputsCurrent && quality!=LightingQuality::Standard)
                                 error=Error{ErrorCode::Conflict,path,"Surface lighting needs the current baked assets."};
@@ -148,6 +168,17 @@ namespace GEngine::Project
             }
         };
         std::unique_ptr<LightingChange> lightingChange, outgoingLighting, mixed;
+        struct OpeningView {
+            std::uint64_t revision{},epoch{};
+            bool optionalMapUnavailable{}, previewOnly{};
+            std::shared_ptr<PreparedDirectionalLightmap> directory;
+            std::shared_ptr<PreparedReflectionVisibility> depth;
+            std::shared_ptr<const ReflectionVisibility> visibility;
+            std::shared_ptr<const IrradianceField> field;
+            std::unique_ptr<LightingChange> lighting;
+            std::unique_ptr<HighFidelityLighting::Upload> upload;
+        };
+        std::unique_ptr<OpeningView> openingView;
         bool mixedPending{};
         struct Sky {
             SceneRenderResources* resources{};
@@ -575,13 +606,16 @@ namespace GEngine::Project
         target.irradianceField=providers_->irradianceField;
         target.reflectionVisibility=target.environmentLighting ? providers_->reflectionVisibility : nullptr;
         target.reflectionGeometryCurrent=false;
+        target.movingShadowBoxes={};
         if(target.reflectionVisibility && target.reflectionVisibility->staticGeometry){
             if(providers_->checkedReflectionRevision!=revision_){
                 providers_->reflectionMatches=ReflectionBakeMatches(*this,providers_->models,providers_->materials,
-                    *target.reflectionVisibility->staticGeometry,providers_->reflectionShapes);
+                    *target.reflectionVisibility->staticGeometry,providers_->reflectionShapes,providers_->movingShadowBoxes);
                 providers_->checkedReflectionRevision=revision_;
             }
             target.reflectionGeometryCurrent=providers_->reflectionMatches;
+            if(target.reflectionGeometryCurrent && target.reflectionVisibility->returns)
+                target.movingShadowBoxes=providers_->movingShadowBoxes;
         }
         const bool hasField=bool(target.irradianceField);
         const auto receiver=ActiveIndirectReceiver();
@@ -630,6 +664,11 @@ namespace GEngine::Project
         target.showUnsupportedIrradiance=hasField && contents_.view.irradianceField->showUnsupported;
         const auto& probe=contents_.view.localProbe;
         if(!target.environmentLighting || !probe || !probe->Active())return;
+        // A static scene capture also encodes the authored sources. Do not
+        // fall back to the old single capture when those inputs are stale.
+        if(target.reflectionVisibility && target.reflectionVisibility->returns &&
+           (!target.reflectionGeometryCurrent || !target.directionalLightmap ||
+            providers_->assetReloadPending))return;
         auto receivers=Resources().LocalProbeReceivers(base);
         if(receivers.empty())return;
         if(auto generation=LocalProbeProducts(*probe)){
@@ -828,7 +867,111 @@ namespace GEngine::Project
     Result<void> SceneDocument::AdmitOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap,
                                                   bool optionalMapUnavailable)
     {
-        if (!resources_ || runtime_)
+        if(providers_->openingView)
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"An incremental opening is already active."});
+        auto done=StepOpeningView(std::move(lightmap),optionalMapUnavailable);
+        if(!done)return std::unexpected(done.error());
+        return {};
+    }
+
+    Result<void> SceneDocument::BeginOpeningPreview()
+    try {
+        const auto& view=contents_.view;
+        if(!resources_ || runtime_ || providers_->openingView || view.MixedSurface() ||
+           view.lightingQuality==LightingQuality::Standard || !view.ValidLighting() || !view.ValidFilters())
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"No staged inspection view."});
+        auto sampler=Manager::AssetsManager::GetSampler(WorldTextureSampler(view.anisotropy,unsigned(view.textureDetail)));
+        if(!sampler)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,sampler.error().message});
+        auto actual=Manager::AssetsManager::ResolveSampler(*sampler);
+        if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
+        auto state=std::make_unique<Providers::OpeningView>();
+        state->revision=revision_;
+        state->epoch=providers_->inputEpoch;
+        state->previewOnly=true;
+        runtime_=std::make_unique<Runtime>();
+        resources_->SetWorldTextureSampler(*sampler);
+        effectiveAnisotropy_=(*actual)->Description().maxAnisotropy;
+        providers_->openingView=std::move(state);
+        return {};
+    } catch(const std::exception& e) {
+        return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
+    }
+
+    Result<bool> SceneDocument::AdvanceOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap,
+        bool optionalMapUnavailable,std::shared_ptr<PreparedReflectionVisibility> depth)
+    try {
+        auto& state=providers_->openingView;
+        if(state && (revision_!=state->revision || providers_->inputEpoch!=state->epoch))
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Opening lighting inputs changed."});
+        if(!state || state->previewOnly){
+            if(!state)state=std::make_unique<Providers::OpeningView>();
+            state->revision=revision_;
+            state->epoch=providers_->inputEpoch;
+            state->previewOnly=false;
+            state->optionalMapUnavailable=optionalMapUnavailable;
+            state->directory=std::move(lightmap);
+            state->depth=std::move(depth);
+        }else if(lightmap || depth || optionalMapUnavailable)
+            return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Opening lighting inputs changed."});
+        if(state->lighting && !state->lighting->done.load(std::memory_order_acquire))return false;
+        // Resume the same pinned bytes without resolving paths, looking up
+        // samplers or recomputing the view for every transfer page.
+        if(state->upload){
+            OpeningTrace::Scope timer{"surface-slice"};
+            auto ready=state->upload->Advance(true);
+            if(!ready || !*ready)return ready;
+            OpeningTrace::Mark("surface-complete",unsigned(state->upload->total));
+        }
+        auto done=StepOpeningView({},state->optionalMapUnavailable);
+        if(done && *done)state.reset();
+        return done;
+    } catch(const std::exception& e) {
+        return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
+    }
+
+    std::optional<SceneDocument::OpeningPreviewSlice> SceneDocument::OpeningPreviewWork() const noexcept
+    {
+        const auto& state=providers_->openingView;
+        if(!runtime_ || !state || revision_!=state->revision || providers_->inputEpoch!=state->epoch)return {};
+        if(state->previewOnly)return OpeningPreviewSlice{};
+        if(!state->lighting ||
+           !state->lighting->stagingReserved.load(std::memory_order_acquire))return {};
+        if(!state->upload)return OpeningPreviewSlice{};
+        const auto& upload=*state->upload;
+        // Give an allocation-only tick to the driver. All acquired stores
+        // are already charged. Retain the remaining peak including scratch.
+        if(!upload.pageSteps)return {};
+        // A store is charged in full on allocation. Only its compared
+        // prefix counts as verified while a copy or fence is pending.
+        const size_t unchecked=upload.page ? upload.jobs[upload.current].Bytes()-upload.page->offset : 0;
+        return OpeningPreviewSlice{upload.pageSteps,upload.peak-upload.acquired,
+                                   upload.acquired-unchecked,upload.total};
+    }
+
+    size_t SceneDocument::LightingStorageBytes() const noexcept
+    {
+        const auto& p=*providers_;
+        // The surface retains the same base map. Include its grid and
+        // detail once, without counting either reference to the base twice.
+        return (p.lightmap ? p.lightmap->charge.Bytes() : 0) +
+               (p.highFidelity ? p.highFidelity->DeviceBytes() : 0) +
+               (p.reflectionVisibility ? p.reflectionVisibility->charge.Bytes() : 0) +
+               (p.irradianceField ? p.irradianceField->charge.Bytes() : 0);
+    }
+
+    bool SceneDocument::StopOpeningView() noexcept
+    {
+        const auto& state=providers_->openingView;
+        if(!state || !state->lighting)return true;
+        state->lighting->worker.request_stop();
+        return state->lighting->done.load(std::memory_order_acquire);
+    }
+
+    Result<bool> SceneDocument::StepOpeningView(std::shared_ptr<PreparedDirectionalLightmap> lightmap,
+                                                bool optionalMapUnavailable)
+    {
+        const auto& state=providers_->openingView;
+        if (!resources_ || (runtime_ && !state))
             return std::unexpected(Error{ErrorCode::Conflict, project_.file, "No staged scene view."});
         if(contents_.view.MixedSurface()){
             if(!contents_.view.ValidLighting())
@@ -837,7 +980,7 @@ namespace GEngine::Project
             live.directionalLightmap.reset();
             live.lightingQuality=LightingQuality::Standard;
             live.lightingSha256.clear();
-            if(auto applied=ApplyViewResources(live,true);!applied)return applied;
+            if(auto applied=StepViewResources(live,true);!applied || !*applied)return applied;
             providers_->mixedPending=contents_.view.lightingQuality==LightingQuality::HighFidelity;
             if(auto& logger=Log::GetCoreLogger();logger && providers_->mixedPending)
                 logger->info("Mixed surface pending outgoing retirement. Live lighting in trial view.");
@@ -846,10 +989,10 @@ namespace GEngine::Project
             // Keep the authored reference for inspection, save and reopen.
             auto live=contents_.view;
             live.directionalLightmap.reset();
-            if(auto applied=ApplyViewResources(live,true);!applied)return applied;
-        }else if (auto applied = ApplyViewResources(contents_.view, true, std::move(lightmap)); !applied) return applied;
-        runtime_ = std::make_unique<Runtime>();
-        return {};
+            if(auto applied=StepViewResources(live,true);!applied || !*applied)return applied;
+        }else if (auto applied = StepViewResources(contents_.view, true, std::move(lightmap)); !applied || !*applied) return applied;
+        if (!runtime_) runtime_ = std::make_unique<Runtime>();
+        return true;
     }
 
     Result<bool> SceneDocument::AdmitOpeningHierarchyStep(PreviewBindings& preview)
@@ -882,15 +1025,22 @@ namespace GEngine::Project
             if (!runtime_) return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Scene view not admitted."});
             const auto n=contents_.entities.size();
             const auto index=openingCursor_;
+            if(providers_->openingView && (!preview || index>=3*n || !OpeningPreviewWork()))
+                return std::unexpected(Error{ErrorCode::Conflict,project_.file,"Opening lighting is still pending."});
             if(index>3*n)return true;
             Result<void> step;
             if(index==3*n){
                 if (preview && !preview->pending.empty())
                     return std::unexpected(Error{ErrorCode::Conflict, project_.file, "Unresolved preview material " + preview->pending.begin()->first});
-                if(providers_->highFidelity &&
-                   !ResolveLightmapRanges(*providers_->lightmap,providers_->highFidelity.get(),providers_->lightmapDraws))
-                    return std::unexpected(Error{ErrorCode::Conflict,project_.file,"High Fidelity geometry or material does not match the bake."});
-                if(includePhysics)step=InitializePhysics(Scene(),contents_);
+                if(providers_->highFidelity){
+                    OpeningTrace::Scope timer{"baked-ranges"};
+                    if(!ResolveLightmapRanges(*providers_->lightmap,providers_->highFidelity.get(),providers_->lightmapDraws))
+                        return std::unexpected(Error{ErrorCode::Conflict,project_.file,"High Fidelity geometry or material does not match the bake."});
+                }
+                if(includePhysics){
+                    OpeningTrace::Scope timer{"opening-physics"};
+                    step=InitializePhysics(Scene(),contents_);
+                }
                 providers_->checkedReflectionRevision=0;
                 providers_->checkedLightmapRevision=0;
             }
@@ -901,7 +1051,21 @@ namespace GEngine::Project
                     return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,e.name+": invalid parent"});
             }else{
                 const auto& e=contents_.entities[index-2*n];
-                if(e.model)step=BindModel(*runtime_,e,preview);
+                if(e.model){
+                    step=BindModel(*runtime_,e,preview);
+                    // Spread indexed-position authentication across the existing
+                    // timed model slices. The final range and reflection checks
+                    // still resolve every draw, including its current revision.
+                    if(step && preview && (providers_->lightmap || providers_->openingView ||
+                        (providers_->reflectionVisibility && providers_->reflectionVisibility->staticGeometry))){
+                        const auto start=OpeningTrace::Tick();
+                        const auto& meshes=providers_->models.models.at(e.model->asset.uri).meshes;
+                        for(const auto& draw:runtime_->models.at(e.id).draws)
+                            if(draw.mesh<meshes.size())
+                                (void)MeshDepthShape(Resources(),meshes[draw.mesh],draw.primitive,providers_->reflectionShapes);
+                        if(start)OpeningTrace::Write("mesh-digest",start,OpeningTrace::Tick(),unsigned(index-2*n));
+                    }
+                }
             }
             if(!step)return std::unexpected(step.error());
             ++openingCursor_;
@@ -1957,6 +2121,13 @@ namespace GEngine::Project
                     if(auto path=ResolveProjectUri(project_.Root(),view.reflectionVisibility->uri)){
                         backup.visibilityPath=std::move(*path);
                         backup.visibilityPin=view.reflectionVisibility->sha256;
+                        if(!view.reflectionVisibility->radianceSha256.empty()){
+                            if(auto file=ResolveProjectUri(project_.Root(),view.reflectionVisibility->RadianceUri())){
+                                backup.radiance.emplace();
+                                backup.radiance->path=std::move(*file);
+                                backup.radiance->sha256=view.reflectionVisibility->radianceSha256;
+                            }else backup.visibilityPath.clear();
+                        }
                     }
                 }
             }
@@ -1966,8 +2137,7 @@ namespace GEngine::Project
         }
         if(!job->done.load(std::memory_order_acquire))return std::nullopt;
         const auto& data=job->prepared;
-        size_t gpu=surface->grid->geometry.charge.Bytes()+surface->grid->coefficients.charge.Bytes()+
-                         surface->detail.charge.Bytes();
+        size_t gpu=surface->DeviceBytes();
         if(job->error || !data || data->reuse || job->revision!=revision_ || job->map!=p.lightmap ||
            job->quality!=view.lightingQuality || data->panelsOnly!=surface->panelsOnly ||
            data->companion.digest!=surface->companion.digest || data->baseDigest!=surface->baseDigest ||
@@ -1982,7 +2152,10 @@ namespace GEngine::Project
         if(p.lightmap.use_count()!=3)backup.base.reset();
         if(p.reflectionVisibility.use_count()!=1)backup.visibility.reset();
         if(backup.base)backing+=DirectionalLightmap::RecoverableBytes(*backup.base);
-        if(backup.visibility)backing+=backup.visibility->capacity();
+        if(backup.visibility){
+            backing+=backup.visibility->capacity();
+            if(backup.radiance)backing+=backup.radiance->bytes->capacity();
+        }else backup.radiance.reset();
         if(backing>backingLimit)return keep();
         // Last owner, after the scene transfer fence. Destruction drains
         // and retires both the GL ledger and static lighting reservations.
@@ -2001,11 +2174,15 @@ namespace GEngine::Project
         return ParkedLighting{}; // Voluntary retirement, original still live.
     }
 
-    Result<void> SceneDocument::RestoreOpeningLighting()
+    Result<bool> SceneDocument::RestoreOpeningLighting()
     try {
         auto& p=*providers_;
         auto& job=p.outgoingLighting;
-        if(!job)return {};
+        if(!job)return true;
+        if(!job->done.load(std::memory_order_acquire)){
+            job->worker.request_stop();
+            return false;
+        }
         if(!p.highFidelity){
             const auto& view=contents_.view;
             if(job->revision!=revision_ || p.lightmap!=job->map || job->quality!=view.lightingQuality ||
@@ -2016,9 +2193,11 @@ namespace GEngine::Project
             // stores charged across a pressure retry and resume at the first
             // missing store. No reads from a mutable file during recovery.
             if(backup.visibility && !p.reflectionVisibility){
-                auto loaded=ReflectionVisibility::Load(backup.visibilityPath,backup.visibilityPin,backup.visibility);
+                auto loaded=ReflectionVisibility::Load(backup.visibilityPath,backup.visibilityPin,backup.visibility,
+                    backup.radiance ? &*backup.radiance : nullptr);
                 if(!loaded)return std::unexpected(loaded.error());
                 p.reflectionVisibility=std::move(*loaded);
+                return false;
             }
             if(backup.base && !p.lightmap){
                 const size_t reserved=p.reflectionVisibility?p.reflectionVisibility->charge.Bytes():0;
@@ -2027,17 +2206,24 @@ namespace GEngine::Project
                     budget-std::min(budget,reserved),backup.base);
                 if(!loaded)return std::unexpected(loaded.error());
                 job->map=p.lightmap=std::move(*loaded);
+                return false;
             }
             // Same allocation, limits, paged upload and full readback as
             // first admission. Failure leaves the pinned CPU data retryable.
-            auto result=HighFidelityLighting::Load(job->prepared->companion.path,view.lightingSha256,
-                view.directionalLightmap->sha256,job->map,job->quality==LightingQuality::Balanced,{},job->prepared,
-                project_.editor.preferCompact);
-            if(!result)return std::unexpected(result.error());
-            p.highFidelity=std::move(*result);
+            if(!job->restoring){
+                auto upload=HighFidelityLighting::Upload::Begin(job->prepared->companion.path,view.lightingSha256,
+                    view.directionalLightmap->sha256,job->map,job->quality==LightingQuality::Balanced,{},job->prepared,
+                    project_.editor.preferCompact);
+                if(!upload)return std::unexpected(upload.error());
+                job->restoring=std::move(*upload);
+            }
+            auto result=job->restoring->Advance(true);
+            if(!result){job->restoring.reset();return std::unexpected(result.error());}
+            if(!*result)return false;
+            p.highFidelity=std::move(job->restoring->candidate);
         }
         job.reset();
-        return {};
+        return true;
     } catch(const std::exception& e) {
         return std::unexpected(Error{ErrorCode::Limit,project_.file,e.what()});
     }
@@ -2176,8 +2362,8 @@ namespace GEngine::Project
         if(!job.done.load(std::memory_order_acquire))return false;
         if(job.error)return std::unexpected(*job.error);
         if(!job.programsReady)return false;
-        // Only this synchronous commit may consume the prepared graph. Replay,
-        // opening and direct API calls use the same verified loader inline.
+        // Only this synchronous commit may consume the prepared quality change.
+        // Direct edits and incremental opens use the same verified GL transfer.
         using Clock=Providers::LightingChange::Clock;
         const auto begin=Clock::now();
         auto result=[&] {
@@ -2238,7 +2424,14 @@ namespace GEngine::Project
         return {};
     }
 
-    Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value,bool opening,
+    Result<void> SceneDocument::ApplyViewResources(const SceneViewSettings& value)
+    {
+        auto applied=StepViewResources(value,false);
+        if(!applied)return std::unexpected(applied.error());
+        return {};
+    }
+
+    Result<bool> SceneDocument::StepViewResources(const SceneViewSettings& value,bool opening,
         std::shared_ptr<PreparedDirectionalLightmap> prepared)
     {
         if(!value.ValidLighting() || !value.ValidFilters())
@@ -2253,9 +2446,9 @@ namespace GEngine::Project
             live.directionalLightmap.reset();
             live.lightingQuality=LightingQuality::Standard;
             live.lightingSha256.clear();
-            if(auto applied=ApplyViewResources(live,opening);!applied)return applied;
+            if(auto applied=StepViewResources(live,opening);!applied || !*applied)return applied;
             providers_->mixedPending=value.lightingQuality==LightingQuality::HighFidelity;
-            return {};
+            return true;
         }
         Asset::SamplerHandle sampler{};
         float effective=effectiveAnisotropy_;
@@ -2266,17 +2459,32 @@ namespace GEngine::Project
             if(!actual)return std::unexpected(Error{ErrorCode::InvalidDocument,project_.file,actual.error().message});
             sampler=*cached;effective=(*actual)->Description().maxAnisotropy;
         }
-        auto visibility=providers_->reflectionVisibility;
+        auto* progress=opening ? providers_->openingView.get() : nullptr;
+        auto visibility=progress ? progress->visibility : providers_->reflectionVisibility;
         if(!value.reflectionVisibility)visibility.reset();
         else if(!visibility || value.reflectionVisibility!=contents_.view.reflectionVisibility){
             const auto& item=*value.reflectionVisibility;
             auto path=ResolveProjectUri(project_.Root(),item.uri);
             if(!path)return std::unexpected(path.error());
-            auto loaded=ReflectionVisibility::Load(*path,item.sha256);
+            std::optional<ReflectionVisibility::RadianceFile> companion;
+            if(!item.radianceSha256.empty()){
+                auto file=ResolveProjectUri(project_.Root(),item.RadianceUri());
+                if(!file)return std::unexpected(file.error());
+                companion.emplace();
+                companion->path=std::move(*file);
+                companion->sha256=item.radianceSha256;
+            }
+            OpeningTrace::Scope timer{"visibility"};
+            auto loaded=ReflectionVisibility::Load(*path,item.sha256,{},companion ? &*companion : nullptr,
+                                                   progress ? std::move(progress->depth) : nullptr);
             if(!loaded)return std::unexpected(loaded.error());
             visibility=std::move(*loaded);
+            if(progress){
+                progress->visibility=std::move(visibility);
+                return false; // Never stack two large texture allocations on one tick.
+            }
         }
-        auto field=providers_->irradianceField;
+        auto field=progress ? progress->field : providers_->irradianceField;
         const auto& ref=value.irradianceField;
         const auto& old=contents_.view.irradianceField;
         if(!value.UsesIrradianceField())field.reset();
@@ -2288,13 +2496,14 @@ namespace GEngine::Project
             auto loaded=IrradianceField::Load(*path,ref->sha256);
             if(!loaded)return std::unexpected(loaded.error());
             field=std::move(*loaded);
+            if(progress)progress->field=field;
         }
         const size_t lightingBudget=(field || visibility || value.directionalLightmap) ?
             StaticLighting::Device().Ceiling() : 0;
         const size_t reserved=(field?field->charge.Bytes():0)+(visibility?visibility->charge.Bytes():0);
         if(reserved>lightingBudget)
             return std::unexpected(Error{ErrorCode::Limit,project_.file,"Combined static lighting exceeds the configured device allowance."});
-        auto lightmap=providers_->lightmap;
+        auto lightmap=progress && progress->lighting ? progress->lighting->map : providers_->lightmap;
         if(committing)lightmap=deferred->map;
         else if(!value.directionalLightmap)lightmap.reset();
         else if(!lightmap || !contents_.view.directionalLightmap ||
@@ -2303,6 +2512,8 @@ namespace GEngine::Project
             const auto& item=*value.directionalLightmap;
             auto path=ResolveProjectUri(project_.Root(),item.uri);
             if(!path)return std::unexpected(path.error());
+            if(progress)prepared=std::move(progress->directory);
+            OpeningTrace::Scope timer{"lightmap"};
             auto loaded=DirectionalLightmap::Load(project_,*path,item.sha256,lightingBudget-reserved,std::move(prepared));
             if(!loaded){
                 if(!item.analyticIndirect)return std::unexpected(loaded.error());
@@ -2346,11 +2557,44 @@ namespace GEngine::Project
                (opening ? !lightmap->inputsCurrent : providers_->assetReloadPending ||
                 !(change?change->inputsCurrent:lightmap->InputsMatch())))
                 return std::unexpected(Error{ErrorCode::Conflict,*path,"Surface lighting needs a current bake for this scene."});
-            auto loaded=HighFidelityLighting::Load(*path,value.lightingSha256,value.directionalLightmap->sha256,
-                lightmap,value.lightingQuality==LightingQuality::Balanced,surface,change?change->prepared:nullptr,
-                project_.editor.preferCompact);
-            if(!loaded)return std::unexpected(loaded.error());
-            surface=std::move(*loaded);
+            const bool panels=value.lightingQuality==LightingQuality::Balanced;
+            const auto& basePin=value.directionalLightmap->sha256;
+            if(progress){
+                // Reuse the quality-change CPU worker. Its immutable map stays
+                // charged and owned here through the final verified upload.
+                auto& job=progress->lighting;
+                if(!job){
+                    auto next=std::make_unique<Providers::LightingChange>();
+                    next->map=lightmap;
+                    next->quality=value.lightingQuality;
+                    next->Start(*path,value.lightingSha256,basePin,project_.editor.preferCompact,true);
+                    job=std::move(next);
+                    // Only the staged runtime and its checked sampler are needed
+                    // for geometry. Publish lighting providers together below,
+                    // after the full verified transfer, keeping this hierarchy.
+                    resources_->SetWorldTextureSampler(sampler);
+                    effectiveAnisotropy_=effective;
+                    if(!runtime_)runtime_=std::make_unique<Runtime>();
+                    OpeningTrace::Mark("surface-queued");
+                    return false;
+                }
+                if(job->error)return std::unexpected(*job->error);
+                if(!progress->upload){
+                    OpeningTrace::Mark("surface-ready");
+                    if(!job->prepared)return std::unexpected(Error{ErrorCode::Conflict,*path,"Surface preparation cancelled."});
+                    auto upload=HighFidelityLighting::Upload::Begin(*path,value.lightingSha256,basePin,
+                        lightmap,panels,surface,std::move(job->prepared),project_.editor.preferCompact);
+                    if(!upload)return std::unexpected(upload.error());
+                    progress->upload=std::move(*upload);
+                    return false;
+                }
+                surface=std::move(progress->upload->candidate);
+            }else{
+                auto loaded=HighFidelityLighting::Load(*path,value.lightingSha256,basePin,lightmap,panels,
+                    surface,change?change->prepared:nullptr,project_.editor.preferCompact);
+                if(!loaded)return std::unexpected(loaded.error());
+                surface=std::move(*loaded);
+            }
             if(!opening){
                 const auto base=ResolveProjectUri(project_.Root(),value.directionalLightmap->uri);
                 std::vector<LightmapDrawRange> checked;
@@ -2374,9 +2618,9 @@ namespace GEngine::Project
         }
         if(applyTargets_ && (value.samples!=contents_.view.samples || value.bloom!=contents_.view.bloom ||
                             value.shadows!=contents_.view.shadows)){
-            if(auto applied=applyTargets_(value);!applied)return applied;
+            if(auto applied=applyTargets_(value);!applied)return std::unexpected(applied.error());
         }else if(value.samples!=contents_.view.samples && applySamples_)
-            if(auto applied=applySamples_(value.samples);!applied)return applied;
+            if(auto applied=applySamples_(value.samples);!applied)return std::unexpected(applied.error());
         if(!value.MixedSurface()){providers_->mixed.reset();providers_->mixedPending=false;}
         if(sampler){resources_->SetWorldTextureSampler(sampler);effectiveAnisotropy_=effective;}
         providers_->irradianceField=std::move(field);
@@ -2396,7 +2640,7 @@ namespace GEngine::Project
             providers_->lightmapInputsCurrent=lightmap && lightmap->inputsCurrent;
             providers_->lightmap=std::move(lightmap);
         }
-        return {};
+        return true;
     }
     Result<void> SceneDocument::SetViewSettings(const SceneViewSettings& value)
     {

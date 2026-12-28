@@ -39,6 +39,7 @@ namespace GEngine
         // Opening a new document also pumps required programs. Live generation
         // swaps remain restricted to Update at a safe presentation boundary.
         void PumpRequired(bool interacting);
+        bool PreparingDriver() const noexcept;
         std::expected<bool, std::string> PrepareDisplay();
         std::expected<bool, std::string> PrepareView(bool sharedDepth, bool localDiffuseBounce = false);
         using Schedule = std::function<bool(std::function<void()>, std::size_t)>;

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace GEngine::StaticLighting
 {
@@ -52,7 +53,18 @@ namespace GEngine::StaticLighting
     // changing the public type or extending its lifetime through weak refs.
     template<class T> struct Allocation {
         Reservation reservation;
-        T resource; // destroyed first, before releasing the reservation
+        T resource;
+    };
+
+    template<class T> concept ManagedStore = requires(T& store) { store.charge.Bytes(); };
+
+    template<ManagedStore T> struct Allocation<T> {
+        // Hold the existing ledger entry across both name deletion and the
+        // reservation's last-use drain. Moving the charge does not resize it.
+        decltype(T::charge) retiring;
+        Reservation reservation;
+        T resource;
+        ~Allocation() { retiring = std::move(resource.charge); }
     };
 
     // 16 triangles, two sides each. Every pointer is relative to SSBO word

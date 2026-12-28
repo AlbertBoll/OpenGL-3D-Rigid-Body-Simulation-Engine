@@ -1,5 +1,6 @@
 #include "ProjectEditorHost.h"
 #include "PreparationOverlay.h"
+#include "../../GEngine/src/Core/OpeningTrace.h"
 #include "Core/Utf8Path.h"
 #include "Project/AssetIntake.h"
 #include "Core/RuntimeAssets.h"
@@ -1364,6 +1365,8 @@ namespace GEngine::Editor
         if(item && editing && (!dirty || item->kind==Kind::Scene || (item->kind==Kind::Texture && std::holds_alternative<MaterialRecord>(draft))) && ImGui::BeginDragDropSource()){
             if(item->kind==Kind::Scene){
                 const auto payload=FormatId(doc.Project().id)+"/"+item->ref.uri;
+                const auto* previous=ImGui::GetDragDropPayload();
+                if(!previous || previous->DataFrameCount==-1)OpeningTrace::Mark("scene-payload",unsigned(payload.size()));
                 ImGui::SetDragDropPayload(Payloads[int(Kind::Scene)],payload.data(),payload.size(),ImGuiCond_Once);
             }else if(item->kind<=Kind::Texture || (item->kind==Kind::Environment && item->ref.id)){
                 CardPayload drag{doc.Project().id,item->collection?item->collection->id:doc.Project().id,item->ref.id};
@@ -1572,10 +1575,11 @@ namespace GEngine::Editor
                     const bool activate=s.Card(&i,{},i.label.c_str(),sub,icon,w,editing,frozen,sceneDoubleClick);
                     // SDL may queue the entire motion and release together. If
                     // no drag payload was ever built, only the pressed card can
-                    // complete the gesture, over the unobstructed scene image.
+                    // complete the gesture, over the unobstructed viewport.
                     const bool quickDrop=i.kind==Kind::Scene && releasedOnView && ImGui::IsItemDeactivated();
                     if((activate || quickDrop) && editing){
                         if(i.kind==Kind::Scene){
+                            if(quickDrop)OpeningTrace::Mark("scene-quick-drop");
                             if(i.ref.uri!=s.doc.Project().startupScene)openScene=i.ref.uri;
                             else message="This scene is already open.";
                         }

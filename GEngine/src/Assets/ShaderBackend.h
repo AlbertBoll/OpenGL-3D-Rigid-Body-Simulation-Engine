@@ -62,7 +62,8 @@ namespace GEngine::Asset
         }
         static ShaderResult Compile(Shader&, const std::string&, ShaderStage, const char*, bool defer);
         static ShaderResult FinishLink(Shader&);
-        static ShaderCreationResult Submit(const ShaderVariantSource&, bool retrievable = false);
+        static ShaderCreationResult Submit(const ShaderVariantSource&, bool retrievable = false,
+                                           double* linkSubmitMs = nullptr);
         static ShaderCreationResult LoadBinary(GLenum, std::span<const std::byte>);
         static bool Complete(const Shader&);
         static ShaderResult CheckLink(Shader&, const ShaderVariantSource&);

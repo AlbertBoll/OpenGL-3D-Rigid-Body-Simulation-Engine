@@ -63,7 +63,8 @@ namespace GEngine
                           IndirectReceiver r = IndirectReceiver::LocalProbe)
             : kind(k), parameters(p.begin(), p.end()), authored(material), localProbe(local), receiver(r),
               objectDraws(k == SceneMaterialKind::Lit && material && GeometryArena::SupportsObjectDraws()),
-              radiance(ReflectionFor(r) == ReflectionReceiver::Radiance && ReflectionVisibility::SupportsRadiance()) {}
+              radiance((ReflectionFor(r)==ReflectionReceiver::Radiance ||
+                  (UsesCorrelatedDirect(r) && IndexedSurfaceProfile(r))) && ReflectionVisibility::SupportsRadiance()) {}
 
         static bool IndexedSurfaceProfile(IndirectReceiver kind) {
             return LayoutOf(kind)==LightmapLayout::SurfaceOpponent &&
@@ -338,8 +339,10 @@ void main() {
                 source.insert(source.find('\n')+1,"#define GENGINE_CORRELATED_DIRECT 1\n");
             if(UsesReflectionDepth(receiver)){
                 source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_VISIBILITY 1\n");
-                if(radiance)
+                if(radiance && ReflectionFor(receiver)==ReflectionReceiver::Radiance)
                     source.insert(source.find('\n')+1,"#define GENGINE_REFLECTION_RADIANCE 1\n");
+                else if(radiance && authoredKind==MaterialKind::Standard)
+                    source.insert(source.find('\n')+1,"#define GENGINE_SCENE_RETURN 1\n");
             }
             const unsigned blocks=recipe.SurfaceBlocks();
             if(blocks==16)
@@ -412,7 +415,8 @@ void main() {
     // carries this immutable CPU reflection into the render context. The
     // synchronous API uses the same checks outside a resumable Editor load.
     static SceneShaders::PackedInterface InspectPacked(const Asset::Shader& shader, bool custom = false,
-                                                       std::span<const std::string> textures = {}, unsigned surfaceBlocks=0,bool profile=false,bool mixed=false)
+                                                       std::span<const std::string> textures = {}, unsigned surfaceBlocks=0,bool profile=false,bool mixed=false,
+                                                       bool projectedIndices=false)
     {
         using namespace Asset;
         const auto failure = [](ShaderErrorCode code, std::string source, std::string log) {
@@ -442,12 +446,14 @@ void main() {
                     if (binding != static_cast<GLint>(expected))
                         return failure(ShaderErrorCode::BindingType, item.name, "Packed storage binding differs from renderer");
                 }
-                else if(!custom && surfaceBlocks && (item.name=="SurfaceGeometry" || item.name=="SurfaceLight" ||
+                else if(!custom && ((projectedIndices && item.name=="ReplayAddresses") ||
+                        (surfaceBlocks && (item.name=="SurfaceGeometry" || item.name=="SurfaceLight" ||
                         item.name=="SurfaceRegions" || item.name=="SurfaceMasks" || item.name=="SurfaceBounds" ||
-                        (mixed && item.name=="MixedGloss"))) {
+                        (mixed && item.name=="MixedGloss"))))) {
                     const unsigned bit=item.name=="SurfaceGeometry"?1u:item.name=="SurfaceLight"?2u:
-                                       item.name=="SurfaceRegions"?4u:item.name=="SurfaceMasks"?8u:item.name=="MixedGloss"?32u:16u;
-                    const GLint expected=bit==32 ? 8 : bit==16 ? RenderBackend::SunBoundsBinding : bit==1 ? HighFidelityLighting::Geometry :
+                                       item.name=="SurfaceRegions"?4u:item.name=="SurfaceMasks"?8u:item.name=="MixedGloss"?32u:
+                                       item.name=="ReplayAddresses"?64u:16u;
+                    const GLint expected=bit==64 ? 5 : bit==32 ? 8 : bit==16 ? RenderBackend::SunBoundsBinding : bit==1 ? HighFidelityLighting::Geometry :
                                          bit==2 ? HighFidelityLighting::Coefficients : HighFidelityLighting::Detail;
                     const auto program=ShaderBackendAccess::Program(shader);
                     const auto index=glGetProgramResourceIndex(program,GL_SHADER_STORAGE_BLOCK,item.name.c_str());
@@ -531,6 +537,10 @@ void main() {
                 if (texture != textures.end() && (item.type != ShaderValueType::Sampler2D || item.elements != 1))
                     return failure(ShaderErrorCode::BindingType, item.name, "Packed texture semantic differs from schema");
             }
+        }
+        if (projectedIndices) {
+            if (!(seen & 64u)) return failure(ShaderErrorCode::Validation,"ReplayAddresses","Missing projected mask indices");
+            seen &= ~64u;
         }
         // A profiled sparse panel program cannot receive supplemental
         // opaque addresses, which are routed to the complete program.
@@ -1763,6 +1773,9 @@ void main() {
         recipe.replayMask = true;
         if(reflected)recipe.planar=PlanarPass::Capture;
         auto result = SurfaceRecipe(recipe, {});
+        if (!reflected) result.inspectPacked = [](const Asset::Shader& shader) {
+            return InspectPacked(shader, false, {}, 0, false, false, true);
+        };
         result.label = reflected ? "Reflected UV mask replay" : extended ? "Extended UV mask replay" : "UV mask replay";
         return result;
     }
@@ -1876,7 +1889,12 @@ void main() {
         SceneShaderRecipe recipe(kind, Schema(defaults, extended), desc.kind);
         std::vector requests{SceneShaders::SurfaceRecipe(recipe, {})};
         if (desc.kind == MaterialKind::Standard) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
-        for (auto& request : requests) request.primary &= primary;
+        // The progressive direct-light view already consumes the cutout
+        // and its projected replay, even when the final view uses a field.
+        if (m_PreferCompact && desc.kind == MaterialKind::Masked)
+            requests.push_back(SceneShaders::MaskReplay(extended));
+        else
+            for (auto& request : requests) request.primary &= primary;
         auto ready = SceneShaders::Prepare(requests);
         if (!ready) return std::unexpected(SceneResourceError{"material program", ready.error()});
         return *ready;
@@ -2240,6 +2258,11 @@ void main() {
                 std::vector<SceneShaders::Recipe> requests;
                 requests.push_back(SceneShaders::SurfaceRecipe(recipe, variant));
                 if (paired && !linked && !replay) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {1}));
+                if (replay && !linked) {
+                    auto mask = recipe;
+                    mask.replayMask = true;
+                    requests.push_back(SceneShaders::SurfaceRecipe(mask, {}));
+                }
                 if (disk && !linked) requests.push_back(SceneShaders::SurfaceRecipe(recipe, {2}));
                 for (auto& request : requests) request.primary &= primary;
                 auto ready = SceneShaders::Prepare(requests);

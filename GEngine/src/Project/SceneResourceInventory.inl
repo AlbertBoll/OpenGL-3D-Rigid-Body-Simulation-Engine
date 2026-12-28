@@ -74,7 +74,7 @@ namespace
     }
 
     Result<SceneResourceInventory::Image> InventoryImage(const Descriptor& project, const SceneAssetRef& ref,
-        bool border, const std::function<bool()>& cancelled)
+        bool border, std::filesystem::path& source)
     {
         auto t = ReadTexture(project, ref.uri);
         if (!t) return std::unexpected(t.error());
@@ -105,9 +105,8 @@ namespace
         border |= t->Sampling().UsesBorder2D();
         // Packed ORM is provisional until the decoder proves the omitted channels constant.
         const bool compact = t->role == TextureRole::PackedORM && t->colorSpace == Asset::TextureColorSpace::Linear && !border;
-        auto source = DerivedTexture::SourceDigest(*path, OpeningImageBudget(), cancelled);
-        if (!source) return Fail(ErrorCode::Conflict, *path, "Cannot verify the project texture within the opening budget.");
-        return SceneResourceInventory::Image{std::move(*t), *source, texels * (compact ? 2 : 4), texels * 4, border};
+        source = std::move(*path);
+        return SceneResourceInventory::Image{std::move(*t), {}, texels * (compact ? 2 : 4), texels * 4, border};
     }
 }
 
@@ -127,11 +126,12 @@ Result<SurfacePreview> PreviewSurface(const std::filesystem::path& path,bool pan
         return std::unexpected(Error{ErrorCode::InvalidDocument,path,
             "Surface lighting needs a compatible .gehf file beside the lightmap."});
     const size_t words=header[10]+(panelsOnly ? 0ull : size_t(header[11])+header[12]);
-    return SurfacePreview{4*words,header[13]!=0,header[11]!=0,signature[1]==3,signature[1]==4};
+    return SurfacePreview{4*words,header[13]!=0,header[11]!=0,signature[1]==3,signature[1]==4,size_t(length)};
 }
 
 Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::span<const EntityRecord> entities,
-    const SceneViewSettings& view, const std::function<bool()>& cancelled) try
+    const SceneViewSettings& view, const std::function<bool()>& cancelled,
+    const std::function<void(const SceneResourceInventory&)>& headers) try
 {
     auto stopped = [&] { return Fail(ErrorCode::Conflict, project.file, "Scene inventory cancelled."); };
     SceneResourceInventory out;
@@ -198,37 +198,56 @@ Result<SceneResourceInventory> InventoryScene(const Descriptor& project, std::sp
     }
     if (view.iblEnabled && view.localProbe && view.localProbe->Active()) sky(view.localProbe->environment);
 
-    for (const auto& [uri, binding] : bindings) {
-        if (cancelled()) return stopped();
-        auto image = InventoryImage(project, {binding.id, uri}, binding.border, cancelled);
-        if (!image) return std::unexpected(image.error());
-        out.images.emplace(uri, std::move(*image));
-    }
-    auto addLighting = [&](const auto& ref) {
-        if (!ref) return;
-        auto path = ResolveProjectUri(project.Root(), ref->uri);
+    auto addLighting = [&](const std::string& uri) {
+        auto path = ResolveProjectUri(project.Root(), uri);
         std::error_code ec;
         if (!path) return;
         auto bytes = std::filesystem::file_size(*path, ec);
         if (!ec && bytes <= (size_t{1} << 32)) {
             out.lighting += bytes;
+            out.combinedLighting += bytes;
             out.largestLighting = std::max(out.largestLighting, size_t(bytes));
         }
     };
     // Mixed surface data has no trial-view cost. The entire pair is
     // forecast again after outgoing retirement, including transfer storage.
-    if(view.MixedSurface())return out;
-    addLighting(view.directionalLightmap);
-    if(view.lightingQuality!=LightingQuality::Standard){
+    if(!view.MixedSurface() && view.directionalLightmap)addLighting(view.directionalLightmap->uri);
+    if(!view.MixedSurface() && view.lightingQuality!=LightingQuality::Standard){
         const auto path=ResolveProjectUri(project.Root(),view.LightingUri());
         if(!path)return std::unexpected(path.error());
         const auto surface=PreviewSurface(*path,view.lightingQuality==LightingQuality::Balanced);
         if(!surface)return std::unexpected(surface.error());
+        // The file is an upper bound until authentication and packing. Only
+        // one verified transfer page and its transient copy can overlap it.
         out.lighting+=surface->bytes;
-        out.largestLighting=std::max(out.largestLighting,surface->bytes);
+        out.surfaceFileBytes=surface->fileBytes;
+        out.largestLighting=std::max(out.largestLighting,StaticLighting::SurfaceTransfer(surface->bytes));
     }
-    addLighting(view.reflectionVisibility);
-    if (view.UsesIrradianceField()) addLighting(view.irradianceField);
+    if(const auto& depth=view.reflectionVisibility; !view.MixedSurface() && depth){
+        addLighting(depth->uri);
+        if(!depth->radianceSha256.empty())addLighting(depth->RadianceUri());
+    }
+    if (!view.MixedSurface() && view.UsesIrradianceField()) addLighting(view.irradianceField->uri);
+
+    // No image reuse, alias or publication decision until every source has
+    // been authenticated. The header callback only extracts numeric bounds.
+    std::vector<std::filesystem::path> sources;
+    sources.reserve(bindings.size());
+    for (const auto& [uri, binding] : bindings) {
+        if (cancelled()) return stopped();
+        auto image = InventoryImage(project, {binding.id, uri}, binding.border, sources.emplace_back());
+        if (!image) return std::unexpected(image.error());
+        out.images.emplace(uri, std::move(*image));
+    }
+    headers(out);
+    auto path = sources.begin();
+    for (auto& [uri, image] : out.images) {
+        if (cancelled()) return stopped();
+        auto digest = DerivedTexture::SourceDigest(*path, OpeningImageBudget(), cancelled);
+        if (!digest) return Fail(ErrorCode::Conflict, *path, "Cannot verify the project texture within the opening budget.");
+        image.source = *digest;
+        ++path;
+    }
     return out;
 }
 catch (const std::exception& e) { return Fail(ErrorCode::InvalidDocument, project.file, e.what()); }

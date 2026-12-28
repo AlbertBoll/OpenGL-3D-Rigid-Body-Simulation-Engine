@@ -1133,6 +1133,19 @@ namespace GEngine::Editor
             (item.kind==AssetKind::Material&&doc.MaterialAssets().materials.contains(uri))||
             (item.kind==AssetKind::Model&&doc.ModelAssets().models.contains(uri));
         Card card;card.lastFrame=job.frame;card.revision=s.revision;
+        // The first visible geometry/default card creates a Standard surface.
+        // Leave that request queued while the usual material generation runs.
+        if ((item.kind==AssetKind::Geometry && !s.clay) ||
+            (item.kind==AssetKind::Material && !item.ref.id && !s.defaultSurface)) {
+            auto ready=doc.Resources().PrepareMaterialPrograms(MaterialAuthoringDesc{});
+            if (!ready) {
+                card.error=DescribeSceneResourceError(ready.error());
+                s.PublishCard(uri,std::move(card));
+                s.Discard();
+                return;
+            }
+            if (!*ready) return;
+        }
         if(live){s.Generate(item,card,picking,point,sun);++s.renders;}
         else if(!s.Stage(job,card,picking,point,sun))return;
         s.PublishCard(uri,std::move(card));

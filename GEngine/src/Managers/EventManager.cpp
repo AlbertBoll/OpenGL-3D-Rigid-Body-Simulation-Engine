@@ -1,5 +1,6 @@
 #include "gepch.h"
 #include "Managers/EventManager.h"
+#include "../Core/OpeningTrace.h"
 #include "Managers/InputManager.h"
 #include "Managers/WindowManager.h"
 #include "Core/BaseApp.h"
@@ -67,8 +68,18 @@ namespace GEngine::Manager
             poll.active = true;
         }
         SDL_Event native{};
+        // Measure actual dispatch boundaries, including callback-only redraws in the interval.
+        if (const auto now=OpeningTrace::Tick()) {
+            static thread_local Uint64 previous{};
+            OpeningTrace::Slow("poll",std::exchange(previous,now),now);
+        }
+        OpeningTrace::Scope dispatch{"dispatch"};
         while (SDL_PollEvent(&native))
         {
+            if (native.type==SDL_MOUSEBUTTONUP || native.type==SDL_MOUSEBUTTONDOWN)
+                OpeningTrace::Mark(native.type==SDL_MOUSEBUTTONUP?"up":"down",native.button.button);
+            if (native.type==SDL_KEYDOWN && native.key.keysym.scancode==SDL_SCANCODE_ESCAPE)
+                OpeningTrace::Mark("escape");
             // A transient popup owns this whole press, including repeats after it closes.
             // Dispatching it to ImGui as well would cancel the field or modal underneath.
             if ((native.type == SDL_KEYDOWN || native.type == SDL_KEYUP) &&

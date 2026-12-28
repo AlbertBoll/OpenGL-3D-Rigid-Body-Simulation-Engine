@@ -11,6 +11,7 @@
 #include "../Assets/ShaderBackend.h"
 #include "../Assets/TextureBackend.h"
 #include "../Core/FramebufferBackend.h"
+#include "../Core/OpeningTrace.h"
 #include "GLPassState.h"
 #include "SceneShaderProgram.h"
 #include "SceneShaderSources.h"
@@ -513,6 +514,94 @@ namespace GEngine
             bool projectedReplay{},primaryOpaque{},shadowReceiver{};
             unsigned layers{},glossyLayers{};
             bool denseMask{},extendedMask{},planarReceiver{};
+        };
+        // A second conservative bound for a single word of finite Points.
+        // Each entry contains three independent axial slices. The camera
+        // assignment still owns the list and the order of accumulation.
+        struct PointSlabs {
+            static constexpr unsigned Cells=64;
+            std::array<std::array<unsigned,3>,Cells> masks{};
+            std::array<float,3> origin{},scale{};
+
+            bool Build(std::span<const RenderBackend::PackedLight> points) {
+                if(points.size()<=RenderBackend::SparseLocalLights || points.size()>32)return false;
+                for(unsigned axis=0;axis<3;++axis){
+                    double lo=std::numeric_limits<double>::max(),hi=-lo;
+                    for(const auto& light:points){
+                        const auto& p=light.positionRange;
+                        lo=std::min(lo,double(p[axis])-p[3]);
+                        hi=std::max(hi,double(p[axis])+p[3]);
+                    }
+                    if(!(hi-lo>1.e-6 && hi-lo<1.e18 && std::abs(lo)<1.e18))return false;
+                    origin[axis]=float(lo);
+                    scale[axis]=float(Cells/(hi-lo));
+                    for(unsigned i=0;i<points.size();++i){
+                        const auto& p=points[i].positionRange;
+                        double center=p[axis],radius=p[3],base=origin[axis];
+                        // Bound float subtraction, distance and cell rounding.
+                        radius+=64*std::numeric_limits<float>::epsilon()*
+                            (1.+std::abs(center)+radius+std::abs(base));
+                        const auto cell=[&](double x){
+                            return unsigned(std::clamp((x-base)*scale[axis],0.,double(Cells-1)));
+                        };
+                        const unsigned last=cell(center+radius);
+                        for(unsigned j=cell(center-radius);j<=last;++j)masks[j][axis]|=1u<<i;
+                    }
+                }
+                return true;
+            }
+        };
+        // Fixed Point depths see static architecture. A small set of live
+        // procedural boxes can be intersected exactly without allocating cube
+        // pages, redrawing that architecture or shadowing the paired panes.
+        struct MovingBoxes {
+            static constexpr unsigned Limit=8;
+            std::array<std::array<float,12>,Limit> transforms{};
+            std::array<WorldBounds,Limit> bounds{};
+            std::array<unsigned,Limit> layers{};
+            unsigned count{};
+
+            void Collect(std::span<const EntityRenderId> ids,std::span<const size_t> casters,const PreparedDraw* draws) {
+                if(ids.empty() || ids.size()>Limit)return;
+                for(auto index:casters){
+                    const auto& d=draws[index];
+                    const auto& draw=*d.draw;
+                    if(std::ranges::find(ids,draw.entity)==ids.end() ||
+                       d.resources->Material().Pipeline().Alpha()!=AlphaMode::Opaque ||
+                       d.resources->Mesh()->Submeshes().size()!=1 || draw.submesh.elementCount!=36)continue;
+                    const auto local=d.resources->Mesh()->Bounds();
+                    if(local.empty || count>=Limit)continue;
+                    auto world=TransformBounds(local,draw.worldTransform);
+                    if(!RenderDetail::CullableShadowBounds(world))continue;
+                    glm::dmat4 frame(draw.worldTransform);
+                    for(unsigned i=0;i<3;++i){
+                        frame[3]+=frame[i]*local.sphereCenter[i];
+                        frame[i]*=.5*(local.maximum[i]-local.minimum[i]);
+                    }
+                    if(!(std::abs(glm::determinant(frame))>1.e-12))continue;
+                    auto inverse=glm::inverse(frame);
+                    auto& rows=transforms[count];
+                    for(int c=0;c<4;++c)for(int r=0;r<3;++r)rows[3*c+r]=float(inverse[c][r]);
+                    if(!std::ranges::all_of(rows,[](float v){return std::isfinite(v);}))continue;
+                    bounds[count]=world;layers[count]=draw.layers;
+                    ++count;
+                }
+            }
+
+            unsigned Mask(const std::array<float,4>& light,unsigned visible) const {
+                unsigned mask=0;
+                for(unsigned i=0;i<count;++i)if(layers[i]&visible){
+                    double distance2=0;
+                    for(int axis=0;axis<3;++axis){
+                        const auto& box=bounds[i];
+                        const double gap=std::max({0.,double(box.minimum[axis])-light[axis],
+                                                    double(light[axis])-box.maximum[axis]});
+                        distance2+=gap*gap;
+                    }
+                    if(distance2<double(light[3])*light[3])mask|=1u<<i;
+                }
+                return mask;
+            }
         };
         // For a perspective camera at grazing incidence a D24 tie can
         // select an occluded sample on the wrong side of a sharp cut in
@@ -1838,6 +1927,7 @@ namespace GEngine
                 if(!width)return false;
                 if(pending){
                     const auto status=glClientWaitSync(pending,0,0);
+                    if(status==GL_WAIT_FAILED){Clear();return false;}
                     if(status!=GL_ALREADY_SIGNALED && status!=GL_CONDITION_SATISFIED)return false;
                     glDeleteSync(pending);
                     pending=nullptr;
@@ -4068,16 +4158,18 @@ namespace GEngine
         struct ArrayTextureBinding {
             GLint texture{},sampler{},active{};
             GLuint unit;
-            ArrayTextureBinding(GLuint unit, GLuint value):unit(unit){
+            GLenum target;
+            ArrayTextureBinding(GLuint unit, GLuint value,GLenum type=GL_TEXTURE_2D_ARRAY):unit(unit),target(type){
                 glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
                 glActiveTexture(GL_TEXTURE0+unit);
-                glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY,&texture);
+                glGetIntegerv(target==GL_TEXTURE_CUBE_MAP_ARRAY ? GL_TEXTURE_BINDING_CUBE_MAP_ARRAY :
+                              GL_TEXTURE_BINDING_2D_ARRAY,&texture);
                 glGetIntegeri_v(GL_SAMPLER_BINDING,unit,&sampler);
-                glBindTexture(GL_TEXTURE_2D_ARRAY,value);glBindSampler(unit,0);
+                glBindTexture(target,value);glBindSampler(unit,0);
                 glActiveTexture(active);
             }
             ~ArrayTextureBinding(){
-                glActiveTexture(GL_TEXTURE0+unit);glBindTexture(GL_TEXTURE_2D_ARRAY,texture);
+                glActiveTexture(GL_TEXTURE0+unit);glBindTexture(target,texture);
                 glBindSampler(unit,sampler);glActiveTexture(active);
             }
         };
@@ -4153,6 +4245,24 @@ namespace GEngine
             if(!desc.environmentLighting->BindLighting(19,20,21))
                 return Error("bind published indirect lighting generation",Code::Context);
             if(probe && !probe->environment->BindProbe(22,23))probe=nullptr;
+        }
+        MovingBoxes moving;
+        if(projectShadows && reflectionDepth && desc.reflectionGeometryCurrent)
+            moving.Collect(desc.movingShadowBoxes,casters,draws.get());
+        // The captured field is a single specular provider, including sky.
+        // It cannot replace a diffuse probe or an active projected view.
+        std::optional<ArrayTextureBinding> sceneReturn,apertures;
+        if(reflectionDepth && desc.reflectionGeometryCurrent && !reflectionPlanes && !fieldBinding &&
+           probe && probe->specular && !probe->diffuse && !probe->secondaryDiffuse && !probe->roomDiffuse &&
+           !forwardPlan.count && !desc.showUnsupportedIrradiance &&
+           desc.directionalLightmap && desc.directionalLightmap->directSides && desc.highFidelity &&
+           desc.highFidelity->layout==LightmapLayout::SurfaceOpponent){
+            const auto& depth=*desc.reflectionVisibility;
+            if(depth.returns && depth.baseDigest==desc.highFidelity->baseDigest &&
+               depth.surfaceDigest==desc.highFidelity->companion.digest){
+                sceneReturn.emplace(26,depth.returns,GL_TEXTURE_CUBE_MAP_ARRAY);
+                apertures.emplace(27,depth.apertures);
+            }
         }
         using ShaderAccess = Asset::ShaderBackendAccess;
         const auto contactFilter = static_cast<float>(Component::LightShadowFilter::ContactHardening);
@@ -4518,7 +4628,9 @@ namespace GEngine
                 if(!map.pointOrigins.empty()){
                     static_assert(MaxFrameLights<=256);
                     std::array<GLuint,64> pages{};
+                    std::array<GLuint,ReflectionVisibility::MaxPointLayers> masks{};
                     int bound=0;
+                    unsigned pairs=0;
                     if(desc.reflectionGeometryCurrent && lights){
                         const auto& records=*lights->records;
                         for(unsigned i=0;i<records.point;++i){
@@ -4529,6 +4641,11 @@ namespace GEngine
                             if(it!=map.pointOrigins.end()){
                                 const auto layer=ReflectionVisibility::PointLayerBase+unsigned(it-map.pointOrigins.begin());
                                 pages[ordinal/4]|=layer<<(8*(ordinal%4));
+                                if(moving.count){
+                                    auto mask=moving.Mask(*it,light.meta[1]);
+                                    masks[layer-ReflectionVisibility::PointLayerBase]|=mask;
+                                    pairs+=std::popcount(mask);
+                                }
                                 ++bound;
                             }
                         }
@@ -4537,6 +4654,24 @@ namespace GEngine
                         prepared.lightmapFirst>=0 && !prepared.lightmapCells && !supplemental(prepared) ?
                         "geIndexedPointPages[0]" : "gePointDepthPages[0]");
                     glUniform1uiv(location,GLsizei(pages.size()),pages.data());
+                    if(location>=0)stats.lighting.stationaryPoints=unsigned(bound);
+                    if(indexedPoints && selected==profile){
+                        if(auto where=Location(shader,"gePointScale");where>=0){
+                            PointSlabs slabs;
+                            if(slabs.Build(std::span(lights->records->packed).subspan(1))){
+                                glUniform3fv(where,1,slabs.scale.data());
+                                glUniform3fv(Location(shader,"gePointOrigin"),1,slabs.origin.data());
+                                glUniform3uiv(Location(shader,"gePointSlabs[0]"),PointSlabs::Cells,slabs.masks.front().data());
+                            }else glUniform3f(where,0.f,0.f,0.f);
+                        }
+                    }
+                    if(auto mask=Location(shader,"geBoxMasks[0]");mask>=0){
+                        glUniform1uiv(mask,GLsizei(masks.size()),masks.data());
+                        if(moving.count)glUniformMatrix4x3fv(Location(shader,"geBoxFromWorld[0]"),
+                            moving.count,GL_FALSE,moving.transforms.front().data());
+                        stats.lighting.movingShadowBoxes=moving.count;
+                        stats.lighting.stationaryBoxPairs=pairs;
+                    }
                     if(storage.sceneResident.log){
                         const std::array<int,4> status{int(desc.reflectionGeometryCurrent),int(location>=0),
                             lights?int(lights->records->point):0,bound};
@@ -4544,6 +4679,22 @@ namespace GEngine
                             storage.sceneResident.pointDepthStatus=status;
                             Log::GetCoreLogger()->info("Point depth geometry={} uniform={} view={} matched={} stored={}",
                                 status[0],status[1],status[2],status[3],map.pointOrigins.size());
+                        }
+                    }
+                }
+                if(const auto grid=Location(shader,"geCaptureColumns");grid>=0){
+                    glUniform1i(grid,sceneReturn ? int(map.columns) : 0);
+                    stats.lighting.sceneReturn=bool(sceneReturn);
+                    if(sceneReturn){
+                        glUniform4fv(Location(shader,"geCaptureSpacing"),1,map.spacing.data());
+                        glUniform4fv(Location(shader,"geCaptureStrips"),1,map.strips.data());
+                        glUniform4fv(Location(shader,"geFixture[0]"),GLsizei(map.fixtures.size()),map.fixtures.front().data());
+                        const auto patches=GLsizei(map.patches.size());
+                        glUniform1i(Location(shader,"gePatchCount"),patches);
+                        if(patches){
+                            glUniform4fv(Location(shader,"gePatch[0]"),patches,map.patches.front().data());
+                            glUniform2fv(Location(shader,"gePaneHalfExtents"),1,map.paneHalfExtents.data());
+                            glUniform1ui(Location(shader,"gePatchBoxes"),(1u<<moving.count)-1u);
                         }
                     }
                 }
@@ -4814,6 +4965,7 @@ namespace GEngine
             }
             timing.Complete();
         }
+        std::unique_ptr<Storage::CompactVisibility> incomingCompact;
         if(canReplay && admission.Completed()){
             using Replay=Storage::EmissiveReplay;
             if(compactRequested && !admission.compactUnavailable){
@@ -4827,13 +4979,24 @@ namespace GEngine
                         storage.compact.reset();
                     }
                 }else{
+                    OpeningTrace::Scope timer{"compact-admission"};
                     auto scratch=std::make_unique<Storage::CompactVisibility>();
                     auto ready=scratch->Prepare(target.Width,target.Height,target.Samples,desc.preferCompact,
-                        {draws.get(),count},storage.sceneResident,*materialBatch,!admission.baseCacheOnly);
+                        {draws.get(),count},storage.sceneResident,*materialBatch,!admission.baseCacheOnly,desc.openingPrograms);
                     if(!ready)return std::unexpected(ready.error());
-                    if(*ready)storage.compact=std::move(scratch);
-                    else if(scratch->Expanded())admission.baseCacheOnly=true;
-                    else admission.compactUnavailable=true;
+                    // Do not stack first reflection dispatch on the same
+                    // opening tick as creation of the resident views. Finish
+                    // this trial with the valid forward path, then recheck the
+                    // field, draw set, extent and headroom before first use.
+                    if(*ready && desc.openingPrograms && scratch->local){
+                        incomingCompact=std::move(scratch);
+                        desc.openingPrograms->pending=true;
+                    }
+                    else if(*ready)storage.compact=std::move(scratch);
+                    else if(!desc.openingPrograms || !desc.openingPrograms->pending){
+                        if(scratch->Expanded())admission.baseCacheOnly=true;
+                        else admission.compactUnavailable=true;
+                    }
                 }
             }else if(storage.emission){
                 if(!Replay::Fits(0))storage.emission.reset();
@@ -5342,6 +5505,7 @@ namespace GEngine
                             probes.emplace(4,compact.local->regions);
                             reflectedBatches.emplace(5,compact.local->batches);
                         }
+                        OpeningTrace::Scope timer{"compact-dispatch"};
                         compact.Evaluate(FramebufferDetail::Backend::Color(desc.color.Buffer()));
                         if(glGetError()!=GL_NO_ERROR)return Error("compact evaluation",Code::Driver);
                     }
@@ -5773,6 +5937,9 @@ namespace GEngine
         State::Get().DepthFunc(GL_LESS); State::Get().DepthMask(GL_TRUE); State::Get().ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); Toggle(GL_BLEND,false);
         if((canReplay || canQueue) && !admission.width && GLAD_GL_NVX_gpu_memory_info)
             admission.Submitted(desc.highFidelity,target.Width,target.Height,target.Samples,compactRequested);
+        if(incomingCompact)storage.compact=std::move(incomingCompact);
+        if(desc.openingPrograms && canReplay && compactRequested && admission.pending)
+            desc.openingPrograms->pending=true;
         if(const auto error=glGetError();error!=GL_NO_ERROR)
             return std::unexpected(SubmissionError{std::format("frame submission: driver diagnostic 0x{:x}",error),Code::Driver});
         // Rebuild the same deterministic table on cache hits; absent requests

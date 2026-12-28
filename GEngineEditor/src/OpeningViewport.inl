@@ -4,6 +4,35 @@
 struct ProjectEditorHost::OpeningViewport : SceneViewport
 {
     SceneWorkspace startup;
+    FrameSubmissionDesc::OpeningPrograms replay;
+    std::optional<SceneTransferBoundary> trialBoundary;
+    bool serviceInput{};
+    // Only after irreversible handoff, or the cancellation fence and
+    // worker drain. The suspended document outlives its scene/UI clients.
+    std::unique_ptr<SceneDocument> retiring;
+
+    bool FinishRetirement()
+    {
+        if(!retiring)return true;
+        {
+            OpeningTrace::Scope timer{"retire-images"};
+            const auto deadline=Clock::now()+std::chrono::milliseconds(3);
+            auto& images=retiring->MaterialAssets().textures;
+            while(!images.empty()){
+                const auto handle=images.begin()->second.handle;
+                // Multiple texture documents can name one physical image.
+                // Registry ownership, leases and fences still govern release.
+                if(!retiring->Resources().RetireProjectImage(handle))break;
+                std::erase_if(images,[handle](const auto& entry){return entry.second.handle==handle;});
+                if(Clock::now()>=deadline)return false;
+            }
+        }
+        // The ordinary owner destructor handles the rest, including images
+        // in use by other services and any that could not be retired early.
+        OpeningTrace::Scope timer{"retire-document"};
+        retiring.reset();
+        return true;
+    }
     std::optional<OpenRequest> returnOnFailure;
     std::array<EditorViewportPixelSize,4> panelPixels{};
     ImRect image,overlayRect;
@@ -22,7 +51,9 @@ struct ProjectEditorHost::OpeningViewport : SceneViewport
     std::optional<SavedWorkspace> saved;
     CameraBookmark home{};
     std::string activity, diagnostic;
-    bool expanded{}, planned{}, balanced{}, viewReady{}, coverage{}, programs{}, bound{}, earlyLights{}, lightsReady{}, receiversReady{};
+    bool expanded{}, planned{}, balanced{}, preparingAssets{}, preparingSurfaces{}, viewReady{};
+    size_t verifiedBytes{}, surfaceBytes{};
+    bool coverage{}, programs{}, bound{}, earlyLights{}, lightsReady{}, receiversReady{};
     bool initialized{}, moved{}, dirty{}, drew{}, displayed{}, reported{}, overlay{}, tracedDetails{};
     bool direct{}, environment{}, checkedBake{}, baked{}, wantsBake{}, hasProbe{};
     size_t skies{}, readySkies{};
@@ -31,6 +62,7 @@ struct ProjectEditorHost::OpeningViewport : SceneViewport
     size_t lastGeometry{}, lastSurfaces{}, navigation{}, submittedNavigation{}, lastSky{};
     std::uint64_t triangles{};
     MaterialHandle neutral{};
+    bool materialDraw{}, textureDraw{}, materialPresented{}, texturePresented{};
     Clock::time_point inputTime{}, submittedInput{};
     double cost{};
 
@@ -38,6 +70,12 @@ struct ProjectEditorHost::OpeningViewport : SceneViewport
     {
         planned = job.planned;
         balanced = job.balanced;
+        preparingAssets = job.preparingAssets;
+        preparingSurfaces = job.preparingSurfaces;
+        if (const auto slice=job.doc->OpeningPreviewWork()) {
+            verifiedBytes = slice->verifiedBytes;
+            surfaceBytes = slice->totalBytes;
+        }
         viewReady = job.viewReady;
         programs = job.programsReady;
         coverage = job.coverageReady;
@@ -104,6 +142,7 @@ struct ProjectEditorHost::OpeningViewport : SceneViewport
 
 void ProjectEditorHost::RenderOpeningViewport()
 {
+    OpeningTrace::Scope timer{"preview-render"};
     auto& p = *progress;
     if (!p.view || !p.coverage || !p.geometry || !p.resolutionError.empty() || IsRenderingSuspended()) return;
     auto& doc = preparing ? *preparing->doc : *pendingSession->document;
@@ -210,11 +249,28 @@ void ProjectEditorHost::RenderOpeningViewport()
     const DirectionalLightData inspection{p.view, 1, glm::normalize(Quat(desc.orientation) * Vec3f(.3f,-.55f,-1.f)),Vec3f(1),1.85f};
     FrameSceneInput input{doc.Scene(),doc.Resources(),submission,targets,p.picks,{&camera,1}};
     if (!p.lightsReady) input.extraction.inspectionLight = &inspection;
+    struct Observation { OpeningViewport& viewport; const Project::MaterialCache& assets; };
+    Observation observation{p,doc.MaterialAssets()};
     if (traceFirstFrame) {
-        input.observationContext = &p;
+        input.observationContext = &observation;
         input.observeFrame=[](void* data,const RenderFrame& frame) noexcept {
-            auto& view=*static_cast<OpeningViewport*>(data);
+            auto& [view,assets]=*static_cast<Observation*>(data);
             view.neutralDraws=std::ranges::count(frame.Draws(),view.neutral,&DrawItem::material);
+            view.materialDraw=view.textureDraw=false;
+            if(view.texturePresented || !view.surfaces)return;
+            // A decoded or uploaded image is not a visible textured draw.
+            // Match authored handles in this camera's main visibility list.
+            if(auto visible=RenderVisibility::Build(frame))for(auto i:visible->Main()){
+                const auto handle=frame.Draws()[i].material;
+                if(handle==view.neutral)continue;
+                for(const auto& [uri,item]:assets.materials)if(item.handle==handle && item.record.id){
+                    view.materialDraw=true;
+                    for(const auto& slot:item.record.bindings)if(slot && assets.textures.contains(slot->asset.uri)){
+                        view.textureDraw=true;
+                        return;
+                    }
+                }
+            }
         };
     }
     const auto display = color.Buffer(RenderTargetSurface::Display).StorageIdentity();
@@ -336,9 +392,13 @@ void ProjectEditorHost::UpdateOpeningTasks()
         std::format("{} MiB left to restore",switchResidency ? switchResidency->ParkedBytes()>>20 : 0);
     else if (cancelOpening) operation.detail = "Stopping safely";
     else if (!p.activity.empty()) operation.detail = p.activity;
+    else if (trial && p.replay.pending && shaderReload->Read().busy) operation.detail = "Preparing viewport shaders";
     else if (trial) operation.detail = "Checking the final viewport";
     else if (!p.planned) operation.detail = loadingStep <= 1 ? "Reading project" : loadingStep == 2 ?
         "Preparing renderer" : "Checking assets and memory";
+    else if (!p.viewReady && p.surfaceBytes)
+        operation.detail = std::format("Lighting verified   {} / {} MiB",p.verifiedBytes>>20,(p.surfaceBytes+1048575)>>20);
+    else if (!p.viewReady && p.preparingAssets) operation.detail = "Preparing baked lighting";
     else if (!p.viewReady) operation.detail = "Preparing scene resources";
     else if (!p.balanced) operation.detail = std::format("Making room   {} MiB released",
         switchResidency ? switchResidency->ParkedBytes()>>20 : 0);
@@ -357,11 +417,11 @@ void ProjectEditorHost::UpdateOpeningTasks()
             tasks.push_back(PreparationStep(name,total && done == total ? TaskState::Completed :
                 active ? TaskState::Running : TaskState::Queued,done,total,reused));
         };
-        count("Geometry",p.geometry,p.totalGeometry,p.viewReady);
-        count("Textures",p.textures,p.totalTextures,p.viewReady,p.cached);
-        count("Materials",p.surfaces,p.totalSurfaces,p.coverage);
+        count("Geometry",p.geometry,p.totalGeometry,p.preparingAssets);
+        count("Textures",p.textures,p.totalTextures,p.preparingSurfaces,p.cached);
+        count("Materials",p.surfaces,p.totalSurfaces,p.preparingSurfaces);
         const auto& shaders = shaderReload->Read();
-        auto programs = PreparationStep("Shaders", (trial || p.receiversReady) ? TaskState::Completed :
+        auto programs = PreparationStep("Shaders", p.replay.pending ? TaskState::Running : (trial || p.receiversReady) ? TaskState::Completed :
             p.programs ? TaskState::Waiting : TaskState::Running,0,0,0,p.programs && !p.receiversReady && !trial ? "View ready" : "");
         if (shaders.progress.total && shaders.progress.state == TaskState::Running) {
             programs.progress = shaders.progress;
@@ -405,6 +465,8 @@ void ProjectEditorHost::TraceOpeningPresentation()
     }
     if (!std::exchange(p.drew,false) || !std::exchange(p.displayed,false)) return;
     if (p.visibleDraws && !p.renders++) TraceOpening("first-visible-preview");
+    if (p.visibleDraws && p.materialDraw && !std::exchange(p.materialPresented,true)) TraceOpening("first-material-preview");
+    if (p.visibleDraws && p.textureDraw && !std::exchange(p.texturePresented,true)) TraceOpening("first-texture-preview");
     if (const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
         const auto now=Clock::now();
         const auto elapsed=std::chrono::duration<double,std::milli>(now-operationStart).count();

@@ -13,6 +13,7 @@ size_t PackIncidentLists(std::span<unsigned> grid,std::stop_token stop)
     // only when it can hold the exact list length for every site.
     if(limit>=0x80000000u)return grid.size();
     for(unsigned i=0;i<sites;i++){
+        if((i&65535u)==0 && stop.stop_requested())return 0;
         const auto* row=sitesAndLinks.data()+3ull*i;
         if((row[2]>>24) || row[3]-row[0]>255)return grid.size();
     }
@@ -22,9 +23,12 @@ size_t PackIncidentLists(std::span<unsigned> grid,std::stop_token stop)
     // exact duplicate never requires chasing (or trusting) a reference.
     struct List { unsigned site{}; unsigned char size{},bytes[255]; };
     struct Span { unsigned start{},size{}; };
+    // Equal four-byte prefixes need not have the same continuation. Keep
+    // three recent literal positions per bucket, independent of scene size.
+    struct Bucket { Span recent[3]; };
     std::vector<List> lists(1u<<14);
-    std::vector<Span> literals(1u<<13);
-    const auto bucket=[&](const unsigned char* p)->Span&{
+    std::vector<Bucket> literals(1u<<13);
+    const auto bucket=[&](const unsigned char* p)->Bucket&{
         unsigned word;
         std::memcpy(&word,p,4);
         return literals[(word*2654435769u)>>19];
@@ -65,8 +69,12 @@ size_t PackIncidentLists(std::span<unsigned> grid,std::stop_token stop)
         const unsigned start=used;
         const auto literal=[&](unsigned first,unsigned end){
             // Only index a completed literal run. Reads can never nest.
-            for(unsigned k=first;k+4<=end;k=next[k])
-                bucket(raw+k)={used+k-first,end-k};
+            for(unsigned k=first;k+4<=end;k=next[k]){
+                auto& recent=bucket(raw+k).recent;
+                recent[2]=recent[1];
+                recent[1]=recent[0];
+                recent[0]={used+k-first,end-k};
+            }
             std::memcpy(links+used,raw+first,end-first);
             used+=end-first;
         };
@@ -76,17 +84,21 @@ size_t PackIncidentLists(std::span<unsigned> grid,std::stop_token stop)
         }else{
             unsigned head=0;
             for(unsigned j=0;j+4<=size;){
-                const auto match=bucket(raw+j);
-                const auto back=used+(j-head)-match.start;
-                unsigned length=0;
-                if(match.size && back<=1023){
-                    const auto stopAt=std::min({11u,size-j,match.size});
+                const auto longest=std::min(11u,size-j);
+                unsigned length=0,back=0;
+                for(const auto match:bucket(raw+j).recent){
+                    const auto delta=used+(j-head)-match.start;
+                    if(!match.size || delta>1023)break; // Older literals are even farther away.
+                    if(match.size<=length)continue;
+                    const auto stopAt=std::min(longest,match.size);
                     unsigned bytes=0;
                     while(bytes<stopAt && raw[j+bytes]==links[match.start+bytes])++bytes;
+                    if(bytes<=length)continue;
                     for(unsigned k=next[j];k<=j+bytes;k=next[k]){
-                        length=k-j;
-                        if(length==bytes)break;
+                        if(k-j>length){length=k-j;back=delta;}
+                        if(k-j==bytes)break;
                     }
+                    if(length==longest)break;
                 }
                 if(length<4){j=next[j];continue;}
                 literal(head,j);

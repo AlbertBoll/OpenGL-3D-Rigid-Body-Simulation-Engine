@@ -209,12 +209,22 @@ namespace GEngine
         std::span<const LocalProbeReceiver> lightmapReceivers;
         std::span<const LocalProbeReceiver> cellLightmapReceivers;
         bool reflectionGeometryCurrent=true;
+        // Proven procedural boxes only. Resolve the live pose and shadow
+        // eligibility from the same immutable frame as the normal shadow pool.
+        std::span<const EntityRenderId> movingShadowBoxes;
         std::span<const LocalProbeReceiver> fieldReceivers;
         bool showUnsupportedIrradiance{};
         const RetainedDepthLines* depthLines{}; // Alternative to frame.DebugLines() for this submission.
         bool reserveOverlay{}; // Primary opening preview, awaiting the first Editor grid draw.
         bool previewBaseColor{}; // Explicit Editor diagnostic. Never a lighting provider.
         bool preferCompact{}; // Per-project preference. Submission still validates the field, hardware and memory.
+        // Optional, borrowed only during an Editor trial. Continue to draw
+        // the complete forward view until the selected replay is ready.
+        struct OpeningPrograms {
+            bool pending{};
+            std::string failure;
+        };
+        OpeningPrograms* openingPrograms{};
         unsigned SelectionClass(EntityRenderId entity, unsigned* owner=nullptr) const noexcept
         {
             if (!entity) return 0;
@@ -275,6 +285,8 @@ namespace GEngine
         std::uint64_t shadowPoolBytes{};
         struct Lighting {
             unsigned shadowDirections{},shadowPoints{},shadowSpots{};
+            unsigned stationaryPoints{},movingShadowBoxes{},stationaryBoxPairs{};
+            bool sceneReturn{};
             bool completeReceiver{},profileReceiver{},compactReceiver{};
             std::size_t directional{},local{},tileBytes{},recordUploadBytes{},assignmentUploadBytes{},materialUploadBytes{};
             bool tiled{},recordsReused{},assignmentReused{},materialsReused{};

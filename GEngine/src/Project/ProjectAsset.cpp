@@ -2,6 +2,7 @@
 #include "Core/Utf8Path.h"
 #include "ProjectJson.h"
 #include "SceneResourceInventory.h"
+#include "../Renderer/StaticLightingPolicy.h"
 #include "DerivedTextureCache.h"
 #include "Project/ProjectAsset.h"
 #include "Project/AssetIntake.h"

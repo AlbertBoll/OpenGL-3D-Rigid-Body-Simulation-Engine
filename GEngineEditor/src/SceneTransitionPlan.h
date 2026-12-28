@@ -177,18 +177,42 @@ namespace GEngine::Editor
             }
         }
 
+        // The worker has seen every descriptor and image dimension. Assume
+        // separate stores, without spending any unverified alias or owner credit.
+        void BoundPreview(const Project::SceneResourceInventory& headers)
+        {
+            inventory.geometry = headers.geometry;
+            inventory.procedural = headers.procedural;
+            inventory.skies = headers.skies;
+            inventory.lighting = headers.lighting;
+            inventory.largestLighting = headers.largestLighting;
+            inventory.surfaceFileBytes = headers.surfaceFileBytes;
+            for (const auto& [uri,image] : headers.images) {
+                const bool mips = image.texture.mips == Asset::TextureMipIntent::Generate;
+                images += image.bytes;
+                expanded += image.expandedBytes;
+                if (image.border || !mips || image.bytes == image.expandedBytes) floor += image.bytes;
+                if (mips) staging = std::max(staging, std::min(image.expandedBytes / 4, size_t{32} << 20));
+            }
+        }
+
         void Build(Project::SceneDocument& incoming, Project::SceneDocument* owner, Views workspace, unsigned resolution)
         {
-            EstimateImages(Snapshot(owner));
+            if (!inventory.images.empty()) EstimateImages(Snapshot(owner));
             geometry = inventory.geometry + inventory.procedural * 65536;
-            lighting = inventory.lighting;
             views = workspace.bytes;
             shadows = EstimateShadows(incoming.Entities(), resolution, workspace.count, firstSpot);
             EstimateSkies(owner);
-            // Lighting uploads precede materials. The optional mip capture buffer is
-            // drained before sky processing. Shadows follow the environment transient.
+            EstimatePeak(inventory.lighting, inventory.largestLighting);
+        }
+
+        void EstimatePeak(size_t payload, size_t lightingScratch)
+        {
+            lighting = payload;
+            // Early assets leave the lighting forecast and transfer scratch
+            // free. Mip capture drains before sky processing and shadows.
             const auto peak = [&](size_t textures, size_t mesh) {
-                return lighting + std::max(inventory.largestLighting,
+                return lighting + std::max(lightingScratch,
                     textures + mesh + std::max(staging, AfterUploads()));
             };
             expected = peak(images, geometry);

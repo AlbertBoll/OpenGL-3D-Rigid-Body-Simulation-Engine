@@ -1,11 +1,13 @@
 #include <future>
 #include "Core/Utf8Path.h"
+#include "../../GEngine/src/Core/OpeningTrace.h"
 #include "SceneOpeningResidency.h"
 #include "ProjectEditorHost.h"
 #include "PreparationOverlay.h"
 #include <deque>
 #include "../../GEngine/src/Assets/TextureBackend.h"
 #include "../../GEngine/src/Renderer/EnvironmentProcessing.h"
+#include "../../GEngine/src/Renderer/ReflectionVisibility.h"
 #include "DerivedMipTransfer.h"
 #include "ThumbnailService.h"
 #include "ThumbnailPreparation.h"
@@ -1492,7 +1494,13 @@ namespace GEngine::Editor
     ApplicationInitializationResult ProjectEditorHost::Initialize(const std::initializer_list<WindowProperties>& properties)
     {
         if (auto result = BaseApp::Initialize(properties); !result) return result;
-        shaderReload = std::make_unique<SceneShaderReload>(preferences / "ShaderPrograms");
+        auto programs = preferences / "ShaderPrograms";
+        // Keep explicitly isolated cold/warm traces out of the user's cache,
+        // including its bounded eviction policy.
+        if (SDL_getenv("GENGINE_REVIEW_LOADING_TRACE"))
+            if (const auto* path = SDL_getenv("GENGINE_REVIEW_SHADER_CACHE"); path && *path)
+                if (auto root = PathFromUtf8(path); root.is_absolute()) programs = root / "ShaderPrograms";
+        shaderReload = std::make_unique<SceneShaderReload>(programs);
         const auto path = (preferences / "imgui.ini").u8string();
         iniFilename.assign(path.begin(),path.end());
         ImGui::GetIO().IniFilename = iniFilename.c_str();
@@ -1643,6 +1651,7 @@ namespace GEngine::Editor
     void ProjectEditorHost::TraceOpening(const char* stage) const
     {
         if(const auto* path=SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")){
+            OpeningTrace::Mark(stage,unsigned(openingGeneration));
             const auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-operationStart).count();
             std::ofstream trace(PathFromUtf8(path),std::ios::app);
             trace<<"mark,"<<stage<<','<<elapsed<<','<<openingTraceScene<<'\n';
@@ -1677,6 +1686,7 @@ namespace GEngine::Editor
     {
         if (shaderReload) shaderReload->Cancel();
         if (session) session->content.CancelAssetChanges();
+        pendingSceneDoubleClick=false;
         ++openingGeneration;
         maxOpeningGap = 0;
         openingTicks = openingGaps = 0;
@@ -1735,6 +1745,17 @@ namespace GEngine::Editor
 
     void ProjectEditorHost::Update(Timestep ts)
     {
+        OpeningTrace::Scope updateTimer{"update"};
+        if (progress) {
+            progress->serviceInput = false;
+            if (progress->trialBoundary) {
+                auto done = progress->trialBoundary->Poll();
+                if (done && !*done) { progress->serviceInput = true; return; }
+                if (!done) session->openingViewError = done.error().detail;
+                progress->trialBoundary.reset();
+                TraceOpening("trial-gpu-complete");
+            }
+        }
         if(!D::RefreshFonts(uiScalePercent)) {
             FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Editor",{},"Update typography",{},"Could not rebuild the Editor font atlas."});
             return;
@@ -1744,6 +1765,10 @@ namespace GEngine::Editor
         shaderReload->PumpRequired(!progress && (io.MouseDelta.x || io.MouseDelta.y || io.MouseWheel ||
             ImGui::IsAnyMouseDown() || std::ranges::any_of(io.KeysData, &ImGuiKeyData::Down) ||
             GetInputManager()->PointerCapture()==Manager::InputLayer::View));
+        if (progress && shaderReload->PreparingDriver()) {
+            progress->serviceInput = true;
+            return;
+        }
         // Keep the first-open retry path live after a broken startup shader.
         // With no project open there are no lighting products to schedule.
         if (!session && !progress && !opening) shaderReload->Update({});
@@ -1880,6 +1905,7 @@ namespace GEngine::Editor
             }
         }
         if (!progress || confirmClose) return;
+        OpeningTrace::Scope openingTick{"step",unsigned(loadingStep)};
         std::optional<InitializationProgress::Scope> observer;
         if (!InitializationProgress::observer) {
             observer.emplace(this,[](void* user,const InitializationProgress::State& state) {
@@ -1898,6 +1924,23 @@ namespace GEngine::Editor
                 std::ofstream(PathFromUtf8(path), std::ios::app) << "gap," << openingGeneration << ','
                     << loadingStep << ',' << elapsed << '\n';
         }
+        // SDL has dispatched this tick, but ImGui consumes its queue later,
+        // possibly over several frames. Never deliver a loading-time edit to
+        // the newly enabled document. Keep releases, focus and pointer tracking.
+        const auto endLoadingInput = [&] {
+            pendingSceneDoubleClick=false;
+            auto& queue=ImGui::GetCurrentContext()->InputEventsQueue;
+            if(queue.empty())return;
+            auto keepEnd=std::remove_if(queue.begin(),queue.end(),[](const ImGuiInputEvent& e){
+                return (e.Type==ImGuiInputEventType_MouseButton && e.MouseButton.Down) ||
+                       (e.Type==ImGuiInputEventType_Key && e.Key.Down) ||
+                       e.Type==ImGuiInputEventType_Text || e.Type==ImGuiInputEventType_MouseWheel;
+            });
+            if(keepEnd!=queue.end()){
+                OpeningTrace::Mark("retired-input",unsigned(queue.end()-keepEnd));
+                queue.resize(int(keepEnd-queue.begin()));
+            }
+        };
         const auto fail = [&](std::string diagnostic) {
             shaderReload->Cancel();
             if (auto& log = Log::GetCoreLogger()) log->warn("Opening stopped at stage {} for {}: {}", loadingStep,
@@ -1930,14 +1973,19 @@ namespace GEngine::Editor
             if (unwinding) {
                 // Stop producing work. The old and new resource sets stay charged
                 // until the final submitted work and outstanding worker reads are over.
-                if (preparing && !preparing->worker.DrainOpeningJobs(true)) return;
-                if (pendingSession && !pendingSession->content.CancelOpeningJobs()) return;
-                auto safe = transferBoundary->Poll();
-                if (!safe) { restoreError = safe.error().detail; return; }
-                if (!*safe) return;
-                transferBoundary.reset();
-                preparing.reset();
-                pendingSession.reset();
+                if (transferBoundary) {
+                    if (preparing && !preparing->Stop()) return;
+                    if (pendingSession && !pendingSession->content.CancelOpeningJobs()) return;
+                    auto safe = transferBoundary->Poll();
+                    if (!safe) { restoreError = safe.error().detail; return; }
+                    if (!*safe) return;
+                    transferBoundary.reset();
+                    if (preparing) progress->retiring = std::move(preparing->doc);
+                    else if (pendingSession) progress->retiring = std::move(pendingSession->document);
+                    preparing.reset();
+                    pendingSession.reset();
+                }
+                if (!progress->FinishRetirement()) return;
                 unwinding = false;
                 if (switchResidency) switchResidency->BeginRestore();
                 TraceOpening("incoming-released");
@@ -1978,6 +2026,7 @@ namespace GEngine::Editor
                 session->message = restoreDiagnostic + " Kept " + session->sceneName + ".";
                 if(openingFailure)session->message+=" "+openingFailure->diagnostic;
             } else (void)ReleaseProjectView();
+            endLoadingInput();
             TraceOpening("refused-or-cancelled");
             traceFirstFrame = restoreViews = cancelOpening = false;
             auto back = std::move(progress->returnOnFailure);
@@ -1995,7 +2044,9 @@ namespace GEngine::Editor
             else if (back) Request(std::move(*back));
             return;
         }
-        if (std::exchange(cancelOpening, false)) { fail("Opening cancelled."); return; }
+        // After the trial has committed there is no outgoing session to
+        // restore. Honor a close request as soon as retirement completes.
+        if (std::exchange(cancelOpening, false) && !progress->retiring) { fail("Opening cancelled."); return; }
         switch (loadingStep++) {
         case 0:
             if (transferBoundary) {
@@ -2172,26 +2223,39 @@ namespace GEngine::Editor
                     }
                     preparing->plannedViews = workspace;
                 }
+                OpeningTrace::Scope planTimer{"plan"};
+                const auto sliceStart=SceneOpening::Clock::now();
                 auto ready = preparing->PlanOpening(session ? session->document.get() : nullptr, preparing->plannedViews, switchResidency);
                 if (!ready) { fail(Describe(ready.error())); return; }
                 progress->Observe(*preparing);
-                if (!*ready) { --loadingStep; return; }
-                // Preserve the existing observation boundary with all static lighting charged.
-                TraceOpening("deserialized");
+                if (*ready) {
+                    // Preserve the all-lighting-charged boundary and yield
+                    // after the last verification slice.
+                    TraceOpening("deserialized");
+                    --loadingStep;
+                    return;
+                }
+                // The worker and authoring queue have independent inputs.
+                // During transfer only use the remainder of this same slice.
+                auto overlap=preparing->CanOverlapLighting(sliceStart);
+                if (!overlap) { fail(Describe(overlap.error())); return; }
+                if (!*overlap) { --loadingStep; return; }
             }
             if(!preparing->installedLibrary){
+                OpeningTrace::Scope advanceTimer{"resources"};
                 auto done=preparing->Advance();if(!done){fail(Describe(done.error()));return;}
             }
             // Interleave required GL preparation with an outstanding CPU request.
             // Each step admits at most one shader program on the context owner.
             if(preparing->programsReady && preparing->selectionVariants<2){
                 const auto prepareStart=SceneOpening::Clock::now();
+                OpeningTrace::Scope rendererTimer{"renderer"};
                 auto ready=preparing->PrepareRenderer(m_RenderTarget->Description().Storage.Depth==FramebufferFormat::Depth24Stencil8);
                 preparing->rendererPrepareTime+=SceneOpening::Clock::now()-prepareStart;
                 if(!ready){fail(DescribeSubmissionError(ready.error()));return;}
             }
             progress->Observe(*preparing);
-            if(!preparing->installedLibrary || preparing->selectionVariants<2){--loadingStep;return;}
+            if(!preparing->viewReady || !preparing->installedLibrary || preparing->selectionVariants<2){--loadingStep;return;}
             auto space = preparing->FinishTransfers();
             if (!space) { fail(Describe(space.error())); return; }
             if (!*space) { --loadingStep; return; }
@@ -2220,6 +2284,7 @@ namespace GEngine::Editor
             return;
         }
         case 4: {
+            OpeningTrace::Scope environmentTimer{"environment"};
             auto skies=pendingSession->content.PrepareOpeningSkies(session?&session->content:nullptr,progress->receiversReady);
             if(!skies){fail(Describe(skies.error()));return;}
             progress->readySkies=progress->skies-pendingSession->document->PendingSkies().size();
@@ -2365,21 +2430,35 @@ namespace GEngine::Editor
             return;
         }
         default:
-            if(!session->openingViewError.empty()){
-                TraceOpening("first-viewport-refused");
-                fail("Could not present " + session->sceneName + ". " + session->openingViewError);
-                return;
+            if (!progress->retiring) {
+                if(!session->openingViewError.empty()){
+                    TraceOpening("first-viewport-refused");
+                    fail("Could not present " + session->sceneName + ". " + session->openingViewError);
+                    return;
+                }
+                if (session->content.OpeningAssetsChanged()) {
+                    fail("A scene input changed during presentation. Reopen the current revision.");
+                    return;
+                }
+                if (!progress->replay.failure.empty()) { fail(progress->replay.failure); return; }
+                if (progress->replay.pending) {
+                    if (!shaderReload->Read().busy) {
+                        progress->replay.pending = false;
+                        session->Pane(0).imageValid = false;
+                    }
+                    --loadingStep;
+                    return;
+                }
+                if (!session->openingViewPresented) { --loadingStep; return; }
+                // The previous scheduler tick swapped the complete, input-disabled trial view.
+                // Until this point even unsaved content and the undo stack belonged to the old session.
+                if (switchResidency) switchResidency->Trace("commit");
+                OpeningTrace::Scope timer{"retire-outgoing"};
+                switchResidency.reset();
+                if (outgoingSession) progress->retiring = std::move(outgoingSession->document);
+                outgoingSession.reset();
             }
-            if (session->content.OpeningAssetsChanged()) {
-                fail("A scene input changed during presentation. Reopen the current revision.");
-                return;
-            }
-            if (!session->openingViewPresented) { --loadingStep; return; }
-            // The previous scheduler tick swapped the complete, input-disabled trial view.
-            // Until this point even unsaved content and the undo stack belonged to the old session.
-            if (switchResidency) switchResidency->Trace("commit");
-            switchResidency.reset();
-            outgoingSession.reset();
+            if (!progress->FinishRetirement()) { --loadingStep; return; }
             restoreViews = false;
             browser.Remember(pendingDescriptor->file);
             TraceOpening("published");
@@ -2436,8 +2515,10 @@ namespace GEngine::Editor
                         m_RenderTarget->GetWidth(),m_RenderTarget->GetHeight(),m_RenderTarget->GetSamples(),
                         session->document->ViewSettings().anisotropy,SDL_GL_GetSwapInterval(),GetManualFrameRateLimit());
             }
+            endLoadingInput();
             progress.reset(); opening.reset(); pendingDescriptor.reset();
             TraceOpening("input-enabled");
+            if (std::exchange(closeAfterRecovery, false)) OnCloseRequested();
         }
     }
 
@@ -2481,10 +2562,32 @@ namespace GEngine::Editor
             ProjectEditorHost& host;
             ~EndFrame(){host.submittedViewportImages={};host.renderingViewportFrame=false;}
         } endFrame{*this};
+        if ((progress && progress->serviceInput) ||
+            (!progress && session && session->mode==E::EditorMode::Edit && shaderReload->PreparingDriver())) {
+            // A native first use can serialize even a swap on the other
+            // context. Keep dispatching the normal SDL and ImGui input over
+            // the last presented image without queuing another GPU frame.
+            auto ui = m_Window->BeginUI();
+            if (ui) {
+                const auto* loading = progress.get();
+                const bool expanded = loading && loading->expanded, stopping = cancelOpening;
+                ImGuiRender();
+                if (loading && loading == progress.get()) {
+                    if (expanded != progress->expanded) TraceOpening("details-input");
+                    if (!stopping && cancelOpening) TraceOpening("cancel-input");
+                    progress->overlay = progress->displayed = false;
+                }
+                ui = m_Window->EndUI(UIFrameDisposition::Discard);
+            }
+            if (!ui) FailRuntime({ApplicationRuntimeErrorCode::SubsystemFailure,"Editor",{},"Service loading input",{},ui.error().message});
+            if (!GetManualFrameRateLimit()) SDL_Delay(4);
+            return;
+        }
         const bool workspace=session && !SettingsActive() && !showingBrowser && !progress && session->content.AssetWorkspaceActive();
         const bool picker=session && session->mode==E::EditorMode::Edit && session->content.SceneEnvironmentPickerOpen();
         const bool multi=session && (session->openViews!=1 || session->updates==ViewUpdates::OnDemand || picker);
-        const bool canDraw=session && !SettingsActive() && !workspace && !showingBrowser && (!progress || session->awaitingOpeningView);
+        const bool canDraw=session && !SettingsActive() && !workspace && !showingBrowser &&
+            (!progress || (session->awaitingOpeningView && !progress->replay.pending));
         // The toggle was issued while authoring the preceding frame. Read the new dock
         // rectangle before drawing another expensive scene at the outgoing size.
         const auto windowPixels=m_Window->GetFramebufferPixelSize();
@@ -2547,7 +2650,10 @@ namespace GEngine::Editor
                     return {};
                 }};
             if(workspace && !(SDL_GetWindowFlags(SDL_GetWindowFromID(GetWindow()->GetWindowID())) & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)))context.uploads=session->content.PreparePreview(*m_MousePickFrameBuffer,*m_PointShadowFrameBuffer,*m_CascadeShadowFrameBuffer);
-            check(FrameScheduler::Render(context));
+            {
+                OpeningTrace::Scope timer{"opening-frame"};
+                check(FrameScheduler::Render(context));
+            }
             if(progress && std::exchange(traceFeedback,false))TraceOpening("feedback-presented");
             if(progress && traceFirstFrame)TraceOpeningPresentation();
             if(progress && preparing)preparing->Dispatch();
@@ -2648,13 +2754,15 @@ namespace GEngine::Editor
         // A staged pose changes the rendered geometry before the document
         // revision advances. Use the same unmapped receivers as a stale edit
         // without disturbing the document cache needed by cancel and undo.
-        if(s.hasTransformPreview && s.previewChangesLightmap && targets.directionalLightmap){
+        if(s.hasTransformPreview && s.previewChangesLightmap && (targets.directionalLightmap || targets.reflectionVisibility)){
             targets.directionalLightmap.reset();
             targets.highFidelity.reset();
             targets.lightmapDraws={};
             targets.lightmapReceivers={};
             targets.cellLightmapReceivers={};
             targets.reflectionGeometryCurrent=false;
+            if(settings.reflectionVisibility && !settings.reflectionVisibility->radianceSha256.empty())
+                targets.localProbe.reset();
         }
         s.lightmapFallback=settings.directionalLightmap && !targets.directionalLightmap;
         if(s.NeedsUnlitPreview()){
@@ -2702,6 +2810,10 @@ namespace GEngine::Editor
         // The splitter owns the pointer. One selected root gets its visible outline
         // from the selection mask. Multiple roots can still use picking for their boundaries.
         if(!s.awaitingOpeningView && pane.resizeOwner && s.outlineOwners.empty())targets.pickingEnabled=false;
+        // Replay admission belongs to one extent. Distinct tiled views
+        // can alternate extents on the same submission every frame.
+        if (s.awaitingOpeningView && progress && s.openViews==1 && targets.highFidelity)
+            targets.openingPrograms=&progress->replay;
         FrameSceneInput input{scene,s.document->Resources(),s.submission,targets,pane.picks,{&camera,1}};
         if(targets.pickingEnabled)input.pickingReadback={&pane,[](void* p)->ScheduleResult {
             static_cast<SceneViewport*>(p)->pickValid=true;return {};
@@ -2755,6 +2867,13 @@ namespace GEngine::Editor
         const auto generation=pane.extentGeneration;
         const auto drawnStorage=color->Buffer(RenderTargetSurface::Display).StorageIdentity();
         const auto publish=[&]{
+            if (targets.openingPrograms && progress->replay.pending) {
+                auto armed=progress->trialBoundary.emplace().Poll();
+                if (!armed) {
+                    progress->trialBoundary.reset();
+                    s.openingViewError=armed.error().detail;
+                } else TraceOpening("trial-gpu-submitted");
+            }
             if(auto saved=pane.RecordResolvedImage(*color,drawnStorage,generation);!saved){
                 s.message=saved.error().message;
                 if(s.awaitingOpeningView)s.openingViewError=s.message;
@@ -4437,7 +4556,7 @@ namespace GEngine::Editor
             if (s.pilot && slot==s.activeView && !popup && !s.independentEscapeOwner && ImGui::IsKeyPressed(ImGuiKey_Escape,false))
                 FinishPilot(false);
         }
-        const ImVec2 panelSize=ImGui::GetContentRegionAvail();
+        const ImVec2 panelStart=ImGui::GetCursorScreenPos(),panelSize=ImGui::GetContentRegionAvail();
         const bool hasArea=viewportVisible && panelSize.x>0 && panelSize.y>0;
         if(hasArea && !pane.visible)pane.imageValid=pane.pickValid=false;
         pane.visible=hasArea;pane.overlayHovered=false;
@@ -4534,17 +4653,8 @@ namespace GEngine::Editor
                 if(ImGui::IsMouseClicked(0)||ImGui::IsMouseClicked(1)||ImGui::IsMouseClicked(2))s.activeView=slot;
             }
             if(pane.overlayHovered)pane.hovered=false;
-            if(editing && !pane.overlayHovered && !context.DragDropActive && ImGui::IsMouseReleased(0) &&
-                ImGui::IsMouseDragPastThreshold(0) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-                releasedOnView=true;
-            if(editing && !pane.overlayHovered && s.content.SceneDragActive()){
-                if(ImGui::BeginDragDropTarget()){
-                    sceneTarget=true;
-                    auto scene=s.content.AcceptSceneDrop(s.message);
-                    ImGui::EndDragDropTarget();
-                    if(!scene.empty())Request({doc.Project().file,{},std::move(scene)});
-                }
-            }else if (editing && !pane.overlayHovered && pane.snapshot && pane.pickValid && ImGui::BeginDragDropTarget()) {
+            if (editing && !pane.overlayHovered && !s.content.SceneDragActive() &&
+                pane.snapshot && pane.pickValid && ImGui::BeginDragDropTarget()) {
                 const auto mouse = ImGui::GetIO().MousePos;
                 const glm::dvec2 pixel{(mouse.x-origin.x)*target->GetWidth()/available.x,
                                        (mouse.y-origin.y)*target->GetHeight()/available.y};
@@ -4756,6 +4866,24 @@ namespace GEngine::Editor
             if(hasArea)ImGui::Dummy(panelSize);
             if(slot==s.activeView && !hasArea){s.viewportActive=false;s.HideGizmo();}
         }
+        // Opening a document needs no pick or image coordinates. Include the
+        // fitted view's margins even while its render target is being resized.
+        const ImRect panel{panelStart,{panelStart.x+panelSize.x,panelStart.y+panelSize.y}};
+        if(editing && hasArea && !popup && !pane.overlayHovered &&
+           ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+           ImGui::IsMouseHoveringRect(panel.Min,panel.Max)){
+            if(!context.DragDropActive && ImGui::IsMouseReleased(0) && ImGui::IsMouseDragPastThreshold(0))
+                releasedOnView=true;
+            if(s.content.SceneDragActive() && ImGui::BeginDragDropTargetCustom(panel,ImGui::GetID("##SceneDrop"))){
+                sceneTarget=true;
+                auto scene=s.content.AcceptSceneDrop(s.message);
+                ImGui::EndDragDropTarget();
+                if(!scene.empty()){
+                    OpeningTrace::Mark("scene-drop",slot);
+                    Request({doc.Project().file,{},std::move(scene)});
+                }
+            }
+        }
         ImGui::End();
         if(!locked && !keep)s.pendingClose|=1u<<slot;
         };
@@ -4826,7 +4954,7 @@ namespace GEngine::Editor
         if(submitWorld)ImGui::End();
 
         if (!preview && !sceneTarget && session->content.SceneDragActive() && ImGui::IsMouseReleased(0))
-            session->message="Drop the scene over the viewport image, clear of its toolbar.";
+            session->message="Drop the scene inside the Viewport, clear of its controls.";
         const bool submitContent=display.content && !display.bottomCollapsed;
         if(submitContent && ImGui::Begin("Content Browser",&display.content)){
             if (preview) {
@@ -5670,10 +5798,10 @@ namespace GEngine::Editor
             DrawProject(true);
             if (trial) ImGui::EndDisabled();
             ImGui::PopStyleVar();
-            if (trial) {
+            if (trial && !progress->serviceInput) {
                 const bool measured=session->openingLayoutMeasured;
                 session->openingLayoutMeasured=layoutPrepared;
-                bool ready=measured && session->openingViewError.empty();
+                bool ready=measured && session->openingViewError.empty() && !progress->replay.pending;
                 bool visible = false;
                 for(unsigned i=0;i<4;++i)if(session->openViews&(1u<<i)){
                     const auto& pane=session->Pane(i);

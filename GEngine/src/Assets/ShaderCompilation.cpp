@@ -203,7 +203,8 @@ namespace GEngine::Asset
         if (auto link = FinishLink(candidate); !link) return std::unexpected(std::move(link.error()));
         return candidate;
     }
-    ShaderCreationResult ShaderBackendAccess::Submit(const ShaderVariantSource& source, bool retrievable)
+    ShaderCreationResult ShaderBackendAccess::Submit(const ShaderVariantSource& source, bool retrievable,
+                                                      double* linkSubmitMs)
     {
         if (source.stages.empty()) return Failure(ShaderErrorCode::InvalidInput, {}, {}, "Missing program stages");
         Shader candidate;
@@ -212,7 +213,10 @@ namespace GEngine::Asset
                 return std::unexpected(std::move(result.error()));
         ++creationWork.links;
         if (retrievable) glProgramParameteri(Program(candidate), GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        const auto start = std::chrono::steady_clock::now();
         glLinkProgram(Program(candidate));
+        if (linkSubmitMs)
+            *linkSubmitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
         return candidate;
     }
     bool ShaderBackendAccess::Complete(const Shader& candidate)

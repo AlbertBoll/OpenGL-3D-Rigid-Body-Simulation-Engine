@@ -324,59 +324,109 @@ namespace GEngine
         // Reservation drains the context before releasing the live count.
     }
 
-    bool HighFidelityLighting::Store::Upload(std::span<const unsigned> words,std::span<const unsigned> tail) {
-        // Bound the transfer with a real staging buffer. Neither a large
-        // initial-data pointer nor a second full-size GL store is needed.
-        struct Stage {
+    namespace SurfaceFile
+    {
+        // Preserve a private, authenticated address range through preparation.
+        // Only whole pages strictly inside unused or verified slices can be
+        // returned. Neighbouring stores may share either boundary page.
+        struct ReleaseImage {
+            void operator()(unsigned* p) const noexcept { VirtualFree(p,0,MEM_RELEASE); }
+        };
+        using Image = std::unique_ptr<unsigned[],ReleaseImage>;
+        size_t DiscardPages(Words slice) noexcept {
+            static const size_t page=[] {
+                SYSTEM_INFO info{};
+                GetSystemInfo(&info);
+                return size_t(info.dwPageSize);
+            }();
+            const auto start=reinterpret_cast<uintptr_t>(slice.data());
+            const auto first=(start+page-1)/page*page;
+            const auto end=(start+slice.size_bytes())/page*page;
+            if(first>=end || !VirtualFree(reinterpret_cast<void*>(first),end-first,MEM_DECOMMIT))return 0;
+            return end-first;
+        }
+
+        // One transfer page, including across yields. No mapping, pixel-store
+        // binding or borrowed GL state survives a return to the event loop.
+        struct PageUpload {
             GpuMemoryCharge charge;
             unsigned buffer{};
-            ~Stage() {
+            size_t offset{};
+            GLsync pending{};
+            std::vector<unsigned> verify;
+            ~PageUpload() {
+                if(pending)glDeleteSync(pending);
                 if(buffer) {
                     glDeleteBuffers(1,&buffer);
                     glFinish();
                 }
             }
-        } stage;
-        const auto n=words.size_bytes()+tail.size_bytes();
-        const auto page=StaticLighting::SurfacePage(n);
-        const auto room=GpuMemoryCharge::Forecast(n);
-        if(!n || !room.sampled || n+2*page>room.available ||
-           !reservation.Acquire(n,StaticLighting::Device(),StaticLighting::Drain,true) ||
-           !charge.Resize(GpuMemoryKind::Environment,n) ||
-           !stage.charge.Resize(GpuMemoryKind::Transfer,page))return false;
-        const auto c=StaticLighting::Device();
-        if(!c.pressureKnown || !c.dedicated || c.managed>c.dedicated ||
-           c.dedicated-c.managed<c.Headroom()+page || c.available<c.Headroom()+n+2*page ||
-           glGetError()!=GL_NO_ERROR)return false;
-        std::vector<unsigned> verify(page/sizeof(unsigned));
-        auto create=[](unsigned& handle,size_t size,GLbitfield flags){
-            glCreateBuffers(1,&handle);
-            if(!handle)return false;
-            glNamedBufferStorage(handle,GLsizeiptr(size),nullptr,flags);
-            GLint64 actual=0;
-            glGetNamedBufferParameteri64v(handle,GL_BUFFER_SIZE,&actual);
-            return actual==GLint64(size) && glGetError()==GL_NO_ERROR;
+
+            bool Start(HighFidelityLighting::Store& store,size_t n) {
+                const auto page=StaticLighting::SurfacePage(n);
+                const auto room=GpuMemoryCharge::Forecast(n);
+                if(!n || !room.sampled || n+2*page>room.available ||
+                   !store.reservation.Acquire(n,StaticLighting::Device(),StaticLighting::Drain,true) ||
+                   !store.charge.Resize(GpuMemoryKind::Environment,n) ||
+                   !charge.Resize(GpuMemoryKind::Transfer,page))return false;
+                const auto c=StaticLighting::Device();
+                if(!c.pressureKnown || !c.dedicated || c.managed>c.dedicated || c.growth<page ||
+                   c.dedicated-c.managed<c.Headroom()+page || c.available<c.Headroom()+n+2*page ||
+                   glGetError()!=GL_NO_ERROR)return false;
+                verify.resize(page/sizeof(unsigned));
+                auto create=[](unsigned& handle,size_t size,GLbitfield flags){
+                    glCreateBuffers(1,&handle);
+                    if(!handle)return false;
+                    glNamedBufferStorage(handle,GLsizeiptr(size),nullptr,flags);
+                    GLint64 actual=0;
+                    glGetNamedBufferParameteri64v(handle,GL_BUFFER_SIZE,&actual);
+                    return actual==GLint64(size) && glGetError()==GL_NO_ERROR;
+                };
+                return create(store.buffer,n,0) && create(buffer,page,GL_DYNAMIC_STORAGE_BIT);
+            }
+
+            bool Copy(unsigned destination,Words data,Words tail,size_t dedicated,bool incremental,
+                      size_t* discard) {
+                // Geometry can straddle the coefficients in the private CPU image.
+                // Never let a page cross from the first slice into the second.
+                const auto first=offset/sizeof(unsigned);
+                const auto source=first<data.size() ? data.subspan(first) : tail.subspan(first-data.size());
+                const auto bytes=sizeof(unsigned)*std::min(verify.size(),source.size());
+                const auto now=StaticLighting::Device();
+                if(!bytes || !now.pressureKnown || now.dedicated!=dedicated || now.managed>now.dedicated ||
+                   now.growth<charge.Bytes() ||
+                   std::min(now.available,now.dedicated-now.managed)<now.Headroom()+charge.Bytes())return false;
+                if(!pending){
+                    OpeningTrace::Scope timer{"surface-copy",unsigned(first)};
+                    glNamedBufferSubData(buffer,0,GLsizeiptr(bytes),source.data());
+                    glCopyNamedBufferSubData(buffer,destination,0,GLintptr(offset),GLsizeiptr(bytes));
+                    // Verify from the actual destination, even for synchronous
+                    // callers. Never request a client read of a full-sized SSBO.
+                    glClearNamedBufferSubData(buffer,GL_R32UI,0,GLsizeiptr(bytes),GL_RED_INTEGER,GL_UNSIGNED_INT,nullptr);
+                    glCopyNamedBufferSubData(destination,buffer,GLintptr(offset),0,GLsizeiptr(bytes));
+                    if(incremental){
+                        pending=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+                        glFlush();
+                        if(!pending || glGetError()!=GL_NO_ERROR)return false;
+                    }
+                }
+                if(pending){
+                    const auto status=glClientWaitSync(pending,0,0);
+                    if(status==GL_TIMEOUT_EXPIRED)return true;
+                    if(status!=GL_ALREADY_SIGNALED && status!=GL_CONDITION_SATISFIED)return false;
+                    glDeleteSync(pending);
+                    pending=nullptr;
+                }
+                // Only advance after checking every byte, including a short
+                // final page. A failed or pending page retains its source.
+                OpeningTrace::Scope timer{"surface-verify",unsigned(first)};
+                glGetNamedBufferSubData(buffer,0,GLsizeiptr(bytes),verify.data());
+                if(glGetError()!=GL_NO_ERROR || std::memcmp(verify.data(),source.data(),bytes))return false;
+                if(discard)*discard+=DiscardPages(source.first(bytes/sizeof(unsigned)));
+                offset+=bytes;
+                return true;
+            }
         };
-        if(!create(buffer,n,0) || !create(stage.buffer,page,GL_DYNAMIC_STORAGE_BIT))return false;
-        // Geometry can straddle the coefficient range in the private CPU
-        // image. Append both slices to one charged, contiguous GPU store.
-        size_t offset=0;
-        for(const auto data:{words,tail})for(size_t i=0;i<data.size();i+=verify.size()){
-            const auto bytes=sizeof(unsigned)*std::min(verify.size(),data.size()-i);
-            // Both stores are already charged. Still allow for transient
-            // driver staging and sample the board again before every write.
-            const auto now=StaticLighting::Device();
-            if(!now.pressureKnown || now.dedicated!=c.dedicated || now.managed>now.dedicated ||
-               std::min(now.available,now.dedicated-now.managed)<now.Headroom()+page)return false;
-            glNamedBufferSubData(stage.buffer,0,GLsizeiptr(bytes),data.data()+i);
-            glCopyNamedBufferSubData(stage.buffer,buffer,0,GLintptr(offset),GLsizeiptr(bytes));
-            glGetNamedBufferSubData(buffer,GLintptr(offset),GLsizeiptr(bytes),verify.data());
-            // Reading the copied range into client memory already waits
-            // for that copy. The stage and generation still drain at retirement.
-            if(glGetError()!=GL_NO_ERROR || std::memcmp(verify.data(),data.data()+i,bytes))return false;
-            offset+=bytes;
-        }
-        return offset==n;
     }
 
     Project::Result<std::string> HighFidelityLighting::Pin(const std::filesystem::path& path) {
@@ -420,13 +470,14 @@ namespace GEngine
         std::vector<DirectionalLightmap::Draw> overlays;
         std::vector<std::uint64_t> proxyOwners;
         std::vector<EntityRenderId> proxies;
-        std::unique_ptr<unsigned[]> words;
+        SurfaceFile::Image words;
+        size_t discarded{};
     };
 
     Project::Result<std::shared_ptr<HighFidelityLighting::Prepared>> HighFidelityLighting::Prepare(
         const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
         const DirectionalLightmap& map,bool panelsOnly,const HighFidelityLighting* shared,std::stop_token stop,
-        bool preferCompact)
+        bool preferCompact,std::atomic_bool* stagingReserved)
     try {
         using namespace SurfaceFile;
         using Project::ErrorCode;
@@ -460,7 +511,11 @@ namespace GEngine
         // Authenticate the entire private image, including any payload the
         // selected tier will omit. A chunk boundary is also a cancellation
         // point. Nothing in this buffer is used unless all reads succeed.
-        auto storage=std::make_unique_for_overwrite<unsigned[]>(size_t(length)/4);
+        Image storage(static_cast<unsigned*>(VirtualAlloc(nullptr,size_t(length),MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE)));
+        if(!storage)return fail(ErrorCode::Limit,"Cannot allocate the private High Fidelity image.");
+        // The opening owner may now start independent asset jobs. This signal
+        // gives no access to the image or any of the worker's outputs.
+        if(stagingReserved)stagingReserved->store(true,std::memory_order_release);
         std::span<unsigned> bytes(storage.get(),size_t(length)/4);
         struct Hash {
             BCRYPT_HASH_HANDLE handle{};
@@ -554,6 +609,7 @@ namespace GEngine
         if(candidate->reuse){
             const auto& source=*shared->grid;
             candidate->uploadGridWords=(source.geometry.charge.Bytes()+source.coefficients.charge.Bytes())/4;
+            candidate->discarded+=DiscardPages(grid);
         }else if(emissive){
             // ValidEmissiveSurface proves that the coefficients end at the
             // end of the grid. Geometry already occupies a contiguous prefix.
@@ -561,6 +617,13 @@ namespace GEngine
                 candidate->uploadGridWords=PackIncidentLists(bytes.subspan(candidate->gridOffset,gridWords),stop);
                 if(stop.stop_requested())return cancelled;
                 if(!candidate->uploadGridWords || candidate->uploadGridWords>gridWords)return invalid;
+                // The packed geometry prefix and coefficient suffix shrink
+                // independently. Keep their original CPU starts for rollback.
+                const size_t geometry=grid[10], offset=candidate->coefficientOffset;
+                if(geometry>offset || geometry>candidate->uploadGridWords ||
+                   candidate->uploadGridWords-geometry>gridWords-offset)return invalid;
+                candidate->discarded+=DiscardPages(grid.subspan(geometry,offset-geometry));
+                candidate->discarded+=DiscardPages(grid.subspan(offset+candidate->uploadGridWords-geometry));
             }
         }else{
             // Geometry addresses span the original grid. The shader removes
@@ -568,13 +631,36 @@ namespace GEngine
             PackBins(bytes.subspan(candidate->gridOffset,gridWords),stop);
             if(stop.stop_requested())return cancelled;
         }
+        if(panelsOnly)candidate->discarded+=DiscardPages(detail);
         candidate->words=std::move(storage);
         return candidate;
     } catch(const std::exception& e) {
         return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
     }
 
-    Project::Result<std::shared_ptr<const HighFidelityLighting>> HighFidelityLighting::Load(
+    struct HighFidelityLighting::Upload {
+        struct Job {
+            Store* store{};
+            SurfaceFile::Words data{},tail{};
+            size_t Bytes() const {return data.size_bytes()+tail.size_bytes();}
+        };
+        std::shared_ptr<Prepared> package;
+        std::shared_ptr<HighFidelityLighting> candidate;
+        std::array<Job,3> jobs{};
+        std::optional<SurfaceFile::PageUpload> page;
+        StaticLighting::Capacity initial;
+        size_t live{},total{},peak{},current{},acquired{};
+        unsigned pageSteps{};
+
+        static Project::Result<std::unique_ptr<Upload>> Begin(
+            const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
+            std::shared_ptr<const DirectionalLightmap> map,bool panelsOnly,
+            const std::shared_ptr<const HighFidelityLighting>& previous,
+            std::shared_ptr<Prepared> prepared,bool preferCompact);
+        Project::Result<bool> Advance(bool incremental);
+    };
+
+    Project::Result<std::unique_ptr<HighFidelityLighting::Upload>> HighFidelityLighting::Upload::Begin(
         const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
         std::shared_ptr<const DirectionalLightmap> map,bool panelsOnly,
         const std::shared_ptr<const HighFidelityLighting>& previous,
@@ -592,6 +678,7 @@ namespace GEngine
             return fail(ErrorCode::Conflict,"High Fidelity requires a current compatible directional lightmap.");
         const auto* shared=previous && previous->base==map && previous->grid ? previous.get() : nullptr;
         if(!prepared){
+            OpeningTrace::Scope preparationTimer{"surface-prepare"};
             auto result=Prepare(path,pin,basePin,*map,panelsOnly,shared,{},preferCompact);
             if(!result)return std::unexpected(result.error());
             prepared=std::move(*result);
@@ -615,8 +702,7 @@ namespace GEngine
         candidate->layout=prepared->layout;
         candidate->panelsOnly=panelsOnly;
         candidate->baseDigest=prepared->baseDigest;
-        // Keep the authenticated CPU package intact for a retry if a
-        // subsequent GL admission or verification fails during rollback.
+        // A shared CPU package retains every upload slice for rollback.
         candidate->companion=prepared->companion;
         candidate->sides=prepared->sides;
         if(prepared->proxyOwners.size()!=prepared->proxies.size())return invalid;
@@ -625,13 +711,15 @@ namespace GEngine
         auto payload=Words(prepared->words.get(),length/4).subspan(prepared->gridOffset,selected/4);
         const auto grid=payload.first(gridWords);
         const auto detail=payload.subspan(gridWords);
-        struct Job {
-            Store* store{};
-            Words data{},tail{};
-            size_t Bytes() const {return data.size_bytes()+tail.size_bytes();}
-        };
-        std::array<Job,3> jobs{Job{&candidate->detail,detail}};
-        if(prepared->reuse)candidate->grid=previous->grid;
+        auto transfer=std::make_unique<Upload>();
+        auto& jobs=transfer->jobs;
+        jobs[0]={&candidate->detail,detail};
+        if(prepared->reuse){
+            const auto& sharedGrid=*previous->grid;
+            if(sharedGrid.geometry.charge.Bytes()+sharedGrid.coefficients.charge.Bytes()!=
+               4*prepared->uploadGridWords)return invalid;
+            candidate->grid=previous->grid;
+        }
         else {
             auto dataSet=std::make_shared<Grid>();
             jobs[1]={&dataSet->geometry,grid.first(grid[10]),grid[1]>=4?Words{}:grid.subspan(grid[11])};
@@ -656,23 +744,84 @@ namespace GEngine
            bindings<=int(Detail) || fragments<8 || glGetError()!=GL_NO_ERROR)
             return fail(ErrorCode::Limit,"This GPU cannot bind the High Fidelity lighting buffers.");
         const auto now=StaticLighting::Device();
-        if(paid!=total || now.dedicated!=device.dedicated || now.managed>now.dedicated ||
+        if(paid!=total || peak>forecast.available || peak>now.growth ||
+           now.dedicated!=device.dedicated || now.managed>now.dedicated ||
            !now.pressureKnown || StaticLighting::liveBytes.load()!=live ||
            std::min(now.available,now.dedicated-now.managed)<now.Headroom()+peak)return pressure;
-        for(const auto& job:jobs)
-            if(job.Bytes() && !job.store->Upload(job.data,job.tail))return pressure;
+        candidate->base=std::move(map);
+        transfer->candidate=std::move(candidate);
+        transfer->package=std::move(prepared);
+        transfer->initial=now;
+        transfer->live=live;
+        transfer->total=total;
+        transfer->peak=peak;
+        OpeningTrace::Mark("surface-host-discarded",unsigned(transfer->package->discarded));
+        return transfer;
+    } catch(const std::exception& e) {
+        return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
+    }
+
+    Project::Result<bool> HighFidelityLighting::Upload::Advance(bool incremental)
+    try {
+        using Clock=std::chrono::steady_clock;
+        const auto deadline=Clock::now()+std::chrono::milliseconds(2);
+        pageSteps=0;
+        const auto pressure=[&] {
+            return std::unexpected(Project::Error{Project::ErrorCode::Limit,package->companion.path,
+                "Insufficient GPU space for High Fidelity and the current scene. Close unused views or GPU applications."});
+        };
+        if(StaticLighting::liveBytes.load()!=live+acquired)return pressure();
+        while(current<jobs.size() && jobs[current].Bytes()){
+            const auto& job=jobs[current];
+            if(!page){
+                OpeningTrace::Scope timer{"surface-allocate",unsigned(job.Bytes())};
+                if(!page.emplace().Start(*job.store,job.Bytes()))return pressure();
+                OpeningTrace::Mark("surface-store",unsigned(job.Bytes()));
+                acquired+=job.Bytes();
+                if(incremental && Clock::now()>=deadline)return false;
+            }
+            // Parked and shared packages must be replayable after a refusal.
+            // Only a uniquely consumed image can relinquish verified pages.
+            auto* discard=package.use_count()==1 ? &package->discarded : nullptr;
+            ++pageSteps; // A pending fence also consumes a step in the shared opening slice.
+            if(!page->Copy(job.store->buffer,job.data,job.tail,initial.dedicated,incremental,discard))return pressure();
+            if(page->pending)return false;
+            if(page->offset==job.Bytes()){
+                page.reset();
+                OpeningTrace::Mark("surface-host-discarded",unsigned(package->discarded));
+                ++current;
+            }
+            // Bound both time and submitted pages. A driver allocation or a
+            // single verification read is indivisible and can exceed the slice.
+            if(incremental && (pageSteps>=4 || Clock::now()>=deadline))return false;
+        }
         const auto final=StaticLighting::Device();
-        if(!final.pressureKnown || final.available<final.Headroom() || final.managed>final.dedicated ||
-           final.dedicated-final.managed<final.Headroom() || final.dedicated!=now.dedicated ||
-           StaticLighting::liveBytes.load()!=live+total || glGetError()!=GL_NO_ERROR)return pressure;
+        if(acquired!=total || candidate->DeviceBytes()!=package->DeviceBytes() ||
+           !final.pressureKnown || final.available<final.Headroom() || final.managed>final.dedicated ||
+           final.dedicated-final.managed<final.Headroom() || final.dedicated!=initial.dedicated ||
+           StaticLighting::liveBytes.load()!=live+total || glGetError()!=GL_NO_ERROR)return pressure();
         if(auto& logger=Log::GetCoreLogger())
             logger->info("{} verified {} GPU bytes in {} stores. Transfer peak {}. "
                          "Available {} before and {} after. Reserve {}. Total live lighting {}. Shared grid {}.",
-                         prepared->diagnostic?"Mixed diagnostic":panelsOnly?"Balanced":"High Fidelity",prepared->DeviceBytes(),detail.empty()?2:3,peak,
-                         now.available,final.available,final.Headroom(),live+total,prepared->reuse);
-        candidate->base=std::move(map);
-        return candidate;
+                         package->diagnostic?"Mixed diagnostic":package->panelsOnly?"Balanced":"High Fidelity",
+                         package->DeviceBytes(),package->selected==4*package->gridWords?2:3,peak,
+                         initial.available,final.available,final.Headroom(),live+total,package->reuse);
+        return true;
     } catch(const std::exception& e) {
-        return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,path,e.what()});
+        return std::unexpected(Project::Error{Project::ErrorCode::InvalidDocument,package->companion.path,e.what()});
+    }
+
+    Project::Result<std::shared_ptr<const HighFidelityLighting>> HighFidelityLighting::Load(
+        const std::filesystem::path& path,std::string_view pin,std::string_view basePin,
+        std::shared_ptr<const DirectionalLightmap> map,bool panelsOnly,
+        const std::shared_ptr<const HighFidelityLighting>& previous,
+        std::shared_ptr<Prepared> prepared,bool preferCompact)
+    {
+        auto upload=Upload::Begin(path,pin,basePin,std::move(map),panelsOnly,previous,std::move(prepared),preferCompact);
+        if(!upload)return std::unexpected(upload.error());
+        auto complete=(*upload)->Advance(false);
+        if(!complete)return std::unexpected(complete.error());
+        if(!*complete)return std::unexpected(Project::Error{Project::ErrorCode::Limit,path,"Incomplete surface transfer."});
+        return std::move((*upload)->candidate);
     }
 }

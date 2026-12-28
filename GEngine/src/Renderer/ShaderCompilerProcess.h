@@ -14,14 +14,20 @@ namespace GEngine::SceneShaders
         // strictly serial, with one bounded mapping and no second scheduler.
         constexpr unsigned Window = 4;
         enum class Command : unsigned { Link, Issue, Collect };
+        struct Timing
+        {
+            double submitMs, linkMs, completionMs, checkMs, reflectMs, exportMs;
+            unsigned polls;
+        };
         struct Pending
         {
             Asset::ShaderVariantSource source;
             Asset::Shader shader;
+            double submitMs{}, linkMs{};
         };
         struct Message
         {
-            static constexpr unsigned Version = 2;
+            static constexpr unsigned Version = 3;
             Command command;
             unsigned slot;
             unsigned version, count, length, format;
@@ -29,6 +35,7 @@ namespace GEngine::SceneShaders
             Digest driver, layout;
             enum class Result : unsigned { Request, Issued, Linked, Failed, Unsupported } result;
             unsigned failedStage;
+            Timing timing;
             std::byte payload[Binary::MaxBytes];
         };
         static_assert(std::is_trivial_v<Message>);
@@ -85,7 +92,9 @@ namespace GEngine::SceneShaders
                     offset += length;
                 }
                 if (offset != message.length) return;
-                auto shader = Backend::Submit(work.source, true);
+                const auto start = std::chrono::steady_clock::now();
+                auto shader = Backend::Submit(work.source, true, &work.linkMs);
+                work.submitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();
                 if (!shader) return fail(shader.error());
                 work.shader = std::move(*shader);
                 if (message.command == Command::Issue)
@@ -95,11 +104,34 @@ namespace GEngine::SceneShaders
                     return;
                 }
             }
-            // The child has no presentation deadlines. Block here instead of
-            // trusting the extension completion bit or polling on the UI.
+            // Even after COMPLETION_STATUS the final link check can be
+            // expensive. Keep both operations on this isolated context.
+            using Timer = std::chrono::steady_clock;
+            auto last = Timer::now();
+            const auto lap = [&] {
+                const auto now = Timer::now();
+                return std::chrono::duration<double, std::milli>(now-std::exchange(last,now)).count();
+            };
+            auto& time = message.timing;
+            time = {work.submitMs-work.linkMs, work.linkMs};
+            if (GLAD_GL_ARB_parallel_shader_compile || GLAD_GL_KHR_parallel_shader_compile)
+            {
+                glFlush();
+                // Bound polling even in the child. The final status remains
+                // authoritative even on drivers that never signal the hint.
+                do {
+                    ++time.polls;
+                    if (Backend::Complete(work.shader)) break;
+                    SDL_Delay(1);
+                } while (Timer::now()-last < std::chrono::seconds(15));
+            }
+            time.completionMs = lap();
             if (auto status = Backend::CheckLink(work.shader, work.source); !status) return fail(status.error());
+            time.checkMs = lap();
             const auto layout = Inspect(Backend::Program(work.shader), work.source.stages);
+            time.reflectMs = lap();
             auto output = Extract(work.shader, layout);
+            time.exportMs = lap();
             if (!driver.Supports(output.format) || output.bytes.empty() || glGetError() != GL_NO_ERROR) return;
             message.format = output.format;
             message.layout = output.layout;
@@ -223,7 +255,8 @@ namespace GEngine::SceneShaders
         // A real GLSL error is returned separately and must never fall back.
         std::expected<Binary, Asset::ShaderError> Link(const Asset::ShaderVariantSource& program,
             const Driver& driver, const std::atomic_bool& cancelled,
-            CompilerProtocol::Command command = CompilerProtocol::Command::Link, unsigned slot = 0)
+            CompilerProtocol::Command command = CompilerProtocol::Command::Link, unsigned slot = 0,
+            CompilerProtocol::Timing* timing = nullptr)
         {
             if (driver.formats.empty() || !Start()) return Binary{};
             auto& message = *view.data;
@@ -269,6 +302,7 @@ namespace GEngine::SceneShaders
             }
             if (message.result == Message::Result::Issued && command == CompilerProtocol::Command::Issue) return Binary{};
             if (message.result != Message::Result::Linked || !driver.Supports(message.format)) return Binary{};
+            if (timing) *timing = message.timing;
             return Binary{message.format, message.layout, {message.payload, message.payload + message.length}};
         }
     };

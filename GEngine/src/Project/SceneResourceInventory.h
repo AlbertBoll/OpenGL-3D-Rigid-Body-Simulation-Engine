@@ -23,6 +23,8 @@ namespace GEngine::Project
         std::map<std::string, Image> images;
         std::map<std::string, EnvironmentRecord> skies;
         size_t geometry{}, lighting{}, largestLighting{}, procedural{};
+        // File estimate for the combined static policy, excluding GEHF.
+        size_t combinedLighting{}, surfaceFileBytes{};
     };
 
     // A header hint for resource planning and shader admission only.
@@ -30,9 +32,11 @@ namespace GEngine::Project
     struct SurfacePreview {
         size_t bytes{};
         bool sparse{}, regions{}, opponent{}, emissive{};
+        size_t fileBytes{};
     };
     Result<SurfacePreview> PreviewSurface(const std::filesystem::path&,bool panelsOnly);
 
     Result<SceneResourceInventory> InventoryScene(const Descriptor&, std::span<const EntityRecord>,
-        const SceneViewSettings&, const std::function<bool()>& cancelled);
+        const SceneViewSettings&, const std::function<bool()>& cancelled,
+        const std::function<void(const SceneResourceInventory&)>& headers);
 }

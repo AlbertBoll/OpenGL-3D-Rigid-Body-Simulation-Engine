@@ -109,7 +109,8 @@ bool ThumbnailService::State::Dependencies(ThumbnailDisk::Entry& e) const
     if(view.iblEnabled && view.localProbe && view.localProbe->Active() && !sky(view.localProbe->environment))return false;
     return (!view.directionalLightmap || e.Include(view.directionalLightmap->uri)) &&
            (view.lightingQuality==LightingQuality::Standard || e.Include(view.LightingUri())) &&
-           (!view.reflectionVisibility || e.Include(view.reflectionVisibility->uri)) &&
+           (!view.reflectionVisibility || (e.Include(view.reflectionVisibility->uri) &&
+               (view.reflectionVisibility->radianceSha256.empty() || e.Include(view.reflectionVisibility->RadianceUri())))) &&
            (!view.UsesIrradianceField() || e.Include(view.irradianceField->uri));
 }
 

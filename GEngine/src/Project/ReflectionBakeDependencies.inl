@@ -71,8 +71,9 @@ namespace
     }
 
     bool ReflectionBakeMatches(const SceneDocument& doc,const ModelCache& models,const MaterialCache& materials,
-                               const DepthDigest& expected,DepthShapes& shapes)
+                               const DepthDigest& expected,DepthShapes& shapes,std::vector<EntityRenderId>& boxes)
     {
+        boxes.clear();
         std::vector<DepthDigest> rows;
         std::unordered_map<uint64_t,const EntityRecord*> entities;
         for(const auto& entity:doc.Entities())entities.emplace(entity.id,&entity);
@@ -91,7 +92,14 @@ namespace
                 for(float v:{t.translation.x,t.translation.y,t.translation.z,t.rotation.x,t.rotation.y,t.rotation.z,
                              t.rotation.w,t.scale.x,t.scale.y,t.scale.z})DepthFloat(placement,v);
             }
-            if(movable)continue;
+            if(movable){
+                // A mesh bound is not in general an occluder. The generated
+                // Cube is exactly its local box, including non-central pivots.
+                if(entity.mesh && entity.mesh->castShadows &&
+                   std::holds_alternative<GeometryTemplates::Cube>(entity.mesh->geometry))
+                    if(auto id=doc.Resolve(entity.id))boxes.push_back(*id);
+                continue;
+            }
             const auto add=[&](const DepthDigest& shape,const DepthBytes& nodes){
                 DepthBytes row(shape.begin(),shape.end());
                 row.insert(row.end(),nodes.begin(),nodes.end());

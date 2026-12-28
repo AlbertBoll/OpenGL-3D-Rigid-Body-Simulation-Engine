@@ -80,15 +80,17 @@ std::optional<Asset::Shader> Take(const Recipe& recipe, const SceneShaders::Vari
     // Keep the finite set of viewport programs across target reallocations
     // (including the Editor's temporary sample-count probes). Dynamic
     // material and environment generations belong to the consumer only.
-    if (recipe.receiver || recipe.materialPack || recipe.environment)
+    if (recipe.receiver || recipe.materialPack || recipe.environment || recipe.replay)
         std::erase_if(prepared, [&](const auto& shader) { return Access::Program(shader) == owner->program; });
     return Access::Share(std::move(owner));
 }
 
-std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> requests)
+std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> requests, std::span<Asset::Shader*> claim)
 {
     using namespace SceneShaders;
-    if (!importer.context) return true;
+    if (!claim.empty() && (claim.size() != requests.size() || !std::ranges::all_of(requests, &Recipe::replay) ||
+                           std::ranges::find(claim, nullptr) != claim.end()))
+        throw std::runtime_error("Invalid viewport program batch");
     // Yield to the current generation before deriving any new variant from
     // its predecessor. Each caller retries from its existing loading step.
     if (!required.empty()) return false;
@@ -99,11 +101,22 @@ std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> requests
         if (!lighting || !std::ranges::any_of(requests, &Recipe::environment)) return false;
         Discard();
     }
+    // Extend a single immutable snapshot for the entire incoming variant set.
+    std::vector<std::string> additional;
+    for (const auto& request : requests)
+        for (const auto& root : request.roots)
+            if (!roots.contains(root)) additional.push_back(root);
+    if (!additional.empty()) Register(additional);
     std::vector<std::shared_ptr<Target>> missing;
+    std::vector<std::shared_ptr<Asset::ShaderStorage>> owners;
+    owners.reserve(claim.size());
     for (const auto& request : requests)
     {
         auto program = request.pack(*published);
-        if (Find(request, program)) continue;
+        if (auto match = Find(request, program)) {
+            if (!claim.empty()) owners.push_back(std::move(match));
+            continue;
+        }
         if (std::ranges::any_of(failedRequests, [&](const auto& t) { return t->Matches(request, program); }))
             return std::unexpected(Asset::ShaderError{Asset::ShaderErrorCode::Compile, {}, request.label, admissionError});
         if (std::ranges::any_of(missing, [&](const auto& t) { return t->Matches(request, program); })) continue;
@@ -113,7 +126,14 @@ std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> requests
         target->identity = std::make_shared<std::string>(std::move(program.identity));
         missing.push_back(std::move(target));
     }
-    if (missing.empty()) return true;
+    if (missing.empty()) {
+        // No partially claimed batches on a miss, rejection or cancellation.
+        for (size_t i = 0; i < owners.size(); ++i) {
+            std::erase_if(prepared, [&](const auto& shader) { return Access::Program(shader) == owners[i]->program; });
+            *claim[i] = Access::Share(std::move(owners[i]));
+        }
+        return true;
+    }
     if (missing.size() + prepared.size() > 64)
         return std::unexpected(Asset::ShaderError{Asset::ShaderErrorCode::Capacity, {}, {}, "Too many unclaimed shader programs"});
     required = std::move(missing);
@@ -149,6 +169,7 @@ void AdvanceFirstUse()
     // to process input and present between two non-interruptible calls.
     if (!idle || ++responsiveFrames < 4) return;
     responsiveFrames = 0;
+    build->activating.store(true);
     build->Resume();
 }
 
@@ -161,6 +182,11 @@ void AdmitRequired()
     {
         status.failedStage = std::move(job.failedStage);
         Reject(std::move(job.failure));
+        return;
+    }
+    if (job.inputs != published)
+    {
+        Reject("Shader inputs changed during preparation. Reload the current sources and retry.");
         return;
     }
     live.reserve(live.size() + required.size());

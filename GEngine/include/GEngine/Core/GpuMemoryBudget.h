@@ -17,6 +17,19 @@ namespace GEngine
     {
         std::uint64_t logical{}, device{}, reserve{}, available{};
         bool sampled{};
+        // Optional process-local observation for the current GL adapter.
+        // Local usage may lag a pending upload or outlive a deleted name.
+        std::uint64_t localBudget{}, localUsage{};
+
+        constexpr void ConstrainLocal(std::uint64_t budget, std::uint64_t used,
+                                      std::uint64_t managed) noexcept
+        {
+            localBudget = budget;
+            localUsage = used;
+            const auto charged = used > managed ? used : managed;
+            const auto room = charged < budget ? budget - charged : 0;
+            if (room < available) available = room;
+        }
     };
 
     // One reservation per physical store. Registry leases, aliases and published handles

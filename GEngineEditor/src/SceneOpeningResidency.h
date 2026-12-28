@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SceneTransitionPlan.h"
+#include "../../GEngine/src/Renderer/StaticLightingStorage.h"
 #include "Core/Utf8Path.h"
 #include <future>
 #include <fstream>
@@ -92,8 +93,11 @@ namespace GEngine::Editor
         size_t backingBytes{}, parkedBytes{}, readBytes{}, reusedBytes{}, meshBytes{}, heldBytes{}, recovered{};
         unsigned serial{};
         Project::SceneDocument::ParkedLighting lighting;
-        bool checkingLighting{};
+        bool checkingLighting{}, checkedLighting{};
         size_t filterBytes{};
+        size_t RemainingBacking() const {
+            return BackingLimit - backingBytes - filterBytes - lighting.backing;
+        }
         static auto Failure(std::string detail,Project::ErrorCode code=Project::ErrorCode::Io){
             return std::unexpected(Project::Error{code,{},std::move(detail)});
         }
@@ -212,6 +216,9 @@ namespace GEngine::Editor
         }
         size_t ParkedBytes() const { return parkedBytes; }
         bool InFlight() const { return copying.has_value() || checkingLighting; }
+        bool HasRetirementWork() const {
+            return InFlight() || !meshes.empty() || !candidates.empty() || (!checkedLighting && owner.LightingStorageBytes());
+        }
         void Trace(std::string_view stage) const
         {
             if (const auto* path = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE")) {
@@ -221,6 +228,20 @@ namespace GEngine::Editor
                     << backingBytes << ',' << heldBytes << ',' << recovered << ','
                     << lighting.gpu << ',' << lighting.backing << ',' << filterBytes << '\n';
             }
+        }
+
+        // File lengths can request voluntary parking, never authorize or
+        // refuse an allocation. The live reservations decide exact admission.
+        bool PrepareLighting(size_t incoming)
+        {
+            if (checkedLighting || !incoming) return true;
+            const auto live = StaticLighting::liveBytes.load();
+            const auto combined = live - std::min(live, StaticLighting::surfaceBytes.load());
+            const auto limit = StaticLighting::Device().Ceiling();
+            if (!checkingLighting && (!combined || incoming <= limit - std::min(limit, combined))) return true;
+            if (!ParkLighting()) return false;
+            Trace("lighting-checked");
+            return true;
         }
 
         Project::Result<bool> MakeRoom(Project::SceneDocument& incoming)
@@ -249,18 +270,24 @@ namespace GEngine::Editor
             return parkedBytes != before;
         }
     private:
+        bool ParkLighting()
+        {
+            auto ready = owner.ParkOpeningLighting(RemainingBacking());
+            checkingLighting = !ready;
+            if (!ready) return false;
+            checkedLighting = true;
+            lighting = *ready;
+            parkedBytes += lighting.gpu;
+            return true;
+        }
         Project::Result<bool> ParkSlice(Project::SceneDocument& incoming)
         {
             if (!copying) {
                 if (candidates.empty()) {
                     // Last resort after reconstructable meshes and images.
                     // Never depend on a mutable file after releasing a store.
-                    if (!lighting.gpu) {
-                        auto ready = owner.ParkOpeningLighting(BackingLimit - backingBytes - filterBytes);
-                        checkingLighting = !ready;
-                        if (!ready) return false;
-                        lighting = *ready;
-                        parkedBytes += lighting.gpu;
+                    if (!checkedLighting) {
+                        if (!ParkLighting()) return false;
                         if (lighting.gpu) return true;
                     }
                     return Failure("No further exclusive stores fit the exact rollback budget.", Project::ErrorCode::Limit);
@@ -274,7 +301,7 @@ namespace GEngine::Editor
                 }
                 cursor = {};
                 if (entry.Scratch()) {
-                    if (entry.Scratch() > BackingLimit - backingBytes - filterBytes) return false;
+                    if (entry.Scratch() > RemainingBacking()) return false;
                     std::error_code ec;
                     const auto disk = std::filesystem::space(directory, ec);
                     const auto reserve = owner.Project().editor.preferCompact
@@ -335,7 +362,7 @@ namespace GEngine::Editor
                 auto& saved = parked.back();
                 if (saved.sky && owner.OwnsPrivateSky(*saved.sky)) {
                     if (auto generation = owner.EnvironmentProducts(*saved.sky)) {
-                        saved.filters = generation->ParkFilters(BackingLimit - backingBytes - filterBytes);
+                        saved.filters = generation->ParkFilters(RemainingBacking());
                         filterBytes += saved.filters;
                         parkedBytes += saved.filters;
                     }
@@ -355,7 +382,8 @@ namespace GEngine::Editor
         template<class Worker> Project::Result<bool> Restore(Worker& worker)
         {
             if (lighting.gpu || checkingLighting) {
-                if (auto result = owner.RestoreOpeningLighting(); !result) return std::unexpected(result.error());
+                auto result = owner.RestoreOpeningLighting();
+                if (!result || !*result) return result;
                 parkedBytes -= lighting.gpu;
                 recovered += lighting.gpu;
                 lighting = {};

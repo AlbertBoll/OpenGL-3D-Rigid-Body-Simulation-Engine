@@ -484,10 +484,14 @@ namespace SceneShaders
         return std::unexpected(Asset::ShaderError{Asset::ShaderErrorCode::FileRead, {}, {}, e.what()});
     }
 
-    std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> recipes) try
+    std::expected<bool, Asset::ShaderError> Prepare(std::span<const Recipe> recipes, std::span<Asset::Shader*> claim) try
     {
-        if (!PublishedShaders()) return true;
-        return editorShaders->Prepare(recipes);
+        if (!PublishedShaders() || !editorShaders->importer.context) {
+            if (claim.empty()) return true;
+            return std::unexpected(Asset::ShaderError{Asset::ShaderErrorCode::InvalidState, {}, {},
+                "The viewport shader preparation context is unavailable."});
+        }
+        return editorShaders->Prepare(recipes, claim);
     }
     catch (const std::exception& e)
     {
@@ -612,6 +616,12 @@ void SceneShaderReload::Cancel()
     state->prepared.clear();
     state->required.clear();
     state->status.busy = false;
+}
+
+bool SceneShaderReload::PreparingDriver() const noexcept
+{
+    const auto& s = *state;
+    return s.build && s.build->required && s.build->activating.load();
 }
 
 void SceneShaderReload::PumpRequired(bool interacting)

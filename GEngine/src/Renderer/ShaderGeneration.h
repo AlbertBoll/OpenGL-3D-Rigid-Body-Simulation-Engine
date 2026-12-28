@@ -90,6 +90,7 @@ namespace GEngine::SceneShaders
         std::optional<Binary> cached;
         Binary pending;
         unsigned slot = CompilerProtocol::Window;
+        CompilerProtocol::Timing timing{};
 
         void Lookup(const ProgramBinaryCache& cache, const Variant& source, std::string_view dependencies)
         {
@@ -142,7 +143,7 @@ namespace GEngine::SceneShaders
             using Command = CompilerProtocol::Command;
             const auto slot = result.slot;
             auto reply = compiler->Link(source, cache.driver, *cancelled,
-                slot < CompilerProtocol::Window ? Command::Collect : Command::Link, slot);
+                slot < CompilerProtocol::Window ? Command::Collect : Command::Link, slot, &result.timing);
             costs.compileMs += Milliseconds(start);
             if (cancelled->load()) throw std::runtime_error("Cancelled");
             if (!reply) return std::unexpected(std::move(reply.error()));
@@ -236,7 +237,7 @@ namespace GEngine::SceneShaders
         std::atomic_bool cancelled{}, ready{}, done{}, running{}, obsolete{};
         std::atomic_uint issued{}, completed{}, reused{};
         std::atomic_uint toRealize{}, realized{};
-        std::atomic_bool waiting{};
+        std::atomic_bool waiting{}, activating{};
         std::binary_semaphore retire{0};
         bool published{}, required{};
         std::string failure, failedStage;
@@ -263,7 +264,8 @@ namespace GEngine::SceneShaders
                 waiting.wait(true);
                 if (cancelled.load()) return;
                 if (!required && !inputs->MatchesDisk()) { obsolete.store(true); return; }
-                if (!costs.firstUseStart) costs.firstUseStart = SDL_GetPerformanceCounter();
+                const auto tick = SDL_GetPerformanceCounter();
+                if (!costs.firstUseStart) costs.firstUseStart = tick;
                 const auto before = Clock::now();
                 if (item.target->recipe.prepareDispatch)
                 {
@@ -281,6 +283,8 @@ namespace GEngine::SceneShaders
                 costs.firstUseMs += cost;
                 costs.maxFirstUseMs = (std::max)(costs.maxFirstUseMs, cost);
                 ++realized;
+                activating.store(false);
+                if (trace) Log::GetCoreLogger()->info("Shader activation qpc={} ms={:.3f} {}", tick, cost, item.target->recipe.label);
             }
             if (count) glFinish(); // Include the restored unit values in the handoff.
         }
@@ -308,14 +312,18 @@ namespace GEngine::SceneShaders
         };
         using Batch = std::array<Prepared, CompilerProtocol::Window>;
 
-        // Only the measured expensive, independent surface permutations
-        // overlap. A custom adapter still waits for its authored contract.
+        // Only independent built-ins overlap. A custom adapter still waits
+        // for its authored contract. Retain the bounded four-link window.
+        const bool trace = SDL_getenv("GENGINE_REVIEW_LOADING_TRACE") != nullptr;
         size_t Issue(const ProgramBinaryCache& cache, CompilerProcess& compiler, size_t first, Batch& batch)
         {
             auto end = first + 1;
-            if (replacements[first].target->recipe.receiver && !cache.driver.formats.empty())
-                while (end < replacements.size() && end - first < batch.size() &&
-                       replacements[end].target->recipe.receiver) ++end;
+            const auto independent = [&](size_t i) {
+                const auto& recipe = replacements[i].target->recipe;
+                return recipe.receiver || recipe.replay;
+            };
+            if (independent(first) && !cache.driver.formats.empty())
+                while (end < replacements.size() && end - first < batch.size() && independent(end)) ++end;
             for (auto i = first; i < end; ++i)
             {
                 if (cancelled.load()) return first;
@@ -384,6 +392,7 @@ namespace GEngine::SceneShaders
                     packed.Lookup(cache, variant, dependencies);
                 }
                 const auto previousHits = costs.hits;
+                const auto previousImport = costs.importMs, previousReflect = costs.reflectMs;
                 auto program = Link(variant, packed, cache, costs, &compiler, &cancelled);
                 if (!program) return Report(target, variant, program.error());
                 const auto check = Clock::now();
@@ -409,6 +418,14 @@ namespace GEngine::SceneShaders
                 if (cancelled.load()) return;
                 authored.Store(cache, costs);
                 packed.Store(cache, costs);
+                if (trace) {
+                    const auto& t = packed.timing;
+                    Log::GetCoreLogger()->info("Shader prepared qpc={} key={} hit={} stage_ms={:.3f} link_submit_ms={:.3f} "
+                        "polls={} completion_ms={:.3f} status_ms={:.3f} layout_ms={:.3f} export_ms={:.3f} "
+                        "import_ms={:.3f} verify_ms={:.3f} {}", SDL_GetPerformanceCounter(), Hex(packed.key),
+                        previousHits != costs.hits, t.submitMs, t.linkMs, t.polls, t.completionMs, t.checkMs, t.reflectMs,
+                        t.exportMs, costs.importMs-previousImport, costs.reflectMs-previousReflect, target.recipe.label);
+                }
                 if (hit && previousHits != costs.hits) ++reused;
                 ++completed;
                 if (!required && !inputs->MatchesDisk()) { obsolete.store(true); return; }
@@ -426,8 +443,11 @@ namespace GEngine::SceneShaders
             {
                 Build(cache);
                 if (failure.empty() && !cancelled.load() && !obsolete.load()) Realize();
+                if (required && failure.empty() && !cancelled.load() && !inputs->MatchesDisk())
+                    failure = "Shader inputs changed during preparation. Reload the current sources and retry.";
             }
             catch (const std::exception& e) { failure = e.what(); }
+            activating.store(false);
             ready.store(true);
             retire.acquire();
             for (auto& item : replacements)

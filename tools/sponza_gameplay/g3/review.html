@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Sponza Night Gameplay · G3 comparison</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: dark; background: #101316; color: #edebe7; font: 15px/1.4 "Segoe UI", sans-serif }
+  main { width: min(100% - 36px, max(830px, (100vh - 240px) * 1.777778), 1750px); margin: 18px auto 24px }
+  header,nav,footer,.switch { display: flex; align-items: center; flex-wrap: wrap; gap: 7px }
+  header,footer { justify-content: space-between }
+  h1 { font-size: 21px; font-weight: 550; letter-spacing: -.35px; margin: 0 }
+  small { font-size: 13px; color: #aab2bb }
+  nav { margin: 14px 0 10px }
+  select,button { background: #20262c; color: #ddd; padding: 6px 10px; border: 1px solid #38424a;
+    font: inherit; font-size: 14px; border-radius: 5px; cursor: pointer }
+  button[aria-pressed=true] { background: #ebbd7f; color: #261903; border-color: #ebbd7f }
+  button:hover,select:hover { border-color: #ffda9f }
+  :focus-visible { outline: 2px solid #fbc57d; outline-offset: 3px }
+  #stage { width: 100%; aspect-ratio: 16/9; overflow: hidden; background: #08090a; position: relative; user-select: none }
+  .frame { position: absolute; inset: 0; pointer-events: none }
+  img { position: absolute; width: 100%; height: 100%; display: block }
+  /* The two ordinary Editor presentations have the same 2176 x 1224 viewport. */
+  img.stock { width: 117.64705882%; height: 111.11111111%; left: -8.82352941%; top: -7.43464052% }
+  #prior { clip-path: inset(0 calc(100% - var(--cut)) 0 0) }
+  #edge { position: absolute; inset: 0 auto 0 var(--cut); width: 1px; background: #fff9e9; box-shadow: 0 0 3px #050608 }
+  #edge::after { content: '↔'; width: 32px; height: 32px; display: grid; place-items: center; top: 50%; left: -16px;
+    position: absolute; border-radius: 50%; font: 20px "Segoe UI Symbol",sans-serif; color: #161b20; background: #fff9e9 }
+  #cut { display: block; opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    cursor: ew-resize; touch-action: pan-y }
+  #stage:focus-within { outline: 2px solid #fbc57d }
+  .badge { position: absolute; top: 9px; padding: 4px 9px; font-size: 12px; font-weight: 600;
+    background: #0b0c0dde; color: #f9e8cf; border-radius: 4px; pointer-events: none }
+  #left { left: 9px } #right { right: 9px }
+  footer { margin-top: 10px } p { margin: 8px 0 0; max-width: 100ch; color: #d3d9dd }
+  #note { color: #e9bd86; font-size: 14px }
+  #error { color: #ffb1a6 }
+  @media(max-width: 680px) { main { margin-top: 10px } h1 { font-size: 18px } button,select { font-size: 13px } }
+</style>
+<main>
+  <header>
+    <h1>Sponza Night Gameplay <span style="color:#ebbd7f">· G3</span></h1>
+    <small>Owner review &nbsp; / &nbsp; Native 1080p &nbsp; · &nbsp; Full &nbsp; · &nbsp; 16× AF &nbsp; · &nbsp; High &nbsp; · &nbsp; 4× MSAA</small>
+  </header>
+  <nav id="cameras" aria-label="Review camera"></nav>
+  <div id="stage" style="--cut:52%">
+    <div class="frame"><img id="b" alt="G3"></div>
+    <div class="frame" id="prior"><img id="a" alt="Comparison"></div>
+    <div id="edge"></div>
+    <span class="badge" id="left"></span><span class="badge" id="right"></span>
+    <input type="range" min="0" max="100" value="52" id="cut" aria-label="Percentage showing left image">
+  </div>
+  <footer>
+    <div class="switch">
+      <select id="source" aria-label="Left image"></select>
+      <button id="before">Left only</button><button id="split">Split</button><button id="after">G3 only</button>
+    </div>
+    <small>Drag across the view or use the arrow keys. Keys 1–6 select cameras.</small>
+  </footer>
+  <div id="error" role="alert"></div>
+  <section aria-live="polite"><p id="detail"></p><p id="note"></p></section>
+</main>
+<script>
+  'use strict'
+  const byId = id => document.getElementById(id)
+  const cameras = [
+    ['Moon Court','court','Check both rows of lamps and their separation from the cooler moonlight.'],
+    ['Silk Arcade','silk','Check the warm, textured paving in the lower right, under the arcade and beyond the central court.'],
+    ['Lion relief','lion','Compare the carved face, bronze highlights and the wall around the lit opening.'],
+    ['Floor lanterns','floor','Follow the octagonal posts, caps and contact at the foot of each lantern.'],
+    ['Hanging lanterns','hanging','Compare the dark frames and gilt trim against the illuminated vault.'],
+    ['Grazing paving','grazing','Follow the two near reflections across the joints in the paving. The light range ends before these reflected paths.'],
+    ['Off-screen test','offscreen','The entire body of lantern 27 lies above this camera. Only its reflection can appear here.']
+  ]
+  const root = '../../../logs/pre_editor/gameplay-'
+  const cut = byId('cut'), selector = byId('source')
+  let index = 1
+  function move(value) {
+    cut.value = value
+    byId('stage').style.setProperty('--cut', cut.value + '%')
+    byId('edge').hidden = +cut.value === 0 || +cut.value === 100
+    byId('left').hidden = +cut.value < 17
+    byId('right').hidden = +cut.value > 83
+  }
+  function load() {
+    const [name,id,detail] = cameras[index]
+    let first = 'g2/editor03/'+id+'.png', second = 'g3/editor01/'+id+'.png'
+    let stock = true, label = 'G2 · Release'
+    let note = 'Both images are the saved Editor presentations. The slider crops the viewport with the same alignment on both sides.'
+    if (selector.value === 'cycles') {
+      first = 'g2/compare01/'+id+'-control.png'
+      label = 'Cycles · 96 spp'
+      note = 'The retained Cycles control powers paired glass on camera rays only. Reflected panes are absent. The first two controls are 1920 × 1080 and the others are 960 × 540.'
+    } else if (selector.value !== 'g2') {
+      const shot = [0,0,0,44,0,48,40][index]
+      stock = false
+      const mode = selector.value
+      first = 'g3/study04/'+(mode === 'near' ? 52 : shot + (mode === 'dark' ? 1 : 2))+'.png'
+      second = 'g3/study04/'+shot+'.png'
+      label = selector.selectedOptions[0].textContent
+      note = 'Matched native readbacks from the instrumented Release host. ' + ({
+        near:'The left image limits pane reflections to the near projection. The right includes the verified paving areas.',
+        dark:'The left image zeros reflected pane power while retaining its share of the specular response.',
+        analytic:'The left image restores the analytic Point specular alone for the paired lamp term. Both retain the reflected surroundings.'
+      })[mode]
+    }
+    byId('error').textContent = ''
+    for (const [key,file] of [['a',first],['b',second]]) {
+      const img = byId(key)
+      img.classList.toggle('stock',file.includes('/editor'))
+      img.alt = name+' · '+(key === 'a' ? label : 'G3')
+      img.onerror = () => { byId('error').textContent = 'Missing local image — '+file }
+      img.src = root+file
+    }
+    byId('left').textContent = label
+    byId('right').textContent = stock ? 'G3 · Release' : 'G3 · diagnostic'
+    byId('detail').textContent = detail
+    byId('note').textContent = note
+  }
+  function camera(i) {
+    const keep = selector.value
+    index = i
+    selector.replaceChildren()
+    if (i !== 6) {
+      selector.add(new Option('G2 Release','g2'))
+      selector.add(new Option('Cycles control','cycles'))
+    }
+    if (i === 5) selector.add(new Option('Near projection only','near'))
+    if ([3,5,6].includes(i)) {
+      selector.add(new Option('Analytic specular','analytic'))
+      selector.add(new Option('Unpowered reflection','dark'))
+    }
+    if ([...selector.options].some(o => o.value === keep)) selector.value = keep
+    Array.from(byId('cameras').children).forEach((button,n) => button.setAttribute('aria-pressed',String(i===n)))
+    load()
+  }
+  cameras.forEach(([name],i) => {
+    const btn = document.createElement('button')
+    btn.textContent = name
+    btn.onclick = () => camera(i)
+    byId('cameras').append(btn)
+  })
+  document.addEventListener('keydown', e => {
+    if (e.target !== selector && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-6]$/.test(e.key)) camera(+e.key-1)
+  })
+  byId('before').onclick = () => move(100)
+  byId('split').onclick = () => move(50)
+  byId('after').onclick = () => move(0)
+  cut.oninput = () => move(cut.value)
+  selector.onchange = load
+  camera(index)
+</script>
+</html>

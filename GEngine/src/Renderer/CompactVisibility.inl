@@ -280,7 +280,7 @@ struct CompactVisibility {
     }
     std::expected<bool,SubmissionError> Prepare(unsigned w,unsigned h,unsigned samples,bool preferCompact,
             std::span<const PreparedDraw> draws,const SceneResident& scene,const RenderBackend::MaterialBatch& batch,
-            bool allowExpansion){
+            bool allowExpansion,FrameSubmissionDesc::OpeningPrograms* opening){
         width=w;height=h;rate=samples;
         glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE,&maxBufferTexels);
         if(samples>1){
@@ -344,18 +344,27 @@ struct CompactVisibility {
         auto m=SceneShaders::Files("compact material",{{Asset::COMPUTE,"compact_material.comp"}},rate,
             std::format("#define COVERAGE {}\n#define RECORD_LAYERS {}\n",rate,planes),
             [](auto,std::string& text){RenderBackend::ReplaceAll(text,"// FRAME_BLOCK",RenderBackend::FrameBlock);});
-        for(auto [destination,recipe]:{std::pair{&opaque,VisibilityRecipe(VisibilityRaster::Opaque)},std::pair{&masked,VisibilityRecipe(VisibilityRaster::Masked)},
-                std::pair{&material,m},std::pair{&reflection,Transport(rate,true,local?"GE_REFLECT":nullptr,hybridSpan)},
-                std::pair{&lighting,Transport(rate,false,compactLight?"GE_SHADE":nullptr,hybridSpan,incidentSlots)}}){
-            auto shader=SceneShaders::Create(recipe);
-            if(!shader)return std::unexpected(SubmissionError{recipe.label,shader.error()});
-            *destination=std::move(*shader);
-        }
+        // Discover only the specialization selected by this verified field,
+        // draw set, device, extent and pressure sample. No leases or GL
+        // destinations enter the generation. Recheck the plan on retry.
+        std::vector<SceneShaders::Recipe> requests;
+        std::vector<Shader*> destinations;
+        auto add=[&](Shader& dest,SceneShaders::Recipe recipe,bool dispatch=false){
+            recipe.replay=true;
+            recipe.prepareDispatch=dispatch;
+            requests.push_back(std::move(recipe));
+            destinations.push_back(&dest);
+        };
+        add(opaque,VisibilityRecipe(VisibilityRaster::Opaque));
+        add(masked,VisibilityRecipe(VisibilityRaster::Masked));
+        add(material,std::move(m),true);
+        // Local reflection samples two resident handles supplied only on
+        // the real view. Do not issue a dummy dispatch with unbound handles.
+        add(reflection,Transport(rate,true,local?"GE_REFLECT":nullptr,hybridSpan),!local);
+        add(lighting,Transport(rate,false,compactLight?"GE_SHADE":nullptr,hybridSpan,incidentSlots),true);
         if(compactLight){
             for(auto [dest,kernel]:{std::pair{&claim,"GE_CLAIM"},std::pair{&fill,"GE_FILL"},std::pair{&refine,"GE_REFINE"}}){
-                auto shader=SceneShaders::Create(Transport(rate,false,kernel,hybridSpan,incidentSlots));
-                if(!shader)return std::unexpected(SubmissionError{kernel,shader.error()});
-                *dest=std::move(*shader);
+                add(*dest,Transport(rate,false,kernel,hybridSpan,incidentSlots),true);
             }
         }
         if(local){
@@ -363,15 +372,26 @@ struct CompactVisibility {
                                     std::pair{&local->filter,"GE_FILTER"},std::pair{&local->bounds,"GE_BOUNDS"},
                                     std::pair{&local->classify,"GE_CLASSIFY"},std::pair{&local->selectView,"GE_SELECT"},
                                     std::pair{&local->cull,"GE_CULL"},std::pair{&local->pack,"GE_PACK"}}){
-                auto shader=SceneShaders::Create(Transport(rate,true,kernel,hybridSpan));
-                if(!shader)return std::unexpected(SubmissionError{kernel,shader.error()});
-                *dest=std::move(*shader);
+                add(*dest,Transport(rate,true,kernel,hybridSpan),true);
             }
-            auto raster=SceneShaders::Create(SceneShaders::Files("planar visibility",
+            add(local->project,SceneShaders::Files("planar visibility",
                 {{Asset::VERTEX,"compact_planar.vert"},{Asset::FRAGMENT,"compact_planar.frag"}}));
-            if(!raster)return std::unexpected(SubmissionError{"planar visibility",raster.error()});
-            local->project=std::move(*raster);
         }
+        if(opening){
+            OpeningTrace::Scope timer{"compact-programs"};
+            auto ready=SceneShaders::Prepare(requests,destinations);
+            if(!ready)opening->failure=ready.error().log;
+            if(!ready || !*ready){
+                opening->pending=true;
+                return false;
+            }
+        }
+        else for(size_t i=0;i<requests.size();++i){
+            auto shader=SceneShaders::Create(requests[i]);
+            if(!shader)return std::unexpected(SubmissionError{requests[i].label,shader.error()});
+            *destinations[i]=std::move(*shader);
+        }
+        OpeningTrace::Scope stores{"compact-residency"};
         const auto room=GpuMemoryCharge::Forecast();
         if(!EmissiveReplay::Fits(bytes+(local?CompactReflections::driverRoom:0)) ||
            !memory.Resize(GpuMemoryKind::Submission,bytes))return false;
@@ -435,7 +455,10 @@ struct CompactVisibility {
     void Evaluate(GLuint color){
         // Visibility is complete for both groups. Bind only after detaching.
         if(local){
-            if(!local->count)local->Generate(unsigned(inputs.size()));
+            if(!local->count){
+                OpeningTrace::Scope timer{"compact-probes"};
+                local->Generate(unsigned(inputs.size()));
+            }
             local->Project(winner);
             BindProgram(reflection);
             glUniform1i(1,local->count);

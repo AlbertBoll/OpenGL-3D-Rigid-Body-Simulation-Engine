@@ -9,6 +9,12 @@ namespace GEngine::StaticLighting
     inline constexpr size_t Legacy = 32 * MiB;
     inline constexpr size_t Maximum = 256 * MiB;
 
+    // A process budget is a separate upper bound. Protect the desktop
+    // against both measured and managed growth on verified adapters.
+    constexpr size_t DeviceReserve(size_t dedicated) noexcept {
+        return std::max(1024 * MiB, dedicated / 8);
+    }
+
     // Surface uploads stage one page, finish the GPU copy and validate the
     // destination before reuse. Reserve the page and a transient upload copy.
     constexpr size_t SurfacePage(size_t count) noexcept { return std::min(count, MiB); }
@@ -31,14 +37,19 @@ namespace GEngine::StaticLighting
         // Keep the old file-reader limits for legacy formats. Automatic
         // surface residency is limited by pressure and the actual device.
         bool automatic{};
+        // The common ledger has already subtracted the board reserve and
+        // intersected it with any adapter-matched process budget. Count
+        // temporary copies against that same growth limit at admission.
+        size_t growth{size_t(-1)};
 
         constexpr bool AllowsSurface(size_t live, size_t incoming, bool paged=false) const noexcept {
             if (!incoming || !pressureKnown || !dedicated || managed > dedicated || live > managed ||
                 (!automatic && (live > requested || incoming > requested - live))) return false;
             const auto room = std::min(available, dedicated - managed);
-            if (room < Headroom() || incoming > room - Headroom()) return false;
+            if (room < Headroom()) return false;
+            const auto usable = std::min(room - Headroom(), growth);
             const size_t transfer = paged ? SurfaceTransfer(incoming) : incoming;
-            return transfer <= room - Headroom() - incoming;
+            return incoming <= usable && transfer <= usable - incoming;
         }
 
         constexpr size_t Ceiling() const noexcept {
@@ -50,17 +61,18 @@ namespace GEngine::StaticLighting
                               dedicated >= 4096 * MiB ? 128 * MiB : 64 * MiB;
             return std::min(requested, tier);
         }
-        constexpr size_t Headroom() const noexcept { return dedicated / 8; }
+        constexpr size_t Headroom() const noexcept { return dedicated ? DeviceReserve(dedicated) : 0; }
 
         constexpr bool Allows(size_t live, size_t incoming) const noexcept {
             const auto budget = Ceiling();
-            if (!incoming || live > budget || incoming > budget - live) return false;
+            if (!incoming || live > budget || incoming > budget - live || incoming > growth) return false;
             if (live + incoming <= Legacy) return true;
             // Count live stores once against both independent observations.
             // No PBO is allocated. Leave space for one transient upload copy
             // above the long-lived desktop/driver reserve at each admission.
             const auto reserve = Headroom() + incoming + incoming;
-            return available >= reserve && managed <= dedicated && dedicated - managed >= reserve;
+            return incoming <= growth - incoming && available >= reserve &&
+                   managed <= dedicated && dedicated - managed >= reserve;
         }
     };
 }

@@ -129,7 +129,9 @@ namespace GEngine::Editor
             if (changes.Contains(doc.Project().startupScene) ||
                 (view.directionalLightmap && changes.Contains(view.directionalLightmap->uri)) ||
                 (view.lightingQuality!=Project::LightingQuality::Standard && changes.Contains(view.LightingUri())) ||
-                (view.reflectionVisibility && changes.Contains(view.reflectionVisibility->uri)) ||
+                (view.reflectionVisibility && (changes.Contains(view.reflectionVisibility->uri) ||
+                 (!view.reflectionVisibility->radianceSha256.empty() &&
+                  changes.Contains(view.reflectionVisibility->RadianceUri())))) ||
                 (view.UsesIrradianceField() && changes.Contains(view.irradianceField->uri)) ||
                 (view.localProbe && changes.Contains(view.localProbe->environment.uri))) return true;
             for (const auto& e : doc.Entities())

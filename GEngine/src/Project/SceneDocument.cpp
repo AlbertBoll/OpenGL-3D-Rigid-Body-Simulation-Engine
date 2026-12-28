@@ -332,6 +332,10 @@ namespace GEngine::Project
                     if(!map.uri.starts_with("project://Assets/") || !map.uri.ends_with(".gerv") ||
                        map.sha256.size()!=64 || map.sha256.find_first_not_of("0123456789abcdef")!=std::string::npos)
                         f.fail("Expected a project reflection visibility asset and its SHA-256.");
+                    if(f.src || !map.radianceSha256.empty())f.str("radianceSha256",map.radianceSha256);
+                    if(!map.radianceSha256.empty() && (map.radianceSha256.size()!=64 ||
+                       map.radianceSha256.find_first_not_of("0123456789abcdef")!=std::string::npos))
+                        f.fail("Expected the local radiance companion SHA-256.");
                 });
                 w.optional("irradianceField",view.irradianceField,[](Fields& f,IrradianceFieldReference& field){
                     f.str("uri",field.uri,true);

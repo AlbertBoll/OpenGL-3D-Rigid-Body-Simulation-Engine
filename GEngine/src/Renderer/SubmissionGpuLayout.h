@@ -8,6 +8,7 @@
 #include <regex>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace GEngine::RenderBackend
 {
@@ -196,6 +197,33 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
         std::size_t at=0;
         while((at=text.find(from,at))!=std::string::npos) { text.replace(at,from.size(),to);at+=to.size(); }
     }
+
+    // These expressions all start with a required literal. Skip shader bodies
+    // with find(), then apply the unchanged grammar at each candidate. Read
+    // from the unmodified input throughout each pass.
+    template<class Emit>
+    void RewriteMatches(std::string& source, std::string_view prefix, const std::regex& pattern, Emit emit)
+    {
+        std::string mapped;
+        std::smatch match;
+        size_t copied=0, at=0;
+        while ((at=source.find(prefix,at))!=std::string::npos) {
+            if (!std::regex_search(source.cbegin()+at,source.cend(),match,pattern,
+                                   std::regex_constants::match_continuous)) {
+                ++at;
+                continue;
+            }
+            if (!copied) mapped.reserve(source.size());
+            mapped.append(source,copied,at-copied);
+            emit(mapped,match);
+            at+=match.length();
+            copied=at;
+        }
+        if (copied) {
+            mapped.append(source,copied,std::string::npos);
+            source.swap(mapped);
+        }
+    }
     // Only the bounded scene/coverage adapter uses this ABI. Legacy shader files
     // and all other shader consumers retain their original default uniforms.
     inline std::expected<std::string,SceneResourceError> PackedStage(std::string source,bool sky,
@@ -206,7 +234,8 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
         ReplaceAll(source,"uniform mat4 u_projection, u_view, u_model;","uniform mat4 u_projection;\nuniform mat4 u_view;\nuniform mat4 u_model;");
         ReplaceAll(source,"uniform mat4 u_model, u_view, u_projection;","uniform mat4 u_model;\nuniform mat4 u_view;\nuniform mat4 u_projection;");
         ReplaceAll(source,"uniform float frameAlphaCutoff, frameOpacity;","uniform float frameAlphaCutoff;\nuniform float frameOpacity;");
-        source=std::regex_replace(source,std::regex(R"(layout\s*\(std140(?:,binding=0)?\)\s*uniform LightSpaceMatrices\s*\{\s*mat4 lightSpaceMatrices\[16\];\s*\};)"),"");
+        static const std::regex lightBlock(R"(layout\s*\(std140(?:,binding=0)?\)\s*uniform LightSpaceMatrices\s*\{\s*mat4 lightSpaceMatrices\[16\];\s*\};)");
+        RewriteMatches(source,"layout",lightBlock,[](std::string&,const std::smatch&){});
         const std::pair<const char*,const char*> frameNames[]{
             {"u_view",sky?"geSkyView":"geView"},{"u_projection","geProjection"},{"viewPos","geViewPosition.xyz"},
             {"lightDir","geLightDirection.xyz"},{"lightPos","geLightPosition.xyz"},
@@ -236,26 +265,18 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
             pattern += R"()(?:\[\d+\])?\s*;)";
             return std::regex(pattern);
         }();
-        std::string mapped;
-        std::size_t copied = 0;
-        for (std::sregex_iterator it(source.begin(),source.end(),frameDeclaration), end; it!=end; ++it) {
-            const auto& match = *it;
-            const auto pos = static_cast<std::size_t>(match.position());
-            const std::string_view name(source.data()+match.position(1),static_cast<std::size_t>(match.length(1)));
+        RewriteMatches(source,"uniform",frameDeclaration,[&](std::string& mapped,const std::smatch& match) {
+            const std::string_view name(match[1].first,match[1].second);
             const auto entry = std::find_if(std::begin(frameNames),std::end(frameNames),
                 [name](const auto& field){return name==field.first;});
-            if (!copied) mapped.reserve(source.size());
-            mapped.append(source,copied,pos-copied);
             if (entry->second)
                 mapped.append("\n#define ").append(name).append(" (").append(entry->second).append(")\n");
-            copied = pos + static_cast<std::size_t>(match.length());
-        }
-        if (copied) {
-            mapped.append(source,copied,std::string::npos);
-            source.swap(mapped);
-        }
-        source=std::regex_replace(source,std::regex(R"(uniform float cascadePlaneDistances\[16\];)"),"");
-        source=std::regex_replace(source,std::regex(R"(cascadePlaneDistances\[([^\]]+)\])"),"geSplits[$1].x");
+        });
+        ReplaceAll(source,"uniform float cascadePlaneDistances[16];","");
+        static const std::regex split(R"(cascadePlaneDistances\[([^\]]+)\])");
+        RewriteMatches(source,"cascadePlaneDistances[",split,[](std::string& out,const std::smatch& match) {
+            out.append("geSplits[").append(match[1].first,match[1].second).append("].x");
+        });
         ReplaceAll(source,"lightSpaceMatrices","geCascades");
         // u_tiling has a frame-path default of (1,1) and is shared by coverage.
         ReplaceAll(source,"uniform vec2 u_tiling;","\n#define u_tiling frameTiling\n");
@@ -277,11 +298,8 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
                     || std::any_of(std::begin(frameNames),std::end(frameNames),[&](const auto& n){return parameter.name==n.first;}))
                     return std::unexpected(SceneResourceError{"reserved frame material parameter",SceneResourceCode::InvalidMaterial});
                 // An authored parameter overrides its GLSL initializer; unbound parameters keep that default.
-                const std::regex declaration(std::string(R"(uniform\s+(\w+)\s+)")+parameter.name+R"(\s*(?:=\s*[^;]+)?;)");
-                std::smatch match;
-                if(std::regex_search(source,match,declaration)) {
-                    if(match[1].str()!=types[type])
-                        return std::unexpected(SceneResourceError{"packed material shader type",SceneResourceCode::InvalidMaterial});
+                if(source.find(parameter.name)!=std::string::npos) {
+                    const std::regex declaration(std::string(R"(uniform\s+(\w+)\s+)")+parameter.name+R"(\s*(?:=\s*[^;]+)?;)");
                     const auto word="geMaterialWords[geMaterialOffset+"+std::to_string(lane)+"u]";
                     std::string value;
                     switch(parameter.type) {
@@ -297,7 +315,13 @@ vec3 geTriplanarNormal(sampler2D image, vec3 localPosition, vec3 localNormal,
                         for(unsigned i=0;i<4;++i) { if(i) value+=",";value+="uintBitsToFloat(geMaterialWords[geMaterialOffset+"+std::to_string(lane+i)+"u])"; }
                         value+=")";break;
                     }
-                    source=std::regex_replace(source,declaration,"\n#define "+parameter.name+" ("+value+")\n");
+                    bool first=true, valid=true;
+                    RewriteMatches(source,"uniform",declaration,[&](std::string& out,const std::smatch& match) {
+                        if (std::exchange(first,false)) valid=match[1].str()==types[type];
+                        out.append("\n#define ").append(parameter.name).append(" (").append(value).append(")\n");
+                    });
+                    if(!valid)
+                        return std::unexpected(SceneResourceError{"packed material shader type",SceneResourceCode::InvalidMaterial});
                 }
             }
             lane+=parameter.type==MaterialParameterType::Matrix4?4:1;

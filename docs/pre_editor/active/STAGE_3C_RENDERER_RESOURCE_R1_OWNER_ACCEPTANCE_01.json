@@ -1,0 +1,87 @@
+{
+  "kind": "Stage 3C integrated G3 and R1 Owner acceptance",
+  "recorded_utc": "2026-12-28T19:54:57.914469+00:00",
+  "authority": "The Owner completed manual inspection, approved the latest R1-S-R2 remediation and expressly authorized a scoped Release integration, one commit, one annotated tag and verified publication of the two named refs.",
+  "disposition": "R1-S-R2 scene opening reliability and geometry-first progressive loading approved by the Owner. Gameplay G3 retains provisional manual acceptance with documented exceptions.",
+  "gameplay_g3": "PROVISIONAL",
+  "r1_s_r2": "OWNER APPROVED",
+  "stage_3c": "OPEN",
+  "phase_43": "NOT APPROVED",
+  "production_approval": false,
+  "performance_waiver": false,
+  "scope": [
+    "Sponza Night Gameplay G3 and GERC0001, existing dynamic lighting and supported shadows.",
+    "Device-aware resource admission, adapter-matched DXGI budgets, verified compact Bistro Night residency and unchanged 256 MiB combined policy.",
+    "Asynchronous CPU preparation, bounded verified GPU transfers and retirement, isolated shader compilation, validated binary adoption and caching.",
+    "Viewport scene-drop targeting, checked shared opening, geometry-first read-only preview, populated transitions, cancellation, rollback and locked activation."
+  ],
+  "predecessor": "6a2295d5d3c8dd39dfa6de72f7eb9aeb081f8f31",
+  "authorized_refs": [
+    "refs/heads/pre-editor/refactor",
+    "refs/tags/pre-editor-stage-3c-renderer-resource-r1-checkpoint"
+  ],
+  "origin": "https://github.com/AlbertBoll/OpenGL-3D-Rigid-Body-Simulation-Engine.git",
+  "review": "docs/pre_editor/realtime_lighting/STAGE_3C_R1SR2_SCENE_OPENING_RELIABILITY_REVIEW.md",
+  "review_sha256": "8c5aa33f19109627c7700fe3b978ed652bf574293a7eea818c44688ece0c78af",
+  "provisional_review": "docs/pre_editor/realtime_lighting/STAGE_3C_SPONZA_NIGHT_GAMEPLAY_G3_REVIEW.md",
+  "provisional_review_sha256": "d7c5ef545f9ca4233197d0c62aad0e4e2b12c8a8b8bc22a9fde3c665341ad45c",
+  "history": "The six original reviews retain the findings, failures and review status at their respective handoffs. This record supplies the later scoped Owner decision. No retrospective test result is implied.",
+  "standard_release": {
+    "solution": "GEngine.sln",
+    "target": "GEngineEditor",
+    "configuration": "Release x64",
+    "toolchain": "Visual Studio 2022 Community, MSBuild version 17.14.51+25f168cee for .NET Framework",
+    "command": [
+      "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\MSBuild\\Current\\Bin\\amd64\\MSBuild.exe",
+      "GEngine.sln",
+      "/t:GEngineEditor",
+      "/p:Configuration=Release",
+      "/p:Platform=x64",
+      "/m:2",
+      "/nr:false"
+    ],
+    "msbuild_sha256": "6e2f1a46533edaed16cd2cc322ec4bec63ca4db182565aeae6ef39e9e23e1d9a",
+    "result": "Build succeeded with zero warnings and zero errors.",
+    "reviewed_editor_sha256": "f1634a77be1658eb62a0747e77ce29be4c4b60b113874c105ff7709a07fbafb2",
+    "entry_editor_sha256": "2336290d631104057382539dcf95ca28ca6304ffffd66f38b7475e6b8634eab9",
+    "final_sha256": {
+      "bin/Development/Release/GEngineEditor/GEngineEditor.exe": "80a67bc358ff71e18c5c890613c2424297c93b5ff6f9b056546b8cbd30fc93a7",
+      "bin/Development/Release/GEngine/GEngine.lib": "08a64120710b50481f609b663ecb6042cdee4077a1d1836f56d2b51787b76ff7",
+      "bin/Development/Release/GEngineEditorCore/GEngineEditorCore.lib": "65979a42cf8a1b3aa51834ce3b682182f61baef53d4a46cd61d56ada9bc9f112"
+    },
+    "other_static_libraries_sha256": {
+      "bin/Development/Release/Jolt/Jolt.lib": "f31c8646c0b4a459b8baf8fb3df5781e49f275815a6557d1489e700d9372c1cc",
+      "bin/Development/Release/glad/glad.lib": "942c5fc3641afe2f89af89cf61b662fb3d3583b45e6c6bea27c9447a38083557"
+    },
+    "product_count": 337,
+    "products_manifest_sha256": "38d9c93e9d73e10076589348f5ec24c9669486b6cc9c21d4feae7cf792b130ae",
+    "shared_identities_checked": 313,
+    "identity": "The integrated executable differs from the reviewed image only in two PE timestamps at offsets 312 and 8654420. The other 336 products match. The entry executable was reproduced with its recorded library order and timestamps. Both earlier images are recoverable.",
+    "smoke": {
+      "project": "GEngine Showcase",
+      "private_options": false,
+      "observed": [
+        "Scene presented Untitled Sandbox (managed GPU bytes 174193028, textures 0, shadows 0, allocation refusals 0)",
+        "Active scene Untitled Sandbox id 6a7c2752b3d251db in project c1a04ce5d1a40001 (0 entities, requested surface field none)",
+        "Project viewport 1920x1080 4x MSAA, 16x AF, swap interval 0, FPS limit 0",
+        "Runtime assets [GEngineEditor]: C:\\dev\\GEngine-pre-editor\\bin\\Development\\Release\\assets (7 startup dependencies)"
+      ],
+      "code": 0,
+      "preferences_restored": true,
+      "repeat_qualification": false
+    }
+  },
+  "exceptions": [
+    "Sustained 60 FPS remains open. The G3 route and camera measurements cover their original windows only.",
+    "G3 has unresolved grazing-angle reflection fidelity and the Lion Relief performance regression.",
+    "Stationary Point shadows supplement fixed depths for up to eight eligible movable opaque procedural boxes in G3. More than eight disables that addition. General dynamic casters are outside this support.",
+    "Cold shader activation and synchronous driver work can still delay visible feedback. The approximate 100 ms interaction target is not universally met.",
+    "Capped loading throughput is limited. The saved frame limit remains in effect.",
+    "Gameplay uses 267752188 of 268435456 combined bytes. The 683268-byte margin does not guarantee safe coexistence or activation under pressure.",
+    "Trees and Ivy resource admission is unestablished.",
+    "Not every legacy transition, input path or cancellation was requalified on the final executable. The R1-S-R2 populated cancellation observation belongs to the preceding build."
+  ],
+  "checkpoint": "pre-editor-checkpoints/stage-3c-renderer-resource-r1-checkpoint.json",
+  "receipt": "docs/pre_editor/realtime_lighting/STAGE_3C_RENDERER_RESOURCE_R1_PUBLICATION_REPORT.md",
+  "next_action": "Stop after verified checkpoint publication. No additional development or numbered phase action is authorized."
+}

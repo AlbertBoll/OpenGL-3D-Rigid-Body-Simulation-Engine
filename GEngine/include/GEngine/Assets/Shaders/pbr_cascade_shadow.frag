@@ -164,12 +164,27 @@ uniform vec2 workingSheet;
 
 #endif
 
+#if !defined(GE_SURFACE_RESPONSE) || defined(GENGINE_STATIC_SUPPORT_DIAGNOSTIC)
+#undef GENGINE_SCENE_RETURN
+#endif
+
 const float PI = 3.14159265359;
 
 vec3 unitOr(vec3 v, vec3 fallback)
 {
     float squared = dot(v, v);
     return squared > 1e-24 ? v * inversesqrt(squared) : fallback;
+}
+
+// In half-vector slopes u the GGX projected density is
+// a^2 / (pi (a^2+|u|^2)^2). Green's theorem gives the edge integral
+// cross(u,du) / (2 pi (a^2+|u|^2)). Evaluate each straight segment
+// analytically. Homogeneous coordinates avoid an unstable divide by N.H.
+float meEdge(vec3 A,vec3 B,vec3 N,float a2){
+    float x=dot(N,cross(A,B)),a=dot(N,A),b=dot(N,B);
+    vec3 d=B*a-A*b;
+    float ordinate=sqrt(max(1.e-30,x*x+a2*dot(d,d)));
+    return x/ordinate*atan(ordinate,dot(A,B)+(a2-1.)*a*b);
 }
 
 #ifndef GENGINE_MESH_COMPUTE
@@ -1039,6 +1054,59 @@ vec3 opponentAC(OpponentBlock block,uint code){
     float g=dot(rb,vec2(-.2126,-.0722))/.7152;
     return block.y*float(bitfieldExtract(a,0,8))+vec3(rb.x,g,rb.y);
 }
+#ifdef GE_INDEXED_POINTS
+// The opponent-to-RGB transform is linear within a site. Evaluate the
+// eight signed AC terms in that basis first, then apply the site's own
+// tint and scales. Clamp only after interpolation, just as for RGB SH9.
+struct ResponseAxes { vec4 lo; vec4 hi; };
+ResponseAxes responseAxes(vec3 n)
+{
+    return ResponseAxes(vec4(.48860251*n.yzx,1.09254843*n.x*n.y),
+                        vec4(1.09254843*n.y*n.z,.31539157*(3.*n.z*n.z-1.),
+                             1.09254843*n.x*n.z,.54627422*(n.x*n.x-n.y*n.y)));
+}
+vec3 signedOpponent(int code)
+{
+    return vec3(bitfieldExtract(code,0,8),bitfieldExtract(code,8,4),bitfieldExtract(code,12,4));
+}
+vec3 siteResponse(OpponentBlock block,vec3 ac)
+{
+    vec2 rb=block.chroma*ac.yz;
+    return .28209479*block.dc+block.y*ac.x+vec3(rb.x,dot(rb,vec2(-.2126,-.0722))/.7152,rb.y);
+}
+void accumulateSite(OpponentBlock block,uvec4 code,float weight,ResponseAxes n,ResponseAxes axis,bool wide,
+                    inout vec3 light,inout vec3 broad)
+{
+    vec3 a=signedOpponent(int(code.x)),b=signedOpponent(int(code.x>>16u));
+    vec3 c=signedOpponent(int(code.y)),d=signedOpponent(int(code.y>>16u));
+    vec3 e=signedOpponent(int(code.z)),f=signedOpponent(int(code.z>>16u));
+    vec3 g=signedOpponent(int(code.w)),h=signedOpponent(int(code.w>>16u));
+    mat4x3 lo=mat4x3(a,b,c,d),hi=mat4x3(e,f,g,h);
+    light+=weight*siteResponse(block,lo*n.lo+hi*n.hi);
+    if(wide)broad+=weight*siteResponse(block,lo*axis.lo+hi*axis.hi);
+}
+void surfaceResponse(uvec3 ids,vec3 w,bool region,vec3 n,vec3 axis,bool wide,out vec3 local,out vec3 broad)
+{
+    local=vec3(0.);
+    broad=vec3(0.);
+    ResponseAxes diffuseAxis=responseAxes(n),reflectionAxis=responseAxes(axis);
+    if(region){
+        uint k=ids.x;
+        accumulateSite(opponentBlock(geRegions[k],geRegions[k+1u]),
+            uvec4(geRegions[k+2u],geRegions[k+3u],geRegions[k+4u],geRegions[k+5u]),
+            1.,diffuseAxis,reflectionAxis,wide,local,broad);
+    }else{
+        for(int i=0;i<3;++i){
+            uint k=ids[i];
+            accumulateSite(opponentBlock(geCoefficients[k],geCoefficients[k+1u]),
+                uvec4(geCoefficients[k+2u],geCoefficients[k+3u],geCoefficients[k+4u],geCoefficients[k+5u]),
+                w[i],diffuseAxis,reflectionAxis,wide,local,broad);
+        }
+    }
+    local=max(local,vec3(0.));
+    broad=max(broad,vec3(0.));
+}
+#endif
 #ifdef GENGINE_SURFACE_REGIONS
 void regionLight(uint id,out vec3 sh[9]){
 #ifdef GENGINE_SURFACE_OPPONENT
@@ -1148,6 +1216,9 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
 #endif
         found=baseLightmap(hit,sdx,sdy,n,irradiance,fallbackWeight,reflectedAxis,needsBroad,broadRadiance);
     if(!hit)return found;
+#ifdef GE_INDEXED_POINTS
+    surfaceResponse(ids,w,region,n,reflectedAxis,needsBroad,irradiance,broadRadiance);
+#else
 #ifdef GENGINE_SURFACE_REGIONS
     if(region)regionLight(ids.x,sh);
     else
@@ -1155,6 +1226,7 @@ bool lightmapIrradiance(vec3 n, out vec3 irradiance, out float fallbackWeight,
         panelLight(ids,w,sh);
     irradiance=bakedIrradiance(!geResponse() && dot(g,fs_in.Normal)<0.?-n:n,sh);
     broadRadiance=needsBroad?bakedIrradiance(reflectedAxis,sh):vec3(0.);
+#endif
     fallbackWeight=0.;
     return true;
 }
@@ -1290,6 +1362,119 @@ float captureDepth(vec3 dir)
     return textureLod(geReflectionDepth,vec3(uv,14),0.0).r*geVisibilityCapture.w;
 }
 
+#if defined(GENGINE_REFLECTION_RADIANCE) || defined(GENGINE_SCENE_RETURN)
+// The peak of a rough GGX lobe moves off the mirror vector towards N.
+// Frostbite course notes, listing 21. The atlas and panorama need unit axes.
+vec3 dominantReflection(vec3 n,vec3 mirror,float r)
+{
+    float alpha=r*r;
+    float smoothness=1.-alpha;
+    return unitOr(mix(n,mirror,smoothness*(sqrt(smoothness)+alpha)),n);
+}
+#endif
+
+#ifdef GENGINE_SCENE_RETURN
+// Five strips at each of two heights. RGB is the GGX integral of the
+// illuminated scene, with unpowered panes and the sky already included.
+// Level zero alpha holds inverse first-hit distance, zero for a miss.
+layout(binding=26) uniform samplerCubeArray geSceneReturn;
+layout(binding=27) uniform sampler2DArray geApertures;
+uniform int geCaptureColumns;
+uniform vec4 geCaptureSpacing,geCaptureStrips;
+uniform vec4 geFixture[64];
+vec3 geEmitterResponse=vec3(0.),geReturnPlane=vec3(0.);
+float gePaneAO=1.;
+
+float stripZ(int i)
+{
+    return geCaptureStrips.x+float(sign(i-2))*geCaptureStrips[abs(i-2)];
+}
+
+vec4 sceneIncident(vec3 p,vec3 side,vec3 ray,float r,bool broadOnly,out float edge)
+{
+    vec4 step=geCaptureSpacing;
+    vec3 z=geCaptureStrips.xyz;
+    float off=p.z-z.x;
+    float band=min(abs(off)/z.y,1.)+max(0.,abs(off)-z.y)/(z.z-z.y);
+    vec3 v=vec3((p.x-step.x)/step.y,(p.y-step.z)/step.w,2.+sign(off)*band);
+    vec3 last=vec3(float(geCaptureColumns-1),1.,4.);
+    vec3 clamped=clamp(v,vec3(0.),last);
+    vec3 excess=abs(v-clamped);
+    // Limit the room in plan. Height also gates every finite capture,
+    // but an upper storey still has its own occlusion-tested GEHF sites.
+    // The broad lobe there never comes from a displaced lower panorama.
+    edge=1.-smoothstep(.33,.75,max(excess.x,excess.z));
+    float vertical=1.-smoothstep(.33,.75,excess.y);
+    if(edge<=0. || vertical<=0. || broadOnly)return vec4(0.);
+    ivec3 base=ivec3(min(floor(clamped),last-1.));
+    vec3 f=clamped-vec3(base);
+    float lod=clamp(5.+log2(max(.03125,r*r)),0.,5.);
+    float parallax=1.-smoothstep(.17,.4,r);
+    vec4 result=vec4(0.);
+    for(int i=f.y>=1. ? 4 : 0;i<(f.y<=0. ? 4 : 8);++i){
+        ivec3 b=ivec3(i&1,i>>2,(i>>1)&1);
+        vec3 w=mix(1.-f,f,vec3(b));
+        float weight=w.x*w.y*w.z;
+        if(weight<=0.)continue;
+        ivec3 q=base+b;
+        vec3 origin=vec3(step.x+float(q.x)*step.y,step.z+float(q.y)*step.w,stripZ(q.z));
+        vec3 delta=p-origin;
+        float front=-dot(delta,side);
+        if(front<=0.)continue;
+        float layer=float((5*q.y+q.z)*geCaptureColumns+q.x);
+        float inverseDepth=textureLod(geSceneReturn,vec4(delta,layer),0.).a;
+        float distance2=dot(delta,delta);
+        float obstruction=sqrt(distance2)*inverseDepth;
+        weight*=smoothstep(0.,.04,front)*(1.-smoothstep(1.015,1.02,obstruction));
+        if(weight<=0.)continue;
+        vec3 reflected=ray;
+        if(parallax>0.){
+            // Intersect the receiver ray with the measured radial shell.
+            // Sky has no finite parallax. A shell behind the receiver
+            // cannot supply a reliable displacement.
+            float depth=textureLod(geSceneReturn,vec4(ray,layer),0.).a;
+            vec3 scaled=delta*depth;
+            float along=dot(scaled,ray);
+            float clearance=1.-dot(scaled,scaled);
+            float travel=sqrt(max(0.,along*along+clearance))-along;
+            float support=parallax*smoothstep(0.,.75,clearance);
+            reflected=unitOr(mix(ray,scaled+travel*ray,support),ray);
+        }
+        result+=vec4(textureLod(geSceneReturn,vec4(reflected,layer),lod).rgb,1.)*weight;
+    }
+    return vec4(result.rgb/max(result.a,1.e-6),vertical*smoothstep(0.,.25,result.a));
+}
+
+vec3 visibleLocalReflection(vec3 globalLight,vec3 N,vec3 facing,vec3 V,float r,float weight,vec3 side);
+
+// One incident estimate per direction. The broad response reuses the
+// oriented sites already fetched for diffuse, just as on the disk-only
+// path. Its cosine-band support includes both finite hits and sky.
+vec3 capturedSpecular(vec3 p,vec3 normal,vec3 V,vec3 ray,vec3 axis,float r,vec2 yaw,
+                      float radiance,float lastMip,vec3 broad,bool mapped)
+{
+    float edge,wide=mapped ? smoothstep(.4,.7,r) : 0.;
+    vec4 incident=sceneIncident(p,geReturnPlane,axis,r,wide==1.,edge);
+    vec3 fallback=broad;
+    if(edge>0. && incident.a<1. && (!mapped || r<.4)){
+        vec3 sky=textureLod(gePrefiltered,environmentDirection(ray,yaw),r*lastMip).rgb*radiance;
+        sky*=sharpSkyVisibility(ray,p-geVisibilityCenter,geReturnPlane);
+        fallback=mapped ? mix(sky,broad,smoothstep(.17,.4,r)) : sky;
+    }
+    vec3 inside=mix(mix(fallback,incident.rgb,incident.a),broad,wide);
+    if(edge==1.)return inside;
+    // Beyond the horizontal boundary even a broad lobe returns to the
+    // original occluded exterior and authored probe, including its fade.
+    vec3 sky=textureLod(gePrefiltered,environmentDirection(ray,yaw),r*lastMip).rgb*radiance;
+    vec3 unused=vec3(0.);
+    sky*=skyTransmission(p-geVisibilityCenter,normal,V,ray,r,yaw,lastMip,geReturnPlane,false,normal,unused);
+    vec3 distance=min(p-geLocalMinimum.xyz,geLocalMaximum.xyz-p);
+    float weight=smoothstep(0.,geLocalMinimum.w,min(distance.x,min(distance.y,distance.z)));
+    vec3 outside=visibleLocalReflection(sky,normal,normal,V,r,weight,geReturnPlane);
+    return mix(outside,inside,edge);
+}
+#endif
+
 #ifdef GENGINE_REFLECTION_RADIANCE
 layout(binding=26) uniform sampler2DArray geReflectionPlanes;
 layout(binding=27) uniform sampler2DArray geReflectionPanorama;
@@ -1346,15 +1531,6 @@ float volumeCoverage()
 {
     vec3 edge=min(fs_in.FragPos-geReflectionProjection[5].xyz,geReflectionProjection[6].xyz-fs_in.FragPos);
     return smoothstep(0.,geReflectionProjection[4].w,min(edge.x,min(edge.y,edge.z)));
-}
-
-// The peak of a rough GGX lobe moves off the mirror vector towards N.
-// Frostbite course notes, listing 21. The atlas and panorama need unit axes.
-vec3 dominantReflection(vec3 n,vec3 mirror,float r)
-{
-    float alpha=r*r;
-    float smoothness=1.-alpha;
-    return unitOr(mix(n,mirror,smoothness*(sqrt(smoothness)+alpha)),n);
 }
 
 // Fdez-Aguera, JCGT 2019, eq. 18. A+B is the directional albedo of
@@ -1807,6 +1983,31 @@ vec3 indirectPBR(vec3 N, vec3 V, vec3 F0, vec3 albedo, float metallic, float rou
     vec2 ab = textureLod(geBrdfLut, vec2(clamp(dot(N,V), 0.0, 1.0), r), 0.0).rg;
     vec3 specularWeight = clamp(F0 * ab.x + ab.y, 0.0, 1.0);
     vec3 diffuseWeight = (1.0 - specularWeight) * (1.0 - metallic) * albedo;
+#ifdef GENGINE_SCENE_RETURN
+    if(geCaptureColumns>1 && geLocalModes.x!=0){
+        // The complete receiver keeps this provider when an independent
+        // movable light or shadow owner rules out the disk profile.
+#ifdef GE_INDEXED_POINTS
+        geReturnPlane=geShadingPlane;
+#else
+        vec3 face=unitOr(cross(dFdx(fs_in.FragPos),dFdy(fs_in.FragPos)),N);
+        geReturnPlane=dot(face,V)<0. ? -face : face;
+#endif
+        vec3 p=GE_SURFACE_INPUT(fs_in.FragPos);
+        vec3 ray=reflect(-V,N),local,broad;
+        float fallback;
+        vec3 axis=dominantReflection(N,ray,r);
+        bool valid=lightmapIrradiance(N,local,fallback,axis,r>.17,broad);
+        if(!valid){
+            local=textureLod(geIrradiance,environmentDirection(N,yaw),0.).rgb*geFallbackSkyScale*radiance;
+            broad=vec3(0.);
+        }
+        vec3 incident=capturedSpecular(p,N,V,ray,axis,r,yaw,radiance,lastMip,broad,valid);
+        geEmitterResponse=specularWeight*ao;
+        gePaneAO=ao;
+        return (diffuseWeight*geUseDiffuse(local)+specularWeight*incident)*ao;
+    }
+#endif
 #ifdef GE_INDEXED_POINTS
     // Specular-only capture never owns the diffuse term or blends GEHF
     // into the reflection. Direct addresses have no affine edge fade.
@@ -2170,7 +2371,7 @@ vec3 geFiberDirect(vec3 value,float nh,float nl,float nv) {
 }
 #endif
 
-vec3 directBRDF(DirectSurface s, vec3 L)
+vec3 directBRDF(DirectSurface s, vec3 L, float analyticShare)
 {
 #ifdef GE_SURFACE_RESPONSE
     if(geResponse() && dot(geShadingPlane,L)<0.)
@@ -2202,7 +2403,7 @@ vec3 directBRDF(DirectSurface s, vec3 L)
 #ifdef GENGINE_MIXED_SURFACE
     specular*=mxDirectSpecular;
 #endif
-    vec3 value=(1.0-fresnel)*s.diffuse+fresnel*specular;
+    vec3 value=(1.0-fresnel)*s.diffuse+fresnel*(specular*analyticShare);
 #ifdef GE_SURFACE_RESPONSE
     if(geResponse()){
         if(workingFinish.z>0.)value=geFiberDirect(value,nh,nl,max(0.,dot(s.N,s.V)));
@@ -2210,6 +2411,11 @@ vec3 directBRDF(DirectSurface s, vec3 L)
     }
 #endif
     return nl*value;
+}
+
+vec3 directBRDF(DirectSurface s, vec3 L)
+{
+    return directBRDF(s,L,1.);
 }
 
 // array of offset direction for sampling
@@ -3073,14 +3279,38 @@ float directVisibility(uint kind, bool primaryOwner, uint ordinal)
 #ifdef GE_INDEXED_POINTS
 // Distinct binding name lets submission verify the linked specialization.
 #define gePointDepthPages geIndexedPointPages
+uniform uvec3 gePointSlabs[64];
+uniform vec3 gePointOrigin,gePointScale;
 #endif
 uniform uint gePointDepthPages[64];
-float pointDepthVisibility(uint ordinal, vec3 L, float d, float range)
+#ifdef GENGINE_CORRELATED_DIRECT
+uniform uint geBoxMasks[32];
+uniform mat4x3 geBoxFromWorld[8];
+bool movingOcclusion(uint mask,vec3 p,vec3 delta)
 {
+    // Slab test on the open light segment, in the exact box basis.
+    // Parallel rays outside a slab fail. Avoid 0 * infinity at a face.
+    while(mask!=0u){
+        mat4x3 frame=geBoxFromWorld[findLSB(mask)];
+        mask&=mask-1u;
+        vec3 a=frame*vec4(p,1.),d=frame*vec4(delta,0.);
+        if(all(lessThanEqual(abs(a),vec3(1.00001))))continue;
+        vec3 inv=mix(vec3(1.),vec3(-1.),lessThan(d,vec3(0.)))/max(abs(d),vec3(1.e-18));
+        vec3 x=(-1.-a)*inv,y=(1.-a)*inv;
+        vec3 lo=min(x,y),hi=max(x,y);
+        if(max(0.,max(lo.x,max(lo.y,lo.z)))<min(1.,min(hi.x,min(hi.y,hi.z))))return true;
+    }
+    return false;
+}
+#endif
+float pointDepthVisibility(uint ordinal, vec3 L, float d, float range,out uint layer)
+{
+    layer=0u;
     ivec3 size=textureSize(geReflectionDepth,0);
     if(size.z<=15 || ordinal>=256u)return 1.;
-    uint layer=(gePointDepthPages[ordinal>>2u]>>((ordinal&3u)*8u))&255u;
-    if(layer<15u || layer>=uint(size.z))return 1.;
+    uint page=(gePointDepthPages[ordinal>>2u]>>((ordinal&3u)*8u))&255u;
+    if(page<15u || page>=uint(size.z))return 1.;
+    layer=page;
     vec3 v=-L/dot(abs(L),vec3(1));
     vec2 uv=v.y<0. ? (1.-abs(v.zx))*mix(vec2(-1),vec2(1),greaterThanEqual(v.xz,vec2(0))) : v.xz;
     uv=uv*.5+.5;
@@ -3094,21 +3324,164 @@ float pointDepthVisibility(uint ordinal, vec3 L, float d, float range)
 }
 #endif
 
+#ifdef GENGINE_SCENE_RETURN
+// The first visible pane in the complete fixture, including caps, ribs and
+// trim. Perspective samples occupy the four lanes at inverse ranges 0..3/7.5.
+// The 17 tilts and three azimuths span one reflective octant of the mesh.
+float windowCoverage(vec3 L,vec3 R,vec4 shape,float span,float footprint,inout float share)
+{
+    float forward=dot(L,R);
+    if(forward<=0. || dot(R,geReturnPlane)<=0.){share=0.;return 0.;}
+    vec3 right=unitOr(vec3(-L.z,0.,L.x),vec3(0,0,1));
+    vec3 up=cross(right,L);
+    vec2 uv=vec2(dot(R,right),dot(R,up))/(6.*span*forward);
+    // Taper back to the analytic tails before running out of tabulated
+    // support. A blocked rib inside the tabulation still occludes the pane.
+    share*=1.-smoothstep(.4,.5,max(abs(uv.x),abs(uv.y)));
+    if(share<=0.)return 0.;
+    float az=mod(atan(-right.x,right.z)+shape.y+PI*.125,PI*.25)-PI*.125;
+    if(az<0.)uv.x=-uv.x;
+    uv+=.5;
+    vec2 angle=clamp(vec2(abs(az),asin(clamp(L.y,-1.,1.)))*(16./PI)+vec2(0,8),vec2(0),vec2(2,16));
+    vec2 cell=min(floor(angle),vec2(1,15)),f=angle-cell;
+    float layer=shape.z+cell.x+3.*cell.y;
+    float lod=log2(max(1.,footprint*(64./6.)/span));
+    vec4 a=mix(textureLod(geApertures,vec3(uv,layer),lod),
+               textureLod(geApertures,vec3(uv,layer+1.),lod),f.x);
+    vec4 b=mix(textureLod(geApertures,vec3(uv,layer+3.),lod),
+               textureLod(geApertures,vec3(uv,layer+4.),lod),f.x);
+    vec4 bands=mix(a,b,f.y);
+    float q=min(7.5*span,3.);
+    int band=min(2,int(q));
+    return mix(bands[band],bands[band+1],q-float(band));
+}
+
+// A pane can be seen beyond the Point's artist-authored attenuation.
+// These disjoint receiver rectangles have a clear volume to the entire
+// aperture, checked against the opaque bake geometry. Keep the analytical
+// range intact and still intersect the current frame's live blockers.
+uniform int gePatchCount;
+uniform vec4 gePatch[8]; // origin, stationary source index
+uniform uint gePatchBoxes;
+vec3 gePatchOwner=vec3(0.); // layer, spatial blend, replacement fraction
+
+uniform vec2 gePaneHalfExtents;
+
+vec3 paneSlope(DirectSurface s,vec3 corner)
+{
+    // Clamp a crossing edge to the local shading horizon.
+    return s.V+unitOr(corner-s.N*min(0.,dot(corner,s.N)),s.N);
+}
+
+vec3 paneBand(DirectSurface s,vec3 mid,float integral)
+{
+    vec3 L=normalize(mid);
+    float nl=dot(s.N,L);
+    if(nl<=0.)return vec3(0.);
+    vec3 H=unitOr(s.V+L,s.N);
+    float vh=clamp(dot(s.V,H),0.,1.);
+    float f=1.-vh;
+    vec3 F=s.F0+(1.-s.F0)*(f*f*f*f*f);
+    float gl=sqrt(s.alphaSquared+(1.-s.alphaSquared)*nl*nl);
+    // The slope integral is D(H) N.H dH. Convert to the correlated
+    // N.L * D * V * F dL measure, evaluating F and masking per band.
+    float jacobian=2.*nl*vh/max(1.e-9,(nl*s.smithViewRoot+s.ndotV*gl)*dot(s.N,H));
+    return F*(abs(integral)*jacobian/(2.*PI));
+}
+
+vec3 paneSpecular(DirectSurface s,vec3 delta,vec4 shape)
+{
+    // Opposite faces cannot both face a receiver. The four remaining
+    // candidates include the actual octant yaw and the measured gaps
+    // between posts. Share the middle edge of the two vertical bands.
+    float angle=PI*.125-shape.y,ap=cos(PI*.125)*shape.x;
+    vec2 radial=vec2(cos(angle),sin(angle));
+    vec2 halfSize=gePaneHalfExtents*shape.x;
+    vec3 height=vec3(0.,halfSize.y,0.);
+    vec3 response=vec3(0.);
+    for(int i=0;i<4;++i){
+        float facing=dot(delta.xz,radial);
+        vec2 n=facing>0. ? -radial : radial;
+        radial=.70710678118*vec2(radial.x-radial.y,radial.x+radial.y);
+        if(abs(facing)<=ap)continue;
+        vec3 center=delta+vec3(n.x,0.,n.y)*ap;
+        vec3 width=vec3(-n.y,0.,n.x)*halfSize.x;
+        vec3 left=center-width,right=center+width;
+        vec3 a=paneSlope(s,left-height),b=paneSlope(s,right-height);
+        vec3 c=paneSlope(s,left),d=paneSlope(s,right);
+        vec3 e=paneSlope(s,left+height),f=paneSlope(s,right+height);
+        float sharedEdge=meEdge(c,d,s.N,s.alphaSquared);
+        float lower=meEdge(a,b,s.N,s.alphaSquared)+meEdge(b,d,s.N,s.alphaSquared)
+                   -sharedEdge+meEdge(c,a,s.N,s.alphaSquared);
+        float upper=sharedEdge+meEdge(d,f,s.N,s.alphaSquared)+meEdge(f,e,s.N,s.alphaSquared)
+                   +meEdge(e,c,s.N,s.alphaSquared);
+        response+=paneBand(s,center-.5*height,lower)+paneBand(s,center+.5*height,upper);
+    }
+    return min(response,vec3(1.))*gePaneAO;
+}
+
+vec3 reflectedPane(DirectSurface s)
+{
+    if(geCaptureColumns<2 || geReturnPlane.y<.9999 || s.ndotV<=0. ||
+       abs(fs_in.FragPos.y-geCaptureStrips.w)>.00001 ||
+       (geResponse() && (geThin() || workingFinish.z>0.)))return vec3(0.);
+    for(int i=0;i<gePatchCount;++i){
+        vec4 source=gePatch[i];
+        vec3 delta=source.xyz-fs_in.FragPos;
+        int key=int(source.w)*2;
+        vec4 shape=geFixture[key],power=geFixture[key+1];
+        float z=-delta.z*sign(power.w);
+        float edge=min(shape.w-abs(delta.x),min(z,abs(power.w)-z));
+        if(edge<=0. || shape.x<=0.)continue;
+        if(dot(s.N,delta)<=0.)return vec3(0.);
+        float inv=inversesqrt(dot(delta,delta)),span=shape.x*inv;
+        // The minor axis can resolve the posts long before the major
+        // axis fits. At grazing angles integrate finite panes directly.
+        // Use the measured first-hit profile near the base and roof.
+        vec3 L=delta*inv,R=reflect(-s.V,s.N);
+        float alpha=2.*sqrt(s.alphaSquared);
+        float share=smoothstep(.5,1.5,span/max(.00001,alpha*s.ndotV))*
+                    (1.-smoothstep(1./3.,.4,span));
+        float radius=3.*span;
+        share*=1.-smoothstep(radius*radius,(radius+alpha)*(radius+alpha),dot(R-L,R-L));
+        if(share<=0.)return vec3(0.);
+        float area=smoothstep(0.,2.*shape.x,edge);
+        float finitePart=(1.-smoothstep(.125,.25,span))*(1.-smoothstep(.25,.5,s.ndotV));
+        float bandPart=share*finitePart,nearPart=share*(1.-finitePart);
+        vec3 value=vec3(0.);
+        if(nearPart>0.){
+            float pane=windowCoverage(L,R,shape,span,alpha*sqrt(max(.001,s.ndotV)),nearPart);
+            value=geEmitterResponse*(nearPart*pane);
+        }
+        gePatchOwner=vec3(source.w+15.,area,area*(bandPart+nearPart));
+        if(gePatchBoxes!=0u && geReceiveShadows && movingOcclusion(gePatchBoxes,fs_in.FragPos,delta))
+            return vec3(0.);
+        if(bandPart>0.)value+=bandPart*paneSpecular(s,delta,shape);
+        return power.rgb*(area*value);
+    }
+    return vec3(0.);
+}
+#endif
+
 vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 direction,
                  float innerCos, float outerCos, vec3 radiance, vec2 shape,
                  uint angularMode, bool finiteWindow, bool shadowOwner, uint ordinal, bool castsShadow)
 {
     vec3 delta = position - fs_in.FragPos;
-    float d = length(delta);
     bool spot = kind == 2u;
+#ifdef GE_INDEXED_POINTS
+    // Reject before normalizing or gathering. These sign tests are
+    // homogeneous in the light vector, including the back of a sheet.
+    float d2=dot(delta,delta);
+    if(d2<=0. || d2>=range*range)return vec3(0.);
+    float nl=dot(s.N,delta);
+    if(dot(geShadingPlane,delta)<0. ? !geThin() || nl>=0. : nl<=0.)return vec3(0.);
+    float d=sqrt(d2);
+    vec3 L=delta/d;
+#else
+    float d = length(delta);
     if (d <= (spot ? 0.0001 : 0.0) || ((finiteWindow || spot) && d >= range)) return vec3(0);
     vec3 L = delta / d;
-#ifdef GE_INDEXED_POINTS
-    // Reject the unlit lobe before the visibility gather. Thin sheets
-    // may receive light from the opposite side of their geometric plane.
-    float nl=dot(s.N,L);
-    if(dot(geShadingPlane,L)<0. ? !geThin() || nl>=0. : nl<=0.)return vec3(0.);
-#else
     if (!geReceives(dot(s.N, L))) return vec3(0);
 #endif
     float cone = spot ? dot(-L, direction) : 0.0;
@@ -3120,10 +3493,44 @@ vec3 localDirect(DirectSurface s, uint kind, vec3 position, float range, vec3 di
     if (weight <= 0.0) return vec3(0);
     float visibility = castsShadow ? directVisibility(kind, shadowOwner, ordinal) : 1.0;
 #if defined(GENGINE_REFLECTION_VISIBILITY) && defined(GENGINE_VIEW_LIGHTS)
+    uint layer=0u;
     if(!castsShadow && kind==1u && finiteWindow)
-        visibility=pointDepthVisibility(ordinal,L,d,range);
+        visibility=pointDepthVisibility(ordinal,L,d,range,layer);
+#ifdef GENGINE_CORRELATED_DIRECT
+    if(layer>=15u && visibility>0. && geReceiveShadows){
+        uint mask=geBoxMasks[layer-15u];
+        if(mask!=0u && movingOcclusion(mask,fs_in.FragPos,delta))return vec3(0.);
+    }
+#endif
 #endif
     if (visibility == 0.0) return vec3(0);
+#ifdef GENGINE_SCENE_RETURN
+    // Only replace the resolved part of the corresponding Point's specular
+    // lobe. The analytical diffuse and the unpowered reflected scene are
+    // independent. Both direct estimates share the same window and depth.
+    if(layer>=15u && geCaptureColumns>1 && dot(geReturnPlane,L)>0. && dot(s.N,L)>0. &&
+       (!geResponse() || (!geThin() && workingFinish.z==0.))){
+        // Crossfade two owners. The verified patch owns area * share,
+        // the depth-limited projection owns (1 - area) * nearShare,
+        // and the live specular BRDF retains the remaining fraction.
+        vec2 ownerBlend=gePatchOwner.x==float(layer) ? gePatchOwner.yz : vec2(0.);
+        if(ownerBlend.x==1.)return directBRDF(s,L,1.-ownerBlend.y)*radiance*((80./d)*weight*visibility);
+        int key=2*int(layer-15u);
+        vec4 shape=geFixture[key];
+        float span=shape.x/d;
+        // The two projected widths of a GGX slope are 2a and 2a N.V.
+        // Use their geometric mean for the equal-area circular footprint.
+        float footprint=2.*sqrt(s.alphaSquared*max(.001,s.ndotV));
+        float share=smoothstep(.5,1.5,span/footprint)*(1.-smoothstep(1./3.,.4,span));
+        if(share>0. || ownerBlend.y>0.){
+            vec3 R=reflect(-s.V,s.N);
+            float pane=windowCoverage(L,R,shape,span,footprint,share);
+            share*=1.-ownerBlend.x;
+            vec3 emitted=geFixture[key+1].rgb*geEmitterResponse*(share*pane);
+            return (directBRDF(s,L,max(0.,1.-share-ownerBlend.y))*radiance*(80./d)+emitted)*(weight*visibility);
+        }
+    }
+#endif
 #ifdef GENGINE_MIXED_SURFACE
     // Only the specular complement of an explicitly paired local source.
     if(ordinal==mxMirrorProxy)mxDirectSpecular=1.-mxMirror;
@@ -3185,8 +3592,18 @@ vec3 viewDirect(DirectSurface s)
         }
     }
 #endif
+#ifdef GENGINE_SCENE_RETURN
+    sum+=reflectedPane(s);
+#endif
     uint words = GE_VIEW_COUNTS.w;
-#ifdef GENGINE_MIXED_SURFACE
+#ifdef GE_INDEXED_POINTS
+    uint localMask=~0u;
+    if(gePointScale.x>0.){
+        ivec3 cell=ivec3(clamp((fs_in.FragPos-gePointOrigin)*gePointScale,vec3(0.),vec3(63.)));
+        localMask=gePointSlabs[cell.x].x&gePointSlabs[cell.y].y&gePointSlabs[cell.z].z;
+        if(localMask==0u)return sum;
+    }
+#elif defined(GENGINE_MIXED_SURFACE)
     // The conservative world mask refines each camera's own assignment.
     // It cannot add a light or change the original order of accumulation.
     uint localMask=mxLightMask!=0u ? mxLocalMask() : ~0u;
@@ -3236,7 +3653,7 @@ vec3 viewDirect(DirectSurface s)
 #ifdef GENGINE_PROJECTED_VIEW
         if(indexed)bits&=geTileMasks[ranges.y+w]&geTileMasks[ranges.z+w];
 #endif
-#ifdef GENGINE_MIXED_SURFACE
+#if defined(GENGINE_MIXED_SURFACE) || defined(GE_INDEXED_POINTS)
         bits&=localMask;
 #endif
         while (bits != 0u) {
@@ -3674,17 +4091,6 @@ vec3 meReflection(uint owner,vec3 p,vec3 r,bool includeEmitters,out bool emitter
 #endif
 }
 #endif
-
-// In half-vector slopes u the GGX projected density is
-// a^2 / (pi (a^2+|u|^2)^2). Green's theorem gives the edge integral
-// cross(u,du) / (2 pi (a^2+|u|^2)). Evaluate each straight segment
-// analytically. Homogeneous coordinates avoid an unstable divide by N.H.
-float meEdge(vec3 A,vec3 B,vec3 N,float a2){
-    float x=dot(N,cross(A,B)),a=dot(N,A),b=dot(N,B);
-    vec3 d=B*a-A*b;
-    float ordinate=sqrt(max(1.e-30,x*x+a2*dot(d,d)));
-    return x/ordinate*atan(ordinate,dot(A,B)+(a2-1.)*a*b);
-}
 
 // Project onto the visible part of the cap. Keep the arc on the horizon
 // rather than replacing the entire arc by one chord in slope space.
